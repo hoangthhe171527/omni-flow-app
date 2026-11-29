@@ -103,6 +103,13 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   // Công việc
   'projects': AppItemSpec('plans.teams'),
+  // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.
+  'ep_refurb': AppItemSpec(
+    'plans.electric',
+    label: 'Đàn điện',
+    icon: LucideIcons.piano,
+    selectedIcon: LucideIcons.piano,
+  ),
   'work_reports': AppItemSpec('plans.timeline'),
   'archived_tasks': AppItemSpec('plans.archived'),
   // Tài chính
@@ -138,6 +145,7 @@ const tabLabels = <String, String>{
   'channels.list': 'Kênh',
   'tasks.list': 'Việc',
   'plans.archived': 'Lưu trữ',
+  'plans.electric': 'Đàn điện',
   'settings.notifications': 'Thông báo',
   'settings.permissions': 'Quyền',
   // Nhân sự (spec 03 §5.1): "Chấm công", "Công", "Đơn từ", "Lương".

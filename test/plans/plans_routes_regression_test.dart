@@ -17,6 +17,8 @@ void main() {
     expect(routes[PlanRoutes.timeline], '/timeline');
     expect(routes[PlanRoutes.archived], '/plans/archived');
     expect(routes[PlanRoutes.board], '/plans/:id');
+    expect(routes[PlanRoutes.electric], '/work/electric');
+    expect(routes[PlanRoutes.electricDetail], '/work/electric/:id');
   });
 
   test('navEntries có mục Việc đã lưu trữ trong nhóm Vận hành', () {

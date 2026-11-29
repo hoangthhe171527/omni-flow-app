@@ -1,0 +1,81 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_path.dart';
+import '../domain/ep_refurb.dart';
+
+/// Tân trang đàn điện — lời gọi API (omni-flow-api `docs/TNP_TAN_TRANG_DAN_DIEN.md` §3).
+class EpRefurbApi {
+  EpRefurbApi(this._client);
+
+  final ApiClient _client;
+
+  /// `GET /tasks/ep?scope=open|done` — dòng việc + số đếm cho thanh lọc và dải KPI.
+  Future<EpList> list({bool done = false}) async {
+    final res = await _client.get(
+      '/tasks/ep',
+      query: {'scope': done ? 'done' : 'open'},
+    );
+    final meta = res.raw['meta'];
+    final counts = meta is Map ? meta['counts'] : null;
+    return EpList(
+      rows: res.list.map(EpRow.fromJson).toList(),
+      counts: EpCounts.fromJson(
+        counts is Map ? counts.cast<String, dynamic>() : const {},
+      ),
+    );
+  }
+
+  /// Thợ đánh dấu / ghi chú; admin đổi yêu cầu.
+  Future<void> update(
+    String taskId, {
+    EpMark? mark,
+    String? note,
+    EpRequest? request,
+  }) => _client.patch(
+    '/tasks/${pathSegment(taskId)}/ep',
+    body: {
+      if (mark != null) 'mark': mark.name,
+      'note': ?note,
+      if (request != null) 'request': request.name,
+    },
+  );
+
+  /// Admin duyệt; trả số cây duyệt được và lý do cây bị bỏ qua.
+  Future<({int confirmed, List<String> skippedReasons})> confirm(
+    List<String> taskIds,
+  ) async {
+    final res = await _client.post(
+      '/tasks/ep/confirm',
+      body: {'task_ids': taskIds},
+    );
+    final meta = res.raw['meta'];
+    final m = meta is Map
+        ? meta.cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final skipped = m['skipped'] is List ? (m['skipped'] as List) : const [];
+    return (
+      confirmed: m['confirmed'] is num ? (m['confirmed'] as num).toInt() : 0,
+      skippedReasons: skipped
+          .whereType<Map>()
+          .map((e) => '${e['reason'] ?? ''}')
+          .toList(),
+    );
+  }
+
+  Future<void> reopen(String taskId, String reason) => _client.post(
+    '/tasks/${pathSegment(taskId)}/ep/reopen',
+    body: {'reason': reason},
+  );
+
+  /// Ảnh hoàn thành = tệp ảnh đính vào việc.
+  Future<void> addPhoto(String taskId, String filePath) => _client.upload(
+    '/tasks/${pathSegment(taskId)}/attachments',
+    field: 'file',
+    filePath: filePath,
+  );
+}
+
+final epRefurbApiProvider = Provider<EpRefurbApi>(
+  (ref) => EpRefurbApi(ref.watch(apiClientProvider)),
+);
