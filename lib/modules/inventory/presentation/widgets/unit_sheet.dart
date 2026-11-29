@@ -7,7 +7,7 @@ import '../../../../security/session/session_controller.dart';
 import '../../../tasks/domain/task_permissions.dart';
 import '../../../tasks/routes.dart';
 import '../../application/inventory_providers.dart';
-import '../../routes.dart';
+import '../../../orders/routes.dart';
 import '../../domain/inventory_format.dart';
 import '../../domain/inventory_models.dart';
 import 'inventory_ui.dart';
@@ -483,7 +483,7 @@ class _UnitSheetState extends ConsumerState<UnitSheet> {
                       final router = GoRouter.of(context);
                       Navigator.of(context).pop();
                       router.pushNamed(
-                        InventoryRoutes.order,
+                        OrdersRoutes.detail,
                         pathParameters: {'orderId': u.orderId!},
                       );
                     }

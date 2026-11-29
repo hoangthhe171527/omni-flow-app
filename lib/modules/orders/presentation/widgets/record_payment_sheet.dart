@@ -6,10 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../application/inventory_providers.dart';
+import '../../../inventory/inventory.dart';
+import '../../application/orders_providers.dart';
 import '../../domain/order_list.dart';
-import 'inventory_ui.dart';
-import 'money_keypad_sheet.dart';
 
 /// Tấm "Ghi thu" (bản mẫu NWUQNP): số tiền to (mặc định = còn phải thu, chạm
 /// để sửa bằng bàn phím số), "Thu đủ", hình thức, ngày, ghi chú →
@@ -120,16 +119,14 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await ref
-          .read(inventoryApiProvider)
-          .recordPayment(
-            widget.orderId,
-            amount: _amount,
-            paidAt: _paidAt,
-            method: _method,
-            note: _note,
-          );
-      bumpOrders(ref);
+      await recordOrderPayment(
+        ref,
+        widget.orderId,
+        amount: _amount,
+        paidAt: _paidAt,
+        method: _method,
+        note: _note,
+      );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;

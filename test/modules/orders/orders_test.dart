@@ -1,25 +1,28 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
+import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
-import 'package:omni_app/modules/inventory/domain/order_list.dart';
-import 'package:omni_app/modules/inventory/domain/order_units.dart';
-import 'package:omni_app/modules/inventory/presentation/order_units_page.dart';
-import 'package:omni_app/modules/inventory/presentation/orders_page.dart';
+import 'package:omni_app/modules/orders/domain/order_list.dart';
+import 'package:omni_app/modules/orders/domain/order_units.dart';
+import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
+import 'package:omni_app/modules/orders/presentation/orders_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/pick_order_units_sheet.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/record_payment_sheet.dart';
+import 'package:omni_app/modules/orders/presentation/widgets/record_payment_sheet.dart';
 
-import 'fake_inventory_api.dart';
+import '../inventory/fake_inventory_api.dart';
 
 /// Danh sách đơn, ghi thu, chọn đàn tạo đơn (bản mẫu NWUQNP).
-class _OrdersApi extends FakeInventoryApi {
-  _OrdersApi(this.rows);
+class _OrdersApi extends OrdersApi {
+  _OrdersApi(this.rows) : super(ApiClient(Dio()));
   final List<OrderRow> rows;
   final payments = <Map<String, Object?>>[];
   final orderCalls = <Map<String, String?>>[];
@@ -153,7 +156,8 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          inventoryApiProvider.overrideWithValue(api),
+          ordersApiProvider.overrideWithValue(api),
+          inventoryApiProvider.overrideWithValue(FakeInventoryApi()),
           inventoryPermsProvider.overrideWithValue(
             const InventoryPerms(read: true),
           ),
@@ -209,7 +213,8 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          inventoryApiProvider.overrideWithValue(api),
+          ordersApiProvider.overrideWithValue(api),
+          inventoryApiProvider.overrideWithValue(FakeInventoryApi()),
           inventoryTodayProvider.overrideWithValue(_today),
         ],
         child: MaterialApp(
@@ -284,7 +289,8 @@ void main() {
         overrides: [
           orderUnitsProvider('o1').overrideWith((ref) async => d),
           accessProvider.overrideWithValue(AccessPolicy(perms)),
-          inventoryApiProvider.overrideWithValue(_OrdersApi(const [])),
+          ordersApiProvider.overrideWithValue(_OrdersApi(const [])),
+          inventoryApiProvider.overrideWithValue(FakeInventoryApi()),
           inventoryTodayProvider.overrideWithValue(_today),
         ],
         child: const MaterialApp(home: OrderUnitsPage(orderId: 'o1')),
@@ -324,10 +330,11 @@ void main() {
         }),
     ];
 
-    ProviderContainer containerFor(InventoryApi api) {
+    ProviderContainer containerFor(OrdersApi api) {
       final c = ProviderContainer(
         overrides: [
-          inventoryApiProvider.overrideWithValue(api),
+          ordersApiProvider.overrideWithValue(api),
+          inventoryApiProvider.overrideWithValue(FakeInventoryApi()),
           inventoryPermsProvider.overrideWithValue(
             const InventoryPerms(read: true),
           ),
