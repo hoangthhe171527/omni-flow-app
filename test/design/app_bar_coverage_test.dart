@@ -30,7 +30,7 @@ void main() {
     'lib/modules/finance/presentation/finance_catalog_page.dart',
     'lib/modules/inventory/presentation/stock_page.dart',
     'lib/modules/inventory/presentation/lots_page.dart',
-    'lib/modules/inventory/presentation/orders_page.dart',
+    'lib/modules/orders/presentation/orders_page.dart',
     'lib/modules/hr/presentation/workshop_today_page.dart',
     'lib/modules/hr/presentation/approvals_page.dart',
     'lib/modules/hr/presentation/clock_page.dart',

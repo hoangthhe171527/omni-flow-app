@@ -10,11 +10,10 @@ import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../tasks/domain/progress_level.dart';
 import '../../tasks/routes.dart';
-import '../application/inventory_providers.dart';
-import '../domain/inventory_models.dart';
+import '../../inventory/inventory.dart';
+import '../application/orders_providers.dart';
 import '../domain/order_units.dart';
 import '../routes.dart';
-import 'widgets/inventory_ui.dart';
 import 'widgets/record_payment_sheet.dart';
 
 /// Chi tiết đơn theo cây (TNP_DON_HANG_THEO_CAY §6, bản mẫu 7LZPEX "App · Đơn
@@ -58,7 +57,7 @@ class OrderUnitsPage extends ConsumerWidget {
             : null,
         showAccount: false,
         fallbackBack: () =>
-            GoRouter.maybeOf(context)?.go(InventoryRoutes.ordersPath),
+            GoRouter.maybeOf(context)?.go(OrdersRoutes.listPath),
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(orderUnitsProvider(orderId).future),

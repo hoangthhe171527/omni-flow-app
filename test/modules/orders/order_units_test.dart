@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
-import 'package:omni_app/modules/inventory/domain/order_units.dart';
-import 'package:omni_app/modules/inventory/presentation/order_units_page.dart';
+import 'package:omni_app/modules/orders/application/orders_providers.dart';
+import 'package:omni_app/modules/orders/domain/order_units.dart';
+import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
 
 /// Phản hồi thật của `GET /orders/{id}/units` (API #111), server đã xếp thứ tự.
 Map<String, dynamic> _unit(

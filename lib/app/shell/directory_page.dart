@@ -195,7 +195,7 @@ List<DirectorySection> buildDirectorySections(
   );
   // Mục Kho khai báo ở khu "Bán hàng" (để ghim được lên tab) nhưng có nhóm
   // riêng trên lưới.
-  bool isInventory(ModuleNavEntry e) => e.moduleId == _inventoryModule;
+  bool isInventory(ModuleNavEntry e) => _stockModules.contains(e.moduleId);
   List<DirectoryTile> of(List<NavArea> areas) => [
     for (final a in areas)
       for (final e in groups[a] ?? const <ModuleNavEntry>[])
@@ -260,9 +260,10 @@ const _homeRoutes = ['dashboard.home', 'tasks.list', 'notifications.centre'];
 /// mục chi. Route vẫn còn (link cũ, tab đã ghim) nhưng không lên lưới.
 const _webOnlyRoutes = {'channels.list', 'finance.catalog'};
 
-/// Mã module Kho (`InventoryModule.moduleId`) — chép chuỗi để shell không
-/// import lớp module.
-const _inventoryModule = 'inventory';
+/// Mã module của nhóm "Kho hàng" trên lưới (`InventoryModule.moduleId`,
+/// `OrdersModule.moduleId`) — chép chuỗi để shell không import lớp module.
+/// Đơn hàng tách module ngày 29/11/2026 nhưng vẫn ở nhóm Kho như trước.
+const _stockModules = {'inventory', 'orders'};
 
 /// Danh bạ "Tất cả": MỌI tính năng người dùng có quyền dùng, gom theo nhóm,
 /// tìm được bằng từ khoá (không cần gõ dấu).

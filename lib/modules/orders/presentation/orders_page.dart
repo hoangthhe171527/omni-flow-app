@@ -6,12 +6,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../application/inventory_providers.dart';
+import '../../inventory/inventory.dart';
+import '../application/orders_providers.dart';
 import '../domain/order_list.dart';
 import '../routes.dart';
-import 'widgets/inventory_ui.dart';
-import 'widgets/pick_order_units_sheet.dart';
-import 'widgets/sell_sheet.dart';
 
 /// Danh sách đơn (bản mẫu NWUQNP "Danh sách đơn"): ô tìm, lọc Cần thu / Đang
 /// xử lý / Tất cả, dòng "Còn phải thu — số", đơn gom theo thời gian, nút +
@@ -345,7 +343,7 @@ class _OrderRowTile extends StatelessWidget {
       onTap: router == null
           ? null
           : () => router.pushNamed(
-              InventoryRoutes.order,
+              OrdersRoutes.detail,
               pathParameters: {'orderId': o.id},
             ),
     );

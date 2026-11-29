@@ -8,8 +8,6 @@ import 'domain/inventory_permissions.dart';
 import 'presentation/catalog_page.dart';
 import 'presentation/counts_page.dart';
 import 'presentation/delivered_page.dart';
-import 'presentation/order_units_page.dart';
-import 'presentation/orders_page.dart';
 import 'presentation/lot_detail_page.dart';
 import 'presentation/lots_page.dart';
 import 'presentation/receive_page.dart';
@@ -117,37 +115,10 @@ class InventoryModule extends OmniModule {
       access: const AccessRequirement.all(InventoryPermissions.readOnly),
       builder: (_, _) => const DeliveredPage(),
     ),
-    ModuleRoute(
-      path: InventoryRoutes.ordersPath,
-      name: InventoryRoutes.orders,
-      access: const AccessRequirement.all(['orders.read']),
-      builder: (_, _) => const OrdersPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.orderPath,
-      name: InventoryRoutes.order,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, state) =>
-          OrderUnitsPage(orderId: state.pathParameters['orderId']!),
-    ),
   ];
 
   @override
   List<ModuleNavEntry> navEntries() => const [
-    // Đơn hàng theo cây (TNP_DON_HANG_THEO_CAY §6): danh sách, tạo đơn, ghi thu.
-    ModuleNavEntry(
-      moduleId: moduleId,
-      label: 'Đơn hàng',
-      subtitle: 'Cần thu, tạo đơn, ghi thu',
-      icon: LucideIcons.receiptText,
-      selectedIcon: LucideIcons.receiptText,
-      routeName: InventoryRoutes.orders,
-      area: NavArea.sales,
-      weight: NavWeight.secondary,
-      order: 39,
-      access: AccessRequirement.all(['orders.read']),
-    ),
     ModuleNavEntry(
       moduleId: moduleId,
       label: 'Tồn kho',

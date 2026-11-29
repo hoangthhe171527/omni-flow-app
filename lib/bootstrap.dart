@@ -25,6 +25,7 @@ import 'modules/finance/finance_module.dart';
 import 'modules/hr/hr_module.dart';
 import 'modules/inbox/inbox_module.dart';
 import 'modules/inventory/inventory_module.dart';
+import 'modules/orders/orders_module.dart';
 import 'modules/notifications/notifications_module.dart';
 import 'modules/opportunities/opportunities.dart'
     show opportunitiesCustomerSection, opportunitiesKhachSegment;
@@ -50,6 +51,7 @@ const List<OmniModule> appModules = [
   OpportunitiesModule(),
   FinanceModule(),
   InventoryModule(),
+  OrdersModule(),
   HrModule(),
   TeamModule(),
   ChannelsModule(),
