@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/module/module_registry.dart';
 import '../../security/session/session_controller.dart';
@@ -595,7 +597,30 @@ Future<void> _showAppMore(
       ],
     ),
   );
-  if (picked != null) onPick(picked);
+  if (picked == null) return;
+  if (picked.webUrl case final url?) {
+    if (!context.mounted) return;
+    await _openWeb(context, Uri.parse(url));
+    return;
+  }
+  onPick(picked);
+}
+
+/// Mở màn chỉ có trên web (mục "mở trên web" trong "Thêm"); không mở được thì báo.
+Future<void> _openWeb(BuildContext context, Uri url) async {
+  final messenger = ScaffoldMessenger.of(context);
+  var opened = false;
+  try {
+    opened = await launchUrl(url, mode: LaunchMode.externalApplication);
+  } on Object {
+    opened = false;
+  }
+  if (opened) return;
+  showOmniToast(
+    null,
+    'Không mở được trình duyệt. Vui lòng thử lại.',
+    messenger: messenger,
+  );
 }
 
 class _AppMoreRow extends ConsumerWidget {
@@ -612,6 +637,22 @@ class _AppMoreRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entry = item.entry;
+    if (item.isWeb) {
+      return OmniGroupRow(
+        key: ValueKey('app-more-${item.key}'),
+        title: entry.label,
+        subtitle: 'Mở trên web',
+        icon: entry.icon,
+        semanticsLabel: '${entry.label}, mở trên web',
+        trailing: Icon(
+          LucideIcons.externalLink,
+          size: 18,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        chevron: false,
+        onTap: onTap,
+      );
+    }
     final badge = entry.badge;
     final count = badge == null ? 0 : ref.watch(badge);
     return OmniGroupRow(

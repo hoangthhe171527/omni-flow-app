@@ -12,9 +12,11 @@ void main() {
         for (final entry in module.navEntries())
           if (tabLabelOf(entry).length > maxTabLabelLength)
             '${entry.routeName}: "${tabLabelOf(entry)}"',
+      // Mục chỉ có trên web không lên thanh tab: nhãn dài được.
       for (final spec in appItemSpecs.values)
-        if ((tabLabels[spec.routeName] ?? spec.label ?? '').length >
-            maxTabLabelLength)
+        if (spec.webPath == null &&
+            (tabLabels[spec.routeName] ?? spec.label ?? '').length >
+                maxTabLabelLength)
           '${spec.routeName}: "${tabLabels[spec.routeName] ?? spec.label}"',
     ];
     expect(

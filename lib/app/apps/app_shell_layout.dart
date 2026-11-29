@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/config/env.dart';
 import '../../core/module/module_registry.dart';
 import '../../core/storage/preferences_store.dart';
 import '../../core/storage/storage_keys.dart';
@@ -27,6 +28,8 @@ class AppItemSpec {
     this.selectedIcon,
     this.capabilities = const [],
     this.shellOnly = false,
+    this.webPath,
+    this.webGate,
   });
 
   final String routeName;
@@ -40,9 +43,19 @@ class AppItemSpec {
   /// Lối vào thứ hai của màn thuộc ứng dụng khác (`sales_stock`): không đủ để
   /// một ứng dụng hiện ra.
   final bool shellOnly;
+
+  /// Màn chỉ có trên web (đường dẫn web, vd `/import/process`): mục không bao
+  /// giờ lên thanh tab, chỉ là dòng "mở trên web" trong "Thêm" — chạm là mở
+  /// trình duyệt, không nhảy màn trong app (chốt NK-2b 30/11/2026).
+  final String? webPath;
+
+  /// Route trong app mà quyền của nó quyết mục web có hiện không (mục web
+  /// không có route để soát quyền).
+  final String? webGate;
 }
 
 const _inventory = 'inventory';
+const _nhapKhau = 'nhap_khau';
 
 /// Khoá bản khai báo → màn của app. Khoá không có ở đây (Báo giá, Tài liệu,
 /// Lịch nhắc…) là màn app chưa có: bỏ qua, không vẽ. Tên route chép chuỗi để
@@ -101,6 +114,25 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.clipboardCheck,
     capabilities: [_inventory, 'inventory.counts'],
   ),
+  // Nhập khẩu (docs/nhap-khau NK-2b): app có Theo dõi lô; Quy trình, Hải quan
+  // mở trên web tới khi có màn app.
+  'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
+  'nk_process': AppItemSpec(
+    'web:nk_process',
+    label: 'Quy trình nhập khẩu',
+    icon: LucideIcons.listChecks,
+    webPath: '/import/process',
+    webGate: 'import.track',
+    capabilities: [_nhapKhau],
+  ),
+  'nk_customs': AppItemSpec(
+    'web:nk_customs',
+    label: 'Hải quan',
+    icon: LucideIcons.stamp,
+    webPath: '/import/customs',
+    webGate: 'import.track',
+    capabilities: [_nhapKhau],
+  ),
   // Công việc
   'projects': AppItemSpec('plans.teams'),
   'work_reports': AppItemSpec('plans.timeline'),
@@ -129,6 +161,7 @@ const appItemSpecs = <String, AppItemSpec>{
 /// màn hình. Test `tab_labels_test.dart` ghim mọi nhãn tab ≤ [maxTabLabelLength].
 const tabLabels = <String, String>{
   'inventory.lots': 'Sắp về',
+  'import.track': 'Theo dõi',
   'inventory.suppliers': 'NCC',
   'inventory.catalog': 'Danh mục',
   'inventory.delivered': 'Đã giao',
@@ -167,6 +200,7 @@ class ShellItem {
     required this.key,
     required this.entry,
     this.shellOnly = false,
+    this.webUrl,
   });
 
   final String key;
@@ -175,6 +209,11 @@ class ShellItem {
   /// route GỐC của màn).
   final ModuleNavEntry entry;
   final bool shellOnly;
+
+  /// Mục chỉ có trên web ([AppItemSpec.webPath]): URL đầy đủ để mở trình duyệt.
+  final String? webUrl;
+
+  bool get isWeb => webUrl != null;
 }
 
 class ShellApp {
@@ -199,21 +238,39 @@ class ShellApp {
   /// Thanh dưới có tối đa [appTabCount] + 1 chỗ (4 mục + nút "Thêm"). Nếu
   /// tổng số mục ≤ [appTabCount] + 1 (tức phần tràn chỉ có 0 hoặc 1 mục) thì
   /// hiện thẳng tất cả lên thanh, không sinh nút "Thêm" chỉ để chứa 1 mục.
-  bool get _fitsInBar => all.length <= appTabCount + 1;
+  /// Mục web không bao giờ lên thanh: có mục web là luôn có "Thêm".
+  bool get _fitsInBar =>
+      !all.any((i) => i.isWeb) && all.length <= appTabCount + 1;
+
+  List<ShellItem> get _inApp => [
+    for (final i in items)
+      if (!i.isWeb) i,
+  ];
 
   List<ShellItem> get tabs =>
-      _fitsInBar ? all : items.take(appTabCount).toList();
+      _fitsInBar ? all : _inApp.take(appTabCount).toList();
 
-  /// "Thêm": mục chính còn lại (chỉ có khi menu dài hơn [appTabCount]).
-  List<ShellItem> get more =>
-      _fitsInBar ? const [] : items.skip(appTabCount).toList();
+  /// "Thêm": mục chính còn lại (chỉ có khi menu dài hơn [appTabCount]) rồi
+  /// các mục chỉ có trên web.
+  List<ShellItem> get more => _fitsInBar
+      ? const []
+      : [
+          ..._inApp.skip(appTabCount),
+          for (final i in items)
+            if (i.isWeb) i,
+        ];
 
   bool get hasMore => !_fitsInBar && (more.isNotEmpty || reports.isNotEmpty);
 
   List<ShellItem> get all => [...items, ...reports];
 
   /// Trang mở ra khi bấm ô của ứng dụng.
-  ShellItem? get first => all.isEmpty ? null : all.first;
+  ShellItem? get first {
+    for (final i in all) {
+      if (!i.isWeb) return i;
+    }
+    return null;
+  }
 
   bool contains(String routeName) =>
       all.any((i) => i.entry.routeName == routeName);
@@ -268,6 +325,7 @@ IconData appIconOf(String key) => switch (key) {
   homeAppKey => LucideIcons.monitor,
   'sales' => LucideIcons.shoppingBag,
   'stock' => LucideIcons.package,
+  'import' => LucideIcons.ship,
   'work' => LucideIcons.squareKanban,
   'finance' => LucideIcons.wallet,
   'hr' => LucideIcons.idCard,
@@ -298,6 +356,24 @@ AppShellLayout buildAppShellLayout({
     final spec = appItemSpecs[key];
     if (spec == null) return null;
     if (!spec.capabilities.every(supports)) return null;
+    if (spec.webPath case final path?) {
+      final gate = spec.webGate == null ? null : routes[spec.webGate];
+      if (spec.webGate != null && (gate == null || !allowed(gate))) {
+        return null;
+      }
+      return ShellItem(
+        key: key,
+        webUrl: '${Env.webBaseUrl}$path',
+        entry: ModuleNavEntry(
+          moduleId: 'apps',
+          label: spec.label ?? key,
+          icon: spec.icon ?? LucideIcons.externalLink,
+          selectedIcon: spec.icon ?? LucideIcons.externalLink,
+          routeName: spec.routeName,
+          area: NavArea.work,
+        ),
+      );
+    }
     final declaredEntry = declaredByRoute[spec.routeName];
     if (declaredEntry != null) {
       if (!visibleRoutes.contains(spec.routeName)) return null;

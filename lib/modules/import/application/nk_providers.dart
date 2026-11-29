@@ -1,0 +1,54 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/utils/formatters.dart';
+import '../../../security/session/session_controller.dart';
+import '../data/nk_api.dart';
+import '../domain/nk_format.dart';
+import '../domain/nk_models.dart';
+
+/// Quyền app Nhập khẩu của người đang đăng nhập. Đọc lô cần cả `nk.read` và
+/// `kho.read` (lô nằm ở `/kho/lots`), cờ `kho_moi` + `nhap_khau` và khả năng
+/// API `nhap_khau`.
+class NkPerms {
+  const NkPerms({required this.read, required this.write});
+
+  final bool read;
+  final bool write;
+}
+
+final nkPermsProvider = Provider<NkPerms>((ref) {
+  final s = ref.watch(sessionProvider);
+  final on =
+      s.apiSupports(NkPermissions.capability) &&
+      s.featureEnabled('kho_moi') &&
+      s.featureEnabled(NkPermissions.feature);
+  final read =
+      on && s.policy.can(NkPermissions.read) && s.policy.can('kho.read');
+  return NkPerms(read: read, write: read && s.policy.can(NkPermissions.write));
+});
+
+/// Đổi khi app Nhập khẩu ghi — các provider dưới đọc lại.
+final nkRevisionProvider = StateProvider<int>((ref) => 0);
+
+void bumpNk(WidgetRef ref) => ref.read(nkRevisionProvider.notifier).state++;
+
+/// Hôm nay theo giờ Việt Nam, `YYYY-MM-DD` (test ghi đè để cố định ngày).
+final nkTodayProvider = Provider<String>((ref) => NkFormat.ymd(VnTime.now()));
+
+final nkLotsProvider = FutureProvider.autoDispose<List<NkLot>>((ref) async {
+  ref.watch(nkRevisionProvider);
+  if (!ref.watch(nkPermsProvider).read) return const [];
+  return ref.watch(nkApiProvider).listLots();
+});
+
+final nkStepsProvider = FutureProvider.autoDispose<List<NkStep>>((ref) async {
+  if (!ref.watch(nkPermsProvider).read) return const [];
+  return ref.watch(nkApiProvider).process();
+});
+
+final nkForwardersProvider = FutureProvider.autoDispose<List<NkForwarder>>((
+  ref,
+) async {
+  if (!ref.watch(nkPermsProvider).read) return const [];
+  return ref.watch(nkApiProvider).forwarders();
+});
