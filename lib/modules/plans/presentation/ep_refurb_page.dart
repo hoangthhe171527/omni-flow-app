@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/nav/shell_bar_inset.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/ep_refurb_providers.dart';
@@ -33,6 +34,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
     final open = ref.watch(epListProvider(false));
     final list = _done ? ref.watch(epListProvider(true)) : open;
     final counts = open.valueOrNull?.counts;
+    final kpi = ref.watch(epKpiProvider).valueOrNull;
     final today = vnToday();
     final month = int.parse(today.substring(5, 7));
     final bottom =
@@ -54,6 +56,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
         onRefresh: () async {
           ref.invalidate(epListProvider(false));
           ref.invalidate(epListProvider(true));
+          ref.invalidate(epKpiProvider);
         },
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -68,8 +71,11 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
               sliver: SliverToBoxAdapter(
                 child: _KpiCard(
                   month: month,
-                  done: counts?.doneMonth,
+                  done: kpi != null && kpi.hasTeam
+                      ? kpi.trees
+                      : counts?.doneMonth,
                   today: counts?.doneToday,
+                  kpi: kpi,
                 ),
               ),
             ),
@@ -245,57 +251,90 @@ class _StatusOf extends StatelessWidget {
   }
 }
 
-/// Dải KPI tháng: số cây đã duyệt + số duyệt hôm nay (mốc thưởng ở Đợt 4).
+/// Dải KPI tháng: số cây KPI đội đếm (chưa có đội thì số đã duyệt) + số duyệt hôm nay +
+/// mốc kế "Còn N cây tới mốc X" (quản lý thấy thêm tiền thưởng thêm và thưởng đội).
 class _KpiCard extends StatelessWidget {
-  const _KpiCard({required this.month, this.done, this.today});
+  const _KpiCard({required this.month, this.done, this.today, this.kpi});
 
   final int month;
   final int? done;
   final int? today;
+  final EpKpi? kpi;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (okFg, _) = OmniTone.success.of(context);
+    final k = kpi;
+    final next = k != null && k.hasTeam && !k.closed ? k.next : null;
+    final gross = k != null && k.hasTeam ? k.gross : null;
     return OmniCard(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'KPI đội · tháng $month',
+                      style: OmniType.caption.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: OmniSpacing.xs),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: done == null ? '—' : '$done',
+                            style: OmniType.moneyHero,
+                          ),
+                          TextSpan(
+                            text: ' cây',
+                            style: OmniType.bodySm.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if ((today ?? 0) > 0)
                 Text(
-                  'KPI đội · tháng $month',
-                  style: OmniType.caption.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  '▲ $today hôm nay',
+                  style: OmniType.bodyStrong.copyWith(color: okFg),
                 ),
-                const SizedBox(height: OmniSpacing.xs),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: done == null ? '—' : '$done',
-                        style: OmniType.moneyHero,
-                      ),
-                      TextSpan(
-                        text: ' cây',
-                        style: OmniType.bodySm.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            ],
           ),
-          if ((today ?? 0) > 0)
-            Text(
-              '▲ $today hôm nay',
-              style: OmniType.bodyStrong.copyWith(color: okFg),
+          if (next != null || gross != null) ...[
+            const SizedBox(height: OmniSpacing.sm),
+            Text.rich(
+              key: const ValueKey('ep-kpi-next'),
+              TextSpan(
+                style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
+                children: [
+                  if (next != null)
+                    TextSpan(text: 'Còn ${next.need} cây tới mốc ${next.at}'),
+                  if (next?.gain != null)
+                    TextSpan(
+                      text: '  +${Formatters.vnd(next!.gain)}',
+                      style: OmniType.bodyStrong.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                  if (next != null && gross != null) const TextSpan(text: '\n'),
+                  if (gross != null)
+                    TextSpan(text: 'Thưởng đội ${Formatters.vnd(gross)}'),
+                ],
+              ),
             ),
+          ],
         ],
       ),
     );

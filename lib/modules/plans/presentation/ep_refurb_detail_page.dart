@@ -166,6 +166,24 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     if (mounted && widget.done) context.pop();
   }
 
+  /// Khách báo lỗi do tân trang → trừ KPI đội đàn điện tháng này (customer_defect).
+  Future<void> _defect(EpRow row) async {
+    final note = await showOmniPrompt(
+      context: context,
+      title: 'Khách báo lỗi · ${row.name}',
+      message: 'Ghi vào KPI đội đàn điện tháng này.',
+      confirmLabel: 'Ghi lỗi',
+      hintText: 'Ví dụ: loa rè sau một tuần',
+      maxLength: 500,
+    );
+    if (note == null || note.trim().length < 2) return;
+    await _run(
+      () => _api.defect(row.id, note.trim()),
+      ok: 'Đã ghi lỗi khách báo vào KPI đội.',
+    );
+    ref.invalidate(epKpiProvider);
+  }
+
   void _go(List<EpRow> rows, int i) {
     if (i < 0 || i >= rows.length) return;
     _flushNote();
@@ -197,11 +215,18 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
               destructive: true,
               onTap: () => Navigator.of(menu).pop('reopen'),
             ),
+          if (manager && row.done)
+            OmniAnchoredMenuItem(
+              icon: LucideIcons.messageSquareWarning,
+              label: 'Khách báo lỗi',
+              onTap: () => Navigator.of(menu).pop('defect'),
+            ),
         ],
       ),
     );
     if (pick == 'gallery') await _photo(row, camera: false);
     if (pick == 'reopen') await _reopen(row);
+    if (pick == 'defect') await _defect(row);
   }
 
   @override

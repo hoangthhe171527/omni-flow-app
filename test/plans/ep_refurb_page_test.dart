@@ -82,6 +82,14 @@ void main() {
               ),
             ),
           ),
+          epKpiProvider.overrideWith(
+            (ref) async => const EpKpi(
+              teamName: 'Xử lí đàn điện',
+              trees: 9,
+              gross: 1000000,
+              next: EpNextTier(at: 12, need: 3, gain: 1500000),
+            ),
+          ),
           taskAccessProvider.overrideWithValue(
             TaskAccess.of(
               AccessPolicy({
@@ -105,7 +113,16 @@ void main() {
     tester,
   ) async {
     await pump(tester);
-    expect(find.text('7 cây', findRichText: true), findsOneWidget);
+    // Có đội KPI: số cây của KPI đội + mốc kế + thưởng đội (quản lý).
+    expect(find.text('9 cây', findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining('Còn 3 cây tới mốc 12', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Thưởng đội', findRichText: true),
+      findsOneWidget,
+    );
     expect(find.byType(OmniGroupRow), findsNWidgets(3));
     expect(find.text('Chờ duyệt'), findsWidgets);
 

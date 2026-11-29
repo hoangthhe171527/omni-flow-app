@@ -311,3 +311,50 @@ List<EpRow> filterEpRows(List<EpRow> rows, EpFilter filter, String query) {
     return hay.contains(q);
   }).toList();
 }
+
+/// Mốc kế của KPI đội: còn [need] cây tới mốc [at]; [gain] chỉ có với quản lý.
+class EpNextTier {
+  const EpNextTier({required this.at, required this.need, this.gain});
+
+  final int at;
+  final int need;
+  final int? gain;
+}
+
+/// Dải KPI (`GET /tasks/ep/kpi`): đội đàn điện trong KPI đội v2. Chưa đội nào tính cột
+/// "Đã duyệt" thì [teamName] null — màn giữ số đã duyệt của danh sách.
+class EpKpi {
+  const EpKpi({
+    this.teamName,
+    this.closed = false,
+    this.trees = 0,
+    this.gross,
+    this.next,
+  });
+
+  factory EpKpi.fromJson(Map<String, dynamic> j) {
+    final team = j['team'] is Map ? _map(j['team']) : null;
+    final next = j['next_tier'] is Map ? _map(j['next_tier']) : null;
+    return EpKpi(
+      teamName: team == null ? null : '${team['name'] ?? ''}',
+      closed: j['closed'] == true,
+      trees: _int(j['trees']),
+      gross: j['gross'] is num ? (j['gross'] as num).toInt() : null,
+      next: next == null
+          ? null
+          : EpNextTier(
+              at: _int(next['at']),
+              need: _int(next['need']),
+              gain: next['gain'] is num ? (next['gain'] as num).toInt() : null,
+            ),
+    );
+  }
+
+  final String? teamName;
+  final bool closed;
+  final int trees;
+  final int? gross;
+  final EpNextTier? next;
+
+  bool get hasTeam => teamName != null;
+}

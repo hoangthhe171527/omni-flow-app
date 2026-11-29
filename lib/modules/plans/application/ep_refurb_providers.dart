@@ -13,3 +13,9 @@ final epListProvider = FutureProvider.autoDispose.family<EpList, bool>((
   ref.watch(planRealtimeSignalProvider);
   return ref.watch(epRefurbApiProvider).list(done: done);
 });
+
+/// Dải KPI đội đàn điện; lỗi mạng thì màn giữ số đã duyệt của danh sách.
+final epKpiProvider = FutureProvider.autoDispose<EpKpi>((ref) {
+  ref.watch(planRealtimeSignalProvider);
+  return ref.watch(epRefurbApiProvider).kpi();
+});

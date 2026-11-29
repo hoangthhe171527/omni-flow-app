@@ -63,6 +63,21 @@ class EpRefurbApi {
     );
   }
 
+  /// `GET /tasks/ep/kpi` — dải KPI đội (tiền chỉ trả cho quản lý).
+  Future<EpKpi> kpi() async {
+    final res = await _client.get('/tasks/ep/kpi');
+    final data = res.raw['data'];
+    return EpKpi.fromJson(
+      data is Map ? data.cast<String, dynamic>() : const {},
+    );
+  }
+
+  /// Khách báo lỗi do tân trang → `customer_defect` trong KPI đội tháng này.
+  Future<void> defect(String taskId, String note) => _client.post(
+    '/tasks/${pathSegment(taskId)}/ep/defect',
+    body: {'note': note},
+  );
+
   Future<void> reopen(String taskId, String reason) => _client.post(
     '/tasks/${pathSegment(taskId)}/ep/reopen',
     body: {'reason': reason},
