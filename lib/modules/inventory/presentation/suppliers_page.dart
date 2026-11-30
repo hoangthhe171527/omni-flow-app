@@ -108,60 +108,86 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                   body: RefreshIndicator(
                     onRefresh: () =>
                         ref.refresh(supplierDetailsProvider.future),
-                    child: ListView(
+                    // Sliver (không phải `ListView(children:)`): hàng nhà cung
+                    // cấp chỉ dựng khi cuộn tới, danh sách dài không dựng hết.
+                    child: CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        4,
-                        16,
-                        perms.editSuppliers
-                            ? OmniFabLayer.listBottom(context, hasFab: true)
-                            : bottom,
-                      ),
-                      children: [
-                        if (debt) ...[
-                          // Khối tổng (spec §3.4): tổng nợ là số lớn, quá hạn /
-                          // trả dư là số phụ dưới đường kẻ.
-                          OmniTotalCard(
-                            key: const ValueKey('inv-sup-summary'),
-                            label: 'Tổng nợ',
-                            trailingLabel: open > 0 ? '$open lô còn nợ' : null,
-                            amount: InventoryFormat.yen(sum((s) => s.debtJpy)),
-                            stats: [
-                              OmniTotalStat(
-                                value: InventoryFormat.yen(late),
-                                label: 'Nợ quá hạn',
-                                warning: late > 0,
-                              ),
-                              if (prepaid > 0)
-                                OmniTotalStat(
-                                  value: InventoryFormat.yen(prepaid),
-                                  label: 'Trả dư',
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            4,
+                            16,
+                            perms.editSuppliers
+                                ? OmniFabLayer.listBottom(context, hasFab: true)
+                                : bottom,
+                          ),
+                          sliver: SliverMainAxisGroup(
+                            slivers: [
+                              if (debt)
+                                SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: OmniGroupSection.gap,
+                                    ),
+                                    // Khối tổng (spec §3.4): tổng nợ là số lớn,
+                                    // quá hạn / trả dư là số phụ dưới đường kẻ.
+                                    child: OmniTotalCard(
+                                      key: const ValueKey('inv-sup-summary'),
+                                      label: 'Tổng nợ',
+                                      trailingLabel: open > 0
+                                          ? '$open lô còn nợ'
+                                          : null,
+                                      amount: InventoryFormat.yen(
+                                        sum((s) => s.debtJpy),
+                                      ),
+                                      stats: [
+                                        OmniTotalStat(
+                                          value: InventoryFormat.yen(late),
+                                          label: 'Nợ quá hạn',
+                                          warning: late > 0,
+                                        ),
+                                        if (prepaid > 0)
+                                          OmniTotalStat(
+                                            value: InventoryFormat.yen(prepaid),
+                                            label: 'Trả dư',
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (rows.isEmpty)
+                                const SliverToBoxAdapter(
+                                  child: OmniGroupSection(
+                                    key: ValueKey('inv-sup-list'),
+                                    dividerIndent: 16,
+                                    children: [
+                                      InvMutedRow('Chưa có nhà cung cấp'),
+                                    ],
+                                  ),
+                                )
+                              else
+                                OmniSliverGroup(
+                                  key: const ValueKey('inv-sup-list'),
+                                  dividerIndent: 16,
+                                  itemCount: rows.length,
+                                  itemBuilder: (context, i) {
+                                    final s = rows[i];
+                                    return _SupplierRow(
+                                      key: ValueKey('inv-sup-${s.id}'),
+                                      supplier: s,
+                                      debt: debt,
+                                      onTap: () => context.pushNamed(
+                                        InventoryRoutes.supplier,
+                                        pathParameters: {'supplierId': s.id},
+                                      ),
+                                    );
+                                  },
                                 ),
                             ],
                           ),
-                          const SizedBox(height: OmniGroupSection.gap),
-                        ],
-                        OmniGroupSection(
-                          key: const ValueKey('inv-sup-list'),
-                          dividerIndent: 16,
-                          children: [
-                            if (rows.isEmpty)
-                              const InvMutedRow('Chưa có nhà cung cấp')
-                            else
-                              for (final s in rows)
-                                _SupplierRow(
-                                  key: ValueKey('inv-sup-${s.id}'),
-                                  supplier: s,
-                                  debt: debt,
-                                  onTap: () => context.pushNamed(
-                                    InventoryRoutes.supplier,
-                                    pathParameters: {'supplierId': s.id},
-                                  ),
-                                ),
-                          ],
                         ),
                       ],
                     ),

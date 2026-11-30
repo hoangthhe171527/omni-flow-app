@@ -615,6 +615,30 @@ void main() {
       expect(find.text('Đồng Nai · Trong nước'), findsOneWidget);
     });
 
+    testWidgets('300 nhà cung cấp: chỉ dựng hàng đang thấy (sliver)', (
+      t,
+    ) async {
+      phone(t);
+      final api = FakeInventoryApi(
+        supplierDetails: [
+          for (var i = 0; i < 300; i++)
+            SupplierDetail(id: 's$i', code: 'NCC$i', name: 'Nhà $i'),
+        ],
+      );
+      await t.pumpWidget(app(api, allNew, const SuppliersPage()));
+      await t.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('inv-sup-list')), findsOneWidget);
+      expect(find.byKey(const ValueKey('inv-sup-s0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('inv-sup-s299')), findsNothing);
+      final built = find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('inv-sup-s'),
+      );
+      expect(built.evaluate().length, lessThan(40));
+    });
+
     testWidgets('không quyền thanh toán lô: không số nợ', (t) async {
       phone(t);
       const noDebt = SupplierDetail(id: 's1', code: 'Epco', name: 'Epco');

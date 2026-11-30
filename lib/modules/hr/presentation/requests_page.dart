@@ -5,8 +5,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
+import '../application/hr_actions.dart';
 import '../application/hr_providers.dart';
-import '../data/hr_api.dart';
 import '../domain/hr_format.dart';
 import '../domain/hr_models.dart';
 import '../routes.dart';
@@ -163,8 +163,7 @@ class _RequestsPageState extends ConsumerState<RequestsPage> {
     );
     if (!sure || !mounted) return;
     try {
-      await ref.read(hrApiProvider).cancelRequest(r.id);
-      ref.invalidate(hrMyRequestsProvider);
+      await ref.read(hrActionsProvider).cancelRequest(r.id);
       if (mounted) hrToast(context, 'Đã huỷ đơn');
     } on AppException catch (e) {
       if (mounted) hrToast(context, e.message);
