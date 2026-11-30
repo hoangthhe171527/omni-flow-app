@@ -2,6 +2,10 @@
   "success": true,
   "data": {
     "period": "2026-11",
+    "teams": [
+      {"id": "019a0000-0000-7000-8000-0000000000t1", "name": "Đội đàn điện"},
+      {"id": "019a0000-0000-7000-8000-0000000000t2", "name": "Tổ kho"}
+    ],
     "items": [
       {
         "plan_id": "019a0000-0000-7000-8000-0000000000p1",
@@ -12,6 +16,7 @@
         },
         "title": "Bán hàng – nhân viên",
         "closed": false,
+        "closed_at": null,
         "goals": [
           {
             "metric": "sales.revenue",
@@ -29,6 +34,7 @@
           }
         ],
         "score": 96.9,
+        "rank": null,
         "reward": {
           "enabled": true,
           "mode": "percent",
@@ -60,6 +66,7 @@
         },
         "title": null,
         "closed": false,
+        "closed_at": null,
         "goals": [
           {
             "metric": "work.trees_approved",
@@ -70,6 +77,16 @@
           }
         ],
         "score": 86,
+        "rank": {
+          "position": 2,
+          "size": 4,
+          "board": [
+            {"position": 1, "score": 112.5, "me": false, "name": null},
+            {"position": 2, "score": 98.4, "me": true, "name": null},
+            {"position": 3, "score": 71, "me": false, "name": null},
+            {"position": 3, "score": 71, "me": false, "name": null}
+          ]
+        },
         "reward": {
           "enabled": true,
           "mode": "tiers",

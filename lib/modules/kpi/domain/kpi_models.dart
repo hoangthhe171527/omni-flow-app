@@ -239,9 +239,11 @@ class KpiItem {
     required this.reward,
     this.title,
     this.closed = false,
+    this.closedAt,
     this.deducted = 0,
     this.pool = 0,
     this.mine,
+    this.rank,
   });
 
   factory KpiItem.fromJson(Map<String, dynamic> j) {
@@ -251,12 +253,14 @@ class KpiItem {
       subject: KpiSubject.fromJson(_m(j['subject'])),
       title: _s(j['title']),
       closed: _b(j['closed']),
+      closedAt: _t(j['closed_at']),
       goals: [for (final g in _l(j['goals'])) KpiGoal.fromJson(g)],
       score: _d(j['score']),
       reward: KpiReward.fromJson(reward),
       deducted: _i(j['deducted']),
       pool: _i(j['pool']),
       mine: KpiMine.fromJson(j['mine']),
+      rank: KpiRank.fromJson(j['rank']),
     );
   }
 
@@ -264,6 +268,9 @@ class KpiItem {
   final KpiSubject subject;
   final String? title;
   final bool closed;
+
+  /// Lúc chốt kỳ (`closed_at`); null khi chưa chốt hoặc API cũ.
+  final DateTime? closedAt;
   final List<KpiGoal> goals;
   final double score;
   final KpiReward reward;
@@ -273,22 +280,50 @@ class KpiItem {
   /// Null khi chỉ tiêu đội tắt `show.mine` hoặc tôi không có phần.
   final KpiMine? mine;
 
+  /// Hạng của tôi trong đội; null với chỉ tiêu cá nhân, chỉ số đo theo đội
+  /// (không biết ai làm), bản chốt cũ, hoặc API cũ → màn ẩn khối hạng.
+  final KpiRank? rank;
+
   bool get isTeam => subject.isTeam;
+}
+
+/// Một đội tôi đang thuộc (`/kpi/my` → `teams`, đội chính đầu).
+@immutable
+class KpiTeamRef {
+  const KpiTeamRef({required this.id, this.name = ''});
+
+  factory KpiTeamRef.fromJson(Map<String, dynamic> j) =>
+      KpiTeamRef(id: _s(j['id']) ?? '', name: _s(j['name']) ?? '');
+
+  final String id;
+  final String name;
 }
 
 /// `GET /kpi/my?period=`.
 @immutable
 class KpiMy {
-  const KpiMy({required this.period, required this.items});
+  const KpiMy({
+    required this.period,
+    required this.items,
+    this.teams = const [],
+  });
 
   factory KpiMy.fromJson(Map<String, dynamic> j, String fallbackPeriod) =>
       KpiMy(
         period: _s(j['period']) ?? fallbackPeriod,
         items: [for (final i in _l(j['items'])) KpiItem.fromJson(i)],
+        teams: [
+          for (final t in _l(j['teams']))
+            if (_s(t['id']) != null) KpiTeamRef.fromJson(t),
+        ],
       );
 
   final String period;
   final List<KpiItem> items;
+
+  /// MỌI đội tôi đang thuộc, kể cả đội chưa giao chỉ tiêu kỳ này. Rỗng với
+  /// API cũ.
+  final List<KpiTeamRef> teams;
 
   /// Chỉ tiêu dẫn đầu màn: chỉ tiêu cá nhân trước, không có thì đội đầu tiên.
   KpiItem? get primary {
@@ -299,13 +334,31 @@ class KpiMy {
   }
 
   /// Chỉ tiêu đội (trừ chỉ tiêu dẫn đầu).
-  List<KpiItem> get teams => [
+  List<KpiItem> get teamItems => [
     for (final i in items)
       if (i.isTeam && !identical(i, primary)) i,
   ];
 
+  /// Đội tôi thuộc mà kỳ này chưa có chỉ tiêu đội.
+  List<KpiTeamRef> get teamsWithoutPlan => [
+    for (final t in teams)
+      if (!items.any((i) => i.isTeam && i.subject.id == t.id)) t,
+  ];
+
   /// Cả kỳ đã chốt (mọi chỉ tiêu có tôi đều đã chốt).
   bool get closed => items.isNotEmpty && items.every((i) => i.closed);
+
+  /// Lúc chốt muộn nhất của kỳ (khi cả kỳ đã chốt); null nếu chưa chốt hoặc
+  /// API không trả `closed_at`.
+  DateTime? get closedAt {
+    if (!closed) return null;
+    DateTime? last;
+    for (final i in items) {
+      final at = i.closedAt;
+      if (at != null && (last == null || at.isAfter(last))) last = at;
+    }
+    return last;
+  }
 }
 
 /// Một dòng của bảng kỳ (`GET /kpi/overview`).
@@ -664,11 +717,54 @@ class KpiAdjustResult {
   final String? routedFrom;
 }
 
-/// Một người trong xếp hạng ẩn danh "Đội của tôi".
+/// Một người trong bảng hạng của đội (`rank.board`). Tên người khác chỉ có
+/// khi chỉ tiêu bật `show.rank_names` (K0 §8: mặc định ẩn).
 @immutable
 class KpiRankRow {
-  const KpiRankRow({required this.score, required this.me});
+  const KpiRankRow({
+    required this.position,
+    required this.score,
+    required this.me,
+    this.name,
+  });
 
+  factory KpiRankRow.fromJson(Map<String, dynamic> j) => KpiRankRow(
+    position: _i(j['position']),
+    score: _d(j['score']),
+    me: _b(j['me']),
+    name: _s(j['name']),
+  );
+
+  /// Hạng kiểu thi đấu: bằng điểm thì cùng hạng (1, 1, 3).
+  final int position;
+
+  /// % phần góp có trọng số.
   final double score;
   final bool me;
+  final String? name;
+}
+
+/// Hạng của tôi trong chỉ tiêu đội (`/kpi/my` → `rank`).
+@immutable
+class KpiRank {
+  const KpiRank({required this.size, required this.board, this.position});
+
+  /// Null khi `rank` null / sai kiểu / bảng rỗng — màn ẩn khối hạng.
+  static KpiRank? fromJson(Object? v) {
+    if (v is! Map) return null;
+    final j = v.cast<String, dynamic>();
+    final board = [for (final r in _l(j['board'])) KpiRankRow.fromJson(r)];
+    if (board.isEmpty) return null;
+    final size = _i(j['size']);
+    return KpiRank(
+      position: _iOrNull(j['position']),
+      size: size > 0 ? size : board.length,
+      board: board,
+    );
+  }
+
+  /// Hạng của tôi; null khi tôi không có phần góp.
+  final int? position;
+  final int size;
+  final List<KpiRankRow> board;
 }

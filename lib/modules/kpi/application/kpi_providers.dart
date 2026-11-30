@@ -88,37 +88,3 @@ final kpiEvidenceProvider = FutureProvider.autoDispose
     .family<KpiEvidence, String>(
       (ref, id) => ref.watch(kpiApiProvider).entries(id),
     );
-
-/// Xếp hạng ẩn danh trong đội (quyết định K0 §8: chỉ thấy "Bạn"): % hoàn
-/// thành của chỉ tiêu cá nhân của từng người trong đội, cao xuống thấp.
-///
-/// `/kpi/my` không trả số của người khác, nên hạng chỉ có khi phiên đọc được
-/// bảng kỳ (`kpi.read`) và người của đội (`/kpi/plans/{id}` → `members`).
-/// Thiếu một trong hai, hoặc đội chưa đủ hai người có chỉ tiêu → null (màn ẩn
-/// phần hạng, không báo lỗi).
-final kpiRankProvider = FutureProvider.autoDispose
-    .family<List<KpiRankRow>?, ({String period, String teamPlanId})>((
-      ref,
-      key,
-    ) async {
-      if (!ref.watch(kpiAccessProvider).read) return null;
-      final me = ref.watch(sessionProvider.select((s) => s.membershipId));
-      if (me == null) return null;
-      try {
-        final overview = await ref.watch(
-          kpiOverviewProvider(key.period).future,
-        );
-        final team = await ref.watch(kpiPlanProvider(key.teamPlanId).future);
-        if (overview == null) return null;
-        final members = team.memberIds.toSet();
-        final rows = [
-          for (final r in overview.rows)
-            if (!r.subject.isTeam && members.contains(r.subject.id))
-              KpiRankRow(score: r.score, me: r.subject.id == me),
-        ]..sort((a, b) => b.score.compareTo(a.score));
-        if (rows.length < 2 || !rows.any((r) => r.me)) return null;
-        return rows;
-      } catch (_) {
-        return null;
-      }
-    });

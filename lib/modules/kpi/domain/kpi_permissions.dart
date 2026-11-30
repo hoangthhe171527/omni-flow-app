@@ -15,10 +15,11 @@ abstract final class KpiPermissions {
 
   static const all = [self, read, readAll, manage, close];
 
-  /// `/kpi/my`, `/kpi/metrics` (middleware `$any` của API).
+  /// `/kpi/my`, `/kpi/metrics`; và `/kpi/plans/{id}`, `/entries` của chỉ
+  /// tiêu có mình (chủ chỉ tiêu / thành viên đội với `kpi.self`, API #161).
   static const anyView = all;
 
-  /// `/kpi/overview`, `/kpi/plans/{id}`, `/entries` (middleware `$read`).
+  /// `/kpi/overview`, chỉ tiêu của người / đội mình quản lý.
   static const team = [read, readAll, manage, close];
 }
 
@@ -50,10 +51,10 @@ class KpiAccess {
     );
   }
 
-  /// KPI của tôi, thẻ trang chủ.
+  /// KPI của tôi, thẻ trang chủ, bằng chứng của chỉ tiêu có mình.
   final bool self;
 
-  /// Bảng kỳ của đội mình, chi tiết chỉ tiêu, bằng chứng.
+  /// Bảng kỳ của đội mình quản lý, Trưởng đội.
   final bool read;
 
   /// Ghi / hoàn tác thưởng, phạt.

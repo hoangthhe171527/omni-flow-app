@@ -16,7 +16,8 @@ import 'widgets/kpi_ui.dart';
 /// Màn **Bằng chứng** (artifact K0 màn 2): mỗi số có nguồn. Khối đầu: đã
 /// tính bao nhiêu dòng, % và giá trị so với chỉ tiêu; thanh chọn Tất cả /
 /// Cộng / Đảo; dòng sổ theo ngày (dòng đảo đỏ, nhãn "Đảo"). Chạm dòng có
-/// nguồn là việc / đơn → mở chi tiết việc / đơn.
+/// nguồn là việc / đơn → mở chi tiết việc / đơn. Mở cho mọi quyền xem KPI:
+/// `kpi.self` đọc chỉ tiêu của chính mình / đội mình (API #161).
 class KpiEvidencePage extends ConsumerStatefulWidget {
   const KpiEvidencePage({super.key, required this.planId, this.metric});
 
@@ -65,10 +66,12 @@ class _KpiEvidencePageState extends ConsumerState<KpiEvidencePage> {
             final List<Widget> children;
             if (error != null && !plan.isLoading && !refs.isLoading) {
               children = [
+                // Chủ chỉ tiêu / thành viên đội với `kpi.self` đọc được
+                // (API #161) — 403 ở đây là bị từ chối thật (chỉ tiêu của
+                // người khác), không phải "thiếu kpi.read".
                 if (kpiIsDenied(error))
                   const KpiDeniedState(
                     title: 'Bạn chưa có quyền xem bằng chứng',
-                    message: 'Bằng chứng cần quyền xem KPI của đội.',
                   )
                 else
                   KpiErrorState(

@@ -305,10 +305,23 @@ class _KpiCard extends StatelessWidget {
                   ],
                 ),
               ),
+              // ▲ bằng icon (Be Vietnam Pro không có glyph U+25B2), như K6.
               if ((today ?? 0) > 0)
-                Text(
-                  '▲ $today hôm nay',
-                  style: OmniType.bodyStrong.copyWith(color: okFg),
+                Row(
+                  key: const ValueKey('ep-kpi-today'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      LucideIcons.triangle,
+                      size: OmniIconSize.xs,
+                      color: okFg,
+                    ),
+                    const SizedBox(width: OmniSpacing.xxs),
+                    Text(
+                      '$today hôm nay',
+                      style: OmniType.bodyStrong.copyWith(color: okFg),
+                    ),
+                  ],
                 ),
             ],
           ),

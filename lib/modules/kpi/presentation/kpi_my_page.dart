@@ -13,9 +13,10 @@ import '../routes.dart';
 import 'widgets/kpi_ui.dart';
 
 /// Màn **KPI của tôi** (artifact K0 `kpi-app.html` màn 1): tháng + "Tạm
-/// tính", vòng % tổng + thưởng dự kiến + mốc kế, từng mục tiêu (chạm → bằng
-/// chứng), đội của tôi với xếp hạng ẩn danh; người đọc được bảng kỳ thấy
-/// thêm các đội (→ Trưởng đội).
+/// tính" / "Đã chốt dd/mm", vòng % tổng + thưởng dự kiến + mốc kế, từng mục
+/// tiêu (chạm → bằng chứng), mọi đội của tôi (`teams`, đội chính đầu) với bảng
+/// hạng ẩn danh từ `/kpi/my` → `rank` ("Bạn" nổi bật; null thì ẩn); người đọc
+/// được bảng kỳ thấy thêm các đội (→ Trưởng đội).
 class KpiMyPage extends ConsumerStatefulWidget {
   const KpiMyPage({super.key, this.initialPeriod});
 
@@ -28,11 +29,17 @@ class KpiMyPage extends ConsumerStatefulWidget {
 class _KpiMyPageState extends ConsumerState<KpiMyPage> {
   String? _period;
 
+  @override
+  void didUpdateWidget(KpiMyPage old) {
+    super.didUpdateWidget(old);
+    // Mở lại từ thông báo thưởng / phạt với kỳ khác → theo kỳ mới.
+    if (old.initialPeriod != widget.initialPeriod) _period = null;
+  }
+
   Future<void> _refresh(String period) async {
     ref
       ..invalidate(kpiMyProvider(period))
-      ..invalidate(kpiOverviewProvider(period))
-      ..invalidate(kpiRankProvider);
+      ..invalidate(kpiOverviewProvider(period));
     await ref.read(kpiMyProvider(period).future).then((_) {}, onError: (_) {});
   }
 
@@ -46,6 +53,7 @@ class _KpiMyPageState extends ConsumerState<KpiMyPage> {
       AsyncData(:final value) when value != null => kpiPeriodBadge(
         closed: value.closed,
         empty: value.items.isEmpty,
+        at: value.closedAt == null ? null : KpiFormat.dayMonth(value.closedAt!),
       ),
       _ => null,
     };
@@ -136,18 +144,43 @@ class _KpiMyPageState extends ConsumerState<KpiMyPage> {
         ),
     ];
 
+    // Mọi đội của tôi theo thứ tự API (đội chính đầu): đội có chỉ tiêu →
+    // mục tiêu + hạng + phần của tôi; đội chưa giao → một dòng. Chỉ tiêu đội
+    // không nằm trong `teams` (API cũ) đi sau.
+    final teamItems = my.teamItems;
+    final byTeam = {for (final i in teamItems) i.subject.id: i};
+    final shown = <String>{};
+    final teamSections = <Widget>[];
+    for (final t in my.teams) {
+      final item = byTeam[t.id];
+      if (item != null) {
+        if (shown.add(item.planId)) {
+          teamSections.add(_TeamSection(item: item, goals: goals(item)));
+        }
+      } else if (!(lead.isTeam && lead.subject.id == t.id)) {
+        teamSections.add(_TeamWithoutPlan(team: t));
+      }
+    }
+    for (final item in teamItems) {
+      if (shown.add(item.planId)) {
+        teamSections.add(_TeamSection(item: item, goals: goals(item)));
+      }
+    }
+
     return [
       _Hero(item: lead),
       const SizedBox(height: OmniSpacing.lg),
       OmniGroupSection(
         title: 'Mục tiêu',
-        trailingTitle: _Count('${lead.goals.length}'),
+        trailingTitle: lead.rank?.position == null
+            ? _Count('${lead.goals.length}')
+            : _Count('Hạng ${lead.rank!.position}/${lead.rank!.size}'),
         dividerIndent: OmniSpacing.lg,
-        children: goals(lead),
+        children: [...goals(lead), ?_rankBoard(lead.rank)],
       ),
-      for (final team in my.teams) ...[
+      for (final section in teamSections) ...[
         const SizedBox(height: OmniSpacing.lg),
-        _TeamSection(item: team, period: period, goals: goals(team)),
+        section,
       ],
       if (overview != null && overview.teams.isNotEmpty) ...[
         const SizedBox(height: OmniSpacing.lg),
@@ -277,46 +310,39 @@ class _Hero extends StatelessWidget {
   }
 }
 
-/// Chỉ tiêu của một đội tôi thuộc: mục tiêu đội, xếp hạng ẩn danh, phần của
-/// tôi.
-class _TeamSection extends ConsumerWidget {
-  const _TeamSection({
-    required this.item,
-    required this.period,
-    required this.goals,
-  });
+/// Bảng hạng ẩn danh của một chỉ tiêu đội (null → không vẽ).
+Widget? _rankBoard(KpiRank? rank) => rank == null
+    ? null
+    : Padding(
+        key: const ValueKey('kpi-rank-board'),
+        padding: const EdgeInsets.symmetric(vertical: OmniSpacing.xs),
+        child: Column(
+          children: [for (final r in rank.board) KpiRankTile(row: r)],
+        ),
+      );
+
+/// Chỉ tiêu của một đội tôi thuộc: mục tiêu đội, bảng hạng, phần của tôi.
+class _TeamSection extends StatelessWidget {
+  const _TeamSection({required this.item, required this.goals});
 
   final KpiItem item;
-  final String period;
   final List<Widget> goals;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final rank = ref
-        .watch(kpiRankProvider((period: period, teamPlanId: item.planId)))
-        .valueOrNull;
-    final myRank = rank == null ? null : rank.indexWhere((r) => r.me) + 1;
+    final rank = item.rank;
     final mine = item.mine;
     return OmniGroupSection(
       key: ValueKey('kpi-team-section-${item.planId}'),
       title: item.subject.name.isEmpty ? 'Đội của tôi' : item.subject.name,
-      trailingTitle: myRank == null
+      trailingTitle: rank?.position == null
           ? null
-          : _Count('Hạng $myRank/${rank!.length}'),
+          : _Count('Hạng ${rank!.position}/${rank.size}'),
       dividerIndent: OmniSpacing.lg,
       children: [
         ...goals,
-        if (rank != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: OmniSpacing.xs),
-            child: Column(
-              children: [
-                for (var i = 0; i < rank.length; i++)
-                  KpiRankTile(rank: i + 1, row: rank[i]),
-              ],
-            ),
-          ),
+        ?_rankBoard(rank),
         if (mine != null && mine.amount > 0)
           OmniGroupRow(
             title: item.closed
@@ -330,6 +356,25 @@ class _TeamSection extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// Đội tôi thuộc nhưng kỳ này chưa có chỉ tiêu đội: tên đội + "Chưa giao".
+class _TeamWithoutPlan extends StatelessWidget {
+  const _TeamWithoutPlan({required this.team});
+
+  final KpiTeamRef team;
+
+  @override
+  Widget build(BuildContext context) => OmniGroupSection(
+    key: ValueKey('kpi-team-noplan-${team.id}'),
+    children: [
+      OmniGroupRow(
+        icon: LucideIcons.users,
+        title: team.name.isEmpty ? 'Đội của tôi' : team.name,
+        trailing: const OmniStatusLabel(label: 'Chưa giao'),
+      ),
+    ],
+  );
 }
 
 /// Chưa có chỉ tiêu: một câu + nút xem tháng trước.

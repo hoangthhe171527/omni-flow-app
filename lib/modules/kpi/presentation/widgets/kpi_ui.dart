@@ -464,10 +464,10 @@ class KpiGoalTile extends StatelessWidget {
 }
 
 /// Một hàng xếp hạng ẩn danh: hạng · "Thành viên" / "Bạn" · thanh · %.
+/// Hàng của tôi nền nhấn nhạt (như hàng `accent` của OmniGroup), chữ đậm.
 class KpiRankTile extends StatelessWidget {
-  const KpiRankTile({super.key, required this.rank, required this.row});
+  const KpiRankTile({super.key, required this.row});
 
-  final int rank;
   final KpiRankRow row;
 
   @override
@@ -478,11 +478,15 @@ class KpiRankTile extends StatelessWidget {
       color: row.me ? scheme.onSurface : scheme.onSurfaceVariant,
       fontFeatures: OmniType.tabular,
     );
-    final name = row.me ? 'Bạn' : 'Thành viên';
+    // Tên người khác chỉ khi chỉ tiêu bật `show.rank_names` (API gửi `name`).
+    final name = row.me ? 'Bạn' : (row.name ?? 'Thành viên');
+    final rank = row.position;
     return Semantics(
       label: 'Hạng $rank, $name, ${KpiFormat.pct(row.score)}',
       excludeSemantics: true,
-      child: Padding(
+      child: Container(
+        key: row.me ? const ValueKey('kpi-rank-me') : null,
+        color: row.me ? scheme.primary.withValues(alpha: .10) : null,
         padding: const EdgeInsets.symmetric(
           horizontal: OmniSpacing.lg,
           vertical: OmniSpacing.sm,

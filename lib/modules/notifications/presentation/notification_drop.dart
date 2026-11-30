@@ -126,6 +126,7 @@ class _NotificationDropState extends ConsumerState<_NotificationDrop> {
     final hr = PushIntent.hrFromInApp(
       wireType: n.wireType,
       entityId: n.entityId,
+      metadata: n.metadata,
     );
     if (hr != null) {
       ref.read(pushIntentProvider.notifier).state = hr;
