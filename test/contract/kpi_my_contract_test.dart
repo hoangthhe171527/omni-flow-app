@@ -24,8 +24,10 @@ void main() {
       'subject',
       'title',
       'closed',
+      'closed_at',
       'goals',
       'score',
+      'rank',
       'reward',
       'deducted',
       'pool',
@@ -74,7 +76,7 @@ void main() {
     expect(me.reward.nextTier?.gain, 1500000);
     expect(me.mine?.amount, 6500000);
 
-    final team = my.teams.single;
+    final team = my.teamItems.single;
     expect(team.subject.name, 'Đội đàn điện');
     expect(team.reward.byPercent, isFalse);
     expect(team.reward.tiers.map((t) => t.at), [30, 40, 50]);
@@ -82,6 +84,39 @@ void main() {
     expect(team.pool, 5600000);
     expect(team.mine?.workdays, 26);
     expect(my.closed, isFalse);
+    expect(my.closedAt, isNull);
+
+    // K5b (API #161): hạng trong đội, mọi đội của tôi.
+    expect(me.rank, isNull);
+    final rank = team.rank!;
+    expect(rank.position, 2);
+    expect(rank.size, 4);
+    expect(rank.board.map((r) => r.position), [1, 2, 3, 3]);
+    expect(rank.board.where((r) => r.me).single.score, closeTo(98.4, .001));
+    expect(rank.board.every((r) => r.name == null), isTrue);
+    expect(my.teams.map((t) => t.name), ['Đội đàn điện', 'Tổ kho']);
+    expect(my.teamsWithoutPlan.map((t) => t.name), ['Tổ kho']);
+  });
+
+  test('kỳ đã chốt: closed_at → lúc chốt của kỳ', () {
+    final my = KpiMy.fromJson({
+      'items': [
+        {
+          'plan_id': 'a',
+          'subject': {'type': 'person', 'id': 'm'},
+          'closed': true,
+          'closed_at': '2026-12-01T01:00:00Z',
+        },
+        {
+          'plan_id': 'b',
+          'subject': {'type': 'team', 'id': 't'},
+          'closed': true,
+          'closed_at': '2026-12-02T03:00:00Z',
+        },
+      ],
+    }, '2026-11');
+    expect(my.closed, isTrue);
+    expect(my.closedAt, DateTime.utc(2026, 12, 2, 3));
   });
 
   test('khoá thiếu / null không làm vỡ (API cũ, show.mine tắt)', () {
@@ -99,6 +134,9 @@ void main() {
     expect(my.period, '2026-10');
     expect(my.items.single.mine, isNull);
     expect(my.items.single.reward.tiers, isEmpty);
+    expect(my.items.single.rank, isNull);
+    expect(my.items.single.closedAt, isNull);
+    expect(my.teams, isEmpty);
     expect(my.primary?.planId, 'p');
   });
 }

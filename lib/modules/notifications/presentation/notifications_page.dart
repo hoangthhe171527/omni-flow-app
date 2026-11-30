@@ -224,6 +224,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     final hr = PushIntent.hrFromInApp(
       wireType: notification.wireType,
       entityId: notification.entityId,
+      metadata: notification.metadata,
     );
     if (hr != null) {
       ref.read(pushIntentProvider.notifier).state = hr;
@@ -455,6 +456,7 @@ OmniHue? notificationHue(AppNotification n) {
   final wire = (n.wireType ?? n.kind.wire).toUpperCase();
   if (_attendanceWires.contains(wire)) return OmniHue.orange;
   if (wire == 'PAYSLIP_PUBLISHED' ||
+      wire == 'KPI_ADJUSTMENT' ||
       wire.contains('ORDER') ||
       wire.contains('PAYMENT') ||
       wire.contains('INVOICE') ||
@@ -485,6 +487,7 @@ IconData _iconFor(AppNotification n) {
   final wire = (n.wireType ?? '').toUpperCase();
   if (_attendanceWires.contains(wire)) return LucideIcons.clock;
   if (wire == 'PAYSLIP_PUBLISHED') return LucideIcons.wallet;
+  if (wire == 'KPI_ADJUSTMENT') return LucideIcons.target;
   return _iconForKind(n.kind);
 }
 

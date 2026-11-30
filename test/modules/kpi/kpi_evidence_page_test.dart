@@ -34,7 +34,25 @@ void main() {
     expect(rich('−8.900.000'), findsWidgets);
   });
 
-  testWidgets('403 ở bằng chứng → không quyền', (t) async {
+  testWidgets('chỉ kpi.self: mở được bằng chứng của chỉ tiêu của mình', (
+    t,
+  ) async {
+    // API #161: chủ chỉ tiêu đọc `/entries` bằng kpi.self — không còn 403.
+    phone(t);
+    await t.pumpWidget(
+      kpiApp(
+        home: KpiEvidencePage(planId: plan(), metric: 'sales.revenue'),
+        perms: const {'kpi.self'},
+      ),
+    );
+    await settle(t);
+
+    expect(t.takeException(), isNull);
+    expect(find.text('Đã tính · 14 dòng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('kpi-denied')), findsNothing);
+  });
+
+  testWidgets('403 thật (chỉ tiêu người khác) → không quyền', (t) async {
     phone(t);
     await t.pumpWidget(
       kpiApp(

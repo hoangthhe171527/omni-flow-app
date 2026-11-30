@@ -12,6 +12,7 @@ import '../demo_seed.dart';
 
 const _salesTeam = 'team-ban-hang';
 const _pianoTeam = 'team-dan-dien';
+const _careTeam = 'team-cskh';
 
 const _salesMembers = [
   demoMembershipId,
@@ -77,18 +78,29 @@ String _shift(String ym, int delta) {
   return _ym(DateTime(int.parse(p[0]), int.parse(p[1]) + delta));
 }
 
-/// Giờ VN `dd`, `HH:mm` của tháng [ym] → ISO UTC.
-String _at(String ym, int day, String hm) {
+/// Giờ VN `dd`, `HH:mm` của tháng [ym] → ISO UTC, KHÔNG bao giờ ở tương lai.
+///
+/// Số liệu mẫu viết cho cả tháng (ngày 28, 26…). Ở tháng đang chạy, ngày được
+/// co theo hôm nay (`dd × hôm nay / 31`, giữ thứ tự) rồi chặn ≤ bây giờ —
+/// để ngày 01/12 không hiện dòng sổ "28/12" (K6 follow-up). [now] để test ghim.
+String _at(String ym, int day, String hm, [DateTime? now]) {
   final p = ym.split('-');
   final t = hm.split(':');
-  return DateTime.utc(
-    int.parse(p[0]),
-    int.parse(p[1]),
-    day,
-    int.parse(t[0]) - 7,
-    int.parse(t[1]),
-  ).toIso8601String();
+  final vnNow = VnTime.now(now);
+  final y = int.parse(p[0]), m = int.parse(p[1]);
+  final current = y == vnNow.year && m == vnNow.month;
+  final d = current ? ((day * vnNow.day) / 31).ceil().clamp(1, vnNow.day) : day;
+  final at = DateTime.utc(y, m, d, int.parse(t[0]) - 7, int.parse(t[1]));
+  final cap = (now ?? DateTime.now()).toUtc();
+  // Cùng ngày mà giờ chưa tới: lùi về trước bây giờ, ngày lớn hơn vẫn mới hơn.
+  return (at.isAfter(cap) ? cap.subtract(Duration(minutes: 32 - day)) : at)
+      .toIso8601String();
 }
+
+/// Mốc của dữ liệu mẫu với giờ ghim [now] — cho bài kiểm "không ngày tương
+/// lai".
+String kpiDemoAt(String ym, int day, String hm, DateTime now) =>
+    _at(ym, day, hm, now);
 
 double _round2(double v) => (v * 100).round() / 100;
 
@@ -142,6 +154,7 @@ class _KpiDemoStore {
       },
       'title': 'Bán hàng – nhân viên',
       'closed': closed(period),
+      'closed_at': closed(period) ? _at(month, 1, '08:00') : null,
       'goals': [
         {
           'metric': 'sales.revenue',
@@ -159,6 +172,7 @@ class _KpiDemoStore {
         },
       ],
       'score': score,
+      'rank': null,
       'reward': {
         'enabled': true,
         'mode': 'percent',
@@ -189,6 +203,7 @@ class _KpiDemoStore {
       'subject': {'type': 'team', 'id': _salesTeam, 'name': 'Đội Bán hàng'},
       'title': 'Bán hàng – đội',
       'closed': closed(period),
+      'closed_at': closed(period) ? _at(month, 1, '08:00') : null,
       'goals': [
         {
           'metric': 'sales.revenue',
@@ -199,6 +214,7 @@ class _KpiDemoStore {
         },
       ],
       'score': pct,
+      'rank': _rank(period),
       'reward': {
         'enabled': false,
         'mode': 'percent',
@@ -214,8 +230,40 @@ class _KpiDemoStore {
     };
   }
 
+  /// Hạng ẩn danh trong đội Bán hàng (`KpiOverviewService::rank`): cao xuống
+  /// thấp, bằng điểm cùng hạng, `name` null (chỉ tiêu không bật `rank_names`).
+  Map<String, dynamic> _rank(String period) {
+    final rows = [
+      for (var i = 0; i < _salesMembers.length; i++)
+        (
+          me: i == 0,
+          score: period == month ? _salesScores[i] : _salesScores[i] - 4,
+        ),
+    ]..sort((a, b) => b.score.compareTo(a.score));
+    final board = <Map<String, dynamic>>[];
+    int? mine;
+    for (var i = 0; i < rows.length; i++) {
+      final same = i > 0 && rows[i].score == rows[i - 1].score;
+      final position = same ? board[i - 1]['position'] as int : i + 1;
+      if (rows[i].me) mine = position;
+      board.add({
+        'position': position,
+        'score': rows[i].score,
+        'me': rows[i].me,
+        'name': null,
+      });
+    }
+    return {'position': mine, 'size': board.length, 'board': board};
+  }
+
   Map<String, dynamic> my(String period) => {
     'period': period,
+    // Người demo thuộc hai đội: Bán hàng (có chỉ tiêu) và Chăm sóc khách
+    // (kỳ này chưa giao chỉ tiêu đội).
+    'teams': const [
+      {'id': _salesTeam, 'name': 'Đội Bán hàng'},
+      {'id': _careTeam, 'name': 'Đội Chăm sóc khách'},
+    ],
     'items': has(period) ? [_mePlan(period), _salesPlan(period)] : const [],
   };
 

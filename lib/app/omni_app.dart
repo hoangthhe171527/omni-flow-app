@@ -16,6 +16,7 @@ import '../modules/chat/chat.dart';
 import '../modules/customers/application/customers_providers.dart';
 import '../modules/hr/routes.dart';
 import '../modules/inbox/inbox_routes.dart';
+import '../modules/kpi/routes.dart';
 import '../modules/notifications/application/notifications_providers.dart';
 import '../modules/notifications/application/push_notifications.dart';
 import '../modules/notifications/presentation/notification_drop.dart';
@@ -242,35 +243,47 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
   /// Thông báo Nhân sự mở đúng màn (nhan-su-kpi/00 §9). Màn là branch của
   /// shell nên dùng `goNamed`; id thiếu thì mở danh sách.
   void _openHrIntent(GoRouter router, PushIntent intent) {
-    final id = intent.id;
     final approver = ref.read(sessionProvider).policy.canAny(const [
       'hr.requests.approve',
       'hr.attendance.manage',
     ]);
-    final (name, query) = switch (intent.target) {
-      PushTarget.hrDay => (
-        HrRoutes.timesheet,
-        id.isEmpty ? const <String, String>{} : {'date': id},
-      ),
-      // Người duyệt nhận "có đơn mới"; người gửi nhận "đơn đã duyệt". Cùng
-      // `data.type`, nên người có quyền duyệt mở màn Duyệt đơn.
-      PushTarget.hrRequest when approver => (
-        HrRoutes.approvals,
-        id.isEmpty ? const <String, String>{} : {'id': id},
-      ),
-      PushTarget.hrRequest ||
-      PushTarget.hrMyRequest => (HrRoutes.requests, const <String, String>{}),
-      PushTarget.hrWorkshopToday => (
-        HrRoutes.workshop,
-        const <String, String>{},
-      ),
-      PushTarget.hrPayslip => (
-        HrRoutes.payslip,
-        id.isEmpty ? const <String, String>{} : {'period': id},
-      ),
-      PushTarget.hrKpi => (HrRoutes.kpi, const <String, String>{}),
-      _ => (HrRoutes.clock, const <String, String>{}),
-    };
+    final (name, query) = hrIntentRoute(intent, approver: approver);
     router.goNamed(name, queryParameters: query);
   }
+}
+
+/// Tên route + query cho một thông báo Nhân sự / KPI ([PushTarget.isHr]).
+@visibleForTesting
+(String, Map<String, String>) hrIntentRoute(
+  PushIntent intent, {
+  required bool approver,
+}) {
+  final id = intent.id;
+  return switch (intent.target) {
+    PushTarget.hrDay => (
+      HrRoutes.timesheet,
+      id.isEmpty ? const <String, String>{} : {'date': id},
+    ),
+    // Người duyệt nhận "có đơn mới"; người gửi nhận "đơn đã duyệt". Cùng
+    // `data.type`, nên người có quyền duyệt mở màn Duyệt đơn.
+    PushTarget.hrRequest when approver => (
+      HrRoutes.approvals,
+      id.isEmpty ? const <String, String>{} : {'id': id},
+    ),
+    PushTarget.hrRequest ||
+    PushTarget.hrMyRequest => (HrRoutes.requests, const <String, String>{}),
+    PushTarget.hrWorkshopToday => (HrRoutes.workshop, const <String, String>{}),
+    PushTarget.hrPayslip => (
+      HrRoutes.payslip,
+      id.isEmpty ? const <String, String>{} : {'period': id},
+    ),
+    PushTarget.hrKpi => (HrRoutes.kpi, const <String, String>{}),
+    // Thưởng / phạt KPI: "KPI của tôi" đúng kỳ (chỉ tiêu cá nhân hay đội
+    // đều hiện ở đó); thiếu kỳ → tháng này.
+    PushTarget.kpiPlan => (
+      KpiRoutes.my,
+      id.isEmpty ? const <String, String>{} : {'period': id},
+    ),
+    _ => (HrRoutes.clock, const <String, String>{}),
+  };
 }

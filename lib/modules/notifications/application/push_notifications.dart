@@ -141,7 +141,11 @@ enum PushTarget {
   hrMyRequest,
   hrWorkshopToday,
   hrPayslip,
-  hrKpi;
+  hrKpi,
+  // Thưởng / phạt KPI ghi cho mình (`KPI_ADJUSTMENT`, API #161): mở "KPI của
+  // tôi" đúng kỳ. [PushIntent.id] là kỳ `YYYY-MM` (trống → tháng này). Đứng
+  // sau `hrClock` nên đi kênh "Công việc", không bắt buộc id như Nhân sự.
+  kpiPlan;
 
   /// Đích thuộc Nhân sự: không bắt buộc id, đi kênh "Công việc".
   bool get isHr => index >= PushTarget.hrClock.index;
@@ -214,6 +218,9 @@ class PushIntent {
       'hr_workshop_today' => PushTarget.hrWorkshopToday,
       'hr_payslip' => PushTarget.hrPayslip,
       'hr_kpi' => PushTarget.hrKpi,
+      // KPI dùng chung: `{type: kpi_plan, plan_id, period, adjustment_id,
+      // kind}` (`KpiPlanService::notifyAdjustment`).
+      'kpi_plan' => PushTarget.kpiPlan,
       _ => null,
     };
     if (target == null) return null;
@@ -225,9 +232,12 @@ class PushIntent {
       PushTarget.hrDay => 'date',
       PushTarget.hrRequest => 'request_id',
       PushTarget.hrPayslip => 'period',
+      PushTarget.kpiPlan => 'period',
       _ => null,
     };
-    final id = key == null ? '' : data[key]?.toString() ?? '';
+    var id = key == null ? '' : data[key]?.toString().trim() ?? '';
+    // Kỳ sai dạng → mở tháng này thay vì một kỳ không tồn tại.
+    if (target == PushTarget.kpiPlan && !_isPeriod(id)) id = '';
 
     // Màn Nhân sự mở được cả khi thiếu id (mở danh sách thay vì chi tiết).
     if (target.isHr) return PushIntent(target: target, id: id);
@@ -271,9 +281,24 @@ class PushIntent {
   static int? _int(Object? v) =>
       v is num ? v.toInt() : int.tryParse(v?.toString() ?? '');
 
+  static bool _isPeriod(String v) =>
+      RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(v);
+
   /// Dòng Nhân sự trong chuông / trang Thông báo → màn cần mở. Đọc
-  /// `notification_type` (API `NotificationType`) và `related_entity_id`.
-  static PushIntent? hrFromInApp({String? wireType, String? entityId}) {
+  /// `notification_type` (API `NotificationType`), `related_entity_id` và —
+  /// với thưởng / phạt KPI — `metadata.period`.
+  static PushIntent? hrFromInApp({
+    String? wireType,
+    String? entityId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    if (wireType == 'KPI_ADJUSTMENT') {
+      final period = _str(metadata['period']) ?? '';
+      return PushIntent(
+        target: PushTarget.kpiPlan,
+        id: _isPeriod(period) ? period : '',
+      );
+    }
     final target = switch (wireType) {
       'ATTENDANCE_REMIND_IN' || 'ATTENDANCE_REMIND_OUT' => PushTarget.hrClock,
       'ATTENDANCE_MISSING' => PushTarget.hrDay,

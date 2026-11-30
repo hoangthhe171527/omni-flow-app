@@ -47,8 +47,7 @@ class KpiActions {
     _ref
       ..invalidate(kpiPlanProvider)
       ..invalidate(kpiMyProvider)
-      ..invalidate(kpiOverviewProvider)
-      ..invalidate(kpiRankProvider);
+      ..invalidate(kpiOverviewProvider);
   }
 }
 
