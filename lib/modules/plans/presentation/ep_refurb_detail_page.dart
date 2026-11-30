@@ -10,7 +10,6 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../application/ep_refurb_providers.dart';
-import '../data/ep_refurb_api.dart';
 import '../domain/ep_refurb.dart';
 
 /// Chi tiết một cây đàn điện (đồng bộ panel web `/work/electric`): tên cây + serial ·
@@ -41,7 +40,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
   Timer? _debounce;
   bool _busy = false;
 
-  EpRefurbApi get _api => ref.read(epRefurbApiProvider);
+  EpRefurbActions get _act => ref.read(epRefurbActionsProvider);
 
   @override
   void dispose() {
@@ -51,18 +50,13 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     super.dispose();
   }
 
-  void _refresh() {
-    ref.invalidate(epListProvider(false));
-    ref.invalidate(epListProvider(true));
-  }
-
   /// Ghi chú tự lưu sau 800ms ngừng gõ, và khi rời cây / rời màn.
   void _flushNote() {
     final id = _noteFor;
     final text = _note.text.trim();
     if (id == null || text == _savedNote) return;
     _savedNote = text;
-    unawaited(_api.update(id, note: text).catchError((_) {}));
+    unawaited(_act.saveNote(id, text).catchError((_) {}));
   }
 
   void _bindNote(EpRow row) {
@@ -79,7 +73,6 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await fn();
-      _refresh();
       if (ok != null) showOmniToast(null, ok, messenger: messenger);
     } catch (e) {
       showOmniToast(null, 'Chưa lưu được. Thử lại.', messenger: messenger);
@@ -89,7 +82,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
   }
 
   Future<void> _mark(EpRow row, EpMark mark) =>
-      _run(() => _api.update(row.id, mark: mark));
+      _run(() => _act.mark(row.id, mark));
 
   Future<void> _request(EpRow row, Rect anchor) async {
     final picked = await showOmniAnchoredMenu<EpRequest>(
@@ -112,10 +105,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
       ),
     );
     if (picked == null || picked == row.request) return;
-    await _run(
-      () => _api.update(row.id, request: picked),
-      ok: 'Đã đổi yêu cầu.',
-    );
+    await _run(() => _act.setRequest(row.id, picked), ok: 'Đã đổi yêu cầu.');
   }
 
   Future<void> _photo(EpRow row, {required bool camera}) async {
@@ -126,7 +116,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
       imageQuality: 85,
     );
     if (x == null) return;
-    await _run(() => _api.addPhoto(row.id, x.path), ok: 'Đã thêm ảnh.');
+    await _run(() => _act.addPhoto(row.id, x.path), ok: 'Đã thêm ảnh.');
   }
 
   Future<void> _confirm(EpRow row) async {
@@ -134,8 +124,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      final res = await _api.confirm([row.id]);
-      _refresh();
+      final res = await _act.confirm([row.id]);
       showOmniToast(
         null,
         res.confirmed > 0
@@ -160,7 +149,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     );
     if (reason == null || reason.trim().length < 2) return;
     await _run(
-      () => _api.reopen(row.id, reason.trim()),
+      () => _act.reopen(row.id, reason.trim()),
       ok: 'Đã mở lại ${row.name}.',
     );
     if (mounted && widget.done) context.pop();
@@ -178,10 +167,9 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     );
     if (note == null || note.trim().length < 2) return;
     await _run(
-      () => _api.defect(row.id, note.trim()),
+      () => _act.defect(row.id, note.trim()),
       ok: 'Đã ghi lỗi khách báo vào KPI đội.',
     );
-    ref.invalidate(epKpiProvider);
   }
 
   void _go(List<EpRow> rows, int i) {
