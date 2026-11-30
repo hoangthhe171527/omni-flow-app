@@ -17,6 +17,7 @@ import 'modules/finance_demo.dart';
 import 'modules/hr_demo.dart';
 import 'modules/import_demo.dart';
 import 'modules/inbox_demo.dart';
+import 'modules/kpi_demo.dart';
 import 'modules/work_demo.dart';
 
 /// Toàn bộ "máy chủ" của bản demo.
@@ -28,6 +29,8 @@ DemoRoutes buildDemoRoutes() {
   registerInboxDemo(routes, links);
   // Nhân sự trước crm (spec nhan-su-kpi/03 §5.3).
   registerHrDemo(routes);
+  // KPI dùng chung (`/kpi/my`…) — khác `/kpi/me` của KPI đội cũ ở hr_demo.
+  registerKpiDemo(routes);
   registerImportDemo(routes);
   registerChatDemo(routes);
   // work trước crm: `/system-options/task-labels` (work) phải khớp trước

@@ -33,11 +33,24 @@ abstract final class HrPermissions {
 
   /// Thêm WiFi đang kết nối (`/hr/settings/wifi/capture`).
   static const wifiCapture = [settingsManage, requestsApprove];
+
+  /// Quyền mở "KPI" dùng chung (module `kpi`) — chép chuỗi để Nhân sự không
+  /// phụ thuộc module KPI; có một trong số này thì "Thưởng đội" nhường chỗ.
+  static const kpiCoreAny = [
+    'kpi.self',
+    'kpi.read',
+    'kpi.read.all',
+    'kpi.manage',
+    'kpi.close',
+  ];
 }
 
 /// Cờ công ty (`/auth/context` → `features`).
 abstract final class HrFlags {
   static const kpiTeam = 'kpi_team_v2';
+
+  /// KPI dùng chung (thay `kpi_team_v2`, docs/kpi-chung/00 §2).
+  static const kpiCore = 'kpi';
   static const attendance = 'hr_attendance';
   static const payroll = 'hr_payroll';
 }
@@ -45,6 +58,7 @@ abstract final class HrFlags {
 /// Khả năng API (`/auth/context` → `api_capabilities`).
 abstract final class HrCapabilities {
   static const kpiTeam = 'kpi.team';
+  static const kpiCore = 'kpi.core';
   static const attendance = 'hr.attendance';
   static const payroll = 'hr.payroll';
 }

@@ -1,0 +1,640 @@
+import '../../core/utils/formatters.dart';
+import '../demo_backend.dart';
+import '../demo_seed.dart';
+
+/// Máy chủ demo của **KPI dùng chung** (`/kpi/my`, `/kpi/overview`,
+/// `/kpi/plans/*`, `/kpi/metrics`): số khớp artifact K0 `kpi-app.html` —
+/// doanh thu 412.500.000đ / 450.000.000đ, thưởng tạm tính 6.500.000đ, đội
+/// Bán hàng hạng 2/4, đội Đàn điện 43 / 50 cây. Tháng trước đã chốt; trước
+/// nữa chưa có chỉ tiêu. Thưởng / phạt ghi và hoàn tác được trong phiên.
+///
+/// Tên người, đội, mã đơn đều là mẫu.
+
+const _salesTeam = 'team-ban-hang';
+const _pianoTeam = 'team-dan-dien';
+
+const _salesMembers = [
+  demoMembershipId,
+  '01900000-0000-7000-8000-00000000d102',
+  '01900000-0000-7000-8000-00000000d103',
+  '01900000-0000-7000-8000-00000000d104',
+];
+
+/// % hoàn thành tháng này của từng người trong đội Bán hàng (người demo 97%).
+const _salesScores = [97.0, 104.0, 81.0, 69.0];
+
+const _piano = [
+  ('m-nam', 'Lê Hoàng Nam', 1.2, 26.0, 1715000),
+  ('m-hung', 'Đặng Văn Hùng', 1.0, 26.0, 1427000),
+  ('m-bao', 'Bùi Quốc Bảo', 1.0, 24.0, 1317000),
+  ('m-mai', 'Hồ Thị Mai', 0.8, 26.0, 1141000),
+];
+
+const _metrics = [
+  {
+    'key': 'sales.revenue',
+    'label': 'Doanh thu',
+    'unit': 'money',
+    'scope': 'person',
+    'direction': 'up',
+    'source': 'Orders',
+  },
+  {
+    'key': 'sales.profit',
+    'label': 'Lợi nhuận',
+    'unit': 'money',
+    'scope': 'person',
+    'direction': 'up',
+    'source': 'Orders',
+  },
+  {
+    'key': 'work.trees_approved',
+    'label': 'Cây duyệt',
+    'unit': 'count',
+    'scope': 'team',
+    'direction': 'up',
+    'source': 'Tasks',
+  },
+];
+
+const _percentTiers = [
+  {'at': 90, 'amount': 5000000, 'ramp': false},
+  {'at': 95, 'amount': 6500000, 'ramp': false},
+  {'at': 100, 'amount': 8000000, 'ramp': false},
+  {'at': 110, 'amount': 10000000, 'ramp': false},
+];
+
+const _treeTiers = [
+  {'at': 30, 'amount': 3500000, 'ramp': false},
+  {'at': 40, 'amount': 5900000, 'ramp': false},
+  {'at': 50, 'amount': 8000000, 'ramp': false},
+];
+
+String _ym(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}';
+
+String _shift(String ym, int delta) {
+  final p = ym.split('-');
+  return _ym(DateTime(int.parse(p[0]), int.parse(p[1]) + delta));
+}
+
+/// Giờ VN `dd`, `HH:mm` của tháng [ym] → ISO UTC.
+String _at(String ym, int day, String hm) {
+  final p = ym.split('-');
+  final t = hm.split(':');
+  return DateTime.utc(
+    int.parse(p[0]),
+    int.parse(p[1]),
+    day,
+    int.parse(t[0]) - 7,
+    int.parse(t[1]),
+  ).toIso8601String();
+}
+
+double _round2(double v) => (v * 100).round() / 100;
+
+class _KpiDemoStore {
+  String get month => _ym(VnTime.today());
+  String get prev => _shift(month, -1);
+
+  /// Thưởng / phạt còn hiệu lực theo chỉ tiêu.
+  final adjustments = <String, List<Map<String, dynamic>>>{};
+  var _seq = 0;
+  bool _seeded = false;
+
+  void _seed() {
+    if (_seeded) return;
+    _seeded = true;
+    adjustments['kpi-dan-dien-$month'] = [
+      {
+        'id': 'adj-seed-1',
+        'plan_id': 'kpi-dan-dien-$month',
+        'period': month,
+        'kind': 'customer_defect',
+        'amount': null,
+        'note': 'Roland HP-305 · ZK11870',
+        'occurred_at': _at(month, 18, '09:30'),
+        'ref_type': null,
+        'ref_id': null,
+        'routed_from': null,
+      },
+    ];
+  }
+
+  bool closed(String period) => period == prev;
+  bool has(String period) => period == month || period == prev;
+
+  // ---- Chỉ tiêu cá nhân của người demo ----
+
+  Map<String, dynamic> _mePlan(String period) {
+    final open = period == month;
+    final rev = open ? 412500000 : 405000000;
+    final profit = open ? 98200000 : 90100000;
+    final pRev = _round2(rev / 450000000 * 100);
+    final pProfit = _round2(profit / 90000000 * 100);
+    final score = _round2(pRev * .7 + pProfit * .3);
+    final gross = open ? 6500000 : 5000000;
+    return {
+      'plan_id': 'kpi-me-$period',
+      'subject': {
+        'type': 'person',
+        'id': demoMembershipId,
+        'name': demoMe.name,
+      },
+      'title': 'Bán hàng – nhân viên',
+      'closed': closed(period),
+      'goals': [
+        {
+          'metric': 'sales.revenue',
+          'target': 450000000,
+          'weight': 70,
+          'value': rev,
+          'pct': pRev,
+        },
+        {
+          'metric': 'sales.profit',
+          'target': 90000000,
+          'weight': 30,
+          'value': profit,
+          'pct': pProfit,
+        },
+      ],
+      'score': score,
+      'reward': {
+        'enabled': true,
+        'mode': 'percent',
+        'n': score,
+        'gross': gross,
+        'next': null,
+        'next_tier': open
+            ? {'at': 100, 'need': 3, 'gain': 1500000}
+            : {'at': 95, 'need': 2, 'gain': 1500000},
+        'tiers': _percentTiers,
+      },
+      'deducted': 0,
+      'pool': gross,
+      'mine': {
+        'amount': gross,
+        'expected': gross,
+        'weight': 1,
+        'workdays': null,
+      },
+    };
+  }
+
+  Map<String, dynamic> _salesPlan(String period) {
+    final value = period == month ? 1526500000 : 1610000000;
+    final pct = _round2(value / 1800000000 * 100);
+    return {
+      'plan_id': 'kpi-ban-hang-$period',
+      'subject': {'type': 'team', 'id': _salesTeam, 'name': 'Đội Bán hàng'},
+      'title': 'Bán hàng – đội',
+      'closed': closed(period),
+      'goals': [
+        {
+          'metric': 'sales.revenue',
+          'target': 1800000000,
+          'weight': 100,
+          'value': value,
+          'pct': pct,
+        },
+      ],
+      'score': pct,
+      'reward': {
+        'enabled': false,
+        'mode': 'percent',
+        'n': pct,
+        'gross': 0,
+        'next': null,
+        'next_tier': null,
+        'tiers': const [],
+      },
+      'deducted': 0,
+      'pool': 0,
+      'mine': null,
+    };
+  }
+
+  Map<String, dynamic> my(String period) => {
+    'period': period,
+    'items': has(period) ? [_mePlan(period), _salesPlan(period)] : const [],
+  };
+
+  // ---- Đội Đàn điện (trưởng đội xem) ----
+
+  int _ruleOf(String kind) => switch (kind) {
+    'customer_defect' => 300000,
+    'rework' => 200000,
+    'late' => 100000,
+    _ => 0,
+  };
+
+  Map<String, dynamic> _pianoResult(String period) {
+    final open = period == month;
+    final adj = open
+        ? (adjustments['kpi-dan-dien-$period'] ?? const [])
+        : const <Map<String, dynamic>>[];
+    var deducted = 0;
+    var bonus = 0;
+    for (final a in adj) {
+      final amount = (a['amount'] as int?) ?? _ruleOf(a['kind'] as String);
+      if (a['kind'] == 'bonus') {
+        bonus += amount;
+      } else {
+        deducted += amount;
+      }
+    }
+    final n = open ? 43 : 41;
+    const gross = 5900000;
+    final cut = deducted > gross * .3 ? (gross * .3).round() : deducted;
+    final pool = gross - cut + bonus;
+    // Chia theo phần đã chốt của artifact, dồn chênh vào người đầu.
+    final base = _piano.fold<int>(0, (s, p) => s + p.$5);
+    final rows = [
+      for (final p in _piano)
+        {
+          'membership_id': p.$1,
+          'squad_id': null,
+          'weight': p.$3,
+          'factor': 1,
+          'share_weight': p.$3,
+          'workdays': p.$4,
+          'expected': p.$5 * pool / base,
+          'amount': (p.$5 * pool / base / 1000).round() * 1000,
+          'name': p.$2,
+        },
+    ];
+    final sum = rows.fold<int>(0, (s, r) => s + (r['amount'] as int));
+    rows.first['amount'] = (rows.first['amount'] as int) + pool - sum;
+    return {
+      'goals': [
+        {
+          'metric': 'work.trees_approved',
+          'target': 50,
+          'weight': 100,
+          'value': n,
+          'pct': _round2(n / 50 * 100),
+        },
+      ],
+      'score': _round2(n / 50 * 100),
+      'reward': {
+        'enabled': true,
+        'mode': 'tiers',
+        'n': n,
+        'lines': const [],
+        'tier_gross': gross,
+        'gross': gross,
+        'capped': false,
+        'next': {'at': 50, 'need': 50 - n, 'gain': 2100000},
+        'next_tier': {'at': 50, 'need': 50 - n, 'gain': 2100000},
+      },
+      'deductions': {'deducted': cut},
+      'bonus': bonus,
+      'pool': pool,
+      'payouts': rows,
+      'problems': const [],
+    };
+  }
+
+  Map<String, dynamic> _pianoDetail(String period) => {
+    'plan': {
+      'id': 'kpi-dan-dien-$period',
+      'subject': {'type': 'team', 'id': _pianoTeam},
+      'subject_name': 'Đội đàn điện',
+      'period': period,
+      'title': 'Đội đàn điện',
+      'version': 3,
+      'goals': [
+        {'metric': 'work.trees_approved', 'target': 50, 'weight': 100},
+      ],
+      'reward': {
+        'enabled': true,
+        'mode': 'tiers',
+        'metric': 'work.trees_approved',
+        'tiers': _treeTiers,
+        'cap': null,
+      },
+      'penalties': {
+        'rules': [
+          {'kind': 'customer_defect', 'amount': 300000},
+          {'kind': 'rework', 'amount': 200000},
+          {'kind': 'late', 'amount': 100000},
+        ],
+        'pct_on': false,
+        'pct': const [],
+        'cap_pct': 30,
+      },
+      'split': {
+        'mode': 'coefficient',
+        'workday': true,
+        'std_days': 26,
+        'round': 1000,
+      },
+      'show': {'mine': true, 'rank_names': false},
+    },
+    'closed': closed(period)
+        ? {
+            'id': 'close-$period',
+            'closed_at': _at(month, 1, '08:00'),
+            'closed_by': demoMeId,
+            'plan_version': 3,
+          }
+        : null,
+    'result': _pianoResult(period),
+    'adjustments': period == month
+        ? (adjustments['kpi-dan-dien-$period'] ?? const [])
+        : const [],
+    'members': [
+      for (final p in _piano)
+        {'membership_id': p.$1, 'user_id': 'u-${p.$1}', 'name': p.$2},
+    ],
+  };
+
+  Map<String, dynamic> _personDetail(Map<String, dynamic> item) => {
+    'plan': {
+      'id': item['plan_id'],
+      'subject': {'type': item['subject']['type'], 'id': item['subject']['id']},
+      'subject_name': item['subject']['name'],
+      'period': (item['plan_id'] as String).substring(
+        (item['plan_id'] as String).length - 7,
+      ),
+      'title': item['title'],
+      'version': 1,
+      'reward': {...(item['reward'] as Map<String, dynamic>), 'metric': null},
+      'penalties': {'rules': const [], 'cap_pct': 30},
+      'split': null,
+    },
+    'closed': item['closed'] == true
+        ? {'id': 'c', 'closed_at': _at(month, 1, '08:00')}
+        : null,
+    'result': {
+      'goals': item['goals'],
+      'score': item['score'],
+      'reward': item['reward'],
+      'deductions': {'deducted': item['deducted']},
+      'bonus': 0,
+      'pool': item['pool'],
+      'payouts': const [],
+    },
+    'adjustments': const [],
+    'members': item['subject']['type'] == 'team'
+        ? [
+            for (final m in _salesMembers)
+              {'membership_id': m, 'user_id': m, 'name': ''},
+          ]
+        : const [],
+  };
+
+  Map<String, dynamic>? plan(String id) {
+    final period = id.length > 7 ? id.substring(id.length - 7) : '';
+    if (!has(period)) return null;
+    if (id.startsWith('kpi-dan-dien-')) return _pianoDetail(period);
+    if (id.startsWith('kpi-me-')) return _personDetail(_mePlan(period));
+    if (id.startsWith('kpi-ban-hang-')) {
+      return _personDetail(_salesPlan(period));
+    }
+    return null;
+  }
+
+  Map<String, dynamic> overview(String period) {
+    if (!has(period)) {
+      return {'period': period, 'summary': const {}, 'rows': const []};
+    }
+    final piano = _pianoResult(period);
+    Map<String, dynamic> person(int i) => {
+      'plan_id': i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period',
+      'subject': {
+        'type': 'person',
+        'id': _salesMembers[i],
+        'name': demoPeople[i].name,
+      },
+      'title': 'Bán hàng – nhân viên',
+      'version': 1,
+      'score': period == month ? _salesScores[i] : _salesScores[i] - 4,
+      'goals': const [],
+      'reward': 0,
+      'deducted': 0,
+      'bonus': 0,
+      'pool': 0,
+      'problems': const [],
+      'closed': closed(period),
+      'closed_at': null,
+    };
+    return {
+      'period': period,
+      'rows': [
+        for (var i = 0; i < _salesMembers.length; i++) person(i),
+        {
+          ..._salesPlan(period),
+          'version': 1,
+          'reward': 0,
+          'bonus': 0,
+          'problems': const [],
+          'closed_at': null,
+        },
+        {
+          'plan_id': 'kpi-dan-dien-$period',
+          'subject': {'type': 'team', 'id': _pianoTeam, 'name': 'Đội đàn điện'},
+          'title': 'Đội đàn điện',
+          'version': 3,
+          'score': piano['score'],
+          'goals': piano['goals'],
+          'reward': 5900000,
+          'deducted': (piano['deductions'] as Map)['deducted'],
+          'bonus': piano['bonus'],
+          'pool': piano['pool'],
+          'problems': const [],
+          'closed': closed(period),
+          'closed_at': null,
+        },
+      ],
+    };
+  }
+
+  /// Dòng sổ của chỉ tiêu (bằng chứng).
+  Map<String, dynamic> entries(String id) {
+    final period = id.length > 7 ? id.substring(id.length - 7) : month;
+    final items = <Map<String, dynamic>>[];
+    Map<String, dynamic> row(
+      String metric,
+      String type,
+      String sid,
+      num value,
+      String label,
+      int day,
+      String hm, {
+      bool reversal = false,
+    }) => {
+      'entry_id': 'e-$metric-$sid-$day',
+      'metric': metric,
+      'type': type,
+      'id': sid,
+      'kind': reversal ? 'reversal' : 'record',
+      'value': value,
+      'label': label,
+      'occurred_at': _at(period, day, hm),
+    };
+    if (id.startsWith('kpi-me-')) {
+      items.addAll([
+        row(
+          'sales.revenue',
+          'payment',
+          'pm-1187-2',
+          12500000,
+          'DH-1187 · thu đợt 2',
+          28,
+          '14:20',
+        ),
+        row(
+          'sales.revenue',
+          'payment',
+          'pm-1179',
+          38900000,
+          'DH-1179 · thu đủ',
+          26,
+          '10:05',
+        ),
+        row(
+          'sales.revenue',
+          'payment',
+          'pm-1162',
+          -8900000,
+          'DH-1162 · đơn huỷ',
+          24,
+          '11:30',
+          reversal: true,
+        ),
+        row(
+          'sales.revenue',
+          'payment',
+          'pm-1155-1',
+          25000000,
+          'DH-1155 · thu đợt 1',
+          21,
+          '16:42',
+        ),
+      ]);
+      // Mười dòng thu đầu tháng — tổng đúng 412.500.000đ.
+      const early = [
+        42000000,
+        36500000,
+        31000000,
+        28500000,
+        39000000,
+        33000000,
+        30500000,
+        41000000,
+        35000000,
+        28500000,
+      ];
+      for (var i = 0; i < early.length; i++) {
+        items.add(
+          row(
+            'sales.revenue',
+            'payment',
+            'pm-${1100 + i}',
+            early[i],
+            'DH-${1100 + i * 5} · thu đủ',
+            18 - i,
+            '10:${10 + i}',
+          ),
+        );
+      }
+      items.addAll([
+        row(
+          'sales.profit',
+          'payment',
+          'pf-1187',
+          22400000,
+          'DH-1187 · lãi gộp',
+          28,
+          '14:20',
+        ),
+        row(
+          'sales.profit',
+          'payment',
+          'pf-1179',
+          75800000,
+          'DH-1179 · lãi gộp',
+          26,
+          '10:05',
+        ),
+      ]);
+    } else if (id.startsWith('kpi-dan-dien-')) {
+      for (var i = 0; i < 6; i++) {
+        items.add(
+          row(
+            'work.trees_approved',
+            'task',
+            '01900000-0000-7000-8000-00000000e00${i + 1}',
+            1,
+            'Roland HP-30${i % 5} · ZK120${30 + i}',
+            28 - i,
+            '15:0$i',
+          ),
+        );
+      }
+    }
+    return {'plan_id': id, 'closed': closed(period), 'items': items};
+  }
+
+  Map<String, dynamic> addAdjustment(String planId, Map<String, dynamic> b) {
+    final row = {
+      'id': 'adj-${++_seq}',
+      'plan_id': planId,
+      'period': month,
+      'kind': b['kind'],
+      'amount': b['amount'],
+      'note': b['note'],
+      'occurred_at': DateTime.now().toUtc().toIso8601String(),
+      'ref_type': b['ref_type'],
+      'ref_id': b['ref_id'],
+      'routed_from': null,
+    };
+    (adjustments[planId] ??= []).add(row);
+    return {
+      'adjustment': row,
+      'plan_id': planId,
+      'period': month,
+      'routed_from': null,
+    };
+  }
+
+  bool voidAdjustment(String planId, String id) {
+    final list = adjustments[planId];
+    if (list == null) return false;
+    final before = list.length;
+    list.removeWhere((a) => a['id'] == id);
+    return list.length < before;
+  }
+}
+
+void registerKpiDemo(DemoRoutes r) {
+  final s = _KpiDemoStore();
+  String period(DemoRequest req) {
+    s._seed();
+    return req.q('period') ?? s.month;
+  }
+
+  r.get('/kpi/metrics', (_) => ok(_metrics));
+  r.get('/kpi/my', (req) => ok(s.my(period(req))));
+  r.get('/kpi/overview', (req) => ok(s.overview(period(req))));
+  r.get('/kpi/plans/{id}', (req) {
+    s._seed();
+    final p = s.plan(req.params['id']!);
+    return p == null ? notFound('Không tìm thấy chỉ tiêu.') : ok(p);
+  });
+  r.get('/kpi/plans/{id}/entries', (req) {
+    s._seed();
+    return ok(s.entries(req.params['id']!));
+  });
+  r.post('/kpi/plans/{id}/adjustments', (req) {
+    s._seed();
+    return created(s.addAdjustment(req.params['id']!, req.json));
+  });
+  r.delete('/kpi/plans/{id}/adjustments/{aid}', (req) {
+    final done = s.voidAdjustment(req.params['id']!, req.params['aid']!);
+    return done
+        ? ok(const {'voided': true})
+        : notFound('Không tìm thấy thưởng/phạt còn hiệu lực.');
+  });
+}

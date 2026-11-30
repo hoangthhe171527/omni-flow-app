@@ -1,0 +1,9 @@
+/// Mặt công khai của KPI dùng chung cho module khác (Tổng quan, Dòng việc).
+/// Không xuất lớp module (xem `module_public_surface_test.dart`).
+library;
+
+export 'application/kpi_providers.dart'
+    show kpiAccessProvider, kpiMyProvider, kpiThisMonthProvider;
+export 'domain/kpi_permissions.dart' show KpiAccess;
+export 'presentation/widgets/kpi_home_card.dart' show KpiHomeCard;
+export 'routes.dart';
