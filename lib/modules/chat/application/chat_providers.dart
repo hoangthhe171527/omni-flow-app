@@ -102,6 +102,10 @@ final unreadChatBadgeProvider = Provider<int>(
   (ref) => ref.watch(unreadChatProvider) > 0 ? 1 : 0,
 );
 
+/// Phòng đang mở trên màn (null = không phòng nào): thông báo đẩy tiền cảnh
+/// của đúng phòng này bị bỏ (người dùng đang đọc nó).
+final openChatRoomProvider = StateProvider<String?>((ref) => null);
+
 /// Nháp theo phòng (V1 "nháp mất khi rời hội thoại"): sống hết phiên app,
 /// dòng danh sách hiện "Nháp: …".
 final chatDraftsProvider = StateProvider<Map<String, String>>((ref) => {});

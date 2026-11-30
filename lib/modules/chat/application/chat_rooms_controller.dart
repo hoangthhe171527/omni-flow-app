@@ -294,6 +294,14 @@ class ChatRoomActions {
   Future<ChatRoom> addMembers(String roomId, List<String> userIds) =>
       _api.addMembers(roomId, userIds);
 
+  /// Quản trị bớt [userId] khỏi nhóm.
+  Future<ChatRoom> removeMember(String roomId, String userId) =>
+      _api.removeMember(roomId, userId);
+
+  /// Quản trị chuyển quyền cho [userId].
+  Future<ChatRoom> transferOwner(String roomId, String userId) =>
+      _api.transferOwner(roomId, userId);
+
   /// Rời nhóm: phòng biến khỏi danh sách, nháp bỏ.
   Future<void> leave(String roomId, String myId) async {
     await _api.removeMember(roomId, myId);

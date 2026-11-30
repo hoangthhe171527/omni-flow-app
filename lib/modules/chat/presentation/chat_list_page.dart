@@ -430,6 +430,15 @@ class ChatRoomAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final photo = room.avatar;
+    if (room.isGroup && photo != null && photo.isNotEmpty) {
+      return OmniAvatar(
+        name: room.title,
+        imageUrl: photo,
+        size: size,
+        borderRadius: 999,
+      );
+    }
     if (room.isGroup) {
       final names = <String>[
         for (final m in room.members ?? const <ChatMember>[])

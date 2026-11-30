@@ -46,6 +46,7 @@ class ChatModule extends OmniModule {
       builder: (_, state) => ChatRoomPage(
         roomId: state.pathParameters['id']!,
         focusMessageId: state.uri.queryParameters['m'],
+        focusSeq: int.tryParse(state.uri.queryParameters['s'] ?? ''),
       ),
     ),
     ModuleRoute(

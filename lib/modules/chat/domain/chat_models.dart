@@ -504,6 +504,19 @@ class ChatMessagePage {
   final int roomSeq;
 }
 
+/// Một trang kết quả tìm trong phòng (`GET …/search`): mới nhất trước.
+class ChatSearchPage {
+  const ChatSearchPage({
+    required this.messages,
+    required this.hasMore,
+    this.nextBeforeSeq,
+  });
+
+  final List<ChatMessage> messages;
+  final bool hasMore;
+  final int? nextBeforeSeq;
+}
+
 /// Một trang danh sách phòng (`GET /chat/rooms`).
 class ChatRoomBatch {
   const ChatRoomBatch({

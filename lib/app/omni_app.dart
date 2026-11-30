@@ -224,7 +224,10 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
         router.pushNamed(
           ChatRoutes.room,
           pathParameters: {'id': intent.id},
-          queryParameters: {'m': ?intent.messageId},
+          queryParameters: {
+            'm': ?intent.messageId,
+            if (intent.seq != null) 's': '${intent.seq}',
+          },
         );
         return;
       }

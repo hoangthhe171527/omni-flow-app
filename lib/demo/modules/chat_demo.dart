@@ -476,6 +476,8 @@ void registerChatDemo(DemoRoutes r) {
   r.patch('/chat/rooms/{id}', (req) {
     final room = _find(req.params['id']);
     if (room == null) return notFound();
+    final owner = req.json['owner_id'];
+    if (owner is String && room.members.contains(owner)) room.owner = owner;
     final name = req.json['name'];
     if (name is String && name.trim().isNotEmpty) {
       room.name = name.trim();
@@ -590,6 +592,31 @@ void registerChatDemo(DemoRoutes r) {
     );
     room.reads[demoMeId] = room.seq;
     return created(m);
+  });
+  r.get('/chat/rooms/{id}/search', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final q = (req.q('q') ?? '').toLowerCase();
+    final before = int.tryParse(req.q('before_seq') ?? '');
+    final limit = req.qInt('limit', 30).clamp(1, 50);
+    final hits = [
+      for (final m in room.messages.reversed)
+        if (q.isNotEmpty &&
+            m['kind'] != 'system' &&
+            (m['body'] as String).toLowerCase().contains(q) &&
+            (before == null || (m['seq'] as int) < before))
+          m,
+    ];
+    final page = hits.take(limit).toList();
+    final more = hits.length > page.length;
+    return DemoResponse(200, {
+      'success': true,
+      'data': page,
+      'meta': {
+        'has_more': more,
+        'next_before_seq': more ? page.last['seq'] : null,
+      },
+    });
   });
   r.patch('/chat/messages/{id}', (req) {
     final m = _findMessage(req.params['id']);

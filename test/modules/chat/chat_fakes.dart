@@ -252,4 +252,47 @@ class FakeChatApi extends ChatApi {
     ChatPerson(id: hung, name: 'Phạm Văn Hùng'),
     ChatPerson(id: 'u-tuan', name: 'Lê Minh Tuấn'),
   ];
+
+  final searches = <(String, int?)>[];
+  final removed = <String>[];
+  final owners = <String>[];
+
+  /// Trang tìm: tin chứa q (không phân biệt hoa thường), mới nhất trước,
+  /// mỗi trang [searchPageSize] tin.
+  int searchPageSize = 30;
+
+  @override
+  Future<ChatSearchPage> search(
+    String id,
+    String q, {
+    int? beforeSeq,
+    int limit = 30,
+  }) async {
+    searches.add((q, beforeSeq));
+    final hits =
+        store
+            .where((m) => m.body.toLowerCase().contains(q.toLowerCase()))
+            .where((m) => beforeSeq == null || m.seq < beforeSeq)
+            .toList()
+          ..sort((a, b) => b.seq.compareTo(a.seq));
+    final page = hits.take(searchPageSize).toList();
+    final more = hits.length > page.length;
+    return ChatSearchPage(
+      messages: page,
+      hasMore: more,
+      nextBeforeSeq: more ? page.last.seq : null,
+    );
+  }
+
+  @override
+  Future<ChatRoom> removeMember(String id, String userId) async {
+    removed.add(userId);
+    return theRoom;
+  }
+
+  @override
+  Future<ChatRoom> transferOwner(String id, String userId) async {
+    owners.add(userId);
+    return theRoom;
+  }
 }

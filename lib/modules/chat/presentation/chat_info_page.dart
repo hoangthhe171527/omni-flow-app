@@ -14,6 +14,7 @@ import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_list_page.dart' show ChatRoomAvatar;
 import 'chat_new_sheet.dart';
+import 'chat_search_sheet.dart';
 
 /// Thông tin nhóm / người (màn đẩy từ ⓘ): avatar 72 + tên + "Nhóm · 6
 /// người", hàng thao tác nhanh (Thêm người, Đổi tên — chỉ quản trị; Tắt TB;
@@ -132,16 +133,40 @@ class ChatInfoPage extends ConsumerWidget {
                           await thread.load();
                         }),
                       ),
+                      // Quản trị đã đủ 4 ô; Ghim còn ở vuốt / nhấn giữ dòng.
+                      if (!(room.isGroup && room.isOwner))
+                        _QuickAction(
+                          key: const Key('chat-info-pin'),
+                          icon: room.pinned
+                              ? LucideIcons.pinOff
+                              : LucideIcons.pin,
+                          label: room.pinned ? 'Bỏ ghim' : 'Ghim',
+                          onTap: () => run(() async {
+                            await actions.setPinned(room, !room.pinned);
+                            await thread.load();
+                          }),
+                        ),
                       _QuickAction(
-                        key: const Key('chat-info-pin'),
-                        icon: room.pinned
-                            ? LucideIcons.pinOff
-                            : LucideIcons.pin,
-                        label: room.pinned ? 'Bỏ ghim' : 'Ghim',
-                        onTap: () => run(() async {
-                          await actions.setPinned(room, !room.pinned);
-                          await thread.load();
-                        }),
+                        key: const Key('chat-info-search'),
+                        icon: LucideIcons.search,
+                        label: 'Tìm tin',
+                        onTap: () async {
+                          final hit = await showChatSearchSheet(
+                            context,
+                            roomId: roomId,
+                          );
+                          if (hit == null || !context.mounted) return;
+                          // Về cuộc trò chuyện, cuộn tới tin.
+                          if (Navigator.of(context).canPop()) {
+                            Navigator.of(context).pop(hit);
+                          } else {
+                            context.goNamed(
+                              ChatRoutes.room,
+                              pathParameters: {'id': roomId},
+                              queryParameters: {'m': hit.id, 's': '${hit.seq}'},
+                            );
+                          }
+                        },
                       ),
                     ],
                   ),
@@ -172,17 +197,7 @@ class ChatInfoPage extends ConsumerWidget {
                           chevron: false,
                           onTap: m.userId == me.id
                               ? null
-                              : () => run(() async {
-                                  final direct = await actions.openDirect(
-                                    m.userId,
-                                  );
-                                  if (context.mounted) {
-                                    context.pushReplacementNamed(
-                                      ChatRoutes.room,
-                                      pathParameters: {'id': direct.id},
-                                    );
-                                  }
-                                }),
+                              : () => _memberMenu(context, ref, room, m, run),
                         ),
                     ],
                   ),
@@ -221,6 +236,97 @@ class ChatInfoPage extends ConsumerWidget {
               ],
             ),
     );
+  }
+}
+
+/// Chạm một thành viên: Nhắn riêng; quản trị thêm Chuyển quyền quản trị và
+/// Bớt khỏi nhóm (đỏ, cuối) — cả hai hỏi lại bằng `showOmniConfirm`.
+Future<void> _memberMenu(
+  BuildContext context,
+  WidgetRef ref,
+  ChatRoom room,
+  ChatMember m,
+  Future<void> Function(Future<void> Function()) run,
+) async {
+  final admin = room.isGroup && room.isOwner && !room.left;
+  final pick = await showOmniSheet<String>(
+    context: context,
+    builder: (sheet) => OmniSheetBody(
+      header: OmniSheetHeader(title: m.name),
+      children: [
+        OmniGroupSection(
+          children: [
+            OmniGroupRow(
+              key: const Key('chat-member-direct'),
+              icon: LucideIcons.messageCircle,
+              title: 'Nhắn riêng',
+              onTap: () => Navigator.of(sheet).pop('direct'),
+            ),
+            if (admin)
+              OmniGroupRow(
+                key: const Key('chat-member-owner'),
+                icon: LucideIcons.crown,
+                title: 'Chuyển quyền quản trị',
+                onTap: () => Navigator.of(sheet).pop('owner'),
+              ),
+          ],
+        ),
+        if (admin)
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const Key('chat-member-remove'),
+                title: 'Bớt khỏi nhóm',
+                destructive: true,
+                chevron: false,
+                onTap: () => Navigator.of(sheet).pop('remove'),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
+  if (pick == null || !context.mounted) return;
+  final actions = ref.read(chatRoomActionsProvider);
+  final thread = ref.read(chatThreadProvider(room.id).notifier);
+  switch (pick) {
+    case 'direct':
+      await run(() async {
+        final direct = await actions.openDirect(m.userId);
+        if (context.mounted) {
+          context.pushReplacementNamed(
+            ChatRoutes.room,
+            pathParameters: {'id': direct.id},
+          );
+        }
+      });
+    case 'owner':
+      final sure = await showOmniConfirm(
+        context: context,
+        title: 'Chuyển quyền quản trị cho ${m.name}?',
+        message: 'Bạn sẽ không đổi tên, thêm hay bớt người được nữa.',
+        confirmLabel: 'Chuyển quyền',
+      );
+      if (sure) {
+        await run(() async {
+          await actions.transferOwner(room.id, m.userId);
+          await thread.load();
+        });
+      }
+    case 'remove':
+      final sure = await showOmniConfirm(
+        context: context,
+        title: 'Bớt ${m.name} khỏi ${room.title}?',
+        message: '${m.name} không nhận tin của nhóm nữa.',
+        confirmLabel: 'Bớt khỏi nhóm',
+        destructive: true,
+      );
+      if (sure) {
+        await run(() async {
+          await actions.removeMember(room.id, m.userId);
+          await thread.load();
+        });
+      }
   }
 }
 

@@ -3,6 +3,10 @@
 library;
 
 export 'application/chat_providers.dart'
-    show chatPermsProvider, unreadChatBadgeProvider, unreadChatProvider;
+    show
+        chatPermsProvider,
+        openChatRoomProvider,
+        unreadChatBadgeProvider,
+        unreadChatProvider;
 export 'presentation/widgets/chat_entry_button.dart';
 export 'routes.dart';

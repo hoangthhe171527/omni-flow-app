@@ -217,6 +217,19 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     }
   }
 
+  /// Nạp tin cũ hơn cho tới khi có tin [seq] (mở từ kết quả tìm / chuông
+  /// "nhắc bạn"). Trả `true` khi tin đã nằm trong danh sách.
+  Future<bool> ensureLoaded(int seq) async {
+    if (seq <= 0) return false;
+    var guard = 0;
+    while (state.firstSeq > seq && state.hasOlder && guard++ < 40) {
+      final before = state.firstSeq;
+      await loadOlder();
+      if (!mounted || state.firstSeq == before) break;
+    }
+    return state.messages.any((m) => m.seq == seq);
+  }
+
   /// Bù hụt từ [fromSeq] (mặc định seq cuối) bằng `after_seq` cho tới khi hết.
   Future<void> fillGap({int? fromSeq}) async {
     if (_filling) {

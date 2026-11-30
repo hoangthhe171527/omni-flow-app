@@ -28,12 +28,19 @@ import 'widgets/chat_composer.dart';
 /// người" / "Hùng đang soạn…" · ⓘ; tin xếp từ dưới lên; ô soạn ghim đáy.
 /// Đã rời nhóm → thanh báo thay ô soạn (vẫn đọc tin cũ).
 class ChatRoomPage extends ConsumerStatefulWidget {
-  const ChatRoomPage({super.key, required this.roomId, this.focusMessageId});
+  const ChatRoomPage({
+    super.key,
+    required this.roomId,
+    this.focusMessageId,
+    this.focusSeq,
+  });
 
   final String roomId;
 
-  /// Mở từ chuông "nhắc bạn": cuộn tới tin này và viền một nhịp.
+  /// Mở từ chuông "nhắc bạn" / kết quả tìm: cuộn tới tin này (nạp tin cũ tới
+  /// [focusSeq] nếu cần) và viền một nhịp.
   final String? focusMessageId;
+  final int? focusSeq;
 
   @override
   ConsumerState<ChatRoomPage> createState() => _ChatRoomPageState();
@@ -47,6 +54,9 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
   ChatMessage? _editing;
   String? _highlight;
   bool _focused = false;
+  late final StateController<String?> _openRoom = ref.read(
+    openChatRoomProvider.notifier,
+  );
 
   ChatThreadController get _thread =>
       ref.read(chatThreadProvider(widget.roomId).notifier);
@@ -61,17 +71,35 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
       if (_scroll.position.extentAfter < 300) _thread.loadOlder();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _thread.setVisible(true);
+      if (mounted) _setVisible(true);
     });
+  }
+
+  /// Màn đang hiện: đánh dấu đọc + giữ "phòng đang mở" để push tiền cảnh của
+  /// chính phòng này không hiện.
+  void _setVisible(bool visible) {
+    _thread.setVisible(visible);
+    if (visible) {
+      _openRoom.state = widget.roomId;
+    } else if (_openRoom.state == widget.roomId) {
+      _openRoom.state = null;
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _thread.setVisible(state == AppLifecycleState.resumed);
+    _setVisible(state == AppLifecycleState.resumed);
   }
 
   @override
   void dispose() {
+    final open = _openRoom;
+    final id = widget.roomId;
+    // Sau khung hình: không đổi provider giữa lúc cây widget đang gỡ.
+    Future.microtask(() {
+      // Cả ProviderScope có thể đã gỡ cùng màn (đăng xuất, test).
+      if (open.mounted && open.state == id) open.state = null;
+    });
     WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     super.dispose();
@@ -217,28 +245,45 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     );
   }
 
-  void _openInfo() {
-    _thread.setVisible(false);
-    context
-        .pushNamed(ChatRoutes.info, pathParameters: {'id': widget.roomId})
-        .whenComplete(() {
-          if (mounted) _thread.setVisible(true);
-        });
+  Future<void> _openInfo() async {
+    _setVisible(false);
+    // Thông tin trả về một tin khi người dùng chọn kết quả "Tìm tin".
+    final hit = await context.pushNamed<ChatMessage>(
+      ChatRoutes.info,
+      pathParameters: {'id': widget.roomId},
+    );
+    if (!mounted) return;
+    _setVisible(true);
+    if (hit != null) await focusOn(hit.id, hit.seq);
   }
 
-  void _maybeFocus(List<ChatMessage> messages) {
-    final id = widget.focusMessageId;
-    if (_focused || id == null) return;
-    if (!messages.any((m) => m.id == id)) return;
-    _focused = true;
+  /// Cuộn tới tin [id] (nạp tin cũ tới [seq] nếu chưa có) và viền một nhịp.
+  @visibleForTesting
+  Future<void> focusOn(String id, int? seq) async {
+    if (seq != null && seq > 0) await _thread.ensureLoaded(seq);
+    if (!mounted) return;
+    setState(() => _highlight = id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final ctx = _keys[id]?.currentContext;
       if (ctx != null) {
-        Scrollable.ensureVisible(ctx, alignment: .5);
+        Scrollable.ensureVisible(
+          ctx,
+          alignment: .5,
+          duration: const Duration(milliseconds: 250),
+        );
       }
-      Timer(const Duration(seconds: 2), () {
-        if (mounted) setState(() => _highlight = null);
-      });
+    });
+    Timer(const Duration(seconds: 2), () {
+      if (mounted && _highlight == id) setState(() => _highlight = null);
+    });
+  }
+
+  void _maybeFocus(ChatThreadState state) {
+    final id = widget.focusMessageId;
+    if (_focused || id == null || state.loading || state.room == null) return;
+    _focused = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) focusOn(id, widget.focusSeq);
     });
   }
 
@@ -255,7 +300,7 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     final offline =
         status == RealtimeStatus.disconnected ||
         status == RealtimeStatus.degraded;
-    _maybeFocus(state.messages);
+    _maybeFocus(state);
 
     final typingNames = state.typing.values
         .map(ChatFormat.shortName)
@@ -437,8 +482,7 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
       final outbound = m.senderId == myId;
       final key = _keys.putIfAbsent(m.key, GlobalKey.new);
 
-      late final Widget bubble;
-      bubble = ChatBubble(
+      final bubble = ChatBubble(
         key: key,
         message: m,
         outbound: outbound,
@@ -468,23 +512,25 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
       items.add(bubble);
     }
 
-    final reversed = items.reversed.toList();
-    return ListView.builder(
+    // Dựng đủ mọi tin (không lười): cuộn tới một tin cũ (kết quả tìm,
+    // chuông "nhắc bạn") cần tin đó có mặt trong cây.
+    return SingleChildScrollView(
       key: const Key('chat-messages'),
       controller: _scroll,
       reverse: true,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.only(bottom: 12, top: 12),
-      itemCount: reversed.length + (state.loadingOlder ? 1 : 0),
-      itemBuilder: (context, i) {
-        if (i >= reversed.length) {
-          return const Padding(
-            padding: EdgeInsets.all(OmniSpacing.lg),
-            child: Center(child: CircularProgressIndicator.adaptive()),
-          );
-        }
-        return reversed[i];
-      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (state.loadingOlder)
+            const Padding(
+              padding: EdgeInsets.all(OmniSpacing.lg),
+              child: Center(child: CircularProgressIndicator.adaptive()),
+            ),
+          ...items,
+        ],
+      ),
     );
   }
 }

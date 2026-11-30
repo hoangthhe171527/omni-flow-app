@@ -62,6 +62,36 @@ class ChatApi {
     return ChatRoom.fromJson(res.object);
   }
 
+  /// Quản trị chuyển quyền cho [userId] (`PATCH /rooms/{id}` `owner_id`).
+  Future<ChatRoom> transferOwner(String id, String userId) async {
+    final res = await _api.patch(
+      '/chat/rooms/${_e(id)}',
+      body: {'owner_id': userId},
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// Tìm tin trong phòng: khớp đầu từ, mới nhất trước; trang sau gửi
+  /// `before_seq = meta.next_before_seq`.
+  Future<ChatSearchPage> search(
+    String id,
+    String q, {
+    int? beforeSeq,
+    int limit = 30,
+  }) async {
+    final res = await _api.get(
+      '/chat/rooms/${_e(id)}/search',
+      query: {'q': q, 'before_seq': ?beforeSeq, 'limit': limit},
+    );
+    final meta = _meta(res);
+    final next = meta['next_before_seq'];
+    return ChatSearchPage(
+      messages: res.list.map(ChatMessage.fromJson).toList(),
+      hasMore: meta['has_more'] == true,
+      nextBeforeSeq: next is num ? next.toInt() : int.tryParse('${next ?? ''}'),
+    );
+  }
+
   Future<ChatRoom> addMembers(String id, List<String> userIds) async {
     final res = await _api.post(
       '/chat/rooms/${_e(id)}/members',

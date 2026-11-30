@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../security/session/session.dart';
+import '../../chat/chat.dart' show openChatRoomProvider;
 import '../../inbox/application/inbox_providers.dart';
 import 'notifications_providers.dart';
 import '../data/push_api.dart';
@@ -155,12 +156,22 @@ enum PushTarget {
 /// does nothing is the correct outcome, and far better than a crash on launch
 /// or a route to a screen that does not exist.
 class PushIntent {
-  const PushIntent({required this.target, required this.id, this.messageId});
+  const PushIntent({
+    required this.target,
+    required this.id,
+    this.messageId,
+    this.seq,
+    this.chat,
+  });
 
   final PushTarget target;
 
-  /// Tin cần cuộn tới (chỉ `chat_mention`).
+  /// Tin cần cuộn tới (dòng chuông `CHAT_MENTION`), kèm [seq] để nạp tin cũ.
   final String? messageId;
+  final int? seq;
+
+  /// Dữ liệu đủ của push Nhắn tin (`type = chat_message`).
+  final ChatPush? chat;
 
   /// Id of the thing to open — a conversation or a task, per [target].
   final String id;
@@ -168,9 +179,9 @@ class PushIntent {
   static PushIntent? fromData(Map<String, dynamic> data) {
     final target = switch (data['type']) {
       'inbox_message' => PushTarget.conversation,
-      // Nhắn tin nội bộ: tin mới `{room_id, seq}`, nhắc tên `{room_id,
-      // message_id}` — cả hai mở đúng cuộc trò chuyện.
-      'chat_message' || 'chat_mention' => PushTarget.chatRoom,
+      // Nhắn tin nội bộ (01-api §6.1): push gộp theo phòng, mở đúng phòng
+      // (tin mới nhất ở đáy — không cần cuộn).
+      'chat_message' => PushTarget.chatRoom,
       // Every task push opens the task itself. A stage is not a screen of its
       // own, and the worker needs the surrounding work to act on it anyway.
       'task_assigned' ||
@@ -220,45 +231,45 @@ class PushIntent {
 
     // Màn Nhân sự mở được cả khi thiếu id (mở danh sách thay vì chi tiết).
     if (target.isHr) return PushIntent(target: target, id: id);
-    if (id.isEmpty) return null;
-    final messageId = target == PushTarget.chatRoom
-        ? data['message_id']?.toString().trim()
-        : null;
-    return PushIntent(
-      target: target,
-      id: id,
-      messageId: (messageId ?? '').isEmpty ? null : messageId,
-    );
+    if (target == PushTarget.chatRoom) {
+      final chat = ChatPush.fromData(data);
+      return chat == null
+          ? null
+          : PushIntent(target: target, id: chat.roomId, chat: chat);
+    }
+    return id.isEmpty ? null : PushIntent(target: target, id: id);
   }
 
-  /// Dòng Nhắn tin trong chuông (`CHAT_MENTION`, `CHAT_MESSAGE`) → phòng cần
-  /// mở. Phòng / tin đọc từ `metadata` (`room_id`, `message_id`), không có thì
-  /// từ `related_entity_*`.
+  /// Dòng chuông Nhắn tin (01-api §6.2): `notification_type = CHAT_MENTION`
+  /// và `metadata = {type: chat_mention, room_id, message_id, seq}`. Thiếu /
+  /// sai một phần → null (không điều hướng tới phòng rỗng).
   static PushIntent? chatFromInApp({
     String? wireType,
     String? entityType,
     String? entityId,
     Map<String, dynamic> metadata = const {},
   }) {
-    final type = (wireType ?? '').toUpperCase();
-    if (type != 'CHAT_MENTION' && type != 'CHAT_MESSAGE') return null;
-    String? pick(Object? v) {
-      final s = v?.toString().trim() ?? '';
-      return s.isEmpty ? null : s;
-    }
-
-    final room =
-        pick(metadata['room_id']) ??
-        (entityType == 'chat_room' ? pick(entityId) : null);
+    if (wireType != 'CHAT_MENTION') return null;
+    if (metadata['type'] != 'chat_mention') return null;
+    final room = _str(metadata['room_id']);
     if (room == null) return null;
     return PushIntent(
       target: PushTarget.chatRoom,
       id: room,
       messageId:
-          pick(metadata['message_id']) ??
-          (entityType == 'chat_message' ? pick(entityId) : null),
+          _str(metadata['message_id']) ??
+          (entityType == 'chat_message' ? _str(entityId) : null),
+      seq: _int(metadata['seq']),
     );
   }
+
+  static String? _str(Object? v) {
+    final s = v?.toString().trim() ?? '';
+    return s.isEmpty ? null : s;
+  }
+
+  static int? _int(Object? v) =>
+      v is num ? v.toInt() : int.tryParse(v?.toString() ?? '');
 
   /// Dòng Nhân sự trong chuông / trang Thông báo → màn cần mở. Đọc
   /// `notification_type` (API `NotificationType`) và `related_entity_id`.
@@ -287,6 +298,65 @@ class PushIntent {
 }
 
 final pushIntentProvider = StateProvider<PushIntent?>((ref) => null);
+
+/// `data` của push Nhắn tin (01-api §6.1) — mọi giá trị là chuỗi:
+/// `{type: chat_message, tenant_id, room_id, seq, message_id, count, mention,
+/// is_group, collapse_key}`. Thiếu `room_id` hoặc sai `type` → null.
+class ChatPush {
+  const ChatPush({
+    required this.roomId,
+    this.seq,
+    this.messageId,
+    this.count = 1,
+    this.mention = false,
+    this.isGroup = false,
+    this.collapseKey,
+  });
+
+  static ChatPush? fromData(Map<String, dynamic> data) {
+    if (data['type'] != 'chat_message') return null;
+    final room = data['room_id']?.toString().trim() ?? '';
+    if (room.isEmpty) return null;
+    String? str(String k) {
+      final v = data[k]?.toString().trim() ?? '';
+      return v.isEmpty ? null : v;
+    }
+
+    final count = int.tryParse(str('count') ?? '') ?? 1;
+    return ChatPush(
+      roomId: room,
+      seq: int.tryParse(str('seq') ?? ''),
+      messageId: str('message_id'),
+      count: count < 1 ? 1 : count,
+      mention: str('mention') == '1',
+      isGroup: str('is_group') == '1',
+      collapseKey: str('collapse_key'),
+    );
+  }
+
+  final String roomId;
+
+  /// Seq tin mới nhất được báo.
+  final int? seq;
+  final String? messageId;
+
+  /// Số tin gộp trong push ("3 tin mới").
+  final int count;
+
+  /// Trong các tin có @nhắc mình.
+  final bool mention;
+  final bool isGroup;
+
+  /// Khoá gộp theo phòng (`chat-<sha1(room_id)>`): push sau thay push trước.
+  final String? collapseKey;
+}
+
+/// Push Nhắn tin tới khi app ở tiền cảnh mà người dùng đang mở đúng phòng đó
+/// → không hiện gì (họ đang đọc chính các tin này).
+bool shouldSuppressForegroundPush(PushIntent? intent, String? openChatRoom) =>
+    intent?.target == PushTarget.chatRoom &&
+    openChatRoom != null &&
+    intent!.id == openChatRoom;
 
 /// Required by FCM for background delivery. Do not do navigation or network
 /// work here: the platform gives this isolate only a short execution window.
@@ -633,6 +703,9 @@ class PushNotifications {
     final platform = _runtimePushPlatform;
     if (platform == null) return;
     final intent = PushIntent.fromData(message.data);
+    if (shouldSuppressForegroundPush(intent, _ref.read(openChatRoomProvider))) {
+      return;
+    }
     // Only an inbox push refreshes the inbox. A task assignment arriving while
     // the app is open would otherwise fire a pointless inbox refetch.
     if (intent?.target == PushTarget.conversation) {
@@ -747,6 +820,9 @@ class PushNotifications {
     if (intent != null && intent.target.isHr) {
       return '${intent.target.name}:${intent.id}'.hashCode & 0x7fffffff;
     }
+    // Nhắn tin: một chỗ mỗi phòng (khoá gộp của server), push sau thay trước.
+    final collapse = intent?.chat?.collapseKey;
+    if (collapse != null) return collapse.hashCode & 0x7fffffff;
     if (intent != null) return intent.id.hashCode & 0x7fffffff;
 
     return message.messageId?.hashCode ?? DateTime.now().microsecondsSinceEpoch;
