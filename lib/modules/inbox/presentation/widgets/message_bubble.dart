@@ -14,7 +14,6 @@ import '../../../../design/tokens/tokens.dart';
 import '../../domain/message.dart';
 import 'message_attachments.dart';
 import 'message_images.dart';
-import 'message_actions_overlay.dart';
 import 'composer_snack_bar.dart';
 import 'heart_burst.dart';
 import 'message_link_preview.dart';

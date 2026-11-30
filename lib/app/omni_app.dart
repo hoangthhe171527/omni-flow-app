@@ -12,6 +12,7 @@ import '../core/realtime/realtime_client.dart';
 import '../core/theme/theme_mode_controller.dart';
 import '../design/components/components.dart';
 import '../design/theme/omni_theme.dart';
+import '../modules/chat/chat.dart';
 import '../modules/customers/application/customers_providers.dart';
 import '../modules/hr/routes.dart';
 import '../modules/inbox/inbox_routes.dart';
@@ -217,6 +218,17 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
       final router = ref.read(routerProvider);
       if (intent.target.isHr) {
         _openHrIntent(router, intent);
+        return;
+      }
+      if (intent.target == PushTarget.chatRoom) {
+        router.pushNamed(
+          ChatRoutes.room,
+          pathParameters: {'id': intent.id},
+          queryParameters: {
+            'm': ?intent.messageId,
+            if (intent.seq != null) 's': '${intent.seq}',
+          },
+        );
         return;
       }
       final route = switch (intent.target) {

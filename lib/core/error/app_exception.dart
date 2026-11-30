@@ -25,10 +25,17 @@ class UnauthorizedException extends AppException {
 /// The server refused on permissions. [requiredPermissions] is echoed by the
 /// API so the UI can name what is missing instead of a blank "no access".
 class ForbiddenException extends AppException {
-  const ForbiddenException(super.message, {this.requiredPermissions = const []})
-    : super(code: '403');
+  const ForbiddenException(
+    super.message, {
+    this.requiredPermissions = const [],
+    this.reason,
+  }) : super(code: '403');
 
   final List<String> requiredPermissions;
+
+  /// Mã nghiệp vụ API gửi kèm (`code`, vd `CHAT_NOT_MEMBER`,
+  /// `FEATURE_DISABLED`). Null khi API không gửi.
+  final String? reason;
 }
 
 class NotFoundException extends AppException {

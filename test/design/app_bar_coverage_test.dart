@@ -22,6 +22,8 @@ void main() {
     'lib/modules/plans/presentation/archived_tasks_page.dart',
     'lib/modules/tasks/presentation/my_tasks_page.dart',
     'lib/modules/inbox/presentation/inbox_page.dart',
+    'lib/modules/chat/presentation/chat_list_page.dart',
+    'lib/modules/import/presentation/track_page.dart',
     'lib/modules/notifications/presentation/notifications_page.dart',
     'lib/modules/customers/presentation/customers_page.dart',
     'lib/modules/opportunities/presentation/pipeline_page.dart',

@@ -401,7 +401,11 @@ class RealtimeClient {
     }
   }
 
-  void _scheduleSubscribeRetry(String channel, String socketId, int nextAttempt) {
+  void _scheduleSubscribeRetry(
+    String channel,
+    String socketId,
+    int nextAttempt,
+  ) {
     _subscribeRetryTimers.remove(channel)?.cancel();
     final raw = _initialBackoff * (1 << nextAttempt.clamp(0, 4));
     final capped = raw > _maxBackoff ? _maxBackoff : raw;
@@ -470,6 +474,18 @@ class RealtimeClient {
       _restoreConnectedIfHealthy();
       _send(PusherProtocol.unsubscribe(channel));
     };
+  }
+
+  /// Gửi một whisper (`client-<event>`) lên kênh private đang nghe — "đang
+  /// soạn" của Nhắn tin. Chưa đăng ký xong kênh thì bỏ qua: whisper là tín
+  /// hiệu thoáng qua, không xếp hàng gửi lại.
+  void whisper(String name, String event, Map<String, dynamic> data) {
+    if (!_config.isEnabled) return;
+    final channel = PusherProtocol.privateChannel(name);
+    if (!_subscribed.contains(channel)) return;
+    _send(
+      PusherProtocol.clientEvent(channel: channel, event: event, data: data),
+    );
   }
 
   /// Tạm ngắt khi app ở nền lâu: đóng socket, dừng watchdog, huỷ hẹn nối lại,

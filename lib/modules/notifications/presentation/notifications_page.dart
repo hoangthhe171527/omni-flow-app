@@ -229,6 +229,17 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       ref.read(pushIntentProvider.notifier).state = hr;
       return;
     }
+    // Nhắn tin (chuông "nhắc bạn"): mở cuộc trò chuyện, cuộn tới tin.
+    final chat = PushIntent.chatFromInApp(
+      wireType: notification.wireType,
+      entityType: notification.entityType,
+      entityId: notification.entityId,
+      metadata: notification.metadata,
+    );
+    if (chat != null) {
+      ref.read(pushIntentProvider.notifier).state = chat;
+      return;
+    }
 
     // Dòng không định tuyến được vẫn đánh dấu đã đọc, chỉ không điều hướng.
     final taskId = notification.taskId;
