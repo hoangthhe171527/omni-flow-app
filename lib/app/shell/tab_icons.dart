@@ -24,6 +24,7 @@ const tabIcons = <String, IconData>{
   // Kho
   'inventory.stock': OmniFillIcons.package,
   'inventory.lots': OmniFillIcons.truck,
+  'import.track': OmniFillIcons.fileMagnifyingGlass,
   'inventory.suppliers': OmniFillIcons.storefront,
   'inventory.reservations': OmniFillIcons.bookmarkSimple,
   'inventory.catalog': OmniFillIcons.shapes,
@@ -67,6 +68,7 @@ const tabIconsLine = <String, IconData>{
   // Kho
   'inventory.stock': OmniLineIcons.package,
   'inventory.lots': OmniLineIcons.truck,
+  'import.track': OmniLineIcons.fileMagnifyingGlass,
   'inventory.suppliers': OmniLineIcons.storefront,
   'inventory.reservations': OmniLineIcons.bookmarkSimple,
   'inventory.catalog': OmniLineIcons.shapes,
@@ -174,6 +176,7 @@ abstract final class OmniFillIcons {
 /// chọn bằng bản đặc.
 abstract final class OmniLineIcons {
   static const _font = 'PhosphorRegular';
+  static const fileMagnifyingGlass = IconData(0xe238, fontFamily: _font);
 
   static const archive = IconData(0xe00c, fontFamily: _font);
   static const bell = IconData(0xe0ce, fontFamily: _font);

@@ -12,8 +12,10 @@ void main() {
       for (final module in appModules)
         for (final entry in module.navEntries())
           if (!tabIcons.containsKey(entry.routeName)) entry.routeName,
+      // Mục chỉ có trên web không lên thanh tab: không cần icon tab.
       for (final spec in appItemSpecs.values)
-        if (!tabIcons.containsKey(spec.routeName)) spec.routeName,
+        if (spec.webPath == null && !tabIcons.containsKey(spec.routeName))
+          spec.routeName,
     };
     expect(
       missing,

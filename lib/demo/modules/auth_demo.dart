@@ -3,6 +3,10 @@ import '../demo_seed.dart';
 
 /// Quyền của vai quản trị (chép danh sách từ `/auth/context` của API).
 const _permissions = <String>[
+  // Nhập khẩu (NK-2b): lô đọc ở /kho/lots.
+  'kho.read',
+  'nk.read',
+  'nk.write',
   'analytics.dashboard.read',
   'analytics.reports.read',
   'analytics.executive.read',
@@ -124,6 +128,7 @@ const _capabilities = <String>[
   'kpi.team',
   'hr.attendance',
   'hr.payroll',
+  'nhap_khau',
 ];
 
 Map<String, dynamic> get _tokens => {
@@ -215,6 +220,8 @@ void registerAuthDemo(DemoRoutes r) {
         'kpi_team_v2': true,
         'hr_attendance': true,
         'hr_payroll': true,
+        'kho_moi': true,
+        'nhap_khau': true,
       },
       'api_capabilities': _capabilities,
     }),
