@@ -40,6 +40,7 @@ void main() {
     'lib/modules/hr/presentation/requests_page.dart',
     'lib/modules/hr/presentation/payslip_page.dart',
     'lib/modules/hr/presentation/team_bonus_page.dart',
+    'lib/modules/kpi/presentation/kpi_my_page.dart',
     'lib/modules/channels/presentation/channels_page.dart',
     'lib/modules/team/presentation/team_page.dart',
     'lib/modules/settings/presentation/my_permissions_page.dart',

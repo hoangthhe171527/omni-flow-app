@@ -267,12 +267,16 @@ class OmniMoneyRow extends StatelessWidget {
     this.onTap,
     this.selected = false,
     this.semanticsLabel,
+    this.amountColor,
   });
 
   final String title;
 
   /// Số tiền bên phải tên. `null` thì [status] lên hàng tên.
   final String? amount;
+
+  /// Màu số tiền khi khác mực — chỉ cho tiền TRỪ / phạt (đỏ nguy hiểm).
+  final Color? amountColor;
   final Widget? subtitle;
   final Widget? status;
   final Widget? leading;
@@ -306,7 +310,7 @@ class OmniMoneyRow extends StatelessWidget {
             // `row-money` 15/600 — không cắt, không thu nhỏ.
             style: OmniType.money.copyWith(
               height: 1.4,
-              color: scheme.onSurface,
+              color: amountColor ?? scheme.onSurface,
             ),
           ),
         ] else if (status case final s?) ...[

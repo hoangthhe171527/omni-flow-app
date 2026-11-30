@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../security/session/session.dart';
 import '../../security/session/session_controller.dart';
 import 'module_route.dart';
 import 'nav_destination.dart';
@@ -64,10 +65,18 @@ final visibleNavEntriesProvider = Provider<List<ModuleNavEntry>>((ref) {
         (entry) =>
             entry.access.isSatisfiedBy(policy) &&
             session.featureEnabled(entry.feature) &&
-            entry.capabilities.every(session.apiSupports),
+            entry.capabilities.every(session.apiSupports) &&
+            !_replaced(entry.replacedBy, session),
       )
       .toList();
 });
+
+/// Mục đã có mục mới thay ([ModuleNavEntry.replacedBy]) thì ẩn.
+bool _replaced(NavReplacement? r, Session session) =>
+    r != null &&
+    session.featureEnabled(r.feature) &&
+    r.capabilities.every(session.apiSupports) &&
+    r.access.isSatisfiedBy(session.policy);
 
 /// Mục đủ tư cách lên tab với quyền hiện tại, đã sắp theo thứ tự ưu tiên.
 final primaryNavEntriesProvider = Provider<List<ModuleNavEntry>>((ref) {

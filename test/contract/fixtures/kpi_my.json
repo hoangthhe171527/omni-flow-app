@@ -1,0 +1,97 @@
+{
+  "success": true,
+  "data": {
+    "period": "2026-11",
+    "items": [
+      {
+        "plan_id": "019a0000-0000-7000-8000-0000000000p1",
+        "subject": {
+          "type": "person",
+          "id": "019a0000-0000-7000-8000-00000000m001",
+          "name": "Lê Hoàng Nam"
+        },
+        "title": "Bán hàng – nhân viên",
+        "closed": false,
+        "goals": [
+          {
+            "metric": "sales.revenue",
+            "target": 450000000,
+            "weight": 70,
+            "value": 412500000,
+            "pct": 91.67
+          },
+          {
+            "metric": "sales.profit",
+            "target": 90000000,
+            "weight": 30,
+            "value": 98200000,
+            "pct": 109.11
+          }
+        ],
+        "score": 96.9,
+        "reward": {
+          "enabled": true,
+          "mode": "percent",
+          "n": 96.9,
+          "gross": 6500000,
+          "next": {"at": 97, "need": 1, "gain": 300000},
+          "next_tier": {"at": 100, "need": 3, "gain": 1500000},
+          "tiers": [
+            {"at": 90, "amount": 5000000, "ramp": false},
+            {"at": 95, "amount": 6500000, "ramp": false},
+            {"at": 100, "amount": 8000000, "ramp": false}
+          ]
+        },
+        "deducted": 0,
+        "pool": 6500000,
+        "mine": {
+          "amount": 6500000,
+          "expected": 6500000.0,
+          "weight": 1,
+          "workdays": null
+        }
+      },
+      {
+        "plan_id": "019a0000-0000-7000-8000-0000000000p2",
+        "subject": {
+          "type": "team",
+          "id": "019a0000-0000-7000-8000-0000000000t1",
+          "name": "Đội đàn điện"
+        },
+        "title": null,
+        "closed": false,
+        "goals": [
+          {
+            "metric": "work.trees_approved",
+            "target": 50,
+            "weight": 100,
+            "value": 43,
+            "pct": 86
+          }
+        ],
+        "score": 86,
+        "reward": {
+          "enabled": true,
+          "mode": "tiers",
+          "n": 43,
+          "gross": 5900000,
+          "next": {"at": 50, "need": 7, "gain": 2100000},
+          "next_tier": {"at": 50, "need": 7, "gain": 2100000},
+          "tiers": [
+            {"at": 30, "amount": 3500000, "ramp": false},
+            {"at": 40, "amount": 5900000, "ramp": true},
+            {"at": 50, "amount": 8000000, "ramp": false}
+          ]
+        },
+        "deducted": 300000,
+        "pool": 5600000,
+        "mine": {
+          "amount": 1715000,
+          "expected": 1714532.71,
+          "weight": 1.2,
+          "workdays": 26
+        }
+      }
+    ]
+  }
+}

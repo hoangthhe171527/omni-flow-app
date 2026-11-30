@@ -1,0 +1,71 @@
+import 'package:flutter/foundation.dart';
+
+import '../../../security/session/session.dart';
+
+/// Quyền KPI dùng chung (omni-flow-api `modules/Kpi/Interfaces/routes.php`,
+/// docs/kpi-chung/00 §2 "Quyền"): `kpi.self` xem của mình, `kpi.read` xem đội /
+/// người mình quản lý, `kpi.read.all`, `kpi.manage` ghi thưởng / phạt,
+/// `kpi.close` chốt.
+abstract final class KpiPermissions {
+  static const self = 'kpi.self';
+  static const read = 'kpi.read';
+  static const readAll = 'kpi.read.all';
+  static const manage = 'kpi.manage';
+  static const close = 'kpi.close';
+
+  static const all = [self, read, readAll, manage, close];
+
+  /// `/kpi/my`, `/kpi/metrics` (middleware `$any` của API).
+  static const anyView = all;
+
+  /// `/kpi/overview`, `/kpi/plans/{id}`, `/entries` (middleware `$read`).
+  static const team = [read, readAll, manage, close];
+}
+
+/// Cờ công ty (`/auth/context` → `features`).
+abstract final class KpiFlags {
+  static const kpi = 'kpi';
+}
+
+/// Khả năng API (`/auth/context` → `api_capabilities`).
+abstract final class KpiCapabilities {
+  static const core = 'kpi.core';
+}
+
+/// Những gì phiên làm được với KPI dùng chung — đủ BA điều: cờ `kpi` bật, API
+/// có `kpi.core`, và có quyền. Thiếu một là ẩn (màn cũ "Thưởng đội" vẫn chạy).
+@immutable
+class KpiAccess {
+  const KpiAccess({this.self = false, this.read = false, this.manage = false});
+
+  factory KpiAccess.of(Session s) {
+    final on =
+        s.featureEnabled(KpiFlags.kpi) && s.apiSupports(KpiCapabilities.core);
+    if (!on) return const KpiAccess();
+    final p = s.policy;
+    return KpiAccess(
+      self: p.canAny(KpiPermissions.anyView),
+      read: p.canAny(KpiPermissions.team),
+      manage: p.can(KpiPermissions.manage),
+    );
+  }
+
+  /// KPI của tôi, thẻ trang chủ.
+  final bool self;
+
+  /// Bảng kỳ của đội mình, chi tiết chỉ tiêu, bằng chứng.
+  final bool read;
+
+  /// Ghi / hoàn tác thưởng, phạt.
+  final bool manage;
+
+  @override
+  bool operator ==(Object other) =>
+      other is KpiAccess &&
+      other.self == self &&
+      other.read == read &&
+      other.manage == manage;
+
+  @override
+  int get hashCode => Object.hash(self, read, manage);
+}

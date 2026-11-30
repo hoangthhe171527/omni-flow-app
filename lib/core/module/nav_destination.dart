@@ -80,7 +80,13 @@ class ModuleNavEntry {
     this.badgeDisplay = NavBadgeDisplay.count,
     this.feature,
     this.capabilities = const [],
+    this.replacedBy,
   });
+
+  /// Mục MỚI thay mục này khi công ty, API và quyền đều đã sẵn sàng — lúc đó
+  /// mục này ẩn (vd "Thưởng đội" cũ nhường "KPI" dùng chung). Null = không
+  /// bao giờ bị thay. Route của mục vẫn còn: link cũ vẫn mở được.
+  final NavReplacement? replacedBy;
 
   /// Khả năng của bản API đang chạy mục này cần (`Session.apiSupports`).
   /// NGƯỢC với [feature]: thiếu tên là ẨN — API cũ chưa có màn thì không mời
@@ -125,4 +131,20 @@ class ModuleNavEntry {
 
   /// Hiện con số hay chỉ một chấm có/không.
   final NavBadgeDisplay badgeDisplay;
+}
+
+/// Điều kiện để một mục được mục mới thay (xem [ModuleNavEntry.replacedBy]):
+/// cờ [feature] bật, API có đủ [capabilities] VÀ phiên thoả [access]. Thiếu
+/// một điều là mục cũ vẫn hiện — người dùng không bao giờ mất cả hai lối vào.
+/// [capabilities] không được rỗng (rỗng + cờ thiếu = mục cũ luôn ẩn).
+class NavReplacement {
+  const NavReplacement({
+    required this.capabilities,
+    this.feature,
+    this.access = const AccessRequirement.open(),
+  });
+
+  final String? feature;
+  final List<String> capabilities;
+  final AccessRequirement access;
 }

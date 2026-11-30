@@ -54,6 +54,8 @@ const tabIcons = <String, IconData>{
   'hr.kpi': OmniFillIcons.trophy,
   'hr.workshop': OmniFillIcons.factory,
   'hr.approvals': OmniFillIcons.stamp,
+  // KPI dùng chung (docs/kpi-chung K6)
+  'kpi.my': OmniFillIcons.target,
 };
 
 /// Bản nét của [tabIcons], cùng khoá.
@@ -100,6 +102,8 @@ const tabIconsLine = <String, IconData>{
   'hr.kpi': OmniLineIcons.trophy,
   'hr.workshop': OmniLineIcons.factory,
   'hr.approvals': OmniLineIcons.stamp,
+  // KPI dùng chung (docs/kpi-chung K6)
+  'kpi.my': OmniLineIcons.target,
 };
 
 /// Ô cuối "Tất cả" và "Thêm" của thanh dưới.
@@ -168,6 +172,8 @@ abstract final class OmniFillIcons {
   static const stamp = IconData(0xea48, fontFamily: _font);
   static const storefront = IconData(0xe470, fontFamily: _font);
   static const tag = IconData(0xe478, fontFamily: _font);
+  // Phosphor "Target" — mục KPI.
+  static const target = IconData(0xe47c, fontFamily: _font);
   static const trendUp = IconData(0xe4ae, fontFamily: _font);
   static const trophy = IconData(0xe67e, fontFamily: _font);
   static const truck = IconData(0xe4b4, fontFamily: _font);
@@ -214,6 +220,8 @@ abstract final class OmniLineIcons {
   static const stamp = IconData(0xea48, fontFamily: _font);
   static const storefront = IconData(0xe470, fontFamily: _font);
   static const tag = IconData(0xe478, fontFamily: _font);
+  // Phosphor "Target" — mục KPI.
+  static const target = IconData(0xe47c, fontFamily: _font);
   static const trendUp = IconData(0xe4ae, fontFamily: _font);
   static const trophy = IconData(0xe67e, fontFamily: _font);
   static const truck = IconData(0xe4b4, fontFamily: _font);

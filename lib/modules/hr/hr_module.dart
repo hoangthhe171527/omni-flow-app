@@ -195,6 +195,13 @@ class HrModule extends OmniModule {
       access: _kpi,
       feature: HrFlags.kpiTeam,
       capabilities: [HrCapabilities.kpiTeam],
+      // KPI dùng chung (docs/kpi-chung K6) bật thì mục "KPI" thay chỗ; route
+      // `/hr/kpi` giữ nguyên cho link cũ và API chưa có `kpi.core`.
+      replacedBy: NavReplacement(
+        feature: HrFlags.kpiCore,
+        capabilities: [HrCapabilities.kpiCore],
+        access: AccessRequirement.any(HrPermissions.kpiCoreAny),
+      ),
     ),
   ];
 }

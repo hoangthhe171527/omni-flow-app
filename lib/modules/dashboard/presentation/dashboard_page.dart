@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../hr/hr.dart';
+import '../../kpi/kpi.dart';
 import '../application/dashboard_providers.dart';
 import 'widgets/awaiting_reply_card.dart';
 import 'widgets/my_tasks_card.dart';
@@ -21,6 +22,7 @@ class DashboardPage extends ConsumerWidget {
   Future<void> _refresh(WidgetRef ref) {
     final cards = ref.read(dashboardCardsProvider);
     refreshHrHomeCard(ref);
+    ref.invalidate(kpiMyProvider);
     ref
       ..invalidate(revenueSeriesProvider)
       ..invalidate(dashboardMyTasksProvider)
@@ -48,7 +50,9 @@ class DashboardPage extends ConsumerWidget {
     }
     final hr = ref.watch(hrAccessProvider);
     final hrCard = hr.clock || hr.workshop;
-    final none = !hrCard && !revenueVisible && !cards.tasks && !cards.inbox;
+    final kpiCard = KpiHomeCard.visible(ref);
+    final none =
+        !hrCard && !kpiCard && !revenueVisible && !cards.tasks && !cards.inbox;
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: const OmniTopBar(semanticsTitle: 'Tổng quan'),
@@ -75,6 +79,8 @@ class DashboardPage extends ConsumerWidget {
                     : const [
                         // Thẻ chấm công / xưởng hôm nay đứng đầu (nhan-su-kpi/03 §5.1).
                         HrHomeCard(),
+                        // KPI dùng chung: vòng % + thưởng tạm tính (K0 §8).
+                        KpiHomeCard(),
                         RevenueCard(),
                         MyTasksCard(),
                         AwaitingReplyCard(),

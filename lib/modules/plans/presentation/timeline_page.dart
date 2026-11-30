@@ -9,6 +9,7 @@ import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../hr/hr.dart';
+import '../../kpi/kpi.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../../tasks/routes.dart';
 import '../application/plans_providers.dart';
@@ -303,6 +304,9 @@ class _Kpi extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // KPI dùng chung (docs/kpi-chung K6): cờ `kpi` + API `kpi.core` + có chỉ
+    // tiêu tháng này → thẻ mới (vòng % + thưởng tạm tính), thay hai thẻ cũ.
+    if (KpiHomeCard.visible(ref)) return const KpiHomeCard();
     // KPI đội (nhan-su-kpi/02 §6): người xem thuộc một đội có KPI đội thì
     // thẻ đọc `/kpi/me` — tiến độ đội, mốc, thưởng; chi tiết ở "Thưởng đội".
     final team = ref

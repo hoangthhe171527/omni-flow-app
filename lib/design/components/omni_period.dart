@@ -180,9 +180,13 @@ class OmniPeriodBar extends StatelessWidget {
     this.labelSemantics,
     this.prevSemantics,
     this.nextSemantics,
+    this.badge,
   });
 
   final String label;
+
+  /// Nhãn trạng thái ngay sau tên kỳ (vd `OmniStatusLabel('Tạm tính')`).
+  final Widget? badge;
   final VoidCallback? onPrev;
   final VoidCallback? onNext;
   final VoidCallback? onTapLabel;
@@ -242,11 +246,22 @@ class OmniPeriodBar extends StatelessWidget {
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Semantics(
-                button: tappable,
-                label: labelSemantics ?? label,
-                excludeSemantics: true,
-                child: title,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Semantics(
+                      button: tappable,
+                      label: labelSemantics ?? label,
+                      excludeSemantics: true,
+                      child: title,
+                    ),
+                  ),
+                  if (badge case final b?) ...[
+                    const SizedBox(width: OmniSpacing.xs),
+                    b,
+                  ],
+                ],
               ),
             ),
           ),

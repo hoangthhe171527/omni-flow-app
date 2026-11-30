@@ -87,12 +87,17 @@ const _hrSelf = <String>[
   'hr.attendance.self',
   'hr.payslips.self',
   'kpi.team.self',
+  // KPI dùng chung (docs/kpi-chung K6): KPI của tôi.
+  'kpi.self',
 ];
 
 const _hrManager = <String>[
   'hr.attendance.read',
   'hr.requests.approve',
   'hr.settings.manage',
+  // KPI dùng chung: trưởng đội xem đội + ghi thưởng / phạt.
+  'kpi.read',
+  'kpi.manage',
 ];
 
 /// Web demo: `?vai=tho` trên đường dẫn = xem như thợ (không quyền quản đốc),
@@ -130,6 +135,7 @@ const _capabilities = <String>[
   'tasks.copy_options',
   'tasks.points',
   'kpi.team',
+  'kpi.core',
   'hr.attendance',
   'hr.payroll',
   'nhap_khau',
@@ -223,6 +229,8 @@ void registerAuthDemo(DemoRoutes r) {
         'settings': true,
         'finance': true,
         'kpi_team_v2': true,
+        // `?kpi=tat` = KPI dùng chung tắt (chụp "Thưởng đội" cũ).
+        'kpi': Uri.base.queryParameters['kpi'] != 'tat',
         'hr_attendance': true,
         'hr_payroll': true,
         'kho_moi': true,

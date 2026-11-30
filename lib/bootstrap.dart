@@ -27,6 +27,7 @@ import 'modules/import/import_module.dart';
 import 'modules/hr/hr_module.dart';
 import 'modules/inbox/inbox_module.dart';
 import 'modules/inventory/inventory_module.dart';
+import 'modules/kpi/kpi_module.dart';
 import 'modules/orders/orders_module.dart';
 import 'modules/notifications/notifications_module.dart';
 import 'modules/opportunities/opportunities.dart'
@@ -56,6 +57,7 @@ const List<OmniModule> appModules = [
   InventoryModule(),
   OrdersModule(),
   HrModule(),
+  KpiModule(),
   ImportModule(),
   TeamModule(),
   ChannelsModule(),
