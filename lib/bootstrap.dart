@@ -19,6 +19,7 @@ import 'modules/auth/application/google_identity_gateway.dart';
 import 'modules/auth/data/auth_api.dart';
 import 'modules/auth/data/google_identity_service.dart';
 import 'modules/channels/channels_module.dart';
+import 'modules/chat/chat_module.dart';
 import 'modules/customers/customers_module.dart';
 import 'modules/dashboard/dashboard_module.dart';
 import 'modules/finance/finance_module.dart';
@@ -46,6 +47,7 @@ const List<OmniModule> appModules = [
   AuthModule(),
   DashboardModule(),
   InboxModule(),
+  ChatModule(),
   TasksModule(),
   PlansModule(),
   CustomersModule(),

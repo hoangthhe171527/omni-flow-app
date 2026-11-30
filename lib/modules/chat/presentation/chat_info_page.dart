@@ -1,0 +1,273 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../core/error/app_exception.dart';
+import '../../../design/components/components.dart';
+import '../../../design/tokens/tokens.dart';
+import '../application/chat_providers.dart';
+import '../application/chat_rooms_controller.dart';
+import '../application/chat_thread_controller.dart';
+import '../domain/chat_models.dart';
+import '../routes.dart';
+import 'chat_list_page.dart' show ChatRoomAvatar;
+import 'chat_new_sheet.dart';
+
+/// Thông tin nhóm / người (màn đẩy từ ⓘ): avatar 72 + tên + "Nhóm · 6
+/// người", hàng thao tác nhanh (Thêm người, Đổi tên — chỉ quản trị; Tắt TB;
+/// Ghim), danh sách thành viên (chạm → nhắn riêng), "Rời nhóm" đỏ cuối trang.
+class ChatInfoPage extends ConsumerWidget {
+  const ChatInfoPage({super.key, required this.roomId});
+
+  final String roomId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(chatThreadProvider(roomId));
+    final room = state.room;
+    final me = ref.watch(chatMeProvider);
+    final scheme = Theme.of(context).colorScheme;
+
+    Future<void> run(Future<void> Function() action) async {
+      try {
+        await action();
+      } on AppException catch (e) {
+        if (context.mounted) showOmniToast(context, humanError(e));
+      }
+    }
+
+    final actions = ref.read(chatRoomActionsProvider);
+    final thread = ref.read(chatThreadProvider(roomId).notifier);
+
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: OmniAppBar(
+        title: room?.isGroup ?? true ? 'Thông tin nhóm' : 'Thông tin',
+        showAccount: false,
+      ),
+      body: room == null
+          ? const Center(child: CircularProgressIndicator.adaptive())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+              children: [
+                Center(child: ChatRoomAvatar(room: room, size: 72)),
+                const SizedBox(height: 8),
+                Text(
+                  room.title,
+                  textAlign: TextAlign.center,
+                  maxLines: 3,
+                  style: OmniType.title.copyWith(color: scheme.onSurface),
+                ),
+                if (room.isGroup)
+                  Text(
+                    'Nhóm · ${room.members?.length ?? room.memberCount ?? 0} người',
+                    textAlign: TextAlign.center,
+                    style: OmniType.micro.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                if (!room.left)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (room.isGroup && room.isOwner) ...[
+                        _QuickAction(
+                          key: const Key('chat-info-add'),
+                          icon: LucideIcons.userPlus,
+                          label: 'Thêm người',
+                          onTap: () async {
+                            final ids = await showChatAddMembersSheet(
+                              context,
+                              exclude: {
+                                for (final m
+                                    in room.members ?? const <ChatMember>[])
+                                  m.userId,
+                              },
+                            );
+                            if (ids == null || ids.isEmpty) return;
+                            await run(() async {
+                              await actions.addMembers(roomId, ids);
+                              await thread.load();
+                            });
+                          },
+                        ),
+                        _QuickAction(
+                          key: const Key('chat-info-rename'),
+                          icon: LucideIcons.pencil,
+                          label: 'Đổi tên',
+                          onTap: () async {
+                            final name = await showOmniPrompt(
+                              context: context,
+                              title: 'Đổi tên nhóm',
+                              confirmLabel: 'Lưu',
+                              initialValue: room.title,
+                              maxLength: 80,
+                            );
+                            if (name == null || name.trim().isEmpty) return;
+                            await run(() async {
+                              await actions.rename(roomId, name.trim());
+                              await thread.load();
+                            });
+                          },
+                        ),
+                      ],
+                      _QuickAction(
+                        key: const Key('chat-info-mute'),
+                        icon: room.muted
+                            ? LucideIcons.bell
+                            : LucideIcons.bellOff,
+                        label: room.muted ? 'Bật TB' : 'Tắt TB',
+                        onTap: () => run(() async {
+                          await actions.setMuted(room, !room.muted);
+                          await thread.load();
+                        }),
+                      ),
+                      _QuickAction(
+                        key: const Key('chat-info-pin'),
+                        icon: room.pinned
+                            ? LucideIcons.pinOff
+                            : LucideIcons.pin,
+                        label: room.pinned ? 'Bỏ ghim' : 'Ghim',
+                        onTap: () => run(() async {
+                          await actions.setPinned(room, !room.pinned);
+                          await thread.load();
+                        }),
+                      ),
+                    ],
+                  ),
+                if (room.isGroup && (room.members ?? const []).isNotEmpty) ...[
+                  const SizedBox(height: OmniGroupSection.gap),
+                  OmniGroupSection(
+                    title: 'Thành viên · ${room.members!.length}',
+                    dividerIndent: 60,
+                    children: [
+                      for (final m in room.members!)
+                        OmniGroupRow(
+                          key: ValueKey('chat-member-${m.userId}'),
+                          leading: OmniAvatar(
+                            name: m.name,
+                            imageUrl: m.avatar,
+                            size: 36,
+                            borderRadius: 999,
+                          ),
+                          title: m.userId == me.id ? '${m.name} (Bạn)' : m.name,
+                          trailing: m.isOwner
+                              ? Text(
+                                  'Quản trị',
+                                  style: OmniType.caption.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                )
+                              : null,
+                          chevron: false,
+                          onTap: m.userId == me.id
+                              ? null
+                              : () => run(() async {
+                                  final direct = await actions.openDirect(
+                                    m.userId,
+                                  );
+                                  if (context.mounted) {
+                                    context.pushReplacementNamed(
+                                      ChatRoutes.room,
+                                      pathParameters: {'id': direct.id},
+                                    );
+                                  }
+                                }),
+                        ),
+                    ],
+                  ),
+                ],
+                if (room.isGroup && !room.left && me.id != null) ...[
+                  const SizedBox(height: 24),
+                  OmniGroupSection(
+                    children: [
+                      OmniGroupRow(
+                        key: const Key('chat-info-leave'),
+                        title: 'Rời nhóm',
+                        destructive: true,
+                        chevron: false,
+                        onTap: () async {
+                          final sure = await showOmniConfirm(
+                            context: context,
+                            title: 'Rời nhóm ${room.title}?',
+                            message: room.isOwner
+                                ? 'Quyền quản trị chuyển cho người vào nhóm sớm nhất.'
+                                : 'Bạn sẽ không nhận tin của nhóm nữa.',
+                            confirmLabel: 'Rời nhóm',
+                            destructive: true,
+                          );
+                          if (!sure) return;
+                          await run(() async {
+                            await actions.leave(roomId, me.id!);
+                            if (context.mounted) {
+                              context.goNamed(ChatRoutes.list);
+                            }
+                          });
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+    );
+  }
+}
+
+/// Nút thao tác nhanh 72 rộng: ô icon tròn + nhãn 12/600 (`.cn-qa`).
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SizedBox(
+      width: 76,
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, size: 20, color: scheme.primary),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: OmniType.micro.copyWith(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -12,6 +12,7 @@ import '../../design/components/components.dart';
 import '../../design/platform/omni_motion_scope.dart';
 import '../../design/tokens/tokens.dart';
 import '../../modules/auth/application/login_controller.dart';
+import '../../modules/chat/chat.dart';
 import '../../security/session/session_controller.dart';
 import '../router/app_router.dart';
 import '../shell/tab_icons.dart';
@@ -355,6 +356,12 @@ class _AppsTopBar extends ConsumerWidget implements PreferredSizeWidget {
 
   static const _bar = OmniTopBar(semanticsTitle: 'Ứng dụng');
 
+  /// Có Nhắn tin: biểu tượng lối vào đứng trước chuông (CN-0, 30/11/2026).
+  static const _barWithChat = OmniTopBar(
+    semanticsTitle: 'Ứng dụng',
+    actions: [ChatEntryButton()],
+  );
+
   @override
   Size get preferredSize => _bar.preferredSize;
 
@@ -363,6 +370,7 @@ class _AppsTopBar extends ConsumerWidget implements PreferredSizeWidget {
     final name = ref.watch(sessionProvider.select((s) => s.tenant?.name));
     final canSwitch =
         (ref.watch(tenantOptionsProvider).valueOrNull?.length ?? 0) > 1;
+    final chat = ref.watch(chatPermsProvider.select((p) => p.canUse));
     return OmniTopBarLeading(
       builder: (context, _) => _CompanyButton(
         name: name ?? 'Viomni',
@@ -374,7 +382,7 @@ class _AppsTopBar extends ConsumerWidget implements PreferredSizeWidget {
               }
             : null,
       ),
-      child: _bar,
+      child: chat ? _barWithChat : _bar,
     );
   }
 }

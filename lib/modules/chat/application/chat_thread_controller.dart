@@ -1,0 +1,569 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/error/app_exception.dart';
+import '../../../core/utils/client_id.dart';
+import '../data/chat_api.dart';
+import '../domain/chat_models.dart';
+import 'chat_providers.dart';
+import 'chat_realtime.dart';
+import 'chat_rooms_controller.dart';
+
+/// Một tệp đã chọn, chưa tải lên.
+class ChatLocalFile {
+  const ChatLocalFile({
+    required this.path,
+    required this.name,
+    this.image = false,
+  });
+
+  final String path;
+  final String name;
+  final bool image;
+}
+
+/// Lượt gửi đang giữ trên máy (đang gửi / gửi lỗi). [clientMessageId] sinh MỘT
+/// lần cho bong bóng và giữ nguyên khi "Gửi lại" — server nhận trùng thì trả
+/// tin cũ (200 `replayed`), không tạo tin thứ hai. Tệp đã tải lên giữ id để
+/// gửi lại không tải lần hai.
+class _Outbox {
+  _Outbox({
+    required this.clientMessageId,
+    required this.body,
+    required this.files,
+    this.replyTo,
+    this.mentions = const [],
+  });
+
+  final String clientMessageId;
+  final String body;
+  final List<ChatLocalFile> files;
+  final ChatReplyRef? replyTo;
+  final List<String> mentions;
+  final Map<String, String> uploaded = {};
+}
+
+class ChatThreadState {
+  const ChatThreadState({
+    this.room,
+    this.messages = const [],
+    this.loading = true,
+    this.error,
+    this.hasOlder = false,
+    this.loadingOlder = false,
+    this.disabled = false,
+    this.typing = const {},
+  });
+
+  final ChatRoom? room;
+
+  /// Tin đã có seq (tăng dần), rồi bong bóng chờ / lỗi của tôi ở cuối.
+  final List<ChatMessage> messages;
+  final bool loading;
+  final Object? error;
+  final bool hasOlder;
+  final bool loadingOlder;
+
+  /// API báo cờ `chat` tắt (403 FEATURE_DISABLED).
+  final bool disabled;
+
+  /// Người đang soạn: user_id → tên.
+  final Map<String, String> typing;
+
+  bool get left => room?.left ?? false;
+
+  int get lastSeq {
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].seq > 0) return messages[i].seq;
+    }
+    return 0;
+  }
+
+  int get firstSeq {
+    for (final m in messages) {
+      if (m.seq > 0) return m.seq;
+    }
+    return 0;
+  }
+
+  ChatThreadState copyWith({
+    ChatRoom? room,
+    List<ChatMessage>? messages,
+    bool? loading,
+    Object? error,
+    bool clearError = false,
+    bool? hasOlder,
+    bool? loadingOlder,
+    bool? disabled,
+    Map<String, String>? typing,
+  }) => ChatThreadState(
+    room: room ?? this.room,
+    messages: messages ?? this.messages,
+    loading: loading ?? this.loading,
+    error: clearError ? null : (error ?? this.error),
+    hasOlder: hasOlder ?? this.hasOlder,
+    loadingOlder: loadingOlder ?? this.loadingOlder,
+    disabled: disabled ?? this.disabled,
+    typing: typing ?? this.typing,
+  );
+}
+
+/// Một cuộc trò chuyện đang mở.
+///
+/// Luật (01-api §4–§5):
+/// - Gộp tin theo `id` VÀ `client_message_id`: echo realtime của tin tôi vừa
+///   gửi, phản hồi POST và lượt bù hụt chỉ ra MỘT bong bóng.
+/// - `message.created` có `seq > seq cuối + 1` → bù hụt bằng `after_seq`; nối
+///   lại socket → bù từ seq cuối.
+/// - Cuộn lên → `before_seq`.
+/// - Đánh dấu đã đọc khi màn đang hiện (gộp [readDebounce]).
+/// - Gửi lỗi → bong bóng đỏ "Gửi lại · Bỏ"; KHÔNG BAO GIỜ tự gửi lại.
+class ChatThreadController extends StateNotifier<ChatThreadState> {
+  ChatThreadController({
+    required ChatApi api,
+    required this.roomId,
+    required this.myId,
+    this.myName,
+    this.hub,
+    this.rooms,
+    this.onRead,
+    this.readDebounce = const Duration(milliseconds: 500),
+    this.typingTtl = const Duration(seconds: 6),
+    this.typingThrottle = const Duration(seconds: 3),
+    String Function()? newId,
+    DateTime Function()? clock,
+  }) : _api = api,
+       _newId = newId ?? newClientId,
+       _clock = clock ?? DateTime.now,
+       super(const ChatThreadState()) {
+    _sub = hub?.events.listen(_onEvent);
+    _unlistenRoom = hub?.listenRoom(roomId, _onWhisper);
+    unawaited(load());
+  }
+
+  final ChatApi _api;
+  final String roomId;
+  final String? myId;
+  final String? myName;
+  final ChatRealtimeHub? hub;
+  final ChatRoomsController? rooms;
+  final void Function()? onRead;
+  final Duration readDebounce;
+  final Duration typingTtl;
+  final Duration typingThrottle;
+  final String Function() _newId;
+  final DateTime Function() _clock;
+
+  StreamSubscription<ChatEvent>? _sub;
+  void Function()? _unlistenRoom;
+  final _outbox = <String, _Outbox>{};
+  final _typingTimers = <String, Timer>{};
+  Timer? _readTimer;
+  int _readSent = 0;
+  bool _visible = false;
+  bool _filling = false;
+  bool _fillAgain = false;
+  DateTime? _lastTypingSent;
+
+  // ---------------------------------------------------------------- tải
+
+  Future<void> load() async {
+    state = state.copyWith(loading: true, clearError: true);
+    try {
+      final room = await _api.room(roomId);
+      final page = await _api.messages(roomId);
+      if (!mounted) return;
+      _readSent = room.lastReadSeq;
+      state = state.copyWith(
+        room: room,
+        messages: _merge(const [], page.messages),
+        loading: false,
+        hasOlder: page.hasMore,
+      );
+      _scheduleRead();
+    } on ForbiddenException catch (e) {
+      if (!mounted) return;
+      if (e.reason == ChatErrors.featureDisabled) {
+        state = state.copyWith(loading: false, disabled: true);
+      } else {
+        state = state.copyWith(loading: false, error: e);
+      }
+    } on AppException catch (e) {
+      if (mounted) state = state.copyWith(loading: false, error: e);
+    }
+  }
+
+  /// Cuộn lên đầu: trang tin cũ hơn tin nhỏ nhất đang có.
+  Future<void> loadOlder() async {
+    if (!state.hasOlder || state.loadingOlder) return;
+    final first = state.firstSeq;
+    if (first <= 1) {
+      state = state.copyWith(hasOlder: false);
+      return;
+    }
+    state = state.copyWith(loadingOlder: true);
+    try {
+      final page = await _api.messages(roomId, beforeSeq: first);
+      if (!mounted) return;
+      state = state.copyWith(
+        messages: _merge(state.messages, page.messages),
+        hasOlder: page.hasMore,
+        loadingOlder: false,
+      );
+    } on AppException {
+      if (mounted) state = state.copyWith(loadingOlder: false);
+    }
+  }
+
+  /// Bù hụt từ [fromSeq] (mặc định seq cuối) bằng `after_seq` cho tới khi hết.
+  Future<void> fillGap({int? fromSeq}) async {
+    if (_filling) {
+      _fillAgain = true;
+      return;
+    }
+    _filling = true;
+    try {
+      do {
+        _fillAgain = false;
+        var after = fromSeq ?? state.lastSeq;
+        fromSeq = null;
+        var more = true;
+        while (more && mounted) {
+          final page = await _api.messages(roomId, afterSeq: after, limit: 50);
+          if (!mounted) return;
+          state = state.copyWith(
+            messages: _merge(state.messages, page.messages),
+          );
+          more = page.hasMore && page.messages.isNotEmpty;
+          if (page.messages.isNotEmpty) after = page.messages.last.seq;
+        }
+      } while (_fillAgain && mounted);
+      _scheduleRead();
+    } on AppException {
+      // Lượt sau (sự kiện kế, nối lại) bù tiếp.
+    } finally {
+      _filling = false;
+    }
+  }
+
+  // ------------------------------------------------------------ realtime
+
+  void _onEvent(ChatEvent e) {
+    if (e.name == ChatEvent.reconnected) {
+      unawaited(fillGap());
+      return;
+    }
+    if (e.roomId != roomId) return;
+    switch (e.name) {
+      case 'message.created':
+        final raw = e.data['message'];
+        if (raw is! Map) return;
+        final m = ChatMessage.fromJson(raw.cast<String, dynamic>());
+        final last = state.lastSeq;
+        state = state.copyWith(messages: _merge(state.messages, [m]));
+        _clearTyping(m.senderId);
+        if (last > 0 && m.seq > last + 1) unawaited(fillGap(fromSeq: last));
+        _scheduleRead();
+      case 'message.updated':
+        final raw = e.data['message'];
+        if (raw is! Map) return;
+        final m = ChatMessage.fromJson(raw.cast<String, dynamic>());
+        state = state.copyWith(messages: _merge(state.messages, [m]));
+      case 'read.updated':
+        final user = '${e.data['user_id'] ?? ''}';
+        final seq = e.data['last_read_seq'];
+        final room = state.room;
+        if (room == null || seq is! num) return;
+        state = state.copyWith(
+          room: room.copyWith(
+            members: [
+              for (final m in room.members ?? const <ChatMember>[])
+                m.userId == user ? m.withRead(seq.toInt()) : m,
+            ],
+          ),
+        );
+      case 'room.updated':
+        unawaited(_reloadRoom());
+      case 'member.removed':
+        // Tôi vừa rời / bị bớt (sự kiện chỉ tới người đó): chỉ còn đọc tin cũ.
+        final room = state.room;
+        if (room != null) {
+          state = state.copyWith(room: room.copyWith(left: true, members: []));
+        }
+        _unlistenRoom?.call();
+        _unlistenRoom = null;
+    }
+  }
+
+  Future<void> _reloadRoom() async {
+    try {
+      final room = await _api.room(roomId);
+      if (mounted) state = state.copyWith(room: room);
+    } on AppException {
+      // Giữ thông tin cũ.
+    }
+  }
+
+  void _onWhisper(String event, Map<String, dynamic> data) {
+    if (event != 'typing') return;
+    final user = '${data['user_id'] ?? ''}';
+    if (user.isEmpty || user == myId) return;
+    final name = '${data['name'] ?? ''}';
+    _typingTimers[user]?.cancel();
+    _typingTimers[user] = Timer(typingTtl, () => _clearTyping(user));
+    state = state.copyWith(typing: {...state.typing, user: name});
+  }
+
+  /// Bài kiểm đẩy một whisper mà không cần socket thật.
+  @visibleForTesting
+  void debugWhisper(String event, Map<String, dynamic> data) =>
+      _onWhisper(event, data);
+
+  void _clearTyping(String user) {
+    _typingTimers.remove(user)?.cancel();
+    if (!state.typing.containsKey(user) || !mounted) return;
+    state = state.copyWith(typing: Map.of(state.typing)..remove(user));
+  }
+
+  /// Gõ phím trong ô soạn: whisper "typing" (tối đa mỗi [typingThrottle]).
+  void typed() {
+    final now = _clock();
+    final last = _lastTypingSent;
+    if (last != null && now.difference(last) < typingThrottle) return;
+    if (state.left) return;
+    _lastTypingSent = now;
+    hub?.whisper(roomId, 'typing', {'user_id': myId, 'name': myName ?? ''});
+  }
+
+  // ------------------------------------------------------------- đã đọc
+
+  /// Màn đang hiện (vào / ra nền, đẩy màn khác lên trên).
+  void setVisible(bool visible) {
+    _visible = visible;
+    if (visible) _scheduleRead();
+  }
+
+  void _scheduleRead() {
+    if (!_visible || state.left) return;
+    final seq = state.lastSeq;
+    if (seq <= _readSent) return;
+    _readTimer?.cancel();
+    _readTimer = Timer(readDebounce, () => unawaited(_sendRead()));
+  }
+
+  Future<void> _sendRead() async {
+    final seq = state.lastSeq;
+    if (seq <= _readSent || !mounted) return;
+    _readSent = seq;
+    rooms?.markReadLocal(roomId, seq);
+    try {
+      await _api.markRead(roomId, seq);
+      onRead?.call();
+    } on AppException {
+      // Lượt sau gửi lại con trỏ lớn hơn.
+      _readSent = 0;
+    }
+  }
+
+  // ---------------------------------------------------------------- gửi
+
+  /// Gửi một bong bóng mới. Trả `client_message_id` của nó.
+  String send({
+    String body = '',
+    List<ChatLocalFile> files = const [],
+    ChatReplyRef? replyTo,
+    List<String> mentions = const [],
+  }) {
+    final text = body.trim();
+    final clientId = _newId();
+    _outbox[clientId] = _Outbox(
+      clientMessageId: clientId,
+      body: text,
+      files: files,
+      replyTo: replyTo,
+      mentions: mentions,
+    );
+    state = state.copyWith(
+      messages: [...state.messages, _pendingBubble(_outbox[clientId]!, null)],
+    );
+    unawaited(_deliver(clientId));
+    return clientId;
+  }
+
+  /// "Gửi lại" một bong bóng lỗi — CÙNG `client_message_id`.
+  void retry(String clientMessageId) {
+    final box = _outbox[clientMessageId];
+    if (box == null) return;
+    _replacePending(clientMessageId, _pendingBubble(box, null));
+    unawaited(_deliver(clientMessageId));
+  }
+
+  /// "Bỏ" một bong bóng lỗi.
+  void discard(String clientMessageId) {
+    _outbox.remove(clientMessageId);
+    state = state.copyWith(
+      messages: state.messages
+          .where((m) => !(m.isPending && m.clientMessageId == clientMessageId))
+          .toList(),
+    );
+  }
+
+  Future<void> _deliver(String clientId) async {
+    final box = _outbox[clientId];
+    if (box == null) return;
+    try {
+      for (final f in box.files) {
+        if (box.uploaded.containsKey(f.path)) continue;
+        final a = await _api.upload(roomId, path: f.path, name: f.name);
+        box.uploaded[f.path] = a.id;
+      }
+      final sent = await _api.send(
+        roomId,
+        clientMessageId: clientId,
+        body: box.body,
+        attachmentIds: box.uploaded.values.toList(),
+        replyTo: box.replyTo?.id,
+        mentions: box.mentions,
+      );
+      if (!mounted) return;
+      _outbox.remove(clientId);
+      state = state.copyWith(messages: _merge(state.messages, [sent]));
+      // Gửi tin = đã đọc tới tin đó (server); danh sách nhảy lên đầu.
+      if (sent.seq > _readSent) _readSent = sent.seq;
+      rooms?.noteSent(sent);
+    } on AppException catch (e) {
+      if (!mounted) return;
+      if (e is ForbiddenException && e.reason == ChatErrors.notMember) {
+        final room = state.room;
+        if (room != null) {
+          state = state.copyWith(room: room.copyWith(left: true));
+        }
+      }
+      _replacePending(
+        clientId,
+        _pendingBubble(box, failureText(e, 'Mất mạng, chưa gửi được.')),
+      );
+    }
+  }
+
+  ChatMessage _pendingBubble(_Outbox box, String? error) => ChatMessage(
+    id: '',
+    roomId: roomId,
+    seq: 0,
+    senderId: myId ?? '',
+    senderName: myName ?? '',
+    kind: box.files.isEmpty ? 'text' : 'file',
+    body: box.body,
+    attachments: [
+      for (final f in box.files)
+        ChatAttachment(
+          id: box.uploaded[f.path] ?? '',
+          name: f.name,
+          url: '',
+          type: f.image ? 'image' : 'file',
+          mime: '',
+          size: 0,
+        ),
+    ],
+    replyTo: box.replyTo,
+    mentions: box.mentions,
+    clientMessageId: box.clientMessageId,
+    createdAt: _clock(),
+    sendState: error == null ? ChatSendState.sending : ChatSendState.failed,
+    sendError: error,
+  );
+
+  void _replacePending(String clientId, ChatMessage bubble) {
+    if (!mounted) return;
+    state = state.copyWith(
+      messages: [
+        for (final m in state.messages)
+          if (m.isPending && m.clientMessageId == clientId) bubble else m,
+      ],
+    );
+  }
+
+  // ------------------------------------------------------ sửa, thu hồi…
+
+  Future<void> edit(String messageId, String body) async {
+    final m = await _api.edit(messageId, body.trim());
+    if (mounted) state = state.copyWith(messages: _merge(state.messages, [m]));
+  }
+
+  Future<void> recall(String messageId) async {
+    final m = await _api.recall(messageId);
+    if (mounted) state = state.copyWith(messages: _merge(state.messages, [m]));
+  }
+
+  /// Thả / bỏ cảm xúc [key]. Chọn lại cảm xúc đang thả = bỏ.
+  Future<void> react(ChatMessage message, String key) async {
+    if (message.isPending || message.recalled || message.isSystem) return;
+    final on = message.myReactionKey(myId) != key;
+    final m = await _api.react(message.id, key, on: on);
+    if (mounted) state = state.copyWith(messages: _merge(state.messages, [m]));
+  }
+
+  // --------------------------------------------------------------- gộp
+
+  /// Gộp [incoming] vào [current]: khoá `id`, và `client_message_id` thay
+  /// bong bóng chờ của tôi. Tin đã thu hồi / sửa thay bản cũ. Sắp theo seq;
+  /// bong bóng chờ / lỗi ở cuối theo thứ tự gửi.
+  static List<ChatMessage> _merge(
+    List<ChatMessage> current,
+    List<ChatMessage> incoming,
+  ) {
+    final byId = <String, ChatMessage>{};
+    final pending = <ChatMessage>[];
+    for (final m in current) {
+      if (m.isPending) {
+        pending.add(m);
+      } else {
+        byId[m.id] = m;
+      }
+    }
+    for (final m in incoming) {
+      if (m.id.isEmpty) continue;
+      final old = byId[m.id];
+      // Sự kiện đến trễ không được đè bản mới hơn (thu hồi, sửa).
+      if (old != null && old.recalled && !m.recalled) continue;
+      byId[m.id] = m;
+      final cid = m.clientMessageId;
+      if (cid != null) pending.removeWhere((p) => p.clientMessageId == cid);
+    }
+    // Bong bóng chờ mà server đã có (cùng client_message_id) thì bỏ.
+    final serverClientIds = {
+      for (final m in byId.values)
+        if (m.clientMessageId != null) m.clientMessageId!,
+    };
+    pending.removeWhere((p) => serverClientIds.contains(p.clientMessageId));
+    final sorted = byId.values.toList()..sort((a, b) => a.seq.compareTo(b.seq));
+    return [...sorted, ...pending];
+  }
+
+  @override
+  void dispose() {
+    _readTimer?.cancel();
+    for (final t in _typingTimers.values) {
+      t.cancel();
+    }
+    unawaited(_sub?.cancel());
+    _unlistenRoom?.call();
+    super.dispose();
+  }
+}
+
+final chatThreadProvider = StateNotifierProvider.autoDispose
+    .family<ChatThreadController, ChatThreadState, String>((ref, roomId) {
+      final me = ref.watch(chatMeProvider);
+      return ChatThreadController(
+        api: ref.watch(chatApiProvider),
+        roomId: roomId,
+        myId: me.id,
+        myName: me.name,
+        hub: ref.watch(chatRealtimeHubProvider),
+        rooms: ref.read(chatRoomsProvider.notifier),
+        onRead: () => ref.read(unreadChatProvider.notifier).schedule(),
+      );
+    });

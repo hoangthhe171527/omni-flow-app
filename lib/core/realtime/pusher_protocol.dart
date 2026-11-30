@@ -57,6 +57,20 @@ abstract final class PusherProtocol {
   }
 
   /// Reverb closes a connection that does not answer its ping.
+  /// Sự kiện client → client (Laravel Echo `whisper`): tên `client-<event>`,
+  /// chỉ trên kênh private đã đăng ký. Server Reverb chỉ chuyển tiếp.
+  static String clientEvent({
+    required String channel,
+    required String event,
+    required Map<String, dynamic> data,
+  }) {
+    return jsonEncode({
+      'event': event.startsWith('client-') ? event : 'client-$event',
+      'channel': channel,
+      'data': data,
+    });
+  }
+
   static String pong() => jsonEncode({'event': 'pusher:pong', 'data': {}});
 
   /// Parses one frame. Returns null for anything unreadable rather than

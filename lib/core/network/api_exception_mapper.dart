@@ -34,6 +34,7 @@ AppException mapDioException(DioException error) {
     403 => ForbiddenException(
       message ?? 'Bạn không có quyền thực hiện thao tác này.',
       requiredPermissions: _stringList(map['required_permissions']),
+      reason: _reason(map),
     ),
     404 => NotFoundException(
       message ?? 'Không tìm thấy dữ liệu.',

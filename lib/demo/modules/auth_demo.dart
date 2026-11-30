@@ -5,6 +5,8 @@ import '../demo_seed.dart';
 const _permissions = <String>[
   // Nhập khẩu (NK-2b): lô đọc ở /kho/lots.
   'kho.read',
+  // Nhắn tin nội bộ (CN-3).
+  'chat.use',
   'nk.read',
   'nk.write',
   'analytics.dashboard.read',
@@ -129,6 +131,7 @@ const _capabilities = <String>[
   'hr.attendance',
   'hr.payroll',
   'nhap_khau',
+  'chat',
 ];
 
 Map<String, dynamic> get _tokens => {
@@ -222,6 +225,8 @@ void registerAuthDemo(DemoRoutes r) {
         'hr_payroll': true,
         'kho_moi': true,
         'nhap_khau': true,
+        // `?chat=tat` trên đường dẫn = cờ tắt (chụp màn "Nhắn tin chưa bật").
+        'chat': Uri.base.queryParameters['chat'] != 'tat',
       },
       'api_capabilities': _capabilities,
     }),

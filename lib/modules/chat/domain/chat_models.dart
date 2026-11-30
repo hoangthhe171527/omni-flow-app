@@ -1,0 +1,518 @@
+import '../../../core/utils/formatters.dart';
+import '../../../core/utils/json.dart';
+
+/// Khoá kỹ thuật của **Nhắn tin** (chat nội bộ, docs/chat-noi-bo/01-api.md).
+abstract final class ChatPermissions {
+  /// Cờ công ty (mặc định tắt) — `Session.featureEnabled`.
+  static const feature = 'chat';
+
+  /// `data.api_capabilities` của `/auth/context` — API có tính năng.
+  static const capability = 'chat';
+
+  /// Quyền dùng (mọi vai mẫu đều có).
+  static const use = 'chat.use';
+
+  static const all = [use];
+}
+
+/// Mã lỗi nghiệp vụ của API chat (§2).
+abstract final class ChatErrors {
+  static const notMember = 'CHAT_NOT_MEMBER';
+  static const featureDisabled = 'FEATURE_DISABLED';
+  static const editWindowPassed = 'CHAT_EDIT_WINDOW_PASSED';
+}
+
+/// Sáu cảm xúc cố định của API (§3.3): URL dùng khoá, không dùng emoji.
+abstract final class ChatReactions {
+  static const keys = ['like', 'love', 'haha', 'wow', 'sad', 'angry'];
+  static const emojis = ['👍', '❤️', '😂', '😮', '😢', '😡'];
+
+  static String? keyOf(String emoji) {
+    final i = emojis.indexOf(emoji);
+    return i < 0 ? null : keys[i];
+  }
+
+  static String emojiOf(String key) {
+    final i = keys.indexOf(key);
+    return i < 0 ? key : emojis[i];
+  }
+}
+
+/// Sửa / thu hồi chỉ trong 24 giờ từ `created_at` (`config/chat.php`).
+const chatEditWindow = Duration(hours: 24);
+
+class ChatPeer {
+  const ChatPeer({required this.id, required this.name, this.avatar});
+
+  factory ChatPeer.fromJson(Map<String, dynamic> json) => ChatPeer(
+    id: json.strOr('id', ''),
+    name: json.strOr('name', ''),
+    avatar: json.str('avatar'),
+  );
+
+  final String id;
+  final String name;
+  final String? avatar;
+}
+
+/// Người trong công ty có thể nhắn (`GET /chat/people`).
+class ChatPerson {
+  const ChatPerson({
+    required this.id,
+    required this.name,
+    this.avatar,
+    this.email,
+  });
+
+  factory ChatPerson.fromJson(Map<String, dynamic> json) => ChatPerson(
+    id: json.strOr('id', ''),
+    name: json.strOr('name', ''),
+    avatar: json.str('avatar'),
+    email: json.str('email'),
+  );
+
+  final String id;
+  final String name;
+  final String? avatar;
+  final String? email;
+}
+
+class ChatLastMessage {
+  const ChatLastMessage({
+    required this.id,
+    required this.senderId,
+    required this.senderName,
+    required this.kind,
+    required this.preview,
+    required this.recalled,
+    this.at,
+  });
+
+  factory ChatLastMessage.fromJson(Map<String, dynamic> json) =>
+      ChatLastMessage(
+        id: json.strOr('id', ''),
+        senderId: json.strOr('sender_id', ''),
+        senderName: json.strOr('sender_name', ''),
+        kind: json.strOr('kind', 'text'),
+        preview: json.strOr('preview', ''),
+        recalled: json.flag('recalled'),
+        at: DateUtilsX.parse(json['at']),
+      );
+
+  final String id;
+  final String senderId;
+  final String senderName;
+  final String kind;
+  final String preview;
+  final bool recalled;
+  final DateTime? at;
+}
+
+class ChatMember {
+  const ChatMember({
+    required this.userId,
+    required this.name,
+    required this.role,
+    required this.lastReadSeq,
+    this.avatar,
+  });
+
+  factory ChatMember.fromJson(Map<String, dynamic> json) => ChatMember(
+    userId: json.strOr('user_id', ''),
+    name: json.strOr('name', ''),
+    avatar: json.str('avatar'),
+    role: json.strOr('role', 'member'),
+    lastReadSeq: json.intOr('last_read_seq'),
+  );
+
+  final String userId;
+  final String name;
+  final String? avatar;
+  final String role;
+  final int lastReadSeq;
+
+  bool get isOwner => role == 'owner';
+
+  ChatMember withRead(int seq) => ChatMember(
+    userId: userId,
+    name: name,
+    avatar: avatar,
+    role: role,
+    lastReadSeq: seq > lastReadSeq ? seq : lastReadSeq,
+  );
+}
+
+/// Phòng (dòng danh sách §3.1, chi tiết §3.2 thêm `members`).
+class ChatRoom {
+  const ChatRoom({
+    required this.id,
+    required this.type,
+    required this.seq,
+    required this.lastReadSeq,
+    required this.unread,
+    this.name,
+    this.avatar,
+    this.peer,
+    this.lastMessage,
+    this.lastMessageAt,
+    this.myRole = 'member',
+    this.muted = false,
+    this.mutedUntil,
+    this.pinned = false,
+    this.pinnedAt,
+    this.left = false,
+    this.memberCount,
+    this.members,
+  });
+
+  factory ChatRoom.fromJson(Map<String, dynamic> json) {
+    final peer = json['peer'];
+    final last = json['last_message'];
+    final members = json['members'];
+    return ChatRoom(
+      id: json.strOr('id', ''),
+      type: json.strOr('type', 'group'),
+      name: json.str('name'),
+      avatar: json.str('avatar'),
+      peer: peer is Map ? ChatPeer.fromJson(peer.cast()) : null,
+      seq: json.intOr('seq'),
+      lastReadSeq: json.intOr('last_read_seq'),
+      unread: json.intOr('unread'),
+      lastMessage: last is Map ? ChatLastMessage.fromJson(last.cast()) : null,
+      lastMessageAt: DateUtilsX.parse(json['last_message_at']),
+      myRole: json.strOr('my_role', 'member'),
+      muted: json.flag('muted'),
+      mutedUntil: DateUtilsX.parse(json['muted_until']),
+      pinned: json.flag('pinned'),
+      pinnedAt: DateUtilsX.parse(json['pinned_at']),
+      left: json.flag('left'),
+      memberCount: json['member_count'] is num
+          ? (json['member_count'] as num).toInt()
+          : null,
+      members: members is List
+          ? members
+                .whereType<Map>()
+                .map((m) => ChatMember.fromJson(m.cast()))
+                .toList()
+          : null,
+    );
+  }
+
+  final String id;
+
+  /// `direct` | `group`.
+  final String type;
+  final String? name;
+  final String? avatar;
+  final ChatPeer? peer;
+  final int seq;
+  final int lastReadSeq;
+  final int unread;
+  final ChatLastMessage? lastMessage;
+  final DateTime? lastMessageAt;
+  final String myRole;
+  final bool muted;
+  final DateTime? mutedUntil;
+  final bool pinned;
+  final DateTime? pinnedAt;
+  final bool left;
+  final int? memberCount;
+
+  /// Chỉ có ở chi tiết phòng; null ở dòng danh sách.
+  final List<ChatMember>? members;
+
+  bool get isGroup => type == 'group';
+  bool get isOwner => myRole == 'owner';
+
+  /// Tên hiện: nhóm theo `name`, 1-1 theo người kia.
+  String get title {
+    final n = name?.trim() ?? '';
+    if (n.isNotEmpty) return n;
+    return peer?.name ?? 'Nhắn tin';
+  }
+
+  /// Tên cho ô avatar nhóm (2 chữ đầu của thành viên) — khi chưa có chi tiết
+  /// thì dùng tên nhóm.
+  List<String> get avatarNames {
+    final m = members;
+    if (m != null && m.isNotEmpty) return m.map((e) => e.name).toList();
+    return [title];
+  }
+
+  ChatRoom copyWith({
+    String? name,
+    String? avatar,
+    int? seq,
+    int? lastReadSeq,
+    int? unread,
+    ChatLastMessage? lastMessage,
+    DateTime? lastMessageAt,
+    String? myRole,
+    bool? muted,
+    DateTime? mutedUntil,
+    bool clearMutedUntil = false,
+    bool? pinned,
+    DateTime? pinnedAt,
+    bool? left,
+    int? memberCount,
+    List<ChatMember>? members,
+  }) => ChatRoom(
+    id: id,
+    type: type,
+    name: name ?? this.name,
+    avatar: avatar ?? this.avatar,
+    peer: peer,
+    seq: seq ?? this.seq,
+    lastReadSeq: lastReadSeq ?? this.lastReadSeq,
+    unread: unread ?? this.unread,
+    lastMessage: lastMessage ?? this.lastMessage,
+    lastMessageAt: lastMessageAt ?? this.lastMessageAt,
+    myRole: myRole ?? this.myRole,
+    muted: muted ?? this.muted,
+    mutedUntil: clearMutedUntil ? null : (mutedUntil ?? this.mutedUntil),
+    pinned: pinned ?? this.pinned,
+    pinnedAt: pinnedAt ?? this.pinnedAt,
+    left: left ?? this.left,
+    memberCount: memberCount ?? this.memberCount,
+    members: members ?? this.members,
+  );
+}
+
+class ChatAttachment {
+  const ChatAttachment({
+    required this.id,
+    required this.name,
+    required this.url,
+    required this.type,
+    required this.mime,
+    required this.size,
+  });
+
+  factory ChatAttachment.fromJson(Map<String, dynamic> json) => ChatAttachment(
+    id: json.strOr('id', ''),
+    name: json.strOr('name', ''),
+    url: json.strOr('url', ''),
+    type: json.strOr('type', 'file'),
+    mime: json.strOr('mime', ''),
+    size: json.intOr('size'),
+  );
+
+  final String id;
+  final String name;
+  final String url;
+
+  /// `image` | `file`.
+  final String type;
+  final String mime;
+  final int size;
+
+  bool get isImage => type == 'image';
+}
+
+class ChatReplyRef {
+  const ChatReplyRef({
+    required this.id,
+    required this.seq,
+    required this.senderName,
+    required this.preview,
+  });
+
+  factory ChatReplyRef.fromJson(Map<String, dynamic> json) => ChatReplyRef(
+    id: json.strOr('id', ''),
+    seq: json.intOr('seq'),
+    senderName: json.strOr('sender_name', ''),
+    preview: json.strOr('preview', ''),
+  );
+
+  final String id;
+  final int seq;
+  final String senderName;
+  final String preview;
+}
+
+class ChatReaction {
+  const ChatReaction({
+    required this.key,
+    required this.emoji,
+    required this.userIds,
+  });
+
+  factory ChatReaction.fromJson(Map<String, dynamic> json) {
+    final key = json.strOr('key', '');
+    return ChatReaction(
+      key: key,
+      emoji: json.str('emoji') ?? ChatReactions.emojiOf(key),
+      userIds: json.strList('user_ids'),
+    );
+  }
+
+  final String key;
+  final String emoji;
+  final List<String> userIds;
+
+  int get count => userIds.length;
+}
+
+/// Trạng thái gửi của một bong bóng của tôi.
+enum ChatSendState { sent, sending, failed }
+
+/// Tin (§3.3). Bong bóng chưa có trên server (đang gửi / gửi lỗi) cũng là một
+/// [ChatMessage] với `id` rỗng, `seq` 0 và [clientMessageId] — gộp theo cả hai
+/// khoá để không bao giờ có hai bong bóng cho một tin.
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.roomId,
+    required this.seq,
+    required this.senderId,
+    required this.senderName,
+    required this.kind,
+    required this.body,
+    this.senderAvatar,
+    this.attachments = const [],
+    this.replyTo,
+    this.mentions = const [],
+    this.mentionAll = false,
+    this.reactions = const [],
+    this.systemAction,
+    this.clientMessageId,
+    this.createdAt,
+    this.editedAt,
+    this.recalled = false,
+    this.sendState = ChatSendState.sent,
+    this.sendError,
+  });
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    final reply = json['reply_to'];
+    final system = json['system'];
+    return ChatMessage(
+      id: json.strOr('id', ''),
+      roomId: json.strOr('room_id', ''),
+      seq: json.intOr('seq'),
+      senderId: json.strOr('sender_id', ''),
+      senderName: json.strOr('sender_name', ''),
+      senderAvatar: json.str('sender_avatar'),
+      kind: json.strOr('kind', 'text'),
+      body: json.strOr('body', ''),
+      attachments: json
+          .mapList('attachments')
+          .map(ChatAttachment.fromJson)
+          .toList(),
+      replyTo: reply is Map ? ChatReplyRef.fromJson(reply.cast()) : null,
+      mentions: json.strList('mentions'),
+      mentionAll: json.flag('mention_all'),
+      reactions: json.mapList('reactions').map(ChatReaction.fromJson).toList(),
+      systemAction: system is Map ? '${system['action'] ?? ''}' : null,
+      clientMessageId: json.str('client_message_id'),
+      createdAt: DateUtilsX.parse(json['created_at']),
+      editedAt: DateUtilsX.parse(json['edited_at']),
+      recalled: json.flag('recalled'),
+    );
+  }
+
+  final String id;
+  final String roomId;
+  final int seq;
+  final String senderId;
+  final String senderName;
+  final String? senderAvatar;
+
+  /// `text` | `file` | `system`.
+  final String kind;
+  final String body;
+  final List<ChatAttachment> attachments;
+  final ChatReplyRef? replyTo;
+  final List<String> mentions;
+  final bool mentionAll;
+  final List<ChatReaction> reactions;
+  final String? systemAction;
+  final String? clientMessageId;
+  final DateTime? createdAt;
+  final DateTime? editedAt;
+  final bool recalled;
+  final ChatSendState sendState;
+
+  /// Câu lỗi của lượt gửi hỏng (chỉ bong bóng [ChatSendState.failed]).
+  final String? sendError;
+
+  bool get isSystem => kind == 'system';
+  bool get isPending => id.isEmpty;
+  bool get edited => editedAt != null;
+
+  /// Khoá ổn định cho widget: id server, không thì id của client.
+  String get key => id.isNotEmpty ? id : 'c:${clientMessageId ?? ''}';
+
+  /// Sửa / thu hồi được: tin của tôi, chưa thu hồi, không phải tin hệ thống,
+  /// trong 24 giờ.
+  bool canModify(String? myId, DateTime now) =>
+      !isPending &&
+      !recalled &&
+      !isSystem &&
+      myId != null &&
+      senderId == myId &&
+      createdAt != null &&
+      now.difference(createdAt!) <= chatEditWindow;
+
+  String? myReactionKey(String? myId) {
+    if (myId == null) return null;
+    for (final r in reactions) {
+      if (r.userIds.contains(myId)) return r.key;
+    }
+    return null;
+  }
+
+  ChatMessage copyWith({
+    List<ChatReaction>? reactions,
+    ChatSendState? sendState,
+    String? sendError,
+    String? body,
+  }) => ChatMessage(
+    id: id,
+    roomId: roomId,
+    seq: seq,
+    senderId: senderId,
+    senderName: senderName,
+    senderAvatar: senderAvatar,
+    kind: kind,
+    body: body ?? this.body,
+    attachments: attachments,
+    replyTo: replyTo,
+    mentions: mentions,
+    mentionAll: mentionAll,
+    reactions: reactions ?? this.reactions,
+    systemAction: systemAction,
+    clientMessageId: clientMessageId,
+    createdAt: createdAt,
+    editedAt: editedAt,
+    recalled: recalled,
+    sendState: sendState ?? this.sendState,
+    sendError: sendError,
+  );
+}
+
+/// Một trang tin (`GET …/messages`): seq tăng dần.
+class ChatMessagePage {
+  const ChatMessagePage({
+    required this.messages,
+    required this.hasMore,
+    required this.roomSeq,
+  });
+
+  final List<ChatMessage> messages;
+  final bool hasMore;
+  final int roomSeq;
+}
+
+/// Một trang danh sách phòng (`GET /chat/rooms`).
+class ChatRoomBatch {
+  const ChatRoomBatch({
+    required this.rooms,
+    required this.hasMore,
+    this.nextBefore,
+  });
+
+  final List<ChatRoom> rooms;
+  final bool hasMore;
+  final String? nextBefore;
+}

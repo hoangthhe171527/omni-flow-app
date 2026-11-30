@@ -65,6 +65,8 @@ const appItemSpecs = <String, AppItemSpec>{
   'dashboard': AppItemSpec('dashboard.home'),
   'sales_actions': AppItemSpec('tasks.list'),
   'notifications': AppItemSpec('notifications.centre'),
+  // Nhắn tin nội bộ (docs/chat-noi-bo CN-3): API khai `chat` trong `home`.
+  'chat': AppItemSpec('chat.list', capabilities: ['chat']),
   // Bán hàng
   'inbox': AppItemSpec('inbox.list'),
   'customers': AppItemSpec('customers.list'),

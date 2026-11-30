@@ -127,6 +127,9 @@ bool shouldShowLocalForegroundNotification({
 enum PushTarget {
   conversation,
   task,
+  // Nhắn tin nội bộ (docs/chat-noi-bo CN-4): [PushIntent.id] là phòng,
+  // [PushIntent.messageId] là tin được nhắc (cuộn tới).
+  chatRoom,
   // Nhân sự (nhan-su-kpi/00 §9). [PushIntent.id] là ngày (`hrDay`), mã đơn
   // (`hrRequest`), kỳ lương (`hrPayslip`); các loại khác không cần id.
   hrClock,
@@ -152,9 +155,12 @@ enum PushTarget {
 /// does nothing is the correct outcome, and far better than a crash on launch
 /// or a route to a screen that does not exist.
 class PushIntent {
-  const PushIntent({required this.target, required this.id});
+  const PushIntent({required this.target, required this.id, this.messageId});
 
   final PushTarget target;
+
+  /// Tin cần cuộn tới (chỉ `chat_mention`).
+  final String? messageId;
 
   /// Id of the thing to open — a conversation or a task, per [target].
   final String id;
@@ -162,6 +168,9 @@ class PushIntent {
   static PushIntent? fromData(Map<String, dynamic> data) {
     final target = switch (data['type']) {
       'inbox_message' => PushTarget.conversation,
+      // Nhắn tin nội bộ: tin mới `{room_id, seq}`, nhắc tên `{room_id,
+      // message_id}` — cả hai mở đúng cuộc trò chuyện.
+      'chat_message' || 'chat_mention' => PushTarget.chatRoom,
       // Every task push opens the task itself. A stage is not a screen of its
       // own, and the worker needs the surrounding work to act on it anyway.
       'task_assigned' ||
@@ -200,6 +209,7 @@ class PushIntent {
 
     final key = switch (target) {
       PushTarget.conversation => 'conversation_id',
+      PushTarget.chatRoom => 'room_id',
       PushTarget.task => 'task_id',
       PushTarget.hrDay => 'date',
       PushTarget.hrRequest => 'request_id',
@@ -210,7 +220,44 @@ class PushIntent {
 
     // Màn Nhân sự mở được cả khi thiếu id (mở danh sách thay vì chi tiết).
     if (target.isHr) return PushIntent(target: target, id: id);
-    return id.isEmpty ? null : PushIntent(target: target, id: id);
+    if (id.isEmpty) return null;
+    final messageId = target == PushTarget.chatRoom
+        ? data['message_id']?.toString().trim()
+        : null;
+    return PushIntent(
+      target: target,
+      id: id,
+      messageId: (messageId ?? '').isEmpty ? null : messageId,
+    );
+  }
+
+  /// Dòng Nhắn tin trong chuông (`CHAT_MENTION`, `CHAT_MESSAGE`) → phòng cần
+  /// mở. Phòng / tin đọc từ `metadata` (`room_id`, `message_id`), không có thì
+  /// từ `related_entity_*`.
+  static PushIntent? chatFromInApp({
+    String? wireType,
+    String? entityType,
+    String? entityId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    final type = (wireType ?? '').toUpperCase();
+    if (type != 'CHAT_MENTION' && type != 'CHAT_MESSAGE') return null;
+    String? pick(Object? v) {
+      final s = v?.toString().trim() ?? '';
+      return s.isEmpty ? null : s;
+    }
+
+    final room =
+        pick(metadata['room_id']) ??
+        (entityType == 'chat_room' ? pick(entityId) : null);
+    if (room == null) return null;
+    return PushIntent(
+      target: PushTarget.chatRoom,
+      id: room,
+      messageId:
+          pick(metadata['message_id']) ??
+          (entityType == 'chat_message' ? pick(entityId) : null),
+    );
   }
 
   /// Dòng Nhân sự trong chuông / trang Thông báo → màn cần mở. Đọc
@@ -613,7 +660,11 @@ class PushNotifications {
         notification?.title ?? (isTask ? 'Công việc' : 'Tin nhắn mới');
     final body =
         notification?.body ??
-        (isTask ? 'Có cập nhật về công việc.' : 'Khách hàng vừa gửi tin nhắn.');
+        (isTask
+            ? 'Có cập nhật về công việc.'
+            : intent?.target == PushTarget.chatRoom
+            ? 'Bạn có tin nhắn mới.'
+            : 'Khách hàng vừa gửi tin nhắn.');
     final senderName = message.data['sender_name']?.toString().trim() ?? '';
     final sourceLabel = message.data['source_label']?.toString().trim() ?? '';
     final conversationId =

@@ -1,0 +1,480 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../core/error/app_exception.dart';
+import '../../../design/components/components.dart';
+import '../../../design/tokens/tokens.dart';
+import '../application/chat_providers.dart';
+import '../application/chat_rooms_controller.dart';
+import '../domain/chat_format.dart';
+import '../domain/chat_models.dart';
+import '../routes.dart';
+import 'chat_disabled_view.dart';
+import 'chat_new_sheet.dart';
+
+/// Màn **Nhắn tin** (tab của Bàn làm việc, CN-0 đã duyệt 30/11/2026): ô tìm,
+/// Tất cả / Chưa đọc / Nhóm, nhóm "Đã ghim" + "Gần đây", nút + mở "Nhắn tin
+/// mới". Chạm dòng → đẩy cuộc trò chuyện (ẩn thanh tab).
+class ChatListPage extends ConsumerStatefulWidget {
+  const ChatListPage({super.key});
+
+  @override
+  ConsumerState<ChatListPage> createState() => _ChatListPageState();
+}
+
+class _ChatListPageState extends ConsumerState<ChatListPage> {
+  int _segment = 0;
+  String _query = '';
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 400) {
+        ref.read(chatRoomsProvider.notifier).loadMore();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _open(ChatRoom room) {
+    HapticFeedback.selectionClick();
+    context.pushNamed(ChatRoutes.room, pathParameters: {'id': room.id});
+  }
+
+  Future<void> _newMessage() async {
+    final room = await showChatNewSheet(context);
+    if (room != null && mounted) _open(room);
+  }
+
+  Future<void> _toggle(ChatRoom room, {bool pin = false}) async {
+    final actions = ref.read(chatRoomActionsProvider);
+    try {
+      if (pin) {
+        await actions.setPinned(room, !room.pinned);
+      } else {
+        await actions.setMuted(room, !room.muted);
+      }
+    } on AppException catch (e) {
+      if (mounted) showOmniToast(context, humanError(e));
+    }
+  }
+
+  Future<void> _rowMenu(ChatRoom room) async {
+    final pick = await showOmniSheet<String>(
+      context: context,
+      builder: (sheet) => OmniSheetBody(
+        header: OmniSheetHeader(title: room.title),
+        children: [
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                icon: room.pinned ? LucideIcons.pinOff : LucideIcons.pin,
+                title: room.pinned ? 'Bỏ ghim' : 'Ghim',
+                onTap: () => Navigator.of(sheet).pop('pin'),
+              ),
+              OmniGroupRow(
+                icon: room.muted ? LucideIcons.bell : LucideIcons.bellOff,
+                title: room.muted ? 'Bật thông báo' : 'Tắt thông báo',
+                onTap: () => Navigator.of(sheet).pop('mute'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (pick == null || !mounted) return;
+    await _toggle(room, pin: pick == 'pin');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perms = ref.watch(chatPermsProvider);
+    if (!perms.canUse) {
+      return const ChatDisabledView(rootTab: true);
+    }
+    final state = ref.watch(chatRoomsProvider);
+    final drafts = ref.watch(chatDraftsProvider);
+    final myId = ref.watch(chatMeProvider).id;
+    final q = _query.trim().toLowerCase();
+
+    bool keep(ChatRoom r) {
+      if (_segment == 1 && r.unread <= 0) return false;
+      if (_segment == 2 && !r.isGroup) return false;
+      if (q.isNotEmpty && !r.title.toLowerCase().contains(q)) return false;
+      return true;
+    }
+
+    final pinned = state.pinned.where(keep).toList();
+    final recent = state.recent.where(keep).toList();
+    final unreadRooms = state.rooms.where((r) => r.unread > 0).length;
+    final groups = state.rooms.where((r) => r.isGroup).length;
+    final empty = !state.loading && state.error == null && state.rooms.isEmpty;
+
+    Widget row(ChatRoom r) => _ChatRow(
+      room: r,
+      myId: myId,
+      draft: drafts[r.id],
+      onTap: () => _open(r),
+      onMenu: () => _rowMenu(r),
+      onPin: () => _toggle(r, pin: true),
+      onMute: () => _toggle(r),
+    );
+
+    return Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      appBar: OmniTopBar(
+        semanticsTitle: 'Nhắn tin',
+        bottom: _SearchRow(
+          enabled: !empty,
+          onChanged: (v) => setState(() => _query = v),
+        ),
+      ),
+      body: OmniFabLayer(
+        // Trống thì ẩn nút +: màn trống đã có nút "Nhắn tin mới".
+        fab: empty
+            ? null
+            : OmniLiquidFab(
+                key: const Key('chat-new'),
+                tooltip: 'Nhắn tin mới',
+                onPressed: (_) => _newMessage(),
+              ),
+        body: OmniTopBarOverlap.wrap(
+          child: Builder(
+            builder: (context) {
+              final top = OmniTopBarOverlap.of(context);
+              return RefreshIndicator.adaptive(
+                edgeOffset: top,
+                onRefresh: () => ref.read(chatRoomsProvider.notifier).refresh(),
+                child: ListView(
+                  key: const Key('chat-list'),
+                  controller: _scroll,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.only(
+                    top: top + 4,
+                    bottom: OmniFabLayer.listBottom(context, hasFab: !empty),
+                  ),
+                  children: [
+                    if (!empty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: OmniSegmented(
+                          labels: const ['Tất cả', 'Chưa đọc', 'Nhóm'],
+                          counts: [
+                            null,
+                            unreadRooms == 0 ? null : unreadRooms,
+                            groups == 0 ? null : groups,
+                          ],
+                          index: _segment,
+                          onChanged: (i) => setState(() => _segment = i),
+                        ),
+                      ),
+                    if (state.loading && state.rooms.isEmpty)
+                      const _ListSkeleton()
+                    else if (state.error != null && state.rooms.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 120),
+                        child: OmniEmptyState(
+                          key: const Key('chat-list-error'),
+                          icon: LucideIcons.wifiOff,
+                          title: 'Không tải được tin nhắn',
+                          message: 'Kiểm tra kết nối rồi thử lại.',
+                          actionLabel: 'Thử lại',
+                          tone: OmniEmptyTone.neutral,
+                          onAction: () =>
+                              ref.read(chatRoomsProvider.notifier).load(),
+                        ),
+                      )
+                    else if (empty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 140),
+                        child: OmniEmptyState(
+                          key: const Key('chat-list-empty'),
+                          icon: LucideIcons.messagesSquare,
+                          title: 'Chưa có cuộc trò chuyện',
+                          actionLabel: 'Nhắn tin mới',
+                          onAction: _newMessage,
+                        ),
+                      )
+                    else if (pinned.isEmpty && recent.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 80),
+                        child: OmniEmptyState(
+                          compact: true,
+                          icon: LucideIcons.searchX,
+                          title: 'Không có cuộc trò chuyện khớp',
+                        ),
+                      )
+                    else ...[
+                      if (pinned.isNotEmpty) ...[
+                        const _Header('Đã ghim'),
+                        _Group(rows: [for (final r in pinned) row(r)]),
+                        const SizedBox(height: 8),
+                      ],
+                      if (recent.isNotEmpty) ...[
+                        const _Header('Gần đây'),
+                        _Group(rows: [for (final r in recent) row(r)]),
+                      ],
+                      if (state.loadingMore)
+                        const Padding(
+                          padding: EdgeInsets.all(OmniSpacing.lg),
+                          child: Center(
+                            child: SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator.adaptive(
+                                strokeWidth: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchRow extends StatelessWidget implements PreferredSizeWidget {
+  const _SearchRow({required this.onChanged, required this.enabled});
+
+  final ValueChanged<String> onChanged;
+  final bool enabled;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(44);
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
+        child: OmniSearchField(
+          key: const Key('chat-search'),
+          hint: 'Tìm người, nhóm',
+          flat: true,
+          dense: true,
+          debounce: const Duration(milliseconds: 200),
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+/// Đầu nhóm chữ HOA (như `InboxPinnedSection`); trình đọc màn hình đọc chữ gốc.
+class _Header extends StatelessWidget {
+  const _Header(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      header: true,
+      label: title,
+      excludeSemantics: true,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 36),
+        alignment: Alignment.bottomLeft,
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+        child: Text(
+          title.toUpperCase(),
+          style: OmniType.overline.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            letterSpacing: 0.4,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nhóm lồng: các dòng là MỘT thẻ bo 16 cách mép 16, kẻ mảnh thụt qua avatar.
+class _Group extends StatelessWidget {
+  const _Group({required this.rows});
+
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final divider = Divider(
+      height: 1,
+      thickness: 1,
+      indent: 74,
+      color: OmniColors.byBrightness(
+        context,
+        OmniColors.divider,
+        OmniColors.darkBorder,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) divider,
+              rows[i],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatRow extends StatelessWidget {
+  const _ChatRow({
+    required this.room,
+    required this.myId,
+    required this.draft,
+    required this.onTap,
+    required this.onMenu,
+    required this.onPin,
+    required this.onMute,
+  });
+
+  final ChatRoom room;
+  final String? myId;
+  final String? draft;
+  final VoidCallback onTap;
+  final VoidCallback onMenu;
+  final VoidCallback onPin;
+  final VoidCallback onMute;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasDraft = (draft ?? '').trim().isNotEmpty;
+    final pinLabel = room.pinned ? 'Bỏ ghim' : 'Ghim';
+    final muteLabel = room.muted ? 'Bật TB' : 'Tắt TB';
+    final row = OmniConversationRow(
+      key: ValueKey('chat-row-${room.id}'),
+      title: room.title,
+      preview: hasDraft ? draft!.trim() : ChatFormat.preview(room, myId),
+      draft: hasDraft,
+      stamp: ChatFormat.stamp(room.lastMessageAt),
+      leading: ChatRoomAvatar(room: room, size: 42),
+      onTap: onTap,
+      onPeek: onMenu,
+      unread: room.unread > 0,
+      muted: room.muted,
+      pinned: room.pinned,
+      semanticActions: {
+        CustomSemanticsAction(label: pinLabel): onPin,
+        CustomSemanticsAction(
+          label: room.muted ? 'Bật thông báo' : 'Tắt thông báo',
+        ): onMute,
+      },
+    );
+    return OmniSwipeActions(
+      actions: [
+        OmniSwipeAction(
+          label: pinLabel,
+          icon: room.pinned ? LucideIcons.pinOff : LucideIcons.pin,
+          color: OmniColors.primaryFillOf(context),
+          onTap: onPin,
+        ),
+        OmniSwipeAction(
+          label: muteLabel,
+          icon: room.muted ? LucideIcons.bell : LucideIcons.bellOff,
+          color: OmniColors.byBrightness(
+            context,
+            OmniColors.secondaryForeground,
+            OmniColors.darkBorder,
+          ),
+          onTap: onMute,
+        ),
+      ],
+      child: row,
+    );
+  }
+}
+
+/// Avatar của phòng: nhóm = ô ghép chữ tắt; 1-1 = avatar người kia.
+class ChatRoomAvatar extends StatelessWidget {
+  const ChatRoomAvatar({super.key, required this.room, this.size = 42});
+
+  final ChatRoom room;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (room.isGroup) {
+      return OmniGroupAvatar(names: room.avatarNames, size: size);
+    }
+    return OmniAvatar(
+      name: room.title,
+      imageUrl: room.peer?.avatar ?? room.avatar,
+      size: size,
+      borderRadius: 999,
+    );
+  }
+}
+
+/// Khung xương 6 dòng (tròn 42 + 2 vạch) khi tải lần đầu.
+class _ListSkeleton extends StatelessWidget {
+  const _ListSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Đang tải',
+      child: Padding(
+        padding: const EdgeInsets.only(top: 36),
+        child: _Group(
+          rows: [
+            for (final w in const [.46, .38, .52, .34, .44, .40])
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
+                child: Row(
+                  children: [
+                    const OmniSkeletonBox(width: 42, height: 42, radius: 21),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, c) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            OmniSkeletonBox(width: c.maxWidth * w, height: 14),
+                            const SizedBox(height: 8),
+                            OmniSkeletonBox(
+                              width: c.maxWidth * (w + .3).clamp(0, 1),
+                              height: 12,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
