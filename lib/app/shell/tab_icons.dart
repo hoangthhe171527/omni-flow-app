@@ -35,6 +35,7 @@ const tabIcons = <String, IconData>{
   'plans.teams': OmniFillIcons.kanban,
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
   'plans.archived': OmniFillIcons.archive,
+  'plans.electric': OmniFillIcons.sparkle,
   // Tài chính
   'finance.expenses': OmniFillIcons.wallet,
   'finance.summary': OmniFillIcons.chartPieSlice,
@@ -80,6 +81,7 @@ const tabIconsLine = <String, IconData>{
   'plans.teams': OmniLineIcons.kanban,
   'plans.timeline': OmniLineIcons.chartBarHorizontal,
   'plans.archived': OmniLineIcons.archive,
+  'plans.electric': OmniLineIcons.sparkle,
   // Tài chính
   'finance.expenses': OmniLineIcons.wallet,
   'finance.summary': OmniLineIcons.chartPieSlice,
@@ -207,6 +209,7 @@ abstract final class OmniLineIcons {
   static const receipt = IconData(0xe3ec, fontFamily: _font);
   static const shapes = IconData(0xec5e, fontFamily: _font);
   static const shieldCheck = IconData(0xe40c, fontFamily: _font);
+  static const sparkle = IconData(0xe6a2, fontFamily: _font);
   static const squaresFour = IconData(0xe464, fontFamily: _font);
   static const stamp = IconData(0xea48, fontFamily: _font);
   static const storefront = IconData(0xe470, fontFamily: _font);

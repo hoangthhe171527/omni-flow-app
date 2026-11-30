@@ -6,6 +6,8 @@ import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import '../tasks/domain/task_permissions.dart';
 import 'presentation/archived_tasks_page.dart';
+import 'presentation/ep_refurb_detail_page.dart';
+import 'presentation/ep_refurb_page.dart';
 import 'presentation/plan_board_page.dart';
 import 'presentation/plan_fields_page.dart';
 import 'presentation/teams_page.dart';
@@ -56,8 +58,23 @@ class PlansModule extends OmniModule {
       path: '/plans/archived',
       name: archived,
       access: const AccessRequirement.any(TaskPermissions.anyRead),
-      builder: (_, state) => ArchivedTasksPage(
-        planId: state.uri.queryParameters['plan_id'],
+      builder: (_, state) =>
+          ArchivedTasksPage(planId: state.uri.queryParameters['plan_id']),
+    ),
+    ModuleRoute(
+      path: '/work/electric',
+      name: PlanRoutes.electric,
+      access: const AccessRequirement.any(TaskPermissions.anyRead),
+      builder: (_, _) => const EpRefurbPage(),
+    ),
+    ModuleRoute(
+      path: '/work/electric/:id',
+      name: PlanRoutes.electricDetail,
+      rootNavigator: true,
+      access: const AccessRequirement.any(TaskPermissions.anyRead),
+      builder: (_, state) => EpRefurbDetailPage(
+        taskId: state.pathParameters['id']!,
+        done: state.uri.queryParameters['done'] == '1',
       ),
     ),
     ModuleRoute(

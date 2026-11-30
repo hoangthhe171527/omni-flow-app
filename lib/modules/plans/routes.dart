@@ -13,4 +13,8 @@ abstract final class PlanRoutes {
 
   /// Việc đã lưu trữ (mở từ menu Vận hành, hoặc lọc theo một kế hoạch).
   static const archived = 'plans.archived';
+
+  /// Tân trang đàn điện: danh sách cây + chi tiết một cây.
+  static const electric = 'plans.electric';
+  static const electricDetail = 'plans.electricDetail';
 }
