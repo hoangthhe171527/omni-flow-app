@@ -12,3 +12,10 @@
 - Merging source code does not publish a mobile build to either store.
 - Build and store-release steps are documented in `docs/PHAT_HANH.md` and `.github/workflows/release.yml`.
 - Store uploads and review submissions are deliberate release actions and must use a new build number.
+
+## Testing (Scoped Only — Prevent System Freeze)
+
+- Do **not** run the full test suite (`flutter test` or `flutter analyze` without path arguments) locally before committing or pushing; full regression runs on GitHub Actions CI.
+- Only run tests and static analysis on the specific files or module modified in the current task, capped at 2 concurrent workers:
+  - `flutter test --concurrency=2 <path/to/specific_test.dart>`
+  - `flutter analyze <path/to/changed_file_or_module_dir>`
