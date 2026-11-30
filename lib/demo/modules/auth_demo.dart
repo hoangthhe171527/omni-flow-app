@@ -3,6 +3,12 @@ import '../demo_seed.dart';
 
 /// Quyền của vai quản trị (chép danh sách từ `/auth/context` của API).
 const _permissions = <String>[
+  // Nhập khẩu (NK-2b): lô đọc ở /kho/lots.
+  'kho.read',
+  // Nhắn tin nội bộ (CN-3).
+  'chat.use',
+  'nk.read',
+  'nk.write',
   'analytics.dashboard.read',
   'analytics.reports.read',
   'analytics.executive.read',
@@ -100,6 +106,8 @@ List<String> get _demoPermissions => _demoWorker
       ]
     : _permissions;
 
+bool get _demoShell => Uri.base.queryParameters['shell'] == '1';
+
 const _capabilities = <String>[
   'tasks.pin',
   'tasks.lock',
@@ -124,6 +132,8 @@ const _capabilities = <String>[
   'kpi.team',
   'hr.attendance',
   'hr.payroll',
+  'nhap_khau',
+  'chat',
 ];
 
 Map<String, dynamic> get _tokens => {
@@ -215,8 +225,75 @@ void registerAuthDemo(DemoRoutes r) {
         'kpi_team_v2': true,
         'hr_attendance': true,
         'hr_payroll': true,
+        'kho_moi': true,
+        'nhap_khau': true,
+        // `?chat=tat` trên đường dẫn = cờ tắt (chụp màn "Nhắn tin chưa bật").
+        'chat': Uri.base.queryParameters['chat'] != 'tat',
+        // `?shell=1` = bật khung ứng dụng (Bàn làm việc + màn Ứng dụng) để
+        // chụp lối vào Nhắn tin; mặc định demo vẫn là khung cũ.
+        'app_shell': _demoShell,
       },
-      'api_capabilities': _capabilities,
+      'api_capabilities': [..._capabilities, if (_demoShell) 'apps.manifest'],
+    }),
+  );
+
+  // Bản khai báo ứng dụng (chỉ dùng khi `?shell=1`): Bàn làm việc có Nhắn tin.
+  r.get(
+    '/apps',
+    (_) => ok({
+      'shell': true,
+      'home': ['dashboard', 'sales_actions', 'chat', 'notifications'],
+      'apps': [
+        {
+          'key': 'sales',
+          'name': 'Bán hàng',
+          'order': 0,
+          'enabled': true,
+          'items': [
+            {'key': 'inbox'},
+            {'key': 'customers'},
+            {'key': 'opportunities'},
+          ],
+        },
+        {
+          'key': 'work',
+          'name': 'Công việc',
+          'order': 1,
+          'enabled': true,
+          'items': [
+            {'key': 'projects'},
+          ],
+        },
+        {
+          'key': 'finance',
+          'name': 'Tài chính',
+          'order': 2,
+          'enabled': true,
+          'items': [
+            {'key': 'finance_expenses'},
+            {'key': 'finance_summary'},
+          ],
+        },
+        {
+          'key': 'hr',
+          'name': 'Nhân sự',
+          'order': 3,
+          'enabled': true,
+          'items': [
+            {'key': 'hr_clock'},
+            {'key': 'hr_requests'},
+          ],
+        },
+        {
+          'key': 'system',
+          'name': 'Hệ thống',
+          'order': 4,
+          'enabled': true,
+          'items': [
+            {'key': 'staff'},
+          ],
+        },
+      ],
     }),
   );
 

@@ -6,8 +6,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
+import '../../application/hr_actions.dart';
 import '../../application/hr_providers.dart';
-import '../../data/hr_api.dart';
 import '../../domain/clock_state.dart';
 import '../../domain/hr_format.dart';
 import '../../routes.dart';
@@ -180,7 +180,7 @@ class _WorkshopCardState extends ConsumerState<_WorkshopCard> {
 
   Future<void> _remind() async {
     try {
-      final sent = await ref.read(hrApiProvider).remind();
+      final sent = await ref.read(hrActionsProvider).remind();
       if (!mounted) return;
       setState(() => _reminded = true);
       hrToast(

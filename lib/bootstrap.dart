@@ -19,12 +19,15 @@ import 'modules/auth/application/google_identity_gateway.dart';
 import 'modules/auth/data/auth_api.dart';
 import 'modules/auth/data/google_identity_service.dart';
 import 'modules/channels/channels_module.dart';
+import 'modules/chat/chat_module.dart';
 import 'modules/customers/customers_module.dart';
 import 'modules/dashboard/dashboard_module.dart';
 import 'modules/finance/finance_module.dart';
+import 'modules/import/import_module.dart';
 import 'modules/hr/hr_module.dart';
 import 'modules/inbox/inbox_module.dart';
 import 'modules/inventory/inventory_module.dart';
+import 'modules/orders/orders_module.dart';
 import 'modules/notifications/notifications_module.dart';
 import 'modules/opportunities/opportunities.dart'
     show opportunitiesCustomerSection, opportunitiesKhachSegment;
@@ -44,13 +47,16 @@ const List<OmniModule> appModules = [
   AuthModule(),
   DashboardModule(),
   InboxModule(),
+  ChatModule(),
   TasksModule(),
   PlansModule(),
   CustomersModule(),
   OpportunitiesModule(),
   FinanceModule(),
   InventoryModule(),
+  OrdersModule(),
   HrModule(),
+  ImportModule(),
   TeamModule(),
   ChannelsModule(),
   NotificationsModule(),

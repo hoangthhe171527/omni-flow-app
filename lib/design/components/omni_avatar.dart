@@ -176,3 +176,70 @@ class OmniGroupAvatar extends StatelessWidget {
     );
   }
 }
+
+/// Avatar nhóm hai vòng chữ cái chồng nhau (Nhắn tin, CN-0): mỗi vòng một
+/// chữ đầu tên gọi, chữ ≥ 11 từ cỡ 36 — đọc được hơn [OmniGroupAvatar] (hai
+/// chữ tắt trong vòng 0.66).
+class OmniLetterPairAvatar extends StatelessWidget {
+  const OmniLetterPairAvatar({
+    super.key,
+    required this.letters,
+    required this.size,
+    required this.label,
+  });
+
+  final List<String> letters;
+  final double size;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = size * .68;
+    final surface = OmniColors.byBrightness(
+      context,
+      OmniColors.avatarSurface,
+      OmniColors.darkAvatarSurface,
+    );
+    final ink = OmniColors.byBrightness(
+      context,
+      OmniColors.avatarForeground,
+      OmniColors.darkForeground,
+    );
+    Widget dot(String letter) => Container(
+      width: small,
+      height: small,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: surface,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Theme.of(context).colorScheme.surface,
+          width: 2,
+        ),
+      ),
+      child: Text(
+        letter,
+        textScaler: TextScaler.noScaling,
+        style: OmniType.micro.copyWith(
+          fontSize: (small * .46).clamp(11, 20),
+          fontWeight: FontWeight.w600,
+          color: ink,
+          height: 1,
+        ),
+      ),
+    );
+    return Semantics(
+      label: 'Nhóm $label',
+      excludeSemantics: true,
+      child: SizedBox.square(
+        dimension: size,
+        child: Stack(
+          children: [
+            Positioned(left: 0, top: 0, child: dot(letters[0])),
+            Positioned(right: 0, bottom: 0, child: dot(letters[1])),
+          ],
+        ),
+      ),
+    );
+  }
+}

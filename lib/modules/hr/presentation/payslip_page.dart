@@ -4,8 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
+import '../application/hr_actions.dart';
 import '../application/hr_providers.dart';
-import '../data/hr_api.dart';
 import '../domain/hr_format.dart';
 import '../domain/hr_models.dart';
 import '../domain/vietqr.dart';
@@ -313,10 +313,7 @@ class _PayslipPageState extends ConsumerState<PayslipPage> {
   Future<void> _ack(Payslip p) async {
     setState(() => _busy = true);
     try {
-      await ref.read(hrApiProvider).ackPayslip(p.period, ok: true);
-      ref
-        ..invalidate(hrPayslipProvider(p.period))
-        ..invalidate(hrPayslipsProvider);
+      await ref.read(hrActionsProvider).ackPayslip(p.period, ok: true);
       if (mounted) {
         hrToast(
           context,
@@ -342,11 +339,8 @@ class _PayslipPageState extends ConsumerState<PayslipPage> {
     setState(() => _busy = true);
     try {
       await ref
-          .read(hrApiProvider)
+          .read(hrActionsProvider)
           .ackPayslip(p.period, ok: false, note: note.trim());
-      ref
-        ..invalidate(hrPayslipProvider(p.period))
-        ..invalidate(hrPayslipsProvider);
       if (mounted) hrToast(context, 'Đã gửi câu hỏi tới kế toán');
     } on AppException catch (e) {
       if (mounted) hrToast(context, e.message);

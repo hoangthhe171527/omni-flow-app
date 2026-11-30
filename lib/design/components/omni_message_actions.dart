@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../../../design/components/components.dart';
-import '../../../../design/platform/omni_motion_scope.dart';
-import '../../../../design/tokens/tokens.dart';
+import '../platform/omni_motion_scope.dart';
+import '../tokens/tokens.dart';
+import 'omni_glass.dart';
 
 /// Một mục trong menu bấm giữ tin.
 class MessageActionItem {
@@ -49,6 +49,7 @@ Future<void> showMessageActions({
   required List<MessageActionItem> items,
   String? myReaction,
   ValueChanged<String>? onReact,
+  List<String> reactionChoices = kTeamReactionChoices,
 }) {
   final motion = OmniMotion.enabled(context);
   return showGeneralDialog<void>(
@@ -68,6 +69,7 @@ Future<void> showMessageActions({
         item.onTap();
       },
       myReaction: myReaction,
+      reactionChoices: reactionChoices,
       onReact: onReact == null
           ? null
           : (emoji) {
@@ -104,8 +106,10 @@ class _MessageActionsOverlay extends StatelessWidget {
     required this.onSelected,
     this.myReaction,
     this.onReact,
+    this.reactionChoices = kTeamReactionChoices,
   });
 
+  final List<String> reactionChoices;
   final Widget bubble;
   final bool outbound;
   final List<MessageActionItem> items;
@@ -138,7 +142,11 @@ class _MessageActionsOverlay extends StatelessWidget {
                         : CrossAxisAlignment.start,
                     children: [
                       if (onReact != null) ...[
-                        _ReactionBar(selected: myReaction, onPick: onReact!),
+                        _ReactionBar(
+                          choices: reactionChoices,
+                          selected: myReaction,
+                          onPick: onReact!,
+                        ),
                         const SizedBox(height: 8),
                       ],
                       // Bong bóng chỉ để nhìn: chạm vào nó không mở ảnh hay liên
@@ -189,7 +197,13 @@ class _MessageActionsOverlay extends StatelessWidget {
 /// thắng). Các nút "nảy" vào lệch nhau 30ms (`pop .35s`), tắt khi giảm chuyển
 /// động.
 class _ReactionBar extends StatefulWidget {
-  const _ReactionBar({required this.selected, required this.onPick});
+  const _ReactionBar({
+    required this.choices,
+    required this.selected,
+    required this.onPick,
+  });
+
+  final List<String> choices;
 
   final String? selected;
   final ValueChanged<String> onPick;
@@ -206,16 +220,16 @@ class _ReactionBarState extends State<_ReactionBar>
 
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: _pop + _stagger * (kTeamReactionChoices.length - 1),
+    duration: _pop + _stagger * (widget.choices.length - 1),
   );
   bool _started = false;
 
   // Dựng một lần: CurvedAnimation tự gắn listener vào controller.
   late final _scales = [
-    for (var i = 0; i < kTeamReactionChoices.length; i++) _scaleAt(i),
+    for (var i = 0; i < widget.choices.length; i++) _scaleAt(i),
   ];
   late final _opacities = [
-    for (var i = 0; i < kTeamReactionChoices.length; i++) _opacityAt(i),
+    for (var i = 0; i < widget.choices.length; i++) _opacityAt(i),
   ];
 
   @override
@@ -274,17 +288,17 @@ class _ReactionBarState extends State<_ReactionBar>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (var i = 0; i < kTeamReactionChoices.length; i++) ...[
+            for (var i = 0; i < widget.choices.length; i++) ...[
               if (i > 0) const SizedBox(width: 2),
               FadeTransition(
                 opacity: _opacities[i],
                 child: ScaleTransition(
                   scale: _scales[i],
                   child: _ReactionButton(
-                    emoji: kTeamReactionChoices[i],
-                    selected: kTeamReactionChoices[i] == widget.selected,
+                    emoji: widget.choices[i],
+                    selected: widget.choices[i] == widget.selected,
                     selectedColor: selectedBg,
-                    onTap: () => widget.onPick(kTeamReactionChoices[i]),
+                    onTap: () => widget.onPick(widget.choices[i]),
                   ),
                 ),
               ),

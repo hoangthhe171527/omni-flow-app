@@ -498,18 +498,54 @@ final planTaskSearchProvider = FutureProvider.autoDispose
     .family<PlanSearchResult, PlanSearchKey>((ref, key) async {
       final api = ref.watch(tasksApiProvider);
       final ids = <String>{};
-      for (var page = 1; ids.length < kMaxTasksOnBoard; page++) {
-        final result = await api.list(
-          projectId: key.planId,
-          search: key.query,
-          page: page,
-          perPage: AppConfig.maxPerPage,
-        );
-        ids.addAll(result.items.map((t) => t.id));
-        if (result.items.length < AppConfig.maxPerPage) {
-          return (ids: ids, capped: false);
-        }
+      Future<List<Task>> fetch(int page) async => (await api.list(
+        projectId: key.planId,
+        search: key.query,
+        page: page,
+        perPage: AppConfig.maxPerPage,
+      )).items;
+
+      // Trang đầu đi một mình: đa số lượt tìm kết thúc ở đây. Chỉ khi nó đầy
+      // mới gọi các trang còn lại CÙNG LÚC (1 RTT thay vì 4), rồi gộp theo
+      // đúng thứ tự trang.
+      final firstPage = await api.list(
+        projectId: key.planId,
+        search: key.query,
+        page: 1,
+        perPage: AppConfig.maxPerPage,
+      );
+      final first = firstPage.items;
+      ids.addAll(first.map((t) => t.id));
+      if (first.length < AppConfig.maxPerPage) {
+        return (ids: ids, capped: false);
       }
+      final capPages = (kMaxTasksOnBoard / AppConfig.maxPerPage).ceil();
+      // API trả `total` → biết trước số trang: chỉ gọi đúng các trang cần và
+      // không phải dò trang sau trần. Không có `total` (0) → gọi đủ tới trần.
+      final total = firstPage.pagination.total;
+      if (total > 0) {
+        final need = (total / AppConfig.maxPerPage).ceil().clamp(1, capPages);
+        final more = await Future.wait([
+          for (var page = 2; page <= need; page++) fetch(page),
+        ]);
+        for (final items in more) {
+          ids.addAll(items.map((t) => t.id));
+        }
+        return (
+          ids: ids.take(kMaxTasksOnBoard).toSet(),
+          capped: total > kMaxTasksOnBoard,
+        );
+      }
+      final lastPage = capPages;
+      final rest = await Future.wait([
+        for (var page = 2; page <= lastPage; page++) fetch(page),
+      ]);
+      var full = true;
+      for (final items in rest) {
+        ids.addAll(items.map((t) => t.id));
+        if (items.length < AppConfig.maxPerPage) full = false;
+      }
+      if (!full) return (ids: ids, capped: false);
 
       // Năm trang đầy không có nghĩa là còn nữa: đúng 500 kết quả cũng trông
       // như vậy. Dò đúng một việc sau trần (`per_page=1`, trang 501) — có

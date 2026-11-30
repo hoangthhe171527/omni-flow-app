@@ -63,6 +63,7 @@ class AppNotification {
     this.entityType,
     this.entityId,
     this.wireType,
+    this.metadata = const {},
   });
 
   factory AppNotification.fromJson(Map<String, dynamic> json) =>
@@ -76,6 +77,10 @@ class AppNotification {
         entityType: json.str('related_entity_type'),
         entityId: json.str('related_entity_id'),
         wireType: json.str('notification_type'),
+        metadata: switch (json['metadata'] ?? json['data']) {
+          final Map<dynamic, dynamic> m => m.cast<String, dynamic>(),
+          _ => const {},
+        },
       );
 
   final String id;
@@ -90,6 +95,9 @@ class AppNotification {
   /// `notification_type` nguyên văn của API — loại app chưa có trong
   /// [NotificationKind] (Nhân sự) vẫn định tuyến được.
   final String? wireType;
+
+  /// `metadata` của dòng (Nhắn tin: `room_id`, `message_id`).
+  final Map<String, dynamic> metadata;
 
   bool get isUnread => readAt == null;
 
@@ -129,5 +137,6 @@ class AppNotification {
     // Giữ loại nguyên văn: mất nó thì dòng Nhân sự đã đọc mất màu theo loại
     // và không còn mở đúng màn (duyệt 26/11/2026).
     wireType: wireType,
+    metadata: metadata,
   );
 }

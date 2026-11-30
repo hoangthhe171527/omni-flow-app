@@ -1,0 +1,665 @@
+import '../demo_backend.dart';
+import '../demo_seed.dart';
+
+/// Máy chủ demo của **Nhắn tin** (`/chat/*`, docs/chat-noi-bo/01-api.md):
+/// dữ liệu khớp artifact CN-0 (YK8z) — "Xưởng lên dây" ghim + nhắc bạn, Lan
+/// ghim, Hùng chưa đọc, "Giao hàng Thủ Đức" tắt tiếng, nhóm đã rời… Có trạng
+/// thái trong RAM: gửi, đọc, ghim, tắt tiếng, cảm xúc, sửa, thu hồi đều đổi dữ
+/// liệu. Không realtime (bản demo tắt socket).
+
+const _hung = 'chat-u-hung';
+const _lan = 'chat-u-lan';
+const _tuan = 'chat-u-tuan';
+const _ha = 'chat-u-ha';
+const _binh = 'chat-u-binh';
+const _minh = 'chat-u-minh';
+const _quoc = 'chat-u-quoc';
+
+const _people = <String, (String, String)>{
+  _hung: ('Phạm Văn Hùng', 'hung@viomni.vn'),
+  _lan: ('Trần Thị Lan', 'lan@viomni.vn'),
+  _tuan: ('Lê Minh Tuấn', 'tuan@viomni.vn'),
+  _ha: ('Đỗ Thu Hà', 'ha@viomni.vn'),
+  _binh: ('Võ Thanh Bình', 'binh@viomni.vn'),
+  _minh: ('Đỗ Văn Minh', 'minh@viomni.vn'),
+  _quoc: ('Ngô Quốc Anh', 'quocanh@viomni.vn'),
+};
+
+String _name(String id) =>
+    id == demoMeId ? demoMe.name : (_people[id]?.$1 ?? 'Thành viên');
+
+class _Room {
+  _Room({
+    required this.id,
+    required this.type,
+    required this.members,
+    this.name,
+    this.owner = demoMeId,
+    this.pinnedAt,
+    this.muted = false,
+    this.left = false,
+    Map<String, int>? reads,
+  }) : reads = reads ?? {};
+
+  final String id;
+  final String type;
+  String? name;
+  final List<String> members;
+  String owner;
+  String? pinnedAt;
+  bool muted;
+  bool left;
+
+  /// user_id → last_read_seq.
+  final Map<String, int> reads;
+  final messages = <Map<String, dynamic>>[];
+
+  int get seq => messages.isEmpty ? 0 : messages.last['seq'] as int;
+}
+
+final _rooms = <_Room>[];
+var _nextId = 1;
+
+String _id(String prefix) => '$prefix-${_nextId++}';
+
+Map<String, dynamic> _msg(
+  _Room room,
+  String sender,
+  String body, {
+  int minutesAgo = 0,
+  String kind = 'text',
+  List<Map<String, dynamic>> attachments = const [],
+  Map<String, dynamic>? replyTo,
+  List<String> mentions = const [],
+  List<Map<String, dynamic>> reactions = const [],
+  bool recalled = false,
+  bool edited = false,
+  String? clientId,
+  Map<String, dynamic>? system,
+}) {
+  final m = <String, dynamic>{
+    'id': _id('msg'),
+    'room_id': room.id,
+    'seq': room.seq + 1,
+    'sender_id': sender,
+    'sender_name': _name(sender),
+    'sender_avatar': null,
+    'kind': kind,
+    'body': recalled ? '' : body,
+    'attachments': recalled ? <Object>[] : attachments,
+    'reply_to': replyTo,
+    'mentions': mentions,
+    'mention_all': false,
+    'reactions': reactions,
+    'system': system,
+    'client_message_id': clientId,
+    'created_at': demoAgo(minutes: minutesAgo),
+    'edited_at': edited ? demoAgo(minutes: minutesAgo) : null,
+    'recalled': recalled,
+    'recalled_at': recalled ? demoAgo(minutes: minutesAgo) : null,
+  };
+  room.messages.add(m);
+  return m;
+}
+
+Map<String, dynamic> _reaction(String key, List<String> users) => {
+  'key': key,
+  'emoji': const {
+    'like': '👍',
+    'love': '❤️',
+    'haha': '😂',
+    'wow': '😮',
+    'sad': '😢',
+    'angry': '😡',
+  }[key],
+  'user_ids': users,
+  'count': users.length,
+};
+
+void _seed() {
+  if (_rooms.isNotEmpty) return;
+
+  // 1. Nhóm "Xưởng lên dây" — ghim, có @Bạn chưa đọc.
+  final xuong = _Room(
+    id: 'chat-room-xuong',
+    type: 'group',
+    name: 'Xưởng lên dây',
+    members: [demoMeId, _hung, _lan, _tuan, _ha, _binh],
+    pinnedAt: demoAgo(days: 2),
+  );
+  _rooms.add(xuong);
+  _msg(
+    xuong,
+    demoMeId,
+    'Bạn đã thêm Phạm Văn Hùng vào nhóm',
+    minutesAgo: 75,
+    kind: 'system',
+    system: {'action': 'members_added', 'actor_id': demoMeId},
+  );
+  _msg(
+    xuong,
+    _lan,
+    '',
+    minutesAgo: 70,
+    kind: 'file',
+    attachments: [
+      {
+        'id': 'att-1',
+        'name': 'PXK-DH-1234.pdf',
+        'url': '',
+        'type': 'file',
+        'mime': 'application/pdf',
+        'size': 296960,
+      },
+    ],
+  );
+  final bua = _msg(
+    xuong,
+    _hung,
+    'Bộ búa cây U3H thay xong rồi nhé',
+    minutesAgo: 66,
+    reactions: [
+      _reaction('like', [_lan, _tuan, demoMeId]),
+      _reaction('love', [_ha]),
+    ],
+  );
+  _msg(xuong, _hung, '', minutesAgo: 65, recalled: true);
+  _msg(
+    xuong,
+    demoMeId,
+    'Em hẹn khách 15:00 chiều nay giao luôn ạ',
+    minutesAgo: 30,
+    edited: true,
+    replyTo: {
+      'id': bua['id'],
+      'seq': bua['seq'],
+      'sender_id': _hung,
+      'sender_name': _name(_hung),
+      'kind': 'text',
+      'preview': bua['body'],
+    },
+  );
+  _msg(
+    xuong,
+    _hung,
+    '@Bạn Cây U3H lên dây xong rồi',
+    minutesAgo: 1,
+    mentions: [demoMeId],
+  );
+  xuong.reads.addAll({
+    demoMeId: 5,
+    _lan: 5,
+    _tuan: 5,
+    _ha: 5,
+    _hung: 6,
+    _binh: 3,
+  });
+
+  // 2. 1-1 với Lan — ghim, đã đọc hết, tin cuối của tôi.
+  final lan = _Room(
+    id: 'chat-room-lan',
+    type: 'direct',
+    members: [demoMeId, _lan],
+    pinnedAt: demoAgo(days: 1),
+  );
+  _rooms.add(lan);
+  _msg(lan, _lan, 'Em ơi phiếu thu DH-1230 gửi chị chưa?', minutesAgo: 40);
+  _msg(lan, _lan, 'Chị cần đối soát trước 11:00', minutesAgo: 39);
+  _msg(lan, demoMeId, 'Em gửi phiếu thu DH-1230 rồi chị', minutesAgo: 30);
+  lan.reads.addAll({demoMeId: 3, _lan: 3});
+
+  // 3. 1-1 với Hùng — chưa đọc.
+  final hung = _Room(
+    id: 'chat-room-hung',
+    type: 'direct',
+    members: [demoMeId, _hung],
+  );
+  _rooms.add(hung);
+  _msg(hung, demoMeId, 'Anh xem giúp em lịch giao chiều nay', minutesAgo: 20);
+  _msg(
+    hung,
+    _hung,
+    'Khách DH-1234 chuyển khoản 12.500.000đ rồi em',
+    minutesAgo: 2,
+  );
+  hung.reads.addAll({demoMeId: 1, _hung: 2});
+
+  // 4. Nhóm "Giao hàng Thủ Đức" — tắt tiếng, chưa đọc.
+  final giao = _Room(
+    id: 'chat-room-giao',
+    type: 'group',
+    name: 'Giao hàng Thủ Đức',
+    members: [demoMeId, _minh, _tuan, _ha],
+    owner: _minh,
+    muted: true,
+  );
+  _rooms.add(giao);
+  _msg(
+    giao,
+    _minh,
+    'Xe 2 xuất kho lúc 14:00, chở 2 cây cho DH-1234',
+    minutesAgo: 50,
+  );
+  _msg(giao, _minh, 'Xe 2 xuất kho lúc 14:00', minutesAgo: 46);
+  giao.reads.addAll({demoMeId: 1, _minh: 2});
+
+  // 5. Tuấn — hôm qua.
+  final tuan = _Room(
+    id: 'chat-room-tuan',
+    type: 'direct',
+    members: [demoMeId, _tuan],
+  );
+  _rooms.add(tuan);
+  _msg(
+    tuan,
+    demoMeId,
+    'Mai anh qua kho chính lấy hàng giúp em nhé',
+    minutesAgo: 60 * 26,
+  );
+  _msg(tuan, _tuan, 'Ok chị, mai em qua kho chính', minutesAgo: 60 * 25);
+  tuan.reads.addAll({demoMeId: 2, _tuan: 2});
+
+  // 6. Bình — 2 ngày trước.
+  final binh = _Room(
+    id: 'chat-room-binh',
+    type: 'direct',
+    members: [demoMeId, _binh],
+  );
+  _rooms.add(binh);
+  _msg(
+    binh,
+    _binh,
+    'Lịch lên dây tuần sau em gửi chị rồi nhé',
+    minutesAgo: 60 * 50,
+  );
+  binh.reads.addAll({demoMeId: 1, _binh: 1});
+
+  // 7. Nhóm đã rời — chỉ đọc tin cũ (mở bằng liên kết).
+  final cu = _Room(
+    id: 'chat-room-cu',
+    type: 'group',
+    name: 'Giao hàng quận 7',
+    members: [_minh, _tuan],
+    owner: _minh,
+    left: true,
+  );
+  _rooms.add(cu);
+  _msg(
+    cu,
+    _minh,
+    'Xe 2 xuất kho lúc 14:00, chở 2 cây cho DH-1234',
+    minutesAgo: 90,
+  );
+  _msg(cu, _minh, 'Ai đi cùng xe thì báo anh', minutesAgo: 89);
+  _msg(cu, demoMeId, 'Em bàn giao lại cho anh Tuấn nhé', minutesAgo: 80);
+  _msg(
+    cu,
+    demoMeId,
+    'Bạn đã rời nhóm',
+    minutesAgo: 79,
+    kind: 'system',
+    system: {'action': 'member_left', 'actor_id': demoMeId},
+  );
+}
+
+_Room? _find(String? id) {
+  _seed();
+  for (final r in _rooms) {
+    if (r.id == id) return r;
+  }
+  return null;
+}
+
+Map<String, dynamic> _row(_Room r) {
+  final last = r.messages.isEmpty ? null : r.messages.last;
+  final myRead = r.reads[demoMeId] ?? 0;
+  final peerId = r.type == 'direct'
+      ? r.members.firstWhere((m) => m != demoMeId, orElse: () => '')
+      : null;
+  return {
+    'id': r.id,
+    'type': r.type,
+    'name': r.type == 'group' ? r.name : null,
+    'avatar': null,
+    'peer': peerId == null
+        ? null
+        : {'id': peerId, 'name': _name(peerId), 'avatar': null},
+    'seq': r.seq,
+    'last_read_seq': myRead,
+    'unread': r.left ? 0 : (r.seq - myRead).clamp(0, 1 << 30),
+    'last_message': last == null
+        ? null
+        : {
+            'id': last['id'],
+            'sender_id': last['sender_id'],
+            'sender_name': last['sender_name'],
+            'kind': last['kind'],
+            'preview': (last['recalled'] as bool)
+                ? ''
+                : ((last['body'] as String).isNotEmpty
+                      ? last['body']
+                      : ((last['attachments'] as List).isNotEmpty
+                            ? (last['attachments'] as List).first['name']
+                            : '')),
+            'recalled': last['recalled'],
+            'at': last['created_at'],
+          },
+    'last_message_at': last?['created_at'],
+    'my_role': r.owner == demoMeId ? 'owner' : 'member',
+    'muted_until': r.muted ? '2099-01-01T00:00:00.000000Z' : null,
+    'muted': r.muted,
+    'pinned': r.pinnedAt != null,
+    'pinned_at': r.pinnedAt,
+    'left': r.left,
+    'created_by': r.owner,
+    'created_at': demoAgo(days: 30),
+  };
+}
+
+Map<String, dynamic> _detail(_Room r) => {
+  ..._row(r),
+  'member_count': r.members.length,
+  'members': r.left
+      ? <Object>[]
+      : [
+          for (final m in r.members)
+            {
+              'user_id': m,
+              'name': _name(m),
+              'avatar': null,
+              'role': m == r.owner ? 'owner' : 'member',
+              'last_read_seq': r.reads[m] ?? 0,
+              'joined_at': demoAgo(days: 30),
+            },
+        ],
+};
+
+DemoResponse _notMember() => const DemoResponse(403, {
+  'success': false,
+  'message': 'Bạn không ở trong nhóm hoặc cuộc nhắn tin này.',
+  'code': 'CHAT_NOT_MEMBER',
+  'error_code': 'CHAT_NOT_MEMBER',
+});
+
+Map<String, dynamic>? _findMessage(String? id) {
+  _seed();
+  for (final r in _rooms) {
+    for (final m in r.messages) {
+      if (m['id'] == id) return m;
+    }
+  }
+  return null;
+}
+
+void registerChatDemo(DemoRoutes r) {
+  r.get('/chat/rooms', (_) {
+    _seed();
+    final visible = _rooms
+        .where((x) => !x.left && x.messages.isNotEmpty)
+        .toList();
+    return DemoResponse(200, {
+      'success': true,
+      'data': [for (final x in visible) _row(x)],
+      'meta': {'has_more': false, 'next_before': null},
+    });
+  });
+  r.get('/chat/unread-count', (_) {
+    _seed();
+    var total = 0;
+    var rooms = 0;
+    for (final x in _rooms.where((x) => !x.left && !x.muted)) {
+      final u = x.seq - (x.reads[demoMeId] ?? 0);
+      if (u > 0) {
+        total += u;
+        rooms++;
+      }
+    }
+    return ok({'total': total, 'rooms': rooms});
+  });
+  r.get('/chat/people', (req) {
+    final q = (req.q('q') ?? '').toLowerCase();
+    return ok([
+      for (final e in _people.entries)
+        if (q.isEmpty ||
+            e.value.$1.toLowerCase().contains(q) ||
+            e.value.$2.contains(q))
+          {
+            'id': e.key,
+            'name': e.value.$1,
+            'avatar': null,
+            'email': e.value.$2,
+          },
+    ]);
+  });
+  r.post('/chat/rooms/direct', (req) {
+    _seed();
+    final user = '${req.json['user_id'] ?? ''}';
+    if (!_people.containsKey(user)) {
+      return unprocessable('Người này không ở công ty.');
+    }
+    for (final x in _rooms) {
+      if (x.type == 'direct' && x.members.contains(user)) return ok(_detail(x));
+    }
+    final room = _Room(
+      id: _id('chat-room'),
+      type: 'direct',
+      members: [demoMeId, user],
+    );
+    _rooms.add(room);
+    return created(_detail(room));
+  });
+  r.post('/chat/rooms', (req) {
+    _seed();
+    final ids = [for (final v in (req.json['member_ids'] as List? ?? [])) '$v'];
+    if (ids.isEmpty) return unprocessable('Chọn ít nhất một người.');
+    final room = _Room(
+      id: _id('chat-room'),
+      type: 'group',
+      name: '${req.json['name'] ?? 'Nhóm mới'}',
+      members: [demoMeId, ...ids],
+    );
+    _rooms.add(room);
+    _msg(
+      room,
+      demoMeId,
+      'Bạn đã tạo nhóm',
+      kind: 'system',
+      system: {'action': 'group_created', 'actor_id': demoMeId},
+    );
+    room.reads[demoMeId] = room.seq;
+    return created(_detail(room));
+  });
+  r.get('/chat/rooms/{id}', (req) {
+    final room = _find(req.params['id']);
+    return room == null ? notFound() : ok(_detail(room));
+  });
+  r.patch('/chat/rooms/{id}', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final owner = req.json['owner_id'];
+    if (owner is String && room.members.contains(owner)) room.owner = owner;
+    final name = req.json['name'];
+    if (name is String && name.trim().isNotEmpty) {
+      room.name = name.trim();
+      _msg(
+        room,
+        demoMeId,
+        'Bạn đã đổi tên nhóm thành ${room.name}',
+        kind: 'system',
+        system: {'action': 'renamed', 'actor_id': demoMeId},
+      );
+      room.reads[demoMeId] = room.seq;
+    }
+    return ok(_detail(room));
+  });
+  r.patch('/chat/rooms/{id}/me', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final body = req.json;
+    if (body['pinned'] is bool) {
+      room.pinnedAt = body['pinned'] == true ? demoAgo() : null;
+    }
+    if (body.containsKey('muted_until')) {
+      room.muted = body['muted_until'] != null;
+    }
+    return ok(_detail(room));
+  });
+  r.post('/chat/rooms/{id}/members', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    for (final v in (req.json['user_ids'] as List? ?? [])) {
+      if (!room.members.contains('$v')) room.members.add('$v');
+    }
+    return ok(_detail(room));
+  });
+  r.delete('/chat/rooms/{id}/members/{userId}', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    room.members.remove(req.params['userId']);
+    if (req.params['userId'] == demoMeId) room.left = true;
+    return ok(_detail(room));
+  });
+  r.post('/chat/rooms/{id}/read', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final seq = (req.json['seq'] as num? ?? 0).toInt().clamp(0, room.seq);
+    final now = room.reads[demoMeId] ?? 0;
+    if (seq > now) room.reads[demoMeId] = seq;
+    final read = room.reads[demoMeId] ?? 0;
+    return ok({
+      'room_id': room.id,
+      'last_read_seq': read,
+      'unread': room.seq - read,
+    });
+  });
+  r.get('/chat/rooms/{id}/messages', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final limit = req.qInt('limit', 30).clamp(1, 50);
+    final before = int.tryParse(req.q('before_seq') ?? '');
+    final after = int.tryParse(req.q('after_seq') ?? '');
+    var list = room.messages;
+    bool more;
+    if (after != null) {
+      list = list.where((m) => (m['seq'] as int) > after).toList();
+      more = list.length > limit;
+      list = list.take(limit).toList();
+    } else {
+      if (before != null) {
+        list = list.where((m) => (m['seq'] as int) < before).toList();
+      }
+      more = list.length > limit;
+      list = list.skip((list.length - limit).clamp(0, list.length)).toList();
+    }
+    return DemoResponse(200, {
+      'success': true,
+      'data': list,
+      'meta': {'has_more': more, 'room_seq': room.seq},
+    });
+  });
+  r.post('/chat/rooms/{id}/messages', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    if (room.left) return _notMember();
+    final body = req.json;
+    final clientId = '${body['client_message_id'] ?? ''}';
+    for (final m in room.messages) {
+      if (m['client_message_id'] == clientId) return ok(m);
+    }
+    final text = '${body['body'] ?? ''}'.trim();
+    Map<String, dynamic>? reply;
+    final replyId = body['reply_to'];
+    if (replyId != null) {
+      final orig = _findMessage('$replyId');
+      if (orig != null) {
+        reply = {
+          'id': orig['id'],
+          'seq': orig['seq'],
+          'sender_id': orig['sender_id'],
+          'sender_name': orig['sender_name'],
+          'kind': orig['kind'],
+          'preview': orig['body'],
+        };
+      }
+    }
+    final m = _msg(
+      room,
+      demoMeId,
+      text,
+      clientId: clientId,
+      replyTo: reply,
+      mentions: [for (final v in (body['mentions'] as List? ?? [])) '$v'],
+    );
+    room.reads[demoMeId] = room.seq;
+    return created(m);
+  });
+  r.get('/chat/rooms/{id}/search', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final q = (req.q('q') ?? '').toLowerCase();
+    final before = int.tryParse(req.q('before_seq') ?? '');
+    final limit = req.qInt('limit', 30).clamp(1, 50);
+    final hits = [
+      for (final m in room.messages.reversed)
+        if (q.isNotEmpty &&
+            m['kind'] != 'system' &&
+            (m['body'] as String).toLowerCase().contains(q) &&
+            (before == null || (m['seq'] as int) < before))
+          m,
+    ];
+    final page = hits.take(limit).toList();
+    final more = hits.length > page.length;
+    return DemoResponse(200, {
+      'success': true,
+      'data': page,
+      'meta': {
+        'has_more': more,
+        'next_before_seq': more ? page.last['seq'] : null,
+      },
+    });
+  });
+  r.patch('/chat/messages/{id}', (req) {
+    final m = _findMessage(req.params['id']);
+    if (m == null) return notFound();
+    m['body'] = '${req.json['body'] ?? m['body']}';
+    m['edited_at'] = demoAgo();
+    return ok(m);
+  });
+  r.delete('/chat/messages/{id}', (req) {
+    final m = _findMessage(req.params['id']);
+    if (m == null) return notFound();
+    m['recalled'] = true;
+    m['body'] = '';
+    m['attachments'] = <Object>[];
+    m['recalled_at'] = demoAgo();
+    return ok(m);
+  });
+  DemoResponse react(DemoRequest req, bool on) {
+    final m = _findMessage(req.params['id']);
+    if (m == null) return notFound();
+    final key = req.params['key']!;
+    final list = [
+      for (final x in (m['reactions'] as List))
+        Map<String, dynamic>.from(x as Map),
+    ];
+    for (final x in list) {
+      (x['user_ids'] as List).remove(demoMeId);
+    }
+    if (on) {
+      final hit = list.where((x) => x['key'] == key).firstOrNull;
+      if (hit == null) {
+        list.add(_reaction(key, [demoMeId]));
+      } else {
+        (hit['user_ids'] as List).add(demoMeId);
+      }
+    }
+    for (final x in list) {
+      x['count'] = (x['user_ids'] as List).length;
+    }
+    m['reactions'] = list.where((x) => (x['count'] as int) > 0).toList();
+    return ok(m);
+  }
+
+  r.put('/chat/messages/{id}/reactions/{key}', (req) => react(req, true));
+  r.delete('/chat/messages/{id}/reactions/{key}', (req) => react(req, false));
+}

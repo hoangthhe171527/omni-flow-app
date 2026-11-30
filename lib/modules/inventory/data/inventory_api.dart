@@ -6,8 +6,6 @@ import '../../../core/utils/json.dart';
 import '../../customers/customers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart';
-import '../domain/order_list.dart';
-import '../domain/order_units.dart';
 import '../domain/receive.dart';
 
 final inventoryApiProvider = Provider<InventoryApi>((ref) {
@@ -29,7 +27,8 @@ typedef MoveResult = ({List<InventoryUnit> units, int moved, int skipped});
 typedef AddUnitsResult = ({Lot lot, int created, List<SerialWarning> warnings});
 
 /// Client `/inventory/*` (capability `inventory`) + `POST /orders/from-units`
-/// + tìm / tạo nhanh khách cho luồng bán. Đường dẫn tương đối với `/api/v1`.
+/// + đơn còn mở của khách + tìm / tạo nhanh khách cho luồng bán. Danh sách,
+/// chi tiết và ghi thu đơn ở `orders/data/orders_api.dart`. Đường dẫn tương đối với `/api/v1`.
 ///
 /// Body ghi đúng tên khoá của controller API (`UnitController`,
 /// `LotController`, `OrderController::fromUnits`).
@@ -754,92 +753,6 @@ class InventoryApi {
     );
     final o = res.object;
     return (id: o.strOr('id', ''), code: o.str('code') ?? o.strOr('id', ''));
-  }
-
-  /// Chi tiết đơn theo cây (TNP_DON_HANG_THEO_CAY §4.1): `GET /orders/{id}`
-  /// (mã, khách, giá trị, đã thu) + `GET /orders/{id}/units` (cây theo nhóm).
-  Future<OrderUnits> orderUnits(String orderId) async {
-    final id = _e(orderId);
-    final (order, units) = await (
-      _api.get('/orders/$id'),
-      _api.get('/orders/$id/units'),
-    ).wait;
-    final o = order.object;
-    final data = units.object;
-    return OrderUnits(
-      code: o.str('code') ?? orderId,
-      customerName: o.str('customer_name') ?? '',
-      value: o.dbl('value') ?? 0,
-      paid: o.dbl('paid') ?? 0,
-      cancelled: o.str('status') == 'cancelled',
-      payments: o.mapList('payments').map(OrderPayment.fromJson).toList(),
-      units: data.mapList('units').map(OrderUnit.fromJson).toList(),
-    );
-  }
-
-  /// Danh sách đơn (`GET /orders`), mới nhất trước. API lọc mỗi khoá một giá
-  /// trị nên "Cần thu" (chưa thu + thu một phần) lọc ở app trên trang này.
-  /// Một TRANG đơn (`GET /orders`, mới nhất trước; server cắt `per_page`
-  /// ở 100). Trước 27/11/2026 app chỉ gọi trang đầu 100 đơn và không tải
-  /// thêm: đơn thứ 101 trở đi không bao giờ hiện ở "Tất cả".
-  Future<Paged<OrderRow>> listOrders({
-    String? search,
-    String? status,
-    int page = 1,
-    int perPage = 50,
-  }) async {
-    final res = await _api.get(
-      '/orders',
-      query: {
-        'search': search,
-        'status': status,
-        'page': page,
-        'per_page': perPage,
-      },
-    );
-    final items = res.list.map(OrderRow.fromJson).toList();
-    return Paged(
-      items: items,
-      // API cũ không gửi `pagination`: coi là trang cuối, không lặp mãi.
-      pagination:
-          res.pagination ??
-          ApiPagination(
-            currentPage: page,
-            lastPage: page,
-            perPage: perPage,
-            total: items.length,
-          ),
-    );
-  }
-
-  /// Tổng còn phải thu và số đơn chờ thu (`GET /orders/summary`).
-  Future<OrdersDue> ordersDue() async {
-    final s = (await _api.get('/orders/summary')).object;
-    return (
-      outstanding:
-          s.dbl('outstanding') ??
-          ((s.dbl('total_value') ?? 0) - (s.dbl('total_paid') ?? 0)),
-      awaiting: s.intOr('awaiting_payment'),
-    );
-  }
-
-  /// Ghi một đợt thu: `POST /orders/{id}/payments` (như web).
-  Future<void> recordPayment(
-    String orderId, {
-    required int amount,
-    required DateTime paidAt,
-    required PaymentMethod method,
-    String? note,
-  }) async {
-    await _api.post(
-      '/orders/${_e(orderId)}/payments',
-      body: {
-        'amount': amount,
-        'paid_at': InventoryFormat.isoDay(paidAt),
-        'method': method.wire,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-      },
-    );
   }
 
   /// Đơn còn mở (chưa huỷ / hoàn tất) của một khách.

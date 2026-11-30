@@ -131,6 +131,17 @@ class _NotificationDropState extends ConsumerState<_NotificationDrop> {
       ref.read(pushIntentProvider.notifier).state = hr;
       return;
     }
+    // Nhắn tin (chuông "nhắc bạn"): mở cuộc trò chuyện, cuộn tới tin.
+    final chat = PushIntent.chatFromInApp(
+      wireType: n.wireType,
+      entityType: n.entityType,
+      entityId: n.entityId,
+      metadata: n.metadata,
+    );
+    if (chat != null) {
+      ref.read(pushIntentProvider.notifier).state = chat;
+      return;
+    }
     final taskId = n.taskId;
     if (taskId != null) {
       widget.onOpenTask(taskId);

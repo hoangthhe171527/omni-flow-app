@@ -1,8 +1,23 @@
 /// Bề mặt công khai của module Kho hàng.
 ///
-/// Module khác chỉ import file này: tên route và quyền. KHÔNG xuất lớp module
+/// Module khác chỉ import file này: tên route, quyền, và phần Đơn hàng mượn của
+/// Kho (cây, chọn cây, bán từ cây, khung giao diện Kho). KHÔNG xuất lớp module
 /// (xem `customers.dart`).
 library;
 
 export 'domain/inventory_permissions.dart';
 export 'routes.dart';
+// Phần Đơn hàng mượn của Kho (tách 29/11/2026). Kho mới (Đợt 6) phải giữ
+// đủ các tên này hoặc sửa Đơn hàng cùng lúc.
+export 'application/inventory_providers.dart'
+    show
+        inventoryPermsProvider,
+        inventoryRevisionProvider,
+        inventoryTodayProvider,
+        watchInventoryUnits;
+export 'domain/inventory_format.dart' show InventoryFormat;
+export 'domain/inventory_models.dart' show UnitCondition;
+export 'presentation/widgets/inventory_ui.dart' show InvSkeleton, InvUi;
+export 'presentation/widgets/money_keypad_sheet.dart' show showMoneyKeypad;
+export 'presentation/widgets/pick_order_units_sheet.dart' show pickOrderUnits;
+export 'presentation/widgets/sell_sheet.dart' show openSellSheet;

@@ -18,12 +18,14 @@ const tabIcons = <String, IconData>{
   'notifications.centre': OmniFillIcons.bell,
   // Bán hàng
   'inbox.list': OmniFillIcons.chatCircleDots,
+  'chat.list': OmniFillIcons.chats,
   'customers.list': OmniFillIcons.userCircle,
   'opportunities.pipeline': OmniFillIcons.trendUp,
   'inventory.orders': OmniFillIcons.receipt,
   // Kho
   'inventory.stock': OmniFillIcons.package,
   'inventory.lots': OmniFillIcons.truck,
+  'import.track': OmniFillIcons.fileMagnifyingGlass,
   'inventory.suppliers': OmniFillIcons.storefront,
   'inventory.reservations': OmniFillIcons.bookmarkSimple,
   'inventory.catalog': OmniFillIcons.shapes,
@@ -62,12 +64,14 @@ const tabIconsLine = <String, IconData>{
   'notifications.centre': OmniLineIcons.bell,
   // Bán hàng
   'inbox.list': OmniLineIcons.chatCircleDots,
+  'chat.list': OmniLineIcons.chats,
   'customers.list': OmniLineIcons.userCircle,
   'opportunities.pipeline': OmniLineIcons.trendUp,
   'inventory.orders': OmniLineIcons.receipt,
   // Kho
   'inventory.stock': OmniLineIcons.package,
   'inventory.lots': OmniLineIcons.truck,
+  'import.track': OmniLineIcons.fileMagnifyingGlass,
   'inventory.suppliers': OmniLineIcons.storefront,
   'inventory.reservations': OmniLineIcons.bookmarkSimple,
   'inventory.catalog': OmniLineIcons.shapes,
@@ -143,6 +147,8 @@ abstract final class OmniFillIcons {
   static const chartBarHorizontal = IconData(0xe152, fontFamily: _font);
   static const chartPieSlice = IconData(0xe15a, fontFamily: _font);
   static const chatCircleDots = IconData(0xe16c, fontFamily: _font);
+  // Phosphor "Chats" (hai bong bóng vuông) — tab Nhắn tin.
+  static const chats = IconData(0xe17c, fontFamily: _font);
   static const checkCircle = IconData(0xe184, fontFamily: _font);
   static const checkSquare = IconData(0xe186, fontFamily: _font);
   static const clipboardText = IconData(0xe198, fontFamily: _font);
@@ -176,6 +182,7 @@ abstract final class OmniFillIcons {
 /// chọn bằng bản đặc.
 abstract final class OmniLineIcons {
   static const _font = 'PhosphorRegular';
+  static const fileMagnifyingGlass = IconData(0xe238, fontFamily: _font);
 
   static const archive = IconData(0xe00c, fontFamily: _font);
   static const bell = IconData(0xe0ce, fontFamily: _font);
@@ -186,6 +193,7 @@ abstract final class OmniLineIcons {
   static const chartBarHorizontal = IconData(0xe152, fontFamily: _font);
   static const chartPieSlice = IconData(0xe15a, fontFamily: _font);
   static const chatCircleDots = IconData(0xe16c, fontFamily: _font);
+  static const chats = IconData(0xe17c, fontFamily: _font);
   static const checkCircle = IconData(0xe184, fontFamily: _font);
   static const checkSquare = IconData(0xe186, fontFamily: _font);
   static const clipboardText = IconData(0xe198, fontFamily: _font);

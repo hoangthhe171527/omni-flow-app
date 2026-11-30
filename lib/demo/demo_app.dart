@@ -12,8 +12,10 @@ import 'demo_backend.dart';
 import 'demo_seed.dart';
 import 'modules/auth_demo.dart';
 import 'modules/crm_demo.dart';
+import 'modules/chat_demo.dart';
 import 'modules/finance_demo.dart';
 import 'modules/hr_demo.dart';
+import 'modules/import_demo.dart';
 import 'modules/inbox_demo.dart';
 import 'modules/work_demo.dart';
 
@@ -26,6 +28,8 @@ DemoRoutes buildDemoRoutes() {
   registerInboxDemo(routes, links);
   // Nhân sự trước crm (spec nhan-su-kpi/03 §5.3).
   registerHrDemo(routes);
+  registerImportDemo(routes);
+  registerChatDemo(routes);
   // work trước crm: `/system-options/task-labels` (work) phải khớp trước
   // `/system-options/{id}` (crm).
   registerWorkDemo(routes);

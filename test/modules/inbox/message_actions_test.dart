@@ -20,7 +20,7 @@ import 'package:omni_app/modules/inbox/domain/inbox_filter.dart';
 import 'package:omni_app/modules/inbox/domain/message.dart';
 import 'package:omni_app/modules/inbox/presentation/thread_page.dart';
 import 'package:omni_app/modules/inbox/presentation/widgets/heart_burst.dart';
-import 'package:omni_app/modules/inbox/presentation/widgets/message_actions_overlay.dart';
+import 'package:omni_app/design/components/omni_message_actions.dart';
 import 'package:omni_app/modules/inbox/presentation/widgets/message_bubble.dart';
 import 'package:omni_app/modules/opportunities/domain/opportunity_permissions.dart';
 import 'package:omni_app/modules/tasks/domain/task_permissions.dart';

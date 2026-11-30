@@ -1,0 +1,251 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_envelope.dart';
+import '../domain/chat_models.dart';
+
+final chatApiProvider = Provider<ChatApi>((ref) {
+  return ChatApi(ref.watch(apiClientProvider));
+});
+
+/// Client của **Nhắn tin** (`/api/v1/chat/*`, docs/chat-noi-bo/01-api.md §4).
+/// Đường dẫn tương đối với `/api/v1`; tên khoá đúng hợp đồng.
+class ChatApi {
+  ChatApi(this._api);
+
+  final ApiClient _api;
+
+  static String _e(String id) => Uri.encodeComponent(id);
+
+  static Map<String, dynamic> _meta(ApiEnvelope res) {
+    final meta = res.raw['meta'];
+    return meta is Map ? meta.cast<String, dynamic>() : const {};
+  }
+
+  Future<ChatRoomBatch> rooms({String? before, int limit = 30}) async {
+    final res = await _api.get(
+      '/chat/rooms',
+      query: {'before': ?before, 'limit': limit},
+    );
+    final meta = _meta(res);
+    return ChatRoomBatch(
+      rooms: res.list.map(ChatRoom.fromJson).toList(),
+      hasMore: meta['has_more'] == true,
+      nextBefore: meta['next_before']?.toString(),
+    );
+  }
+
+  Future<ChatRoom> room(String id) async {
+    final res = await _api.get('/chat/rooms/${_e(id)}');
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// Mở (hoặc lấy lại) phòng 1-1 với [userId].
+  Future<ChatRoom> openDirect(String userId) async {
+    final res = await _api.post(
+      '/chat/rooms/direct',
+      body: {'user_id': userId},
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  Future<ChatRoom> createGroup(String name, List<String> memberIds) async {
+    final res = await _api.post(
+      '/chat/rooms',
+      body: {'name': name, 'member_ids': memberIds},
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  Future<ChatRoom> rename(String id, String name) async {
+    final res = await _api.patch('/chat/rooms/${_e(id)}', body: {'name': name});
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// Quản trị chuyển quyền cho [userId] (`PATCH /rooms/{id}` `owner_id`).
+  Future<ChatRoom> transferOwner(String id, String userId) async {
+    final res = await _api.patch(
+      '/chat/rooms/${_e(id)}',
+      body: {'owner_id': userId},
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// Quản trị đổi ảnh nhóm (`POST /rooms/{id}/avatar`, multipart `file`
+  /// jpg / png / webp ≤ 5 MB) → phòng với `avatar` = URL server sinh.
+  Future<ChatRoom> uploadAvatar(String id, String path) async {
+    final res = await _api.upload(
+      '/chat/rooms/${_e(id)}/avatar',
+      field: 'file',
+      filePath: path,
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// Quản trị xoá ảnh nhóm (`DELETE /rooms/{id}/avatar`).
+  Future<ChatRoom> removeAvatar(String id) async {
+    final res = await _api.delete('/chat/rooms/${_e(id)}/avatar');
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// Tìm tin trong phòng: khớp đầu từ, mới nhất trước; trang sau gửi
+  /// `before_seq = meta.next_before_seq`.
+  Future<ChatSearchPage> search(
+    String id,
+    String q, {
+    int? beforeSeq,
+    int limit = 30,
+  }) async {
+    final res = await _api.get(
+      '/chat/rooms/${_e(id)}/search',
+      query: {'q': q, 'before_seq': ?beforeSeq, 'limit': limit},
+    );
+    final meta = _meta(res);
+    final next = meta['next_before_seq'];
+    return ChatSearchPage(
+      messages: res.list.map(ChatMessage.fromJson).toList(),
+      hasMore: meta['has_more'] == true,
+      nextBeforeSeq: next is num ? next.toInt() : int.tryParse('${next ?? ''}'),
+    );
+  }
+
+  Future<ChatRoom> addMembers(String id, List<String> userIds) async {
+    final res = await _api.post(
+      '/chat/rooms/${_e(id)}/members',
+      body: {'user_ids': userIds},
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// [userId] là mình → rời nhóm; người khác → quản trị bớt.
+  Future<ChatRoom> removeMember(String id, String userId) async {
+    final res = await _api.delete(
+      '/chat/rooms/${_e(id)}/members/${_e(userId)}',
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// `PATCH /rooms/{id}/me` — chỉ gửi khoá đổi. `mutedUntil: null` kèm
+  /// [unmute] = bật lại thông báo.
+  Future<ChatRoom> updateMe(
+    String id, {
+    bool? pinned,
+    DateTime? mutedUntil,
+    bool unmute = false,
+  }) async {
+    final res = await _api.patch(
+      '/chat/rooms/${_e(id)}/me',
+      body: {
+        'pinned': ?pinned,
+        if (mutedUntil != null)
+          'muted_until': mutedUntil.toUtc().toIso8601String()
+        else if (unmute)
+          'muted_until': null,
+      },
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// `POST /rooms/{id}/read {seq}` → con trỏ đọc mới.
+  Future<int> markRead(String id, int seq) async {
+    final res = await _api.post(
+      '/chat/rooms/${_e(id)}/read',
+      body: {'seq': seq},
+    );
+    final v = res.object['last_read_seq'];
+    return v is num ? v.toInt() : seq;
+  }
+
+  Future<ChatMessagePage> messages(
+    String id, {
+    int? beforeSeq,
+    int? afterSeq,
+    int limit = 30,
+  }) async {
+    final res = await _api.get(
+      '/chat/rooms/${_e(id)}/messages',
+      query: {'before_seq': ?beforeSeq, 'after_seq': ?afterSeq, 'limit': limit},
+    );
+    final meta = _meta(res);
+    final roomSeq = meta['room_seq'];
+    return ChatMessagePage(
+      messages: res.list.map(ChatMessage.fromJson).toList(),
+      hasMore: meta['has_more'] == true,
+      roomSeq: roomSeq is num ? roomSeq.toInt() : 0,
+    );
+  }
+
+  Future<ChatMessage> send(
+    String roomId, {
+    required String clientMessageId,
+    String? body,
+    List<String> attachmentIds = const [],
+    String? replyTo,
+    List<String> mentions = const [],
+  }) async {
+    final res = await _api.post(
+      '/chat/rooms/${_e(roomId)}/messages',
+      body: {
+        'client_message_id': clientMessageId,
+        if (body != null && body.isNotEmpty) 'body': body,
+        if (attachmentIds.isNotEmpty) 'attachments': attachmentIds,
+        'reply_to': ?replyTo,
+        if (mentions.isNotEmpty) 'mentions': mentions,
+      },
+    );
+    return ChatMessage.fromJson(res.object);
+  }
+
+  /// `POST /rooms/{id}/attachments` (multipart `file`) → id tệp để gửi kèm.
+  Future<ChatAttachment> upload(
+    String roomId, {
+    required String path,
+    required String name,
+  }) async {
+    final res = await _api.upload(
+      '/chat/rooms/${_e(roomId)}/attachments',
+      field: 'file',
+      filePath: path,
+      filename: name,
+    );
+    return ChatAttachment.fromJson(res.object);
+  }
+
+  Future<ChatMessage> edit(String messageId, String body) async {
+    final res = await _api.patch(
+      '/chat/messages/${_e(messageId)}',
+      body: {'body': body},
+    );
+    return ChatMessage.fromJson(res.object);
+  }
+
+  Future<ChatMessage> recall(String messageId) async {
+    final res = await _api.delete('/chat/messages/${_e(messageId)}');
+    return ChatMessage.fromJson(res.object);
+  }
+
+  Future<ChatMessage> react(
+    String messageId,
+    String key, {
+    required bool on,
+  }) async {
+    final path = '/chat/messages/${_e(messageId)}/reactions/${_e(key)}';
+    final res = on ? await _api.put(path) : await _api.delete(path);
+    return ChatMessage.fromJson(res.object);
+  }
+
+  /// `{total, rooms}` — tổng chưa đọc, không tính phòng tắt tiếng.
+  Future<int> unreadCount() async {
+    final res = await _api.get('/chat/unread-count');
+    final v = res.object['total'];
+    return v is num ? v.toInt() : 0;
+  }
+
+  Future<List<ChatPerson>> people({String? q}) async {
+    final res = await _api.get(
+      '/chat/people',
+      query: {if (q != null && q.isNotEmpty) 'q': q},
+    );
+    return res.list.map(ChatPerson.fromJson).toList();
+  }
+}
