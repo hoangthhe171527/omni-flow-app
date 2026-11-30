@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../security/session/session_controller.dart';
@@ -100,6 +101,21 @@ final unreadChatProvider = StateNotifierProvider<UnreadChatController, int>((
 /// Huy hiệu của tab / biểu tượng: chỉ cần có / không (chấm đỏ, không số).
 final unreadChatBadgeProvider = Provider<int>(
   (ref) => ref.watch(unreadChatProvider) > 0 ? 1 : 0,
+);
+
+/// Chọn một ảnh từ thư viện cho ảnh nhóm, nén ở client (cùng tham số ảnh đại
+/// diện ở Tài khoản: 85%, cạnh ≤ 1024) — dưới trần 5 MB của API. Trả đường
+/// dẫn tệp, null khi huỷ. Bài kiểm ghi đè để khỏi mở thư viện thật.
+final chatPickGroupPhotoProvider = Provider<Future<String?> Function()>(
+  (ref) => () async {
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+      maxWidth: 1024,
+      maxHeight: 1024,
+    );
+    return picked?.path;
+  },
 );
 
 /// Phòng đang mở trên màn (null = không phòng nào): thông báo đẩy tiền cảnh

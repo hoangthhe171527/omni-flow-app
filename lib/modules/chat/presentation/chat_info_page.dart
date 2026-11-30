@@ -57,7 +57,16 @@ class ChatInfoPage extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
               children: [
                 Center(
-                  child: ChatRoomAvatar(room: room, size: 72, myId: me.id),
+                  child: room.isGroup && room.isOwner && !room.left
+                      ? _PhotoButton(
+                          onTap: () => _groupPhotoMenu(context, ref, room, run),
+                          child: ChatRoomAvatar(
+                            room: room,
+                            size: 72,
+                            myId: me.id,
+                          ),
+                        )
+                      : ChatRoomAvatar(room: room, size: 72, myId: me.id),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -235,6 +244,127 @@ class ChatInfoPage extends ConsumerWidget {
                 ],
               ],
             ),
+    );
+  }
+}
+
+/// Ảnh nhóm (quản trị): chạm avatar → Đổi ảnh nhóm · Xoá ảnh (đỏ, hỏi lại).
+/// Ảnh nén ở client (≤ 1024, 85%) trước khi tải; API từ chối (422: sai loại,
+/// quá 5 MB) → toast câu của API.
+Future<void> _groupPhotoMenu(
+  BuildContext context,
+  WidgetRef ref,
+  ChatRoom room,
+  Future<void> Function(Future<void> Function()) run,
+) async {
+  final hasPhoto = (room.avatar ?? '').isNotEmpty;
+  final pick = await showOmniSheet<String>(
+    context: context,
+    builder: (sheet) => OmniSheetBody(
+      header: const OmniSheetHeader(title: 'Ảnh nhóm'),
+      children: [
+        OmniGroupSection(
+          children: [
+            OmniGroupRow(
+              key: const Key('chat-photo-change'),
+              icon: LucideIcons.image,
+              title: hasPhoto ? 'Đổi ảnh nhóm' : 'Chọn ảnh nhóm',
+              onTap: () => Navigator.of(sheet).pop('change'),
+            ),
+          ],
+        ),
+        if (hasPhoto)
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const Key('chat-photo-remove'),
+                title: 'Xoá ảnh',
+                destructive: true,
+                chevron: false,
+                onTap: () => Navigator.of(sheet).pop('remove'),
+              ),
+            ],
+          ),
+      ],
+    ),
+  );
+  if (pick == null || !context.mounted) return;
+  final actions = ref.read(chatRoomActionsProvider);
+  final thread = ref.read(chatThreadProvider(room.id).notifier);
+  if (pick == 'change') {
+    final String? path;
+    try {
+      path = await ref.read(chatPickGroupPhotoProvider)();
+    } on Object {
+      if (context.mounted) {
+        showOmniToast(context, 'Không mở được thư viện ảnh. Vui lòng thử lại.');
+      }
+      return;
+    }
+    if (path == null) return;
+    await run(() async {
+      await actions.setAvatar(room.id, path!);
+      await thread.load();
+    });
+    return;
+  }
+  final sure = await showOmniConfirm(
+    context: context,
+    title: 'Xoá ảnh nhóm ${room.title}?',
+    message: 'Nhóm sẽ hiện chữ cái đầu thay cho ảnh.',
+    confirmLabel: 'Xoá ảnh',
+    destructive: true,
+  );
+  if (!sure) return;
+  await run(() async {
+    await actions.removeAvatar(room.id);
+    await thread.load();
+  });
+}
+
+/// Avatar chạm được (quản trị) + huy hiệu máy ảnh nhỏ ở góc.
+class _PhotoButton extends StatelessWidget {
+  const _PhotoButton({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: 'Ảnh nhóm, chạm để đổi',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const Key('chat-photo'),
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            child,
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: scheme.outlineVariant),
+                ),
+                child: Icon(
+                  LucideIcons.camera,
+                  size: OmniIconSize.sm,
+                  color: scheme.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

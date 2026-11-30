@@ -302,6 +302,19 @@ class ChatRoomActions {
   Future<ChatRoom> transferOwner(String roomId, String userId) =>
       _api.transferOwner(roomId, userId);
 
+  /// Đổi ảnh nhóm từ tệp ảnh đã chọn (đã nén ở client).
+  Future<ChatRoom> setAvatar(String roomId, String path) async {
+    final room = await _api.uploadAvatar(roomId, path);
+    _rooms.upsert(room);
+    return room;
+  }
+
+  Future<ChatRoom> removeAvatar(String roomId) async {
+    final room = await _api.removeAvatar(roomId);
+    _rooms.upsert(room);
+    return room;
+  }
+
   /// Rời nhóm: phòng biến khỏi danh sách, nháp bỏ.
   Future<void> leave(String roomId, String myId) async {
     await _api.removeMember(roomId, myId);

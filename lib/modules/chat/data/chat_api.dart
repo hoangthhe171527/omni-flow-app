@@ -71,6 +71,23 @@ class ChatApi {
     return ChatRoom.fromJson(res.object);
   }
 
+  /// Quản trị đổi ảnh nhóm (`POST /rooms/{id}/avatar`, multipart `file`
+  /// jpg / png / webp ≤ 5 MB) → phòng với `avatar` = URL server sinh.
+  Future<ChatRoom> uploadAvatar(String id, String path) async {
+    final res = await _api.upload(
+      '/chat/rooms/${_e(id)}/avatar',
+      field: 'file',
+      filePath: path,
+    );
+    return ChatRoom.fromJson(res.object);
+  }
+
+  /// Quản trị xoá ảnh nhóm (`DELETE /rooms/{id}/avatar`).
+  Future<ChatRoom> removeAvatar(String id) async {
+    final res = await _api.delete('/chat/rooms/${_e(id)}/avatar');
+    return ChatRoom.fromJson(res.object);
+  }
+
   /// Tìm tin trong phòng: khớp đầu từ, mới nhất trước; trang sau gửi
   /// `before_seq = meta.next_before_seq`.
   Future<ChatSearchPage> search(

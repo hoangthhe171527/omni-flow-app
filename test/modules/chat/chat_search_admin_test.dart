@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/realtime/realtime_client.dart';
 import 'package:omni_app/modules/chat/application/chat_providers.dart';
 import 'package:omni_app/modules/chat/application/chat_realtime.dart';
@@ -81,8 +82,9 @@ void main() {
     Future<ProviderContainer> pump(
       WidgetTester t,
       Widget home,
-      FakeChatApi api,
-    ) async {
+      FakeChatApi api, {
+      String? photo = 'C:/tmp/anh-nhom.jpg',
+    }) async {
       t.view.physicalSize = const Size(390, 844);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -93,6 +95,7 @@ void main() {
             const ChatPerms(available: true, canUse: true),
           ),
           chatMeProvider.overrideWithValue((id: me, name: 'Tôi')),
+          chatPickGroupPhotoProvider.overrideWithValue(() async => photo),
           chatRealtimeHubProvider.overrideWith((ref) {
             final hub = ChatRealtimeHub();
             ref.onDispose(hub.dispose);
@@ -210,6 +213,95 @@ void main() {
       expect(find.text('Nhắn riêng'), findsOneWidget);
       expect(find.text('Chuyển quyền quản trị'), findsNothing);
       expect(find.text('Bớt khỏi nhóm'), findsNothing);
+    });
+
+    ChatRoom withPhoto(String? url) => ChatRoom.fromJson({
+      'id': 'r1',
+      'type': 'group',
+      'name': 'Xưởng lên dây',
+      'avatar': url,
+      'seq': 3,
+      'last_read_seq': 3,
+      'unread': 0,
+      'my_role': 'owner',
+      'members': [
+        {'user_id': me, 'name': 'Tôi', 'role': 'owner', 'last_read_seq': 3},
+        {
+          'user_id': lan,
+          'name': 'Trần Thị Lan',
+          'role': 'member',
+          'last_read_seq': 3,
+        },
+      ],
+    });
+
+    testWidgets('quản trị: chạm avatar → Chọn ảnh nhóm → tải tệp đã chọn', (
+      t,
+    ) async {
+      final api = FakeChatApi()..theRoom = withPhoto(null);
+      await pump(t, const ChatInfoPage(roomId: 'r1'), api);
+      await t.tap(find.byKey(const Key('chat-photo')));
+      await t.pumpAndSettle();
+      expect(find.text('Chọn ảnh nhóm'), findsOneWidget);
+      expect(find.text('Xoá ảnh'), findsNothing, reason: 'chưa có ảnh');
+      await t.tap(find.text('Chọn ảnh nhóm'));
+      await t.pumpAndSettle();
+      expect(api.photos, ['C:/tmp/anh-nhom.jpg']);
+    });
+
+    testWidgets('huỷ chọn ảnh → không tải', (t) async {
+      final api = FakeChatApi()..theRoom = withPhoto(null);
+      await pump(t, const ChatInfoPage(roomId: 'r1'), api, photo: null);
+      await t.tap(find.byKey(const Key('chat-photo')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chọn ảnh nhóm'));
+      await t.pumpAndSettle();
+      expect(api.photos, isEmpty);
+    });
+
+    testWidgets('API từ chối ảnh (422) → toast câu của API', (t) async {
+      final api = FakeChatApi()
+        ..theRoom = withPhoto(null)
+        ..failPhoto = const ValidationException('Ảnh nhóm tối đa 5 MB.');
+      await pump(t, const ChatInfoPage(roomId: 'r1'), api);
+      await t.tap(find.byKey(const Key('chat-photo')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chọn ảnh nhóm'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Ảnh nhóm tối đa 5 MB.'), findsOneWidget);
+      expect(api.photos, isEmpty);
+    });
+
+    testWidgets('có ảnh: Xoá ảnh hỏi lại rồi mới xoá', (t) async {
+      final api = FakeChatApi()..theRoom = withPhoto('https://x/a.jpg');
+      await pump(t, const ChatInfoPage(roomId: 'r1'), api);
+      await t.tap(find.byKey(const Key('chat-photo')));
+      await t.pumpAndSettle();
+      expect(find.text('Đổi ảnh nhóm'), findsOneWidget);
+      await t.tap(find.text('Xoá ảnh'));
+      await t.pumpAndSettle();
+      expect(api.photoRemovals, 0, reason: 'chưa xác nhận');
+      await t.tap(find.text('Xoá ảnh').last);
+      await t.pumpAndSettle();
+      expect(api.photoRemovals, 1);
+    });
+
+    testWidgets('thành viên thường: avatar không chạm được', (t) async {
+      final api = FakeChatApi()
+        ..theRoom = ChatRoom.fromJson({
+          ...{
+            'id': 'r1',
+            'type': 'group',
+            'name': 'Xưởng lên dây',
+            'seq': 3,
+            'last_read_seq': 3,
+            'unread': 0,
+            'my_role': 'member',
+          },
+        });
+      await pump(t, const ChatInfoPage(roomId: 'r1'), api);
+      expect(find.byKey(const Key('chat-photo')), findsNothing);
     });
   });
 }

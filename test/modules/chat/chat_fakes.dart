@@ -284,6 +284,29 @@ class FakeChatApi extends ChatApi {
     );
   }
 
+  final photos = <String>[];
+  int photoRemovals = 0;
+
+  /// Lượt tải ảnh nhóm kế tiếp ném lỗi này.
+  AppException? failPhoto;
+
+  @override
+  Future<ChatRoom> uploadAvatar(String id, String path) async {
+    final fail = failPhoto;
+    if (fail != null) {
+      failPhoto = null;
+      throw fail;
+    }
+    photos.add(path);
+    return theRoom;
+  }
+
+  @override
+  Future<ChatRoom> removeAvatar(String id) async {
+    photoRemovals++;
+    return theRoom;
+  }
+
   @override
   Future<ChatRoom> removeMember(String id, String userId) async {
     removed.add(userId);
