@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -79,6 +80,20 @@ class OrderUnitsPage extends ConsumerWidget {
     // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ thì không.
     final canPay =
         ref.watch(accessProvider).can('orders.write') && !d.cancelled;
+    // Gỡ một cây khỏi đơn (docs/kho-moi/03): ghi đơn + giữ hàng, đơn chưa huỷ;
+    // server chặn tiếp (đơn hoàn tất, thu vượt…) bằng câu của nó.
+    final canRemove = canPay && ref.watch(inventoryPermsProvider).reserve;
+    Future<void> remove(OrderUnit u) async {
+      final done = await confirmRemoveFromOrder(
+        context,
+        ref,
+        orderId: orderId,
+        unitId: u.id,
+        label: [u.label, ?u.serial].join(' '),
+      );
+      if (done) bumpOrders(ref);
+    }
+
     Future<void> pay() async {
       final ok = await openRecordPaymentSheet(
         context,
@@ -105,6 +120,9 @@ class OrderUnitsPage extends ConsumerWidget {
                         TaskRoutes.detail,
                         pathParameters: {'id': u.taskId!},
                       )
+                    : null,
+                onRemove: canRemove && u.bucket != OrderUnitBucket.delivered
+                    ? () => remove(u)
                     : null,
               ),
           ],
@@ -234,9 +252,13 @@ class _ProgressBlock extends StatelessWidget {
 }
 
 class _UnitRow extends StatelessWidget {
-  const _UnitRow({required this.unit, this.onTap});
+  const _UnitRow({required this.unit, this.onTap, this.onRemove});
   final OrderUnit unit;
   final VoidCallback? onTap;
+
+  /// Gỡ khỏi đơn: vuốt dòng sang trái → ô "Gỡ", cùng việc trong thao tác
+  /// trợ năng; lối hiện thứ hai ở sheet Chi tiết cây. null = không gỡ được.
+  final VoidCallback? onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +292,7 @@ class _UnitRow extends StatelessWidget {
     final sub = [?u.serial, if (line2 != null && line2.isNotEmpty) line2];
 
     final danger = OmniColors.dangerTextOf(context);
-    return OmniMoneyRow(
+    final row = OmniMoneyRow(
       key: ValueKey('order-unit-${u.id}'),
       title: u.label.isEmpty ? '—' : u.label,
       subtitle: sub.isEmpty ? null : Text(sub.join(' · ')),
@@ -280,6 +302,26 @@ class _UnitRow extends StatelessWidget {
           ? Icon(LucideIcons.circleAlert, size: 20, color: danger)
           : null,
       onTap: onTap,
+    );
+    final remove = onRemove;
+    if (remove == null) return row;
+    return Semantics(
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Gỡ khỏi đơn'): remove,
+      },
+      child: OmniSwipeActions(
+        key: ValueKey('order-unit-swipe-${u.id}'),
+        actions: [
+          OmniSwipeAction(
+            label: 'Gỡ',
+            icon: LucideIcons.x,
+            // Nền đặc đỏ cả Sáng / Tối: chữ trắng trên đó đủ tương phản.
+            color: OmniColors.dangerSurface,
+            onTap: remove,
+          ),
+        ],
+        child: row,
+      ),
     );
   }
 }
