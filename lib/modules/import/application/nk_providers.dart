@@ -52,3 +52,28 @@ final nkForwardersProvider = FutureProvider.autoDispose<List<NkForwarder>>((
   if (!ref.watch(nkPermsProvider).read) return const [];
   return ref.watch(nkApiProvider).forwarders();
 });
+
+/// Lưu thay đổi của khay lô: hành trình trước, rồi từng việc quy trình. Trả lô
+/// sau lần ghi cuối. Lỗi giữa chừng ném ra; phần đã ghi vẫn giữ (màn tải lại).
+class NkLotSaver {
+  const NkLotSaver(this._api);
+
+  final NkApi _api;
+
+  Future<NkLot> save(
+    NkLot lot, {
+    required Map<String, Object?> ship,
+    required Map<String, bool> proc,
+  }) async {
+    var next = lot;
+    if (ship.isNotEmpty) next = await _api.updateShip(next.id, Map.of(ship));
+    for (final e in proc.entries) {
+      next = await _api.markProc(next.id, e.key, e.value);
+    }
+    return next;
+  }
+}
+
+final nkLotSaverProvider = Provider<NkLotSaver>(
+  (ref) => NkLotSaver(ref.watch(nkApiProvider)),
+);

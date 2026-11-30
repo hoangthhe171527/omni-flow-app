@@ -6,7 +6,6 @@ import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/nk_providers.dart';
-import '../data/nk_api.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 
@@ -168,13 +167,10 @@ class _NkLotSheetState extends ConsumerState<NkLotSheet> {
 
   Future<void> _save() async {
     setState(() => _saving = true);
-    final api = ref.read(nkApiProvider);
     try {
-      var lot = _lot;
-      if (_ship.isNotEmpty) lot = await api.updateShip(lot.id, Map.of(_ship));
-      for (final e in _proc.entries) {
-        lot = await api.markProc(lot.id, e.key, e.value);
-      }
+      final lot = await ref
+          .read(nkLotSaverProvider)
+          .save(_lot, ship: _ship, proc: _proc);
       bumpNk(ref);
       if (!mounted) return;
       _guard.currentState?.release();
