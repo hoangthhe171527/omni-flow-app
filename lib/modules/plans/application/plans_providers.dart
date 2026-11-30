@@ -508,12 +508,35 @@ final planTaskSearchProvider = FutureProvider.autoDispose
       // Trang đầu đi một mình: đa số lượt tìm kết thúc ở đây. Chỉ khi nó đầy
       // mới gọi các trang còn lại CÙNG LÚC (1 RTT thay vì 4), rồi gộp theo
       // đúng thứ tự trang.
-      final first = await fetch(1);
+      final firstPage = await api.list(
+        projectId: key.planId,
+        search: key.query,
+        page: 1,
+        perPage: AppConfig.maxPerPage,
+      );
+      final first = firstPage.items;
       ids.addAll(first.map((t) => t.id));
       if (first.length < AppConfig.maxPerPage) {
         return (ids: ids, capped: false);
       }
-      final lastPage = (kMaxTasksOnBoard / AppConfig.maxPerPage).ceil();
+      final capPages = (kMaxTasksOnBoard / AppConfig.maxPerPage).ceil();
+      // API trả `total` → biết trước số trang: chỉ gọi đúng các trang cần và
+      // không phải dò trang sau trần. Không có `total` (0) → gọi đủ tới trần.
+      final total = firstPage.pagination.total;
+      if (total > 0) {
+        final need = (total / AppConfig.maxPerPage).ceil().clamp(1, capPages);
+        final more = await Future.wait([
+          for (var page = 2; page <= need; page++) fetch(page),
+        ]);
+        for (final items in more) {
+          ids.addAll(items.map((t) => t.id));
+        }
+        return (
+          ids: ids.take(kMaxTasksOnBoard).toSet(),
+          capped: total > kMaxTasksOnBoard,
+        );
+      }
+      final lastPage = capPages;
       final rest = await Future.wait([
         for (var page = 2; page <= lastPage; page++) fetch(page),
       ]);

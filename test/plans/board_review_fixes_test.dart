@@ -226,6 +226,27 @@ void main() {
       expect(result.capped, isFalse);
     });
 
+    for (final (total, pages, capped) in [
+      (150, [1, 2], false),
+      (kMaxTasksOnBoard, [1, 2, 3, 4, 5], false),
+      (10000, [1, 2, 3, 4, 5], true),
+    ]) {
+      test('có total=$total: gọi đúng $pages, không dò sau trần', () async {
+        final api = _PagingTasksApi(total: total, withTotal: true);
+        final container = ProviderContainer(
+          overrides: [tasksApiProvider.overrideWithValue(api)],
+        );
+        addTearDown(container.dispose);
+
+        final result = await container.read(
+          planTaskSearchProvider((planId: planId, query: 'x')).future,
+        );
+        expect(api.pages, pages);
+        expect(result.ids, hasLength(total.clamp(0, kMaxTasksOnBoard)));
+        expect(result.capped, capped);
+      });
+    }
+
     test('dừng ở trần kMaxTasksOnBoard và báo capped', () async {
       final api = _PagingTasksApi(total: 10000);
       final container = ProviderContainer(
@@ -384,9 +405,12 @@ class _FakeTasksApi implements TasksApi {
 
 /// Trả [total] việc, chia trang theo `perPage`.
 class _PagingTasksApi implements TasksApi {
-  _PagingTasksApi({required this.total});
+  _PagingTasksApi({required this.total, this.withTotal = false});
 
   final int total;
+
+  /// true → trả `pagination.total` như API thật; false → phong bì rỗng.
+  final bool withTotal;
   final pages = <int>[];
 
   @override
@@ -405,7 +429,14 @@ class _PagingTasksApi implements TasksApi {
         for (var i = start; i < end; i++)
           Task.fromJson({'id': 't$i', 'title': 'x $i'}),
       ],
-      pagination: const ApiPagination.empty(),
+      pagination: withTotal
+          ? ApiPagination(
+              currentPage: page,
+              lastPage: (total / perPage).ceil(),
+              perPage: perPage,
+              total: total,
+            )
+          : const ApiPagination.empty(),
     );
   }
 
