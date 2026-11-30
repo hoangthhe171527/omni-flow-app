@@ -9,6 +9,7 @@ import '../../../design/tokens/tokens.dart';
 import '../application/chat_providers.dart';
 import '../application/chat_rooms_controller.dart';
 import '../application/chat_thread_controller.dart';
+import '../domain/chat_format.dart';
 import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_list_page.dart' show ChatRoomAvatar;
@@ -45,13 +46,18 @@ class ChatInfoPage extends ConsumerWidget {
       appBar: OmniAppBar(
         title: room?.isGroup ?? true ? 'Thông tin nhóm' : 'Thông tin',
         showAccount: false,
+        // Mở thẳng (liên kết): ‹ về cuộc trò chuyện.
+        fallbackBack: () =>
+            context.goNamed(ChatRoutes.room, pathParameters: {'id': roomId}),
       ),
       body: room == null
           ? const Center(child: CircularProgressIndicator.adaptive())
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
               children: [
-                Center(child: ChatRoomAvatar(room: room, size: 72)),
+                Center(
+                  child: ChatRoomAvatar(room: room, size: 72, myId: me.id),
+                ),
                 const SizedBox(height: 8),
                 Text(
                   room.title,
@@ -61,7 +67,9 @@ class ChatInfoPage extends ConsumerWidget {
                 ),
                 if (room.isGroup)
                   Text(
-                    'Nhóm · ${room.members?.length ?? room.memberCount ?? 0} người',
+                    room.left
+                        ? 'Bạn đã rời nhóm'
+                        : 'Nhóm · ${ChatFormat.roomSubtitle(room)}',
                     textAlign: TextAlign.center,
                     style: OmniType.micro.copyWith(
                       color: scheme.onSurfaceVariant,

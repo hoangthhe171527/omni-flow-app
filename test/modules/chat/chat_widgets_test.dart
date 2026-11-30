@@ -27,6 +27,7 @@ void main() {
     required FakeChatApi api,
     ChatPerms perms = const ChatPerms(available: true, canUse: true),
     bool settle = true,
+    double textScale = 1,
   }) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -46,7 +47,15 @@ void main() {
             (ref) => Stream.value(RealtimeStatus.disabled),
           ),
         ],
-        child: MaterialApp(home: home),
+        child: MaterialApp(
+          home: home,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+        ),
       ),
     );
     if (settle) {
@@ -327,5 +336,24 @@ void main() {
     await t.pumpAndSettle();
     expect(button().onPressed, isNotNull);
     expect(find.text('Tạo nhóm · 3 người'), findsOneWidget);
+  });
+
+  testWidgets('chữ 1.3×: danh sách + cuộc trò chuyện không tràn', (t) async {
+    final api = FakeChatApi()
+      ..roomList = [
+        roomOf(
+          id: 'p',
+          name: 'Xưởng lên dây',
+          pinned: true,
+          seq: 6,
+          lastRead: 5,
+        ),
+        roomOf(id: 'a', name: 'Giao hàng Thủ Đức', muted: true),
+      ];
+    await pump(t, const ChatListPage(), api: api, textScale: 1.3);
+    expect(t.takeException(), isNull);
+    await pump(t, const ChatRoomPage(roomId: 'r1'), api: api, textScale: 1.3);
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const Key('chat-input')), findsOneWidget);
   });
 }

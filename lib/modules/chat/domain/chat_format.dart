@@ -61,7 +61,11 @@ abstract final class ChatFormat {
   /// Phụ đề đầu màn: nhóm "6 người", 1-1 trống.
   static String roomSubtitle(ChatRoom room) {
     if (!room.isGroup) return '';
-    final n = room.members?.length ?? room.memberCount;
+    if (room.left) return 'Đã rời nhóm';
+    final members = room.members;
+    final n = members != null && members.isNotEmpty
+        ? members.length
+        : room.memberCount;
     return n == null ? 'Nhóm' : '$n người';
   }
 }

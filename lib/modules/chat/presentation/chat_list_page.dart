@@ -377,7 +377,7 @@ class _ChatRow extends StatelessWidget {
       preview: hasDraft ? draft!.trim() : ChatFormat.preview(room, myId),
       draft: hasDraft,
       stamp: ChatFormat.stamp(room.lastMessageAt),
-      leading: ChatRoomAvatar(room: room, size: 42),
+      leading: ChatRoomAvatar(room: room, size: 42, myId: myId),
       onTap: onTap,
       onPeek: onMenu,
       unread: room.unread > 0,
@@ -414,17 +414,52 @@ class _ChatRow extends StatelessWidget {
   }
 }
 
-/// Avatar của phòng: nhóm = ô ghép chữ tắt; 1-1 = avatar người kia.
+/// Avatar của phòng: nhóm = hai vòng chữ cái chồng nhau (chữ ≥ 11 từ cỡ
+/// 36 — ghi chú chấm điểm CN-0); 1-1 = avatar người kia.
 class ChatRoomAvatar extends StatelessWidget {
-  const ChatRoomAvatar({super.key, required this.room, this.size = 42});
+  const ChatRoomAvatar({
+    super.key,
+    required this.room,
+    this.size = 42,
+    this.myId,
+  });
 
   final ChatRoom room;
   final double size;
+  final String? myId;
 
   @override
   Widget build(BuildContext context) {
     if (room.isGroup) {
-      return OmniGroupAvatar(names: room.avatarNames, size: size);
+      final names = <String>[
+        for (final m in room.members ?? const <ChatMember>[])
+          if (m.userId != myId) m.name,
+      ];
+      final last = room.lastMessage;
+      if (names.isEmpty && last != null && last.senderId != myId) {
+        names.add(last.senderName);
+      }
+      // Người: chữ đầu tên gọi ("Phạm Văn Hùng" → H); thiếu người thì chữ
+      // đầu tên nhóm ("Giao hàng quận 7" → G).
+      String letter(String n) {
+        final s = ChatFormat.shortName(n).trim();
+        return s.isEmpty ? '?' : s.characters.first.toUpperCase();
+      }
+
+      final title = room.title.trim();
+      final groupLetter = title.isEmpty
+          ? '?'
+          : title.characters.first.toUpperCase();
+      final letters = [for (final n in names.take(2)) letter(n)];
+      while (letters.length < 2) {
+        letters.insert(0, groupLetter);
+      }
+
+      return OmniLetterPairAvatar(
+        letters: letters,
+        size: size,
+        label: room.title,
+      );
     }
     return OmniAvatar(
       name: room.title,

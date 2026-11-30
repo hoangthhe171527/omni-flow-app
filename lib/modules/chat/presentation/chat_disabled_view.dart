@@ -19,14 +19,18 @@ class ChatDisabledView extends StatelessWidget {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: rootTab
           ? const OmniTopBar(semanticsTitle: 'Nhắn tin')
-          : const OmniAppBar(title: 'Nhắn tin', showAccount: false),
+          : OmniAppBar(
+              title: 'Nhắn tin',
+              showAccount: false,
+              fallbackBack: () => context.go('/'),
+            ),
       body: Center(
         child: OmniEmptyState(
           key: const Key('chat-disabled'),
           icon: LucideIcons.messageSquareOff,
           tone: OmniEmptyTone.neutral,
           title: 'Nhắn tin chưa bật',
-          message: 'Quản trị bật ở Cài đặt → Ứng dụng và tính năng.',
+          message: 'Quản trị bật trong Cài đặt, mục Ứng dụng và tính năng.',
           actionLabel: rootTab ? null : 'Về Bàn làm việc',
           onAction: rootTab ? null : () => context.go('/'),
         ),

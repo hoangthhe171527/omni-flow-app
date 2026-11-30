@@ -271,6 +271,7 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
       appBar: _RoomHeader(
         room: room,
         subtitle: subtitle,
+        myId: me.id,
         onInfo: room == null ? null : _openInfo,
       ),
       body: Column(
@@ -538,13 +539,20 @@ class _LeftBar extends StatelessWidget {
 
 /// Đầu màn hội thoại (`.th-head`): ‹ · avatar 36 + tên + dòng phụ · ⓘ.
 class _RoomHeader extends StatelessWidget implements PreferredSizeWidget {
-  const _RoomHeader({required this.room, required this.subtitle, this.onInfo});
+  const _RoomHeader({
+    required this.room,
+    required this.subtitle,
+    this.onInfo,
+    this.myId,
+  });
+
+  final String? myId;
 
   final ChatRoom? room;
   final String subtitle;
   final VoidCallback? onInfo;
 
-  static const _height = 80.0;
+  static const _height = 92.0;
 
   @override
   Size get preferredSize => const Size.fromHeight(_height);
@@ -598,7 +606,7 @@ class _RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  ChatRoomAvatar(room: r, size: 36),
+                                  ChatRoomAvatar(room: r, size: 36, myId: myId),
                                   const SizedBox(height: 2),
                                   Text(
                                     r.title,
