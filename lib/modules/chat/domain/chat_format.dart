@@ -59,9 +59,15 @@ abstract final class ChatFormat {
   }
 
   /// Phụ đề đầu màn: nhóm "6 người", 1-1 trống.
-  static String roomSubtitle(ChatRoom room) {
+  /// [removed] = bị người khác bớt ra (sự kiện realtime), bổ sung cho
+  /// `room.removedBy` đọc từ API.
+  static String roomSubtitle(ChatRoom room, {bool removed = false}) {
     if (!room.isGroup) return '';
-    if (room.left) return 'Đã rời nhóm';
+    if (room.left) {
+      return removed || room.removedBy != null
+          ? 'Được mời ra khỏi nhóm'
+          : 'Đã rời nhóm';
+    }
     final members = room.members;
     final n = members != null && members.isNotEmpty
         ? members.length

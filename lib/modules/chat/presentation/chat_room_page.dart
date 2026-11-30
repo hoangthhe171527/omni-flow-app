@@ -308,7 +308,12 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
         .toList();
     final subtitle = typingNames.isNotEmpty
         ? '${typingNames.join(', ')} đang soạn…'
-        : (room == null ? '' : ChatFormat.roomSubtitle(room));
+        : (room == null
+              ? ''
+              : ChatFormat.roomSubtitle(
+                  room,
+                  removed: state.removedByOther(me.id),
+                ));
 
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(

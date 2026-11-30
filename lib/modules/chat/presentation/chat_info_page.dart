@@ -78,7 +78,9 @@ class ChatInfoPage extends ConsumerWidget {
                 if (room.isGroup)
                   Text(
                     room.left
-                        ? 'Bạn đã rời nhóm'
+                        ? (room.removedBy != null
+                              ? 'Bạn đã được mời ra khỏi nhóm'
+                              : 'Bạn đã rời nhóm')
                         : 'Nhóm · ${ChatFormat.roomSubtitle(room)}',
                     textAlign: TextAlign.center,
                     style: OmniType.micro.copyWith(
