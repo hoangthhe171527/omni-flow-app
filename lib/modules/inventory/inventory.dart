@@ -20,4 +20,6 @@ export 'domain/inventory_models.dart' show UnitCondition;
 export 'presentation/widgets/inventory_ui.dart' show InvSkeleton, InvUi;
 export 'presentation/widgets/money_keypad_sheet.dart' show showMoneyKeypad;
 export 'presentation/widgets/pick_order_units_sheet.dart' show pickOrderUnits;
+export 'presentation/widgets/remove_from_order.dart'
+    show confirmRemoveFromOrder;
 export 'presentation/widgets/sell_sheet.dart' show openSellSheet;

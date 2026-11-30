@@ -14,6 +14,7 @@ export '../data/inventory_api.dart'
         AddUnitsResult,
         InventoryApi,
         MoveResult,
+        OrderUnitRemoval,
         SendToWorkshopResult,
         UnitUpdateResult,
         inventoryApiProvider;

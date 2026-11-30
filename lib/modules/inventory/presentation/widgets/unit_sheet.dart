@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../design/components/components.dart';
+import '../../../../design/tokens/tokens.dart';
 import '../../../../security/session/session_controller.dart';
 import '../../../tasks/domain/task_permissions.dart';
 import '../../../tasks/routes.dart';
@@ -12,6 +13,7 @@ import '../../domain/inventory_format.dart';
 import '../../domain/inventory_models.dart';
 import 'inventory_ui.dart';
 import 'money_keypad_sheet.dart';
+import 'remove_from_order.dart';
 import 'return_sheet.dart';
 import 'sell_sheet.dart';
 import 'serial_field.dart';
@@ -173,6 +175,27 @@ class _UnitSheetState extends ConsumerState<UnitSheet> {
         setState(() => _busy = false);
         InvUi.toast(context, InvUi.error(e));
       }
+    }
+  }
+
+  /// Gỡ cây khỏi đơn còn sống (docs/kho-moi/03): hỏi với giá trừ / giá trị
+  /// mới / cảnh báo cọc, gỡ xong đóng sheet (cây về Còn bán).
+  Future<void> _removeFromOrder() async {
+    final orderId = _u.orderId;
+    if (orderId == null) return;
+    setState(() => _busy = true);
+    final done = await confirmRemoveFromOrder(
+      context,
+      ref,
+      orderId: orderId,
+      unitId: _u.id,
+      label: [_u.name, ?_u.serial].join(' '),
+    );
+    if (!mounted) return;
+    if (done) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() => _busy = false);
     }
   }
 
@@ -340,6 +363,20 @@ class _UnitSheetState extends ConsumerState<UnitSheet> {
           child: const Text('Đổi khách'),
         ),
       ],
+      // Cây đã vào đơn mà còn trong kho: gỡ khỏi đơn (quyền ghi đơn + giữ hàng).
+      if (perms.reserve &&
+          ref.watch(accessProvider).can('orders.write') &&
+          u.sale == UnitSale.sold &&
+          u.place == UnitPlace.inStock &&
+          u.orderId != null)
+        OutlinedButton(
+          key: const ValueKey('inv-unit-remove-from-order'),
+          onPressed: _busy ? null : _removeFromOrder,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: OmniColors.dangerTextOf(context),
+          ),
+          child: const Text('Gỡ khỏi đơn'),
+        ),
       // Cây đã vào đơn mà còn trong kho: giao xong thì rời Tồn kho.
       if (perms.write &&
           u.sale == UnitSale.sold &&

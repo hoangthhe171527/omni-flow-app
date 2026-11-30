@@ -80,6 +80,10 @@ class _OmniSwipeActionsState extends State<OmniSwipeActions>
   Widget build(BuildContext context) {
     if (widget.actions.isEmpty) return widget.child;
     return GestureDetector(
+      // Vuốt được ở MỌI chỗ trên dòng, kể cả khoảng trống giữa chữ: dòng không
+      // có nút chạm (OmniMoneyRow không onTap) thì mặc định deferToChild bỏ qua
+      // cú vuốt bắt đầu ở chỗ trống (gặp ở dòng cây của Chi tiết đơn, 30/11).
+      behavior: HitTestBehavior.opaque,
       onHorizontalDragUpdate: _drag,
       onHorizontalDragEnd: _end,
       child: AnimatedBuilder(

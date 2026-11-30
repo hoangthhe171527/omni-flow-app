@@ -23,6 +23,37 @@ typedef SendToWorkshopResult = ({int created, List<String> skipped});
 /// bị bỏ qua.
 typedef MoveResult = ({List<InventoryUnit> units, int moved, int skipped});
 
+/// Số của lệnh gỡ một cây khỏi đơn (docs/kho-moi/03): bản xem trước
+/// `GET /orders/{id}/units/{unitId}/removal` hoặc `meta` của lệnh gỡ.
+/// [blocked] = câu chặn của server (cùng câu 422), null = gỡ được.
+typedef OrderUnitRemoval = ({
+  double price,
+  double valueBefore,
+  double valueAfter,
+  double paid,
+  double deposit,
+  bool depositOverValue,
+  String? blocked,
+});
+
+OrderUnitRemoval _removal(Map<String, dynamic> m) {
+  final removed = m['removed'] is Map
+      ? (m['removed'] as Map).cast<String, dynamic>()
+      : const <String, dynamic>{};
+  final blocked = m['blocked'] is Map
+      ? (m['blocked'] as Map).cast<String, dynamic>().str('message')
+      : null;
+  return (
+    price: removed.dbl('price') ?? 0,
+    valueBefore: m.dbl('value_before') ?? 0,
+    valueAfter: m.dbl('value_after') ?? 0,
+    paid: m.dbl('paid') ?? 0,
+    deposit: m.dbl('deposit') ?? 0,
+    depositOverValue: m['deposit_over_value'] == true,
+    blocked: blocked,
+  );
+}
+
 /// Kết quả `POST /lots/{id}/units`.
 typedef AddUnitsResult = ({Lot lot, int created, List<SerialWarning> warnings});
 
@@ -753,6 +784,31 @@ class InventoryApi {
     );
     final o = res.object;
     return (id: o.strOr('id', ''), code: o.str('code') ?? o.strOr('id', ''));
+  }
+
+  /// Xem trước lệnh gỡ một cây khỏi đơn — không ghi (hộp xác nhận).
+  Future<OrderUnitRemoval> orderUnitRemoval(
+    String orderId,
+    String unitId,
+  ) async {
+    final res = await _api.get(
+      '/orders/${_e(orderId)}/units/${_e(unitId)}/removal',
+    );
+    return _removal(res.object);
+  }
+
+  /// Gỡ một cây khỏi đơn còn sống: `DELETE /orders/{id}/units/{unitId}`
+  /// (quyền `orders.write` + `inventory.reserve`). Cây về Còn bán, giá trị đơn
+  /// giảm đúng giá dòng; 422 mang câu của server (thu vượt, cây đã giao…).
+  Future<OrderUnitRemoval> removeFromOrder(
+    String orderId,
+    String unitId,
+  ) async {
+    final res = await _api.delete('/orders/${_e(orderId)}/units/${_e(unitId)}');
+    final meta = res.raw['meta'];
+    return _removal(
+      meta is Map ? meta.cast<String, dynamic>() : const <String, dynamic>{},
+    );
   }
 
   /// Đơn còn mở (chưa huỷ / hoàn tất) của một khách.
