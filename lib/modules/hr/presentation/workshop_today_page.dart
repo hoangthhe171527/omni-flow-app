@@ -7,8 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../application/hr_actions.dart';
 import '../application/hr_providers.dart';
-import '../data/hr_api.dart';
 import '../domain/hr_format.dart';
 import '../domain/hr_models.dart';
 import '../routes.dart';
@@ -248,7 +248,7 @@ class _WorkshopTodayPageState extends ConsumerState<WorkshopTodayPage> {
 
   Future<void> _remind(int count) async {
     try {
-      final sent = await ref.read(hrApiProvider).remind();
+      final sent = await ref.read(hrActionsProvider).remind();
       if (!mounted) return;
       setState(() => _reminded = true);
       hrToast(
@@ -270,9 +270,8 @@ class _WorkshopTodayPageState extends ConsumerState<WorkshopTodayPage> {
     setState(() => _busyOt.add(r.membershipId));
     try {
       await ref
-          .read(hrApiProvider)
+          .read(hrActionsProvider)
           .decideOtPending(r.membershipId, date, approve: approve);
-      ref.invalidate(hrWorkshopProvider);
       if (mounted) {
         hrToast(
           context,

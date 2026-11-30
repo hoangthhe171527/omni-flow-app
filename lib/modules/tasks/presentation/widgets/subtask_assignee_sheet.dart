@@ -362,17 +362,18 @@ class _CompactMemberResults extends StatelessWidget {
         ],
       );
     }
-    return ListView(
+    return ListView.builder(
       padding: const EdgeInsets.only(bottom: OmniSpacing.sm),
-      children: [
-        for (final member in rows)
-          _MemberRow(
-            member: member,
-            subtitle: member.jobTitle,
-            selected: member.userId == currentId,
-            onTap: () => onPick(member),
-          ),
-      ],
+      itemCount: rows.length,
+      itemBuilder: (_, i) {
+        final member = rows[i];
+        return _MemberRow(
+          member: member,
+          subtitle: member.jobTitle,
+          selected: member.userId == currentId,
+          onTap: () => onPick(member),
+        );
+      },
     );
   }
 }

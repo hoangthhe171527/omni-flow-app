@@ -205,8 +205,24 @@ void main() {
       final result = await container.read(
         planTaskSearchProvider((planId: planId, query: 'x')).future,
       );
-      expect(api.pages, [1, 2]);
+      // Trang đầu đầy → các trang 2..5 đi song song (cùng lúc, đúng thứ tự gọi).
+      expect(api.pages, [1, 2, 3, 4, 5]);
       expect(result.ids, hasLength(150));
+      expect(result.capped, isFalse);
+    });
+
+    test('một trang thiếu: chỉ gọi đúng một lần', () async {
+      final api = _PagingTasksApi(total: 30);
+      final container = ProviderContainer(
+        overrides: [tasksApiProvider.overrideWithValue(api)],
+      );
+      addTearDown(container.dispose);
+
+      final result = await container.read(
+        planTaskSearchProvider((planId: planId, query: 'x')).future,
+      );
+      expect(api.pages, [1]);
+      expect(result.ids, hasLength(30));
       expect(result.capped, isFalse);
     });
 

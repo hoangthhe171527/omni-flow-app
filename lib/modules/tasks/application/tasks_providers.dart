@@ -360,7 +360,10 @@ final archivedTasksProvider = FutureProvider.autoDispose
 final allArchivedTasksProvider = FutureProvider.autoDispose<ArchivedTasks>((
   ref,
 ) async {
-  ref.watch(taskRealtimeSignalProvider);
+  // KHÔNG theo dõi `taskRealtimeSignalProvider`: việc đã lưu trữ hiếm khi đổi
+  // qua realtime, mà mỗi tín hiệu lại kéo tới 5 trang (500 dòng). Màn làm mới
+  // khi mở lại (autoDispose), khi kéo, và sau khi khôi phục việc
+  // (`archived_tasks_page._invalidateCurrent`).
   final api = ref.watch(tasksApiProvider);
   return _collectArchived(
     (page, perPage) => api.archived(page: page, perPage: perPage),

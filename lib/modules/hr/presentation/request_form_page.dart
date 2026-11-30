@@ -6,8 +6,8 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../application/hr_actions.dart';
 import '../application/hr_providers.dart';
-import '../data/hr_api.dart';
 import '../domain/hr_format.dart';
 import '../domain/hr_models.dart';
 import 'widgets/hr_ui.dart';
@@ -471,8 +471,7 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
       _error = null;
     });
     try {
-      await ref.read(hrApiProvider).submitRequest(_body());
-      ref.invalidate(hrMyRequestsProvider);
+      await ref.read(hrActionsProvider).submitRequest(_body());
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       final label = _type.label.toLowerCase();
