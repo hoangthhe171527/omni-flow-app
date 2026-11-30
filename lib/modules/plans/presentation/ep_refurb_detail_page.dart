@@ -226,7 +226,10 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
       AsyncData(:final value) => _body(context, value.rows, manager),
       AsyncError(:final error) => Scaffold(
         appBar: const OmniAppBar(title: 'Đàn điện', showAccount: false),
-        body: OmniErrorView(error: error, onRetry: _refresh),
+        body: OmniErrorView(
+          error: error,
+          onRetry: () => ref.invalidate(epListProvider(widget.done)),
+        ),
       ),
       _ => const Scaffold(
         appBar: OmniAppBar(title: 'Đàn điện', showAccount: false),
