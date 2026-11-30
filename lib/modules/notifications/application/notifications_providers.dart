@@ -135,7 +135,10 @@ class NotificationsController
           if (item.isBellNotification && seen.add(item.id)) item,
       ];
       state = AsyncData(
-        NotificationListState(items: merged, pagination: next.pagination),
+        NotificationListState(
+          items: merged,
+          pagination: next.pagination,
+        ),
       );
     } catch (_) {
       if (gen == _generation) {
