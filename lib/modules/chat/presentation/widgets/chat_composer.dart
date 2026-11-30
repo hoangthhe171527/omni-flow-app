@@ -156,6 +156,8 @@ class ChatComposerState extends State<ChatComposer> {
     );
     _mentions[s.id] = label;
     _mentionQuery = null;
+    // Chạm gợi ý lấy mất tiêu điểm: trả lại ô soạn để gõ tiếp.
+    _focus.requestFocus();
     widget.onChanged?.call(next);
     setState(() {});
   }

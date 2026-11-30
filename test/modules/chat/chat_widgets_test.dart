@@ -163,6 +163,82 @@ void main() {
       expect(find.text('Tin 3'), findsOneWidget);
     });
 
+    ChatMessage sys(String action, String actor) => ChatMessage.fromJson({
+      ...msgJson(4, sender: actor, body: 'Tin hệ thống'),
+      'kind': 'system',
+      'system': {
+        'action': action,
+        'actor_id': actor,
+        'user_ids': [me],
+      },
+    });
+
+    testWidgets(
+      'bị quản trị bớt (tải lại phòng): "Bạn đã được mời ra khỏi nhóm"',
+      (t) async {
+        final api = FakeChatApi(
+          room: roomOf(left: true, members: const []),
+          messages: [msg(1), msg(2), msg(3), sys('member_removed', lan)],
+        );
+        await pump(t, const ChatRoomPage(roomId: 'r1'), api: api);
+        expect(find.text('Bạn đã được mời ra khỏi nhóm'), findsOneWidget);
+        expect(
+          find.text('Bạn đã rời nhóm, không gửi tin được nữa'),
+          findsNothing,
+        );
+      },
+    );
+
+    ChatRoom leftRoom(String? removedBy) => ChatRoom.fromJson({
+      'id': 'r1',
+      'type': 'group',
+      'name': 'Xưởng lên dây',
+      'seq': 3,
+      'last_read_seq': 3,
+      'unread': 0,
+      'left': true,
+      'members': <Object>[],
+      'me': {
+        'left': true,
+        'left_at': '2026-11-30T05:20:00Z',
+        'removed_by': removedBy,
+      },
+    });
+
+    testWidgets('mở lại phòng: me.removed_by = quản trị → "được mời ra"', (
+      t,
+    ) async {
+      // Tin hệ thống "bớt" nằm sau con trỏ của người bị bớt (không thấy) —
+      // chỉ `me.removed_by` cho biết.
+      final api = FakeChatApi(room: leftRoom(lan));
+      await pump(t, const ChatRoomPage(roomId: 'r1'), api: api);
+      expect(find.text('Bạn đã được mời ra khỏi nhóm'), findsOneWidget);
+    });
+
+    testWidgets('mở lại phòng: me.removed_by null (tự rời) → câu cũ', (
+      t,
+    ) async {
+      final api = FakeChatApi(room: leftRoom(null));
+      await pump(t, const ChatRoomPage(roomId: 'r1'), api: api);
+      expect(
+        find.text('Bạn đã rời nhóm, không gửi tin được nữa'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('tự rời: giữ "Bạn đã rời nhóm…"', (t) async {
+      final api = FakeChatApi(
+        room: roomOf(left: true, members: const []),
+        messages: [msg(1), msg(2), msg(3), sys('member_left', me)],
+      );
+      await pump(t, const ChatRoomPage(roomId: 'r1'), api: api);
+      expect(
+        find.text('Bạn đã rời nhóm, không gửi tin được nữa'),
+        findsOneWidget,
+      );
+      expect(find.text('Bạn đã được mời ra khỏi nhóm'), findsNothing);
+    });
+
     testWidgets('lỗi tải: Thử lại', (t) async {
       final api = FakeChatApi()
         ..roomError = const NetworkException('Không có kết nối mạng.');
@@ -298,6 +374,19 @@ void main() {
     expect(find.byKey(const ValueKey('chat-mention-$hung')), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('chat-mention-$hung')));
     await t.pump();
+    // Chạm gợi ý xong vẫn gõ tiếp được (tiêu điểm trở lại ô soạn).
+    expect(
+      t
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(const Key('chat-input')),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .focusNode
+          .hasFocus,
+      isTrue,
+    );
     await t.tap(find.byKey(const Key('chat-send')));
     await t.pump();
     expect(sent.single.body, 'Nhờ @Hùng');

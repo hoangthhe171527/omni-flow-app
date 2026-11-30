@@ -297,9 +297,9 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     final me = ref.watch(chatMeProvider);
     final drafts = ref.read(chatDraftsProvider);
     final status = ref.watch(realtimeStatusProvider).valueOrNull;
-    final offline =
-        status == RealtimeStatus.disconnected ||
-        status == RealtimeStatus.degraded;
+    // Chỉ khi mất hẳn kết nối; "suy giảm" là một kênh bị từ chối, không
+    // phải mất mạng.
+    final offline = status == RealtimeStatus.disconnected;
     _maybeFocus(state);
 
     final typingNames = state.typing.values
@@ -351,7 +351,7 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
             ),
           Expanded(child: _body(state, me.id)),
           if (room != null && room.left)
-            const _LeftBar()
+            _LeftBar(removed: state.removedByOther(me.id))
           else if (room != null)
             ChatComposer(
               key: ValueKey('composer-${widget.roomId}'),
@@ -431,7 +431,7 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
 
     // "Đã xem" dưới tin cuối của tôi: đếm thành viên khác đã đọc tới seq đó.
     final lastMine = messages.lastWhere(
-      (m) => m.senderId == myId && m.seq > 0 && !m.isSystem,
+      (m) => m.senderId == myId && m.seq > 0 && !m.isSystem && !m.recalled,
       orElse: () => const ChatMessage(
         id: '',
         roomId: '',
@@ -538,7 +538,10 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
 /// Thanh báo thay ô soạn khi đã rời / bị bớt khỏi nhóm (`.cn-nosend`): khối
 /// bo 32 nền xám (khác nền hội thoại cả Sáng lẫn Tối).
 class _LeftBar extends StatelessWidget {
-  const _LeftBar();
+  const _LeftBar({this.removed = false});
+
+  /// Bị người khác bớt (khác tự rời).
+  final bool removed;
 
   @override
   Widget build(BuildContext context) {
@@ -567,7 +570,9 @@ class _LeftBar extends StatelessWidget {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    'Bạn đã rời nhóm, không gửi tin được nữa',
+                    removed
+                        ? 'Bạn đã được mời ra khỏi nhóm'
+                        : 'Bạn đã rời nhóm, không gửi tin được nữa',
                     textAlign: TextAlign.center,
                     style: OmniType.caption.copyWith(
                       color: scheme.onSurfaceVariant,

@@ -163,12 +163,15 @@ class ChatRoom {
     this.left = false,
     this.memberCount,
     this.members,
+    this.removedBy,
   });
 
   factory ChatRoom.fromJson(Map<String, dynamic> json) {
     final peer = json['peer'];
     final last = json['last_message'];
     final members = json['members'];
+    final me = json['me'];
+    final removedBy = me is Map ? me['removed_by'] : null;
     return ChatRoom(
       id: json.strOr('id', ''),
       type: json.strOr('type', 'group'),
@@ -185,7 +188,10 @@ class ChatRoom {
       mutedUntil: DateUtilsX.parse(json['muted_until']),
       pinned: json.flag('pinned'),
       pinnedAt: DateUtilsX.parse(json['pinned_at']),
-      left: json.flag('left'),
+      left: json.flag('left') || (me is Map && me['left'] == true),
+      removedBy: removedBy == null || '$removedBy'.isEmpty
+          ? null
+          : '$removedBy',
       memberCount: json['member_count'] is num
           ? (json['member_count'] as num).toInt()
           : null,
@@ -220,6 +226,10 @@ class ChatRoom {
 
   /// Chỉ có ở chi tiết phòng; null ở dòng danh sách.
   final List<ChatMember>? members;
+
+  /// `me.removed_by`: ai đã bớt tôi khỏi nhóm (null = tự rời / còn trong
+  /// nhóm).
+  final String? removedBy;
 
   bool get isGroup => type == 'group';
   bool get isOwner => myRole == 'owner';
@@ -275,6 +285,7 @@ class ChatRoom {
     left: left ?? this.left,
     memberCount: memberCount ?? this.memberCount,
     members: members ?? this.members,
+    removedBy: removedBy,
   );
 }
 
@@ -375,6 +386,8 @@ class ChatMessage {
     this.mentionAll = false,
     this.reactions = const [],
     this.systemAction,
+    this.systemActorId,
+    this.systemUserIds = const [],
     this.clientMessageId,
     this.createdAt,
     this.editedAt,
@@ -404,6 +417,12 @@ class ChatMessage {
       mentionAll: json.flag('mention_all'),
       reactions: json.mapList('reactions').map(ChatReaction.fromJson).toList(),
       systemAction: system is Map ? '${system['action'] ?? ''}' : null,
+      systemActorId: system is Map && system['actor_id'] != null
+          ? '${system['actor_id']}'
+          : null,
+      systemUserIds: system is Map && system['user_ids'] is List
+          ? [for (final u in system['user_ids'] as List) '$u']
+          : const [],
       clientMessageId: json.str('client_message_id'),
       createdAt: DateUtilsX.parse(json['created_at']),
       editedAt: DateUtilsX.parse(json['edited_at']),
@@ -427,6 +446,10 @@ class ChatMessage {
   final bool mentionAll;
   final List<ChatReaction> reactions;
   final String? systemAction;
+
+  /// `system.actor_id` / `system.user_ids` của tin hệ thống.
+  final String? systemActorId;
+  final List<String> systemUserIds;
   final String? clientMessageId;
   final DateTime? createdAt;
   final DateTime? editedAt;
@@ -482,6 +505,8 @@ class ChatMessage {
     mentionAll: mentionAll,
     reactions: reactions ?? this.reactions,
     systemAction: systemAction,
+    systemActorId: systemActorId,
+    systemUserIds: systemUserIds,
     clientMessageId: clientMessageId,
     createdAt: createdAt,
     editedAt: editedAt,

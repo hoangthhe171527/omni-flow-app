@@ -55,7 +55,11 @@ class ChatThreadState {
     this.loadingOlder = false,
     this.disabled = false,
     this.typing = const {},
+    this.removedBy,
   });
+
+  /// Người đã bớt tôi khỏi nhóm (sự kiện `member.removed.removed_by`).
+  final String? removedBy;
 
   final ChatRoom? room;
 
@@ -98,6 +102,7 @@ class ChatThreadState {
     bool? loadingOlder,
     bool? disabled,
     Map<String, String>? typing,
+    String? removedBy,
   }) => ChatThreadState(
     room: room ?? this.room,
     messages: messages ?? this.messages,
@@ -107,7 +112,30 @@ class ChatThreadState {
     loadingOlder: loadingOlder ?? this.loadingOlder,
     disabled: disabled ?? this.disabled,
     typing: typing ?? this.typing,
+    removedBy: removedBy ?? this.removedBy,
   );
+
+  /// Đã rời vì người khác bớt (không phải tự rời): sự kiện `member.removed`
+  /// có `removed_by` khác tôi, hoặc tin hệ thống cuối nói về tôi là
+  /// `member_removed` (không phải `member_left`).
+  bool removedByOther(String? myId) {
+    if (!left || myId == null) return false;
+    final by = removedBy ?? room?.removedBy;
+    if (by != null) return by != myId;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      final m = messages[i];
+      if (!m.isSystem) continue;
+      if (m.systemAction == 'member_left' &&
+          (m.systemActorId == myId || m.systemUserIds.contains(myId))) {
+        return false;
+      }
+      if (m.systemAction == 'member_removed' &&
+          m.systemUserIds.contains(myId)) {
+        return m.systemActorId != myId;
+      }
+    }
+    return false;
+  }
 }
 
 /// Một cuộc trò chuyện đang mở.
@@ -139,7 +167,6 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
        _clock = clock ?? DateTime.now,
        super(const ChatThreadState()) {
     _sub = hub?.events.listen(_onEvent);
-    _unlistenRoom = hub?.listenRoom(roomId, _onWhisper);
     unawaited(load());
   }
 
@@ -176,6 +203,11 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
       final page = await _api.messages(roomId);
       if (!mounted) return;
       _readSent = room.lastReadSeq;
+      // Kênh whisper chỉ cho thành viên còn trong phòng: người đã rời đăng ký
+      // sẽ bị từ chối (403) và làm kênh realtime "suy giảm".
+      if (!room.left && _unlistenRoom == null) {
+        _unlistenRoom = hub?.listenRoom(roomId, _onWhisper);
+      }
       state = state.copyWith(
         room: room,
         messages: _merge(const [], page.messages),
@@ -302,8 +334,12 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
       case 'member.removed':
         // Tôi vừa rời / bị bớt (sự kiện chỉ tới người đó): chỉ còn đọc tin cũ.
         final room = state.room;
+        final by = e.data['removed_by'];
         if (room != null) {
-          state = state.copyWith(room: room.copyWith(left: true, members: []));
+          state = state.copyWith(
+            room: room.copyWith(left: true, members: []),
+            removedBy: by == null ? null : '$by',
+          );
         }
         _unlistenRoom?.call();
         _unlistenRoom = null;

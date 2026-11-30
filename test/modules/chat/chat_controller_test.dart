@@ -195,6 +195,38 @@ void main() {
     c.dispose();
   });
 
+  test(
+    'member.removed: removed_by người khác → "được mời ra"; tự rời → không',
+    () async {
+      final c = thread();
+      await settle();
+      hub.emit(
+        const ChatEvent('member.removed', {
+          'room_id': 'r1',
+          'user_id': me,
+          'removed_by': lan,
+        }),
+      );
+      await settle();
+      expect(c.state.removedByOther(me), isTrue);
+      c.dispose();
+
+      final d = thread();
+      await settle();
+      hub.emit(
+        const ChatEvent('member.removed', {
+          'room_id': 'r1',
+          'user_id': me,
+          'removed_by': me,
+        }),
+      );
+      await settle();
+      expect(d.state.left, isTrue);
+      expect(d.state.removedByOther(me), isFalse);
+      d.dispose();
+    },
+  );
+
   test('gửi khi đã bị bớt (403 CHAT_NOT_MEMBER) → đã rời', () async {
     final c = thread();
     await settle();
