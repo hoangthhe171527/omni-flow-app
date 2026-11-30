@@ -99,10 +99,13 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// Vuốt từ GIỮA dòng (chỗ trống giữa tên và nhãn — chỗ người ta hay đặt
+  /// ngón tay), rồi chạm ô "Gỡ".
   Future<void> swipeRemove(WidgetTester t) async {
-    await t.drag(
+    await t.timedDrag(
       find.byKey(const ValueKey('order-unit-U3H')),
-      const Offset(-120, 0),
+      const Offset(-150, 0),
+      const Duration(milliseconds: 300),
     );
     await t.pumpAndSettle();
     await t.tap(find.text('Gỡ'));
