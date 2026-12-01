@@ -59,7 +59,7 @@ class _ChatTypingRowState extends State<ChatTypingRow>
     if (n.length == 1) {
       return OmniAvatar(name: n.first, size: 28, borderRadius: 999);
     }
-    final ring = Theme.of(context).colorScheme.surface;
+    final ring = OmniColors.threadOf(context);
     return SizedBox.square(
       dimension: 28,
       child: Stack(

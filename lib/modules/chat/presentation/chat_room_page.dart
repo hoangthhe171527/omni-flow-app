@@ -699,7 +699,7 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
         if (!didPop && _searching) _closeSearch();
       },
       child: Scaffold(
-        backgroundColor: scheme.surface,
+        backgroundColor: OmniColors.threadOf(context),
         appBar: _searching
             ? ChatSearchHeader(
                 controller: _searchText,

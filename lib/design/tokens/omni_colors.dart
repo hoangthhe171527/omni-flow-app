@@ -280,6 +280,16 @@ abstract final class OmniColors {
   static Color byBrightness(BuildContext context, Color light, Color dark) =>
       _byBrightness(context, light, dark);
 
+  /// Nền LUỒNG hội thoại Nhắn tin (`--a-thread-bg` của kit, chốt 01/12/2026):
+  /// sáng = mặt thẻ (trắng, như cũ), tối = [darkBackground] #000. Đầu màn, ô
+  /// soạn, khay, bảng emoji giữ mặt thẻ #1C1C1E để tách khỏi luồng; bong bóng
+  /// nhận [darkMuted] #2C2C2E nổi trên đen như iMessage.
+  static Color threadOf(BuildContext context) => _byBrightness(
+    context,
+    Theme.of(context).colorScheme.surface,
+    darkBackground,
+  );
+
   static const darkForeground = Color(0xFFFFFFFF);
   static const darkMutedForeground = Color(0xFF98989F);
 

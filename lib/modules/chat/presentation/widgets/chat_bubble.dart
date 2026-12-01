@@ -572,7 +572,7 @@ class _ReceiptButton extends StatelessWidget {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(
-                                  color: scheme.surface,
+                                  color: OmniColors.threadOf(context),
                                   width: 1.5,
                                 ),
                               ),
