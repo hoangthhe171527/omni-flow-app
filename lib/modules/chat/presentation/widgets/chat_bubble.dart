@@ -4,11 +4,26 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../../core/utils/text_search.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/platform/omni_motion_scope.dart';
 import '../../../../design/tokens/tokens.dart';
+import '../../domain/chat_emoji.dart';
 import '../../domain/chat_format.dart';
 import '../../domain/chat_models.dart';
+import '../../domain/chat_stickers.dart';
+
+/// Dòng trạng thái dưới tin cuối của tôi: "Đã gửi", "Đã xem 10:31", nhóm
+/// "5 người đã xem" + tối đa 3 avatar 16 + "›" (chạm → ai đã xem).
+class ChatReceipt {
+  const ChatReceipt(this.text, {this.avatars = const [], this.onTap});
+
+  final String text;
+
+  /// (tên, ảnh) người đã xem, mới nhất trước — chỉ nhóm.
+  final List<({String name, String? avatar})> avatars;
+  final VoidCallback? onTap;
+}
 
 /// Bong bóng tin của Nhắn tin — cùng luật với Hộp thư (D1 iMessage, D13 bo
 /// 19 / đuôi 5, `OmniChatType`): tin tôi gửi nền `primaryFillOf` chữ trắng
@@ -30,6 +45,8 @@ class ChatBubble extends StatefulWidget {
     this.gutter = false,
     this.receipt,
     this.highlight = false,
+    this.searchHit = false,
+    this.marks = const [],
     this.onMenu,
     this.onReply,
     this.onLike,
@@ -53,11 +70,19 @@ class ChatBubble extends StatefulWidget {
   final bool groupedWithPrevious;
   final bool lastInGroup;
 
-  /// Dòng dưới tin cuối của tôi: "Đã xem" / "3 người đã xem".
-  final String? receipt;
+  /// Dòng dưới tin cuối của tôi: "Đã gửi" / "Đã xem 10:31" / "3 người đã
+  /// xem ›".
+  final ChatReceipt? receipt;
 
   /// Tin được mở từ chuông "nhắc bạn": viền nhấn một nhịp.
   final bool highlight;
+
+  /// Kết quả tìm đang chọn: vòng vàng, nhấp nháy 2 lần (~1,2 s) rồi đứng;
+  /// giảm chuyển động → vòng tĩnh.
+  final bool searchHit;
+
+  /// Từ đang tìm (đã bỏ dấu, chữ thường): chữ khớp đầu từ được tô vàng.
+  final List<String> marks;
   final VoidCallback? onMenu;
   final VoidCallback? onReply;
   final VoidCallback? onLike;
@@ -116,19 +141,27 @@ class _ChatBubbleState extends State<ChatBubble> {
             error: m.sendError,
           )
         else if (m.sendState == ChatSendState.sending)
-          _meta(context, 'Đang gửi', icon: LucideIcons.clock)
+          _meta(context, 'Đang gửi…', icon: LucideIcons.clock)
+        else if (widget.receipt?.onTap != null)
+          _ReceiptButton(
+            receipt: widget.receipt!,
+            prefix: m.edited && !m.recalled ? 'Đã sửa · ' : '',
+          )
         else if (widget.receipt != null || (m.edited && !m.recalled))
           _meta(
             context,
             [
               if (m.edited && !m.recalled) 'Đã sửa',
-              ?widget.receipt,
+              ?widget.receipt?.text,
             ].join(' · '),
           ),
       ],
     );
 
     final maxWidth = MediaQuery.sizeOf(context).width * .76;
+    final Widget content = widget.searchHit
+        ? _TargetRing(key: ValueKey('chat-hit-${m.key}'), child: column)
+        : column;
     Widget row = Padding(
       padding: EdgeInsets.only(
         top: widget.groupedWithPrevious ? 2 : 8,
@@ -155,7 +188,7 @@ class _ChatBubbleState extends State<ChatBubble> {
           ],
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
-            child: column,
+            child: content,
           ),
         ],
       ),
@@ -259,6 +292,54 @@ class _ChatBubbleState extends State<ChatBubble> {
     final files = m.attachments.where((a) => !a.isImage).toList();
     final hasText = m.body.trim().isNotEmpty || m.recalled;
 
+    // Nhãn dán và tin chỉ 1–3 emoji: vẽ to, không bong bóng (thiết kế
+    // "Tương tác Nhắn tin"). Trả lời / cảm xúc / thu hồi như tin thường.
+    final emojiCount =
+        !m.recalled &&
+            m.sticker == null &&
+            m.attachments.isEmpty &&
+            m.replyTo == null
+        ? ChatEmojiTable.emojiOnlyCount(m.body)
+        : 0;
+    if (m.isSticker || (emojiCount >= 1 && emojiCount <= 3)) {
+      final Widget art = m.isSticker
+          ? _StickerArt(sticker: m.sticker!)
+          : Padding(
+              key: const Key('chat-big-emoji'),
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Text(
+                m.body.trim(),
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: emojiCount == 1 ? 56 : 44,
+                  height: 1.15,
+                  letterSpacing: 2,
+                ),
+              ),
+            );
+      return _gestures(
+        context,
+        Column(
+          crossAxisAlignment: out
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (m.replyTo != null) _Quote(reply: m.replyTo!, onFill: false),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: widget.highlight
+                    ? Border.all(color: scheme.primary, width: 2)
+                    : null,
+              ),
+              child: art,
+            ),
+          ],
+        ),
+      );
+    }
+
     final content = <Widget>[
       if (m.replyTo != null && !m.recalled)
         _Quote(reply: m.replyTo!, onFill: onFill),
@@ -271,7 +352,12 @@ class _ChatBubbleState extends State<ChatBubble> {
           ),
         )
       else if (hasText)
-        _MessageText(text: m.body, color: ink, outbound: out),
+        _MessageText(
+          text: m.body,
+          color: ink,
+          outbound: out,
+          marks: widget.marks,
+        ),
     ];
 
     final textBox = content.isEmpty
@@ -311,6 +397,11 @@ class _ChatBubbleState extends State<ChatBubble> {
       ],
     );
 
+    return _gestures(context, body);
+  }
+
+  /// Chạm = hiện nút ⋯, nhấn giữ = menu, chạm đúp = 👍; đang gửi thì mờ.
+  Widget _gestures(BuildContext context, Widget body) {
     final motion = OmniMotion.enabled(context);
     return GestureDetector(
       onTap: _interactive ? () => setState(() => _showMore = !_showMore) : null,
@@ -331,7 +422,6 @@ class _ChatBubbleState extends State<ChatBubble> {
 
   Widget _reactions(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final myKey = m.myReactionKey(widget.myId);
     return Transform.translate(
       offset: const Offset(0, -4),
       child: Padding(
@@ -361,7 +451,7 @@ class _ChatBubbleState extends State<ChatBubble> {
                         color: scheme.surface,
                         borderRadius: BorderRadius.circular(999),
                         border: Border.all(
-                          color: r.key == myKey
+                          color: r.userIds.contains(widget.myId)
                               ? scheme.primary
                               : scheme.outlineVariant,
                         ),
@@ -401,19 +491,166 @@ class _ChatBubbleState extends State<ChatBubble> {
   }
 }
 
+/// Nhãn dán 120 × 120, không bong bóng. Mã lạ (gói mới hơn app) → ô xám
+/// "Nhãn dán" thay vì vỡ.
+class _StickerArt extends StatelessWidget {
+  const _StickerArt({required this.sticker});
+
+  final ChatStickerRef sticker;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ChatStickers.find(sticker);
+    final scheme = Theme.of(context).colorScheme;
+    final fallback = Container(
+      width: 120,
+      height: 120,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(
+        'Nhãn dán',
+        style: OmniChatType.meta.copyWith(color: scheme.onSurfaceVariant),
+      ),
+    );
+    return Semantics(
+      key: const Key('chat-sticker'),
+      image: true,
+      label: s == null ? 'Nhãn dán' : 'Nhãn dán: ${s.label}',
+      excludeSemantics: true,
+      child: s == null
+          ? fallback
+          : Image.asset(
+              s.asset,
+              width: 120,
+              height: 120,
+              errorBuilder: (_, _, _) => fallback,
+            ),
+    );
+  }
+}
+
+/// "5 người đã xem ›" + 3 avatar 16 chồng nhau; cả dòng là nút cao 44.
+class _ReceiptButton extends StatelessWidget {
+  const _ReceiptButton({required this.receipt, this.prefix = ''});
+
+  final ChatReceipt receipt;
+  final String prefix;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = scheme.onSurfaceVariant;
+    final faces = receipt.avatars.take(3).toList();
+    return Semantics(
+      button: true,
+      label: '$prefix${receipt.text}, xem danh sách',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const Key('chat-receipt'),
+        onTap: receipt.onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (faces.isNotEmpty) ...[
+                  SizedBox(
+                    width: 16 + 12.0 * (faces.length - 1),
+                    height: 16,
+                    child: Stack(
+                      children: [
+                        for (var i = 0; i < faces.length; i++)
+                          Positioned(
+                            left: 12.0 * i,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: scheme.surface,
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: OmniAvatar(
+                                name: faces[i].name,
+                                imageUrl: faces[i].avatar,
+                                size: 16,
+                                borderRadius: 999,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  '$prefix${receipt.text}',
+                  style: OmniChatType.meta.copyWith(color: color),
+                ),
+                Icon(LucideIcons.chevronRight, size: 12, color: color),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Chữ tin: `@Tên` đậm (nhắc người), liên kết bấm được.
 class _MessageText extends StatelessWidget {
   const _MessageText({
     required this.text,
     required this.color,
     required this.outbound,
+    this.marks = const [],
   });
 
   final String text;
   final Color color;
   final bool outbound;
+  final List<String> marks;
 
   static final _token = RegExp(r'(@[^\s@]+)|(https?://\S+)');
+  static final _word = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+
+  /// Chữ thường kèm tô vàng phần đầu từ khớp [marks] (khớp không dấu, như
+  /// máy chủ).
+  void _plain(List<InlineSpan> spans, String chunk) {
+    if (marks.isEmpty) {
+      spans.add(TextSpan(text: chunk));
+      return;
+    }
+    var at = 0;
+    for (final w in _word.allMatches(chunk)) {
+      final folded = foldDiacritics(w.group(0)!);
+      var len = 0;
+      for (final t in marks) {
+        if (t.isNotEmpty && folded.startsWith(t) && t.length > len) {
+          len = t.length;
+        }
+      }
+      if (len == 0) continue;
+      if (w.start > at) spans.add(TextSpan(text: chunk.substring(at, w.start)));
+      spans.add(
+        TextSpan(
+          text: chunk.substring(w.start, w.start + len),
+          style: const TextStyle(
+            backgroundColor: OmniColors.searchMark,
+            color: OmniColors.searchMarkForeground,
+          ),
+        ),
+      );
+      at = w.start + len;
+    }
+    if (at < chunk.length) spans.add(TextSpan(text: chunk.substring(at)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -422,7 +659,7 @@ class _MessageText extends StatelessWidget {
     var at = 0;
     for (final match in _token.allMatches(text)) {
       if (match.start > at) {
-        spans.add(TextSpan(text: text.substring(at, match.start)));
+        _plain(spans, text.substring(at, match.start));
       }
       final value = match.group(0)!;
       if (match.group(1) != null) {
@@ -461,8 +698,72 @@ class _MessageText extends StatelessWidget {
       }
       at = match.end;
     }
-    if (at < text.length) spans.add(TextSpan(text: text.substring(at)));
+    if (at < text.length) _plain(spans, text.substring(at));
     return Text.rich(TextSpan(children: spans), style: base);
+  }
+}
+
+/// Vòng vàng quanh kết quả tìm đang chọn (`.x-tgt`): nhấp nháy 2 lần rồi
+/// đứng; giảm chuyển động → đứng ngay.
+class _TargetRing extends StatefulWidget {
+  const _TargetRing({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_TargetRing> createState() => _TargetRingState();
+}
+
+class _TargetRingState extends State<_TargetRing>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+  late final Animation<double> _blink = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0, end: 1), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 1, end: .15), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: .15, end: 1), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 1, end: .15), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: .15, end: 1), weight: 2),
+  ]).animate(_c);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (OmniMotion.enabled(context)) {
+      _c.forward();
+    } else {
+      _c.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _blink,
+      builder: (_, child) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(21),
+          border: Border.all(
+            color: OmniColors.searchMark.withValues(alpha: _blink.value),
+            width: 2.5,
+          ),
+        ),
+        child: child,
+      ),
+      child: Padding(padding: const EdgeInsets.all(3), child: widget.child),
+    );
   }
 }
 

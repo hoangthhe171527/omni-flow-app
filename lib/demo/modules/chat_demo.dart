@@ -1,3 +1,4 @@
+import '../../core/utils/text_search.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
 
@@ -76,6 +77,7 @@ Map<String, dynamic> _msg(
   bool edited = false,
   String? clientId,
   Map<String, dynamic>? system,
+  Map<String, dynamic>? sticker,
 }) {
   final m = <String, dynamic>{
     'id': _id('msg'),
@@ -87,6 +89,7 @@ Map<String, dynamic> _msg(
     'kind': kind,
     'body': recalled ? '' : body,
     'attachments': recalled ? <Object>[] : attachments,
+    'sticker': recalled ? null : sticker,
     'reply_to': replyTo,
     'mentions': mentions,
     'mention_all': false,
@@ -104,14 +107,16 @@ Map<String, dynamic> _msg(
 
 Map<String, dynamic> _reaction(String key, List<String> users) => {
   'key': key,
-  'emoji': const {
-    'like': '👍',
-    'love': '❤️',
-    'haha': '😂',
-    'wow': '😮',
-    'sad': '😢',
-    'angry': '😡',
-  }[key],
+  'emoji':
+      const {
+        'like': '👍',
+        'love': '❤️',
+        'haha': '😂',
+        'wow': '😮',
+        'sad': '😢',
+        'angry': '😡',
+      }[key] ??
+      key,
   'user_ids': users,
   'count': users.length,
 };
@@ -206,7 +211,16 @@ void _seed() {
   _msg(lan, _lan, 'Em ơi phiếu thu DH-1230 gửi chị chưa?', minutesAgo: 40);
   _msg(lan, _lan, 'Chị cần đối soát trước 11:00', minutesAgo: 39);
   _msg(lan, demoMeId, 'Em gửi phiếu thu DH-1230 rồi chị', minutesAgo: 30);
-  lan.reads.addAll({demoMeId: 3, _lan: 3});
+  _msg(
+    lan,
+    _lan,
+    '',
+    minutesAgo: 29,
+    kind: 'sticker',
+    sticker: {'pack': 'meo', 'id': 'meo-02'},
+  );
+  _msg(lan, demoMeId, '👍🎉', minutesAgo: 28);
+  lan.reads.addAll({demoMeId: 5, _lan: 5});
 
   // 3. 1-1 với Hùng — chưa đọc.
   final hung = _Room(
@@ -336,6 +350,8 @@ Map<String, dynamic> _row(_Room r) {
             'kind': last['kind'],
             'preview': (last['recalled'] as bool)
                 ? ''
+                : last['kind'] == 'sticker'
+                ? 'Nhãn dán'
                 : ((last['body'] as String).isNotEmpty
                       ? last['body']
                       : ((last['attachments'] as List).isNotEmpty
@@ -369,6 +385,11 @@ Map<String, dynamic> _detail(_Room r) => {
               'avatar': null,
               'role': m == r.owner ? 'owner' : 'member',
               'last_read_seq': r.reads[m] ?? 0,
+              // Giờ đọc ≈ giờ của tin ở con trỏ đọc (tuong-tac-api §3).
+              'last_read_at': r.messages
+                  .where((x) => x['seq'] == (r.reads[m] ?? 0))
+                  .map((x) => x['created_at'])
+                  .firstOrNull,
               'joined_at': demoAgo(days: 30),
             },
         ],
@@ -538,8 +559,26 @@ void registerChatDemo(DemoRoutes r) {
     final limit = req.qInt('limit', 30).clamp(1, 50);
     final before = int.tryParse(req.q('before_seq') ?? '');
     final after = int.tryParse(req.q('after_seq') ?? '');
+    final around = int.tryParse(req.q('around_seq') ?? '');
     var list = room.messages;
     bool more;
+    if (around != null) {
+      // Trang quanh tin [around] (tuong-tac-api §4): nửa cũ, nửa mới.
+      final older = list.where((m) => (m['seq'] as int) <= around).toList();
+      final newer = list.where((m) => (m['seq'] as int) > around).toList();
+      final half = (limit + 1) ~/ 2;
+      final a = older.skip((older.length - half).clamp(0, older.length));
+      final b = newer.take(limit - a.length).toList();
+      return DemoResponse(200, {
+        'success': true,
+        'data': [...a, ...b],
+        'meta': {
+          'has_more': older.length > half,
+          'has_more_after': newer.length > b.length,
+          'room_seq': room.seq,
+        },
+      });
+    }
     if (after != null) {
       list = list.where((m) => (m['seq'] as int) > after).toList();
       more = list.length > limit;
@@ -567,6 +606,18 @@ void registerChatDemo(DemoRoutes r) {
       if (m['client_message_id'] == clientId) return ok(m);
     }
     final text = '${body['body'] ?? ''}'.trim();
+    // Nhãn dán (tuong-tac-api §1): chỉ kiểm dạng {pack, id}, không chữ.
+    final stickerRaw = body['sticker'];
+    final isSticker = body['kind'] == 'sticker';
+    if (isSticker && (stickerRaw is! Map || text.isNotEmpty)) {
+      return const DemoResponse(422, {
+        'success': false,
+        'message': 'Nhãn dán không hợp lệ.',
+        'errors': {
+          'sticker': ['Nhãn dán không hợp lệ.'],
+        },
+      });
+    }
     Map<String, dynamic>? reply;
     final replyId = body['reply_to'];
     if (replyId != null) {
@@ -578,7 +629,7 @@ void registerChatDemo(DemoRoutes r) {
           'sender_id': orig['sender_id'],
           'sender_name': orig['sender_name'],
           'kind': orig['kind'],
-          'preview': orig['body'],
+          'preview': orig['kind'] == 'sticker' ? 'Nhãn dán' : orig['body'],
         };
       }
     }
@@ -586,6 +637,13 @@ void registerChatDemo(DemoRoutes r) {
       room,
       demoMeId,
       text,
+      kind: isSticker ? 'sticker' : 'text',
+      sticker: isSticker
+          ? {
+              'pack': '${(stickerRaw as Map)['pack']}',
+              'id': '${stickerRaw['id']}',
+            }
+          : null,
       clientId: clientId,
       replyTo: reply,
       mentions: [for (final v in (body['mentions'] as List? ?? [])) '$v'],
@@ -596,16 +654,47 @@ void registerChatDemo(DemoRoutes r) {
   r.get('/chat/rooms/{id}/search', (req) {
     final room = _find(req.params['id']);
     if (room == null) return notFound();
-    final q = (req.q('q') ?? '').toLowerCase();
+    // Khớp đầu từ, KHÔNG dấu; lọc người gửi / loại (tuong-tac-api §4).
+    final q = foldDiacritics(req.q('q') ?? '').trim();
+    final sender = req.q('sender');
+    final kind = req.q('kind');
     final before = int.tryParse(req.q('before_seq') ?? '');
     final limit = req.qInt('limit', 30).clamp(1, 50);
+    if (q.length < 2 && sender == null && kind == null) {
+      return const DemoResponse(200, {
+        'success': true,
+        'data': <Object>[],
+        'meta': {'has_more': false, 'next_before_seq': null},
+      });
+    }
+    bool words(Map<String, dynamic> m) {
+      if (q.length < 2) return true;
+      final w = foldDiacritics(
+        m['body'] as String,
+      ).split(RegExp(r'[^\p{L}\p{N}]+', unicode: true));
+      return q.split(' ').every((t) => w.any((x) => x.startsWith(t)));
+    }
+
+    bool kindOk(Map<String, dynamic> m) {
+      final files = (m['attachments'] as List).cast<Map>();
+      return switch (kind) {
+        null => true,
+        'image' => files.any((f) => f['type'] == 'image'),
+        'file' => files.any((f) => f['type'] != 'image'),
+        'link' => RegExp(r'https?://|www\.').hasMatch(m['body'] as String),
+        _ => false,
+      };
+    }
+
     final hits = [
       for (final m in room.messages.reversed)
-        if (q.isNotEmpty &&
-            m['kind'] != 'system' &&
-            (m['body'] as String).toLowerCase().contains(q) &&
+        if (m['kind'] != 'system' &&
+            m['recalled'] != true &&
+            (sender == null || m['sender_id'] == sender) &&
+            kindOk(m) &&
+            words(m) &&
             (before == null || (m['seq'] as int) < before))
-          m,
+          {...m, 'snippet': m['kind'] == 'sticker' ? 'Nhãn dán' : m['body']},
     ];
     final page = hits.take(limit).toList();
     final more = hits.length > page.length;
@@ -631,13 +720,24 @@ void registerChatDemo(DemoRoutes r) {
     m['recalled'] = true;
     m['body'] = '';
     m['attachments'] = <Object>[];
+    m['sticker'] = null;
     m['recalled_at'] = demoAgo();
     return ok(m);
   });
   DemoResponse react(DemoRequest req, bool on) {
     final m = _findMessage(req.params['id']);
     if (m == null) return notFound();
-    final key = req.params['key']!;
+    // Cảm xúc tự do (tuong-tac-api §2): 6 emoji nhanh quy về khoá cũ.
+    const quick = {
+      '👍': 'like',
+      '❤️': 'love',
+      '😂': 'haha',
+      '😮': 'wow',
+      '😢': 'sad',
+      '😡': 'angry',
+    };
+    final raw = req.params['key']!;
+    final key = quick[raw] ?? raw;
     final list = [
       for (final x in (m['reactions'] as List))
         Map<String, dynamic>.from(x as Map),
@@ -647,6 +747,14 @@ void registerChatDemo(DemoRoutes r) {
     }
     if (on) {
       final hit = list.where((x) => x['key'] == key).firstOrNull;
+      final kinds = list.where((x) => (x['user_ids'] as List).isNotEmpty);
+      if (hit == null && kinds.length >= 12) {
+        return const DemoResponse(422, {
+          'success': false,
+          'message': 'Tin đã đủ 12 loại cảm xúc.',
+          'code': 'CHAT_REACTION_LIMIT',
+        });
+      }
       if (hit == null) {
         list.add(_reaction(key, [demoMeId]));
       } else {

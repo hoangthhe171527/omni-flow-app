@@ -40,6 +40,44 @@ abstract final class ChatFormat {
     return parts.isEmpty ? name : parts.last;
   }
 
+  /// Dòng "đang soạn" ở đầu màn: 1-1 "đang soạn…"; nhóm "Lan đang soạn…",
+  /// "Lan và Hùng đang soạn…", từ 3 người "Lan và 2 người đang soạn…".
+  static String typing(List<String> names, {required bool group}) {
+    final n = names.where((s) => s.trim().isNotEmpty).toList();
+    if (n.isEmpty) return '';
+    if (!group) return 'đang soạn…';
+    return switch (n.length) {
+      1 => '${n[0]} đang soạn…',
+      2 => '${n[0]} và ${n[1]} đang soạn…',
+      _ => '${n[0]} và ${n.length - 1} người đang soạn…',
+    };
+  }
+
+  /// Giờ đã xem: hôm nay `10:31`, hôm qua `Hôm qua 10:31`, cũ hơn `28/11`.
+  static String seenAt(DateTime? value, {DateTime? clock}) {
+    if (value == null) return '';
+    final diff = VnTime.today(clock).difference(VnTime.day(value)).inDays;
+    if (diff <= 0) return Formatters.time(value);
+    if (diff == 1) return 'Hôm qua ${Formatters.time(value)}';
+    return _dayMonth.format(VnTime.of(value));
+  }
+
+  /// Giờ của một kết quả tìm: hôm nay `10:21`, khác ngày `28/11 · 09:40`.
+  static String searchStamp(DateTime value, {DateTime? clock}) {
+    final diff = VnTime.today(clock).difference(VnTime.day(value)).inDays;
+    if (diff <= 0) return Formatters.time(value);
+    return '${stamp(value, clock: clock)} · ${Formatters.time(value)}';
+  }
+
+  /// Chữ ngắn của một tin (dòng danh sách sau khi gửi, trích trả lời).
+  static String messagePreview(ChatMessage m) {
+    if (m.recalled) return 'Tin nhắn đã được thu hồi';
+    if (m.kind == 'sticker' || m.sticker != null) return 'Nhãn dán';
+    if (m.body.isNotEmpty) return m.body;
+    if (m.attachments.isNotEmpty) return m.attachments.first.name;
+    return '';
+  }
+
   /// `PDF · 290 KB` — dòng phụ của thẻ tệp.
   static String fileMeta(ChatAttachment a) {
     final dot = a.name.lastIndexOf('.');

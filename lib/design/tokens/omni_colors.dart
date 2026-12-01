@@ -41,6 +41,12 @@ abstract final class OmniColors {
   static const sun = Color(0xFFFFC43D);
   static const sunForeground = ink;
 
+  /// Tô chữ khớp khi tìm trong hội thoại + vòng tin đích (thiết kế "Tương
+  /// tác Nhắn tin", duyệt 01/12/2026) — vàng hệ thống iOS, khác [sun] để
+  /// không đọc thành "có cái mới". Chữ trên nó là [ink].
+  static const searchMark = Color(0xFFFFD60A);
+  static const searchMarkForeground = ink;
+
   // ---- Màu chính ----------------------------------------------------------
   /// Xanh Viomni — MÀU NHẤN DUY NHẤT (token `accent` của Chuẩn Mobile UI, gói
   /// Viomni): nút chính, nút +, liên kết, tab đang chọn, ‹ quay lại.

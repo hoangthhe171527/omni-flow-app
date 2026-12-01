@@ -7,6 +7,7 @@ import '../../../../design/tokens/tokens.dart';
 import '../../application/chat_thread_controller.dart';
 import '../../domain/chat_format.dart';
 import '../../domain/chat_models.dart';
+import 'chat_emoji_panel.dart';
 
 /// Một lượt gửi từ ô soạn.
 class ChatCompose {
@@ -27,6 +28,10 @@ class ChatCompose {
 /// ⊕ đính kèm · ô "Nhắn tin" nhiều dòng · nút ↑ tròn xanh (khoá khi trống, không
 /// có mic). Gõ `@` → gợi ý người trong nhóm ngay trên ô (`@tất cả` chỉ ở nhóm).
 /// Đang trả lời / đang sửa: dải trên ô có vạch `accent` + ✕.
+///
+/// ☺ cuối ô → bảng Emoji | Nhãn dán thay bàn phím (cao như bàn phím vừa
+/// thấy); nút đổi thành ⌨ để quay lại bàn phím. Nút "Quay lại" của máy đóng
+/// bảng trước.
 class ChatComposer extends StatefulWidget {
   const ChatComposer({
     super.key,
@@ -43,6 +48,8 @@ class ChatComposer extends StatefulWidget {
     this.members = const [],
     this.isGroup = false,
     this.myId,
+    this.onSendSticker,
+    this.onTypingStop,
   });
 
   final ValueChanged<ChatCompose> onSend;
@@ -61,11 +68,18 @@ class ChatComposer extends StatefulWidget {
   final bool isGroup;
   final String? myId;
 
+  /// Chạm một nhãn dán = gửi ngay (trả lời đang mở đi kèm).
+  final ValueChanged<ChatStickerRef>? onSendSticker;
+
+  /// Ô vừa trống (xoá hết / đã gửi) → `typing-stop`.
+  final VoidCallback? onTypingStop;
+
   @override
   State<ChatComposer> createState() => ChatComposerState();
 }
 
-class ChatComposerState extends State<ChatComposer> {
+class ChatComposerState extends State<ChatComposer>
+    with WidgetsBindingObserver {
   late final TextEditingController _text = TextEditingController(
     text: widget.initialText,
   );
@@ -73,6 +87,96 @@ class ChatComposerState extends State<ChatComposer> {
   final _files = <ChatLocalFile>[];
   final _mentions = <String, String>{};
   String? _mentionQuery;
+
+  /// Bảng thay bàn phím đang mở (null = không).
+  ChatPanelTab? _panel;
+
+  /// Cao bàn phím lần cuối thấy (px logic) — bảng cao bằng nó.
+  double _keyboard = 0;
+  bool _searchFocused = false;
+  late bool _hadText = widget.initialText.trim().isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() {
+    // Đọc thẳng từ View: MediaQuery của thân Scaffold có thể đã trừ bàn phím.
+    final view = View.maybeOf(context);
+    if (view == null) return;
+    final h = view.viewInsets.bottom / view.devicePixelRatio;
+    if (h > 160 && !_searchFocused && h != _keyboard) {
+      setState(() => _keyboard = h);
+    }
+  }
+
+  bool get panelOpen => _panel != null;
+
+  void _togglePanel() {
+    HapticFeedback.selectionClick();
+    if (_panel == null) {
+      _focus.unfocus();
+      setState(() => _panel = ChatPanelTab.emoji);
+    } else {
+      setState(() {
+        _panel = null;
+        _searchFocused = false;
+      });
+      _focus.requestFocus();
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    }
+  }
+
+  void _closePanel() {
+    if (_panel == null) return;
+    setState(() {
+      _panel = null;
+      _searchFocused = false;
+    });
+  }
+
+  /// Chèn emoji tại con trỏ (cuối ô nếu chưa có con trỏ).
+  void _insert(String emoji) {
+    final v = _text.value;
+    final sel = v.selection.isValid
+        ? v.selection
+        : TextSelection.collapsed(offset: v.text.length);
+    final next = v.text.replaceRange(sel.start, sel.end, emoji);
+    _text.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: sel.start + emoji.length),
+    );
+    _changed(next);
+  }
+
+  /// ⌫ của bảng emoji: xoá một cụm ký tự trước con trỏ (một emoji ghép là
+  /// một cụm).
+  void _backspace() {
+    final v = _text.value;
+    final sel = v.selection.isValid
+        ? v.selection
+        : TextSelection.collapsed(offset: v.text.length);
+    String next;
+    int at;
+    if (!sel.isCollapsed) {
+      next = v.text.replaceRange(sel.start, sel.end, '');
+      at = sel.start;
+    } else {
+      final before = v.text.substring(0, sel.start);
+      if (before.isEmpty) return;
+      final kept = before.characters.skipLast(1).string;
+      next = kept + v.text.substring(sel.start);
+      at = kept.length;
+    }
+    _text.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: at),
+    );
+    _changed(next);
+  }
 
   @override
   void didUpdateWidget(covariant ChatComposer oldWidget) {
@@ -92,6 +196,7 @@ class ChatComposerState extends State<ChatComposer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _text.dispose();
     _focus.dispose();
     super.dispose();
@@ -103,7 +208,13 @@ class ChatComposerState extends State<ChatComposer> {
 
   void _changed(String value) {
     widget.onChanged?.call(value);
-    if (value.trim().isNotEmpty) widget.onTyping?.call();
+    final has = value.trim().isNotEmpty;
+    if (has) {
+      widget.onTyping?.call();
+    } else if (_hadText) {
+      widget.onTypingStop?.call();
+    }
+    _hadText = has;
     _updateMention();
     setState(() {});
   }
@@ -189,6 +300,8 @@ class ChatComposerState extends State<ChatComposer> {
     _files.clear();
     _mentions.clear();
     _mentionQuery = null;
+    _hadText = false;
+    widget.onTypingStop?.call();
     widget.onChanged?.call('');
     setState(() {});
   }
@@ -228,124 +341,176 @@ class ChatComposerState extends State<ChatComposer> {
     final suggestions = _suggestions();
     final reply = widget.replyTo;
     final editing = widget.editing;
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final panelHeight = _searchFocused
+        ? 156.0
+        : (_keyboard > 0 ? _keyboard - safeBottom : 300.0).clamp(240.0, 420.0);
 
-    return Material(
-      color: scheme.surface,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: scheme.outlineVariant, width: .5),
+    return PopScope(
+      canPop: _panel == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closePanel();
+      },
+      child: Material(
+        color: scheme.surface,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: scheme.outlineVariant, width: .5),
+            ),
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (suggestions.isNotEmpty)
-                _MentionList(items: suggestions, onPick: _pickMention),
-              if (editing != null)
-                _Strip(
-                  title: 'Sửa tin',
-                  body: editing.body,
-                  onClose: widget.onCancelEdit,
-                )
-              else if (reply != null)
-                _Strip(
-                  title: 'Trả lời ${reply.senderName}',
-                  body: reply.preview,
-                  onClose: widget.onCancelReply,
-                ),
-              if (_files.isNotEmpty)
-                SizedBox(
-                  height: 44,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                    children: [
-                      for (final f in List.of(_files))
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: InputChipLike(
-                            label: f.name,
-                            icon: f.image
-                                ? LucideIcons.image
-                                : LucideIcons.fileText,
-                            onRemove: () => setState(() => _files.remove(f)),
-                          ),
-                        ),
-                    ],
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (suggestions.isNotEmpty)
+                  _MentionList(items: suggestions, onPick: _pickMention),
+                if (editing != null)
+                  _Strip(
+                    title: 'Sửa tin',
+                    body: editing.body,
+                    onClose: widget.onCancelEdit,
+                  )
+                else if (reply != null)
+                  _Strip(
+                    title: 'Trả lời ${reply.senderName}',
+                    body: reply.preview,
+                    onClose: widget.onCancelReply,
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    if (editing == null)
-                      IconButton(
-                        key: const Key('chat-attach'),
-                        tooltip: 'Đính kèm',
-                        onPressed: _attach,
-                        icon: Icon(
-                          LucideIcons.circlePlus,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      )
-                    else
-                      const SizedBox(width: 8),
-                    Expanded(
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 40),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        alignment: Alignment.centerLeft,
-                        child: TextField(
-                          key: const Key('chat-input'),
-                          controller: _text,
-                          focusNode: _focus,
-                          minLines: 1,
-                          maxLines: 5,
-                          maxLength: 4000,
-                          onChanged: _changed,
-                          textCapitalization: TextCapitalization.sentences,
-                          style: OmniChatType.message.copyWith(
-                            color: scheme.onSurface,
+                if (_files.isNotEmpty)
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                      children: [
+                        for (final f in List.of(_files))
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: InputChipLike(
+                              label: f.name,
+                              icon: f.image
+                                  ? LucideIcons.image
+                                  : LucideIcons.fileText,
+                              onRemove: () => setState(() => _files.remove(f)),
+                            ),
                           ),
-                          decoration: InputDecoration(
-                            hintText: 'Nhắn tin',
-                            counterText: '',
-                            isDense: true,
-                            filled: false,
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 9,
-                            ),
-                            hintStyle: OmniChatType.message.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (editing == null)
+                        IconButton(
+                          key: const Key('chat-attach'),
+                          tooltip: 'Đính kèm',
+                          onPressed: _attach,
+                          icon: Icon(
+                            LucideIcons.circlePlus,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 8),
+                      Expanded(
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 40),
+                          padding: const EdgeInsets.only(left: 14),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Expanded(child: _field(scheme)),
+                              _PanelToggle(
+                                open: _panel != null,
+                                onTap: _togglePanel,
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    _SendButton(
-                      enabled: _canSend,
-                      editing: editing != null,
-                      onTap: _send,
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      _SendButton(
+                        enabled: _canSend,
+                        editing: editing != null,
+                        onTap: _send,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                if (_panel != null)
+                  ChatEmojiPanel(
+                    height: panelHeight,
+                    initialTab: _panel!,
+                    onEmoji: _insert,
+                    onBackspace: _backspace,
+                    onSearchFocus: (f) => setState(() => _searchFocused = f),
+                    onSticker: editing != null || widget.onSendSticker == null
+                        ? null
+                        : (s) => widget.onSendSticker!(s.ref),
+                  ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _field(ColorScheme scheme) => TextField(
+    key: const Key('chat-input'),
+    controller: _text,
+    focusNode: _focus,
+    minLines: 1,
+    maxLines: 5,
+    maxLength: 4000,
+    onChanged: _changed,
+    onTap: _closePanel,
+    textCapitalization: TextCapitalization.sentences,
+    style: OmniChatType.message.copyWith(color: scheme.onSurface),
+    decoration: InputDecoration(
+      hintText: 'Nhắn tin',
+      counterText: '',
+      isDense: true,
+      filled: false,
+      border: InputBorder.none,
+      enabledBorder: InputBorder.none,
+      focusedBorder: InputBorder.none,
+      contentPadding: const EdgeInsets.symmetric(vertical: 9),
+      hintStyle: OmniChatType.message.copyWith(color: scheme.onSurfaceVariant),
+    ),
+  );
+}
+
+/// ☺ / ⌨ cuối ô soạn: mở bảng emoji + nhãn dán, hoặc quay lại bàn phím.
+class _PanelToggle extends StatelessWidget {
+  const _PanelToggle({required this.open, required this.onTap});
+
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return IconButton(
+      key: const Key('chat-emoji-toggle'),
+      tooltip: open ? 'Bàn phím' : 'Biểu tượng cảm xúc, nhãn dán',
+      onPressed: onTap,
+      constraints: const BoxConstraints(minWidth: 44, minHeight: 40),
+      padding: EdgeInsets.zero,
+      icon: Icon(
+        open ? LucideIcons.keyboard : LucideIcons.smile,
+        size: 22,
+        color: scheme.onSurfaceVariant,
       ),
     );
   }

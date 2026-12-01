@@ -47,6 +47,7 @@ class ChatModule extends OmniModule {
         roomId: state.pathParameters['id']!,
         focusMessageId: state.uri.queryParameters['m'],
         focusSeq: int.tryParse(state.uri.queryParameters['s'] ?? ''),
+        startSearch: state.uri.queryParameters['find'] == '1',
       ),
     ),
     ModuleRoute(

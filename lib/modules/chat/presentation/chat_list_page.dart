@@ -10,6 +10,7 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/chat_providers.dart';
 import '../application/chat_rooms_controller.dart';
+import '../application/chat_sounds.dart';
 import '../domain/chat_format.dart';
 import '../domain/chat_models.dart';
 import '../routes.dart';
@@ -30,10 +31,26 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
   int _segment = 0;
   String _query = '';
   final _scroll = ScrollController();
+  bool? _visible;
+  late final StateController<bool> _listVisible;
+
+  /// Danh sách đang trước mắt: tab đang chọn (TickerMode bật) và không bị
+  /// màn nào che (route hiện hành). Báo cho bộ âm thanh / push tiền cảnh.
+  void _syncVisible(BuildContext context) {
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.of(context)?.isCurrent ?? true);
+    if (visible == _visible) return;
+    _visible = visible;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _listVisible.mounted) _listVisible.state = visible;
+    });
+  }
 
   @override
   void initState() {
     super.initState();
+    _listVisible = ref.read(chatListVisibleProvider.notifier);
     _scroll.addListener(() {
       if (_scroll.position.extentAfter < 400) {
         ref.read(chatRoomsProvider.notifier).loadMore();
@@ -43,6 +60,10 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
 
   @override
   void dispose() {
+    final flag = _listVisible;
+    Future.microtask(() {
+      if (flag.mounted) flag.state = false;
+    });
     _scroll.dispose();
     super.dispose();
   }
@@ -103,6 +124,9 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
     if (!perms.canUse) {
       return const ChatDisabledView(rootTab: true);
     }
+    _syncVisible(context);
+    // Bộ âm thanh sống cùng màn Nhắn tin ("ting" khi tin tới phòng khác).
+    ref.watch(chatSoundsProvider);
     final state = ref.watch(chatRoomsProvider);
     final drafts = ref.watch(chatDraftsProvider);
     final myId = ref.watch(chatMeProvider).id;

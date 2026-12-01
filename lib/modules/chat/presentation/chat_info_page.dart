@@ -14,7 +14,6 @@ import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_list_page.dart' show ChatRoomAvatar;
 import 'chat_new_sheet.dart';
-import 'chat_search_sheet.dart';
 
 /// Thông tin nhóm / người (màn đẩy từ ⓘ): avatar 72 + tên + "Nhóm · 6
 /// người", hàng thao tác nhanh (Thêm người, Đổi tên — chỉ quản trị; Tắt TB;
@@ -161,20 +160,16 @@ class ChatInfoPage extends ConsumerWidget {
                         key: const Key('chat-info-search'),
                         icon: LucideIcons.search,
                         label: 'Tìm tin',
-                        onTap: () async {
-                          final hit = await showChatSearchSheet(
-                            context,
-                            roomId: roomId,
-                          );
-                          if (hit == null || !context.mounted) return;
-                          // Về cuộc trò chuyện, cuộn tới tin.
+                        // Về cuộc trò chuyện ở chế độ tìm (ô tìm + lọc,
+                        // nhảy giữa kết quả ngay trong luồng).
+                        onTap: () {
                           if (Navigator.of(context).canPop()) {
-                            Navigator.of(context).pop(hit);
+                            Navigator.of(context).pop(ChatRoutes.searchResult);
                           } else {
                             context.goNamed(
                               ChatRoutes.room,
                               pathParameters: {'id': roomId},
-                              queryParameters: {'m': hit.id, 's': '${hit.seq}'},
+                              queryParameters: {'find': '1'},
                             );
                           }
                         },

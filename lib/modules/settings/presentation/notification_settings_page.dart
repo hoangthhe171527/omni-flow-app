@@ -6,12 +6,15 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../chat/chat.dart' show chatPermsProvider, chatSoundEnabledProvider;
 import '../../notifications/notifications.dart';
 
 /// Tuỳ chọn thông báo của chính người đang đăng nhập.
 ///
-/// Mới đúng MỘT công tắc, và cố ý chưa làm bảng tổng quát cho mọi loại thông
-/// báo: hình dạng đúng của bảng đó chỉ lộ ra khi có loại thứ hai cần tắt.
+/// Mới đúng MỘT công tắc lưu ở tài khoản, và cố ý chưa làm bảng tổng quát cho
+/// mọi loại thông báo: hình dạng đúng của bảng đó chỉ lộ ra khi có loại thứ
+/// hai cần tắt. Nhóm "Nhắn tin" (khi dùng được Nhắn tin) là cài đặt THEO MÁY:
+/// "Âm thanh tin nhắn", mặc định bật.
 class NotificationSettingsPage extends ConsumerStatefulWidget {
   const NotificationSettingsPage({super.key});
 
@@ -97,6 +100,27 @@ class _NotificationSettingsPageState
                 ),
               ],
             ),
+            if (ref.watch(chatPermsProvider).canUse) ...[
+              const SizedBox(height: OmniGroupSection.gap * 2),
+              OmniGroupSection(
+                title: 'Nhắn tin',
+                footer: 'Khi đang mở app. Máy để im lặng thì không kêu.',
+                children: [
+                  OmniGroupRow(
+                    icon: LucideIcons.volume2,
+                    title: 'Âm thanh tin nhắn',
+                    trailing: Switch.adaptive(
+                      key: const Key('chat-sound-switch'),
+                      value: ref.watch(chatSoundEnabledProvider),
+                      onChanged: (on) {
+                        HapticFeedback.selectionClick();
+                        ref.read(chatSoundEnabledProvider.notifier).set(on);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       },

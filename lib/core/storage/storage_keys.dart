@@ -20,6 +20,12 @@ abstract final class StorageKeys {
   static const background = 'omni.background';
   static const lastInboxFilter = 'omni.inbox.last_filter';
 
+  /// Nhắn tin: công tắc "Âm thanh tin nhắn" (mặc định bật) và "Gần đây" của
+  /// bảng emoji / nhãn dán. Lưu theo MÁY: không xoá khi đăng xuất.
+  static const chatSound = 'omni.chat.sound';
+  static const chatRecentEmoji = 'omni.chat.recent_emoji';
+  static const chatRecentStickers = 'omni.chat.recent_stickers';
+
   /// Tiền tố; khoá thật là `<tiền tố>.<id người dùng>.<id công ty>`. Ứng dụng
   /// mở lần cuối, để đăng nhập / mở app vào thẳng lại nó (27/11/2026). Không
   /// xoá khi đăng xuất: khoá đã gắn người dùng, người khác không thừa hưởng.

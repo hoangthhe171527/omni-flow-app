@@ -8,5 +8,9 @@ export 'application/chat_providers.dart'
         openChatRoomProvider,
         unreadChatBadgeProvider,
         unreadChatProvider;
+// Cài đặt › Thông báo: công tắc "Âm thanh tin nhắn"; push tiền cảnh: danh
+// sách Nhắn tin đang hiện thì không hiện banner Nhắn tin.
+export 'application/chat_sounds.dart'
+    show chatListVisibleProvider, chatSoundEnabledProvider;
 export 'presentation/widgets/chat_entry_button.dart';
 export 'routes.dart';
