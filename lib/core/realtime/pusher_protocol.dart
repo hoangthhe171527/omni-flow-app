@@ -42,12 +42,32 @@ abstract final class PusherProtocol {
   static String privateChannel(String name) =>
       name.startsWith('private-') ? name : 'private-$name';
 
-  static String subscribe({required String channel, required String auth}) {
+  /// [channelData]: chỉ kênh presence — chuỗi JSON server đã ký cùng [auth],
+  /// gửi NGUYÊN VĂN (chữ ký tính trên đúng chuỗi đó).
+  static String subscribe({
+    required String channel,
+    required String auth,
+    String? channelData,
+  }) {
     return jsonEncode({
       'event': 'pusher:subscribe',
-      'data': {'channel': channel, 'auth': auth},
+      'data': {'channel': channel, 'auth': auth, 'channel_data': ?channelData},
     });
   }
+
+  /// Kênh presence (`presence-…`): ai đang ở đây. Laravel `PresenceChannel`.
+  static bool isPresence(String channel) => channel.startsWith('presence-');
+
+  static const subscriptionSucceeded = 'pusher_internal:subscription_succeeded';
+  static const memberAdded = 'pusher_internal:member_added';
+  static const memberRemoved = 'pusher_internal:member_removed';
+
+  /// Không phải frame của Pusher: client tự phát cho người nghe kênh presence
+  /// khi `/broadcasting/auth` từ chối.
+  static const subscriptionError = 'subscription_error';
+
+  static bool isMemberEvent(String event) =>
+      event == memberAdded || event == memberRemoved;
 
   static String unsubscribe(String channel) {
     return jsonEncode({

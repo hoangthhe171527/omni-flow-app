@@ -288,4 +288,31 @@ class ChatApi {
     );
     return res.list.map(ChatPerson.fromJson).toList();
   }
+
+  /// Cài đặt Nhắn tin CỦA TÔI (theo tài khoản, app ↔ web chung):
+  /// `show_presence` — chưa đặt = true (tuong-tac-api §8.4).
+  Future<bool> showPresence() async {
+    final res = await _api.get('/chat/me');
+    return res.object['show_presence'] != false;
+  }
+
+  /// Bật / tắt "Hiện trạng thái hoạt động". Server phát `chat.me.updated`
+  /// cho mọi máy của tôi. Trả giá trị server giữ.
+  Future<bool> setShowPresence(bool value) async {
+    final res = await _api.patch('/chat/me', body: {'show_presence': value});
+    return res.object['show_presence'] != false;
+  }
+
+  /// Nhịp "còn ở đây" (60 s khi app ở tiền cảnh). Server gộp ≥ 30 s mỗi người;
+  /// `recorded` = có ghi `last_seen_at` không.
+  Future<bool> presencePing() async {
+    final res = await _api.post('/chat/presence/ping');
+    return res.object['recorded'] == true;
+  }
+
+  /// App vào nền: ghi lần cuối thấy ngay, người khác thấy "Hoạt động … trước".
+  Future<bool> presenceAway() async {
+    final res = await _api.post('/chat/presence/away');
+    return res.object['recorded'] == true;
+  }
 }

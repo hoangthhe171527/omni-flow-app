@@ -72,6 +72,14 @@ typedef RealtimeSocketFactory = WebSocketChannel Function(Uri url);
 typedef RealtimeAuthorizer =
     Future<String> Function(String channel, String socketId);
 
+/// Ký một kênh PRESENCE: `/broadcasting/auth` trả cả `auth` lẫn `channel_data`
+/// (chuỗi JSON `{user_id, user_info}`) — gửi nguyên văn trong `pusher:subscribe`.
+typedef RealtimePresenceAuthorizer =
+    Future<({String auth, String channelData})> Function(
+      String channel,
+      String socketId,
+    );
+
 /// The app's single connection to Laravel Reverb.
 ///
 /// What it replaces: the inbox polled `/inbox/changes` every 5 seconds and an
@@ -92,6 +100,7 @@ class RealtimeClient {
   RealtimeClient({
     required RealtimeConfig config,
     required RealtimeAuthorizer authorizer,
+    RealtimePresenceAuthorizer? presenceAuthorizer,
     RealtimeSocketFactory? socketFactory,
     @visibleForTesting Duration? watchdogPeriod,
     @visibleForTesting Duration? silenceLimit,
@@ -102,6 +111,7 @@ class RealtimeClient {
        _random = random ?? Random(),
        _config = config,
        _authorize = authorizer,
+       _authorizePresence = presenceAuthorizer,
        _openSocket = socketFactory ?? WebSocketChannel.connect,
        _watchdogPeriod = watchdogPeriod ?? defaultWatchdogPeriod,
        _silenceLimit = silenceLimit ?? defaultSilenceLimit,
@@ -114,6 +124,7 @@ class RealtimeClient {
 
   final RealtimeConfig _config;
   final RealtimeAuthorizer _authorize;
+  final RealtimePresenceAuthorizer? _authorizePresence;
   final RealtimeSocketFactory _openSocket;
 
   /// Nhịp và hạn im lặng của watchdog. Tiêm vào để bài kiểm khỏi chờ 90 giây
@@ -263,11 +274,15 @@ class RealtimeClient {
     final channel = frame.channel;
     if (channel == null) return;
 
-    if (frame.event == 'pusher_internal:subscription_succeeded') {
+    if (frame.event == PusherProtocol.subscriptionSucceeded) {
       _subscribed.add(channel);
+      // Kênh presence: danh sách "ai đang ở đây" đi trong chính frame này.
+      if (!PusherProtocol.isPresence(channel)) return;
+    } else if (PusherProtocol.isInternal(frame.event) &&
+        !(PusherProtocol.isPresence(channel) &&
+            PusherProtocol.isMemberEvent(frame.event))) {
       return;
     }
-    if (PusherProtocol.isInternal(frame.event)) return;
 
     final listeners = _listeners[channel];
     if (listeners == null || listeners.isEmpty) return;
@@ -372,6 +387,9 @@ class RealtimeClient {
   Future<void> _subscribe(String channel, {int attempt = 0}) async {
     final socketId = _socketId;
     if (socketId == null || _socket == null) return;
+    if (PusherProtocol.isPresence(channel)) {
+      return _subscribePresence(channel, socketId);
+    }
 
     try {
       final auth = await _authorize(channel, socketId);
@@ -398,6 +416,40 @@ class RealtimeClient {
         _status.value = RealtimeStatus.degraded;
       }
       _scheduleSubscribeRetry(channel, socketId, attempt + 1);
+    }
+  }
+
+  /// Kênh presence bị từ chối (403: đã ẩn, cờ tắt, API cũ) là chuyện của
+  /// tính năng, KHÔNG phải kết nối hỏng: không đổi trạng thái sang `degraded`
+  /// (sẽ bật nhịp hỏi lại của Nhắn tin), không tự thử lại. Người nghe nhận
+  /// [PusherProtocol.subscriptionError] và tự quyết khi nào xin lại.
+  Future<void> _subscribePresence(String channel, String socketId) async {
+    try {
+      final authorize = _authorizePresence;
+      if (authorize == null) throw StateError('No presence authorizer.');
+      final signed = await authorize(channel, socketId);
+      if (_socketId != socketId || !_listeners.containsKey(channel)) return;
+      _send(
+        PusherProtocol.subscribe(
+          channel: channel,
+          auth: signed.auth,
+          channelData: signed.channelData,
+        ),
+      );
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('Realtime presence $channel refused: $error');
+      }
+      if (_socketId != socketId) return;
+      final listeners = _listeners[channel];
+      if (listeners == null) return;
+      final event = RealtimeEvent(
+        channel: channel,
+        event: PusherProtocol.subscriptionError,
+      );
+      for (final listener in listeners.toList()) {
+        listener(event);
+      }
     }
   }
 
@@ -574,6 +626,20 @@ final realtimeClientProvider = Provider<RealtimeClient>((ref) {
         throw StateError('Broadcast auth returned no signature.');
       }
       return auth;
+    },
+    presenceAuthorizer: (channel, socketId) async {
+      final response = await ref
+          .read(dioProvider)
+          .post<Map<String, dynamic>>(
+            '${AppConfig.apiPrefix}/broadcasting/auth',
+            data: {'socket_id': socketId, 'channel_name': channel},
+          );
+      final auth = response.data?['auth'];
+      final data = response.data?['channel_data'];
+      if (auth is! String || auth.isEmpty || data is! String) {
+        throw StateError('Presence auth returned no signature.');
+      }
+      return (auth: auth, channelData: data);
     },
   );
   ref.onDispose(() => unawaited(client.disconnect()));

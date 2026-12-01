@@ -75,11 +75,20 @@ ChatRoom roomOf({
   bool muted = false,
   String? background,
   List<ChatMember>? members,
+  bool peerOnline = false,
+  DateTime? peerSeen,
 }) => ChatRoom.fromJson({
   'id': id,
   'type': type,
   'name': type == 'group' ? name : null,
-  'peer': type == 'direct' ? {'id': lan, 'name': 'Trần Thị Lan'} : null,
+  'peer': type == 'direct'
+      ? {
+          'id': lan,
+          'name': 'Trần Thị Lan',
+          'online': peerOnline,
+          'last_seen_at': peerSeen?.toUtc().toIso8601String(),
+        }
+      : null,
   'seq': seq,
   'last_read_seq': lastRead,
   'unread': seq - lastRead,
@@ -364,12 +373,66 @@ class FakeChatApi extends ChatApi {
     return roomOf(id: id, pinned: pinned ?? false);
   }
 
+  /// Người của `/chat/people`; null = ba người mặc định, không dấu hoạt động.
+  List<ChatPerson>? peopleList;
+
   @override
-  Future<List<ChatPerson>> people({String? q}) async => const [
-    ChatPerson(id: lan, name: 'Trần Thị Lan'),
-    ChatPerson(id: hung, name: 'Phạm Văn Hùng'),
-    ChatPerson(id: 'u-tuan', name: 'Lê Minh Tuấn'),
-  ];
+  Future<List<ChatPerson>> people({String? q}) async =>
+      peopleList ??
+      const [
+        ChatPerson(id: lan, name: 'Trần Thị Lan'),
+        ChatPerson(id: hung, name: 'Phạm Văn Hùng'),
+        ChatPerson(id: 'u-tuan', name: 'Lê Minh Tuấn'),
+      ];
+
+  // ---- Ai đang hoạt động (§8) ----
+  bool presenceVisible = true;
+
+  /// Ném ở `/chat/me` (NotFoundException = API cũ).
+  AppException? presenceError;
+  AppException? failNextSetPresence;
+  int pings = 0;
+  int aways = 0;
+  final presenceSets = <bool>[];
+  final directOpens = <String>[];
+
+  @override
+  Future<bool> showPresence() async {
+    final e = presenceError;
+    if (e != null) throw e;
+    return presenceVisible;
+  }
+
+  @override
+  Future<bool> setShowPresence(bool value) async {
+    presenceSets.add(value);
+    final fail = failNextSetPresence;
+    if (fail != null) {
+      failNextSetPresence = null;
+      throw fail;
+    }
+    return presenceVisible = value;
+  }
+
+  @override
+  Future<bool> presencePing() async {
+    pings++;
+    final e = presenceError;
+    if (e != null) throw e;
+    return true;
+  }
+
+  @override
+  Future<bool> presenceAway() async {
+    aways++;
+    return true;
+  }
+
+  @override
+  Future<ChatRoom> openDirect(String userId) async {
+    directOpens.add(userId);
+    return roomOf(id: 'dm-$userId', type: 'direct');
+  }
 
   final searches = <(String, int?)>[];
 
