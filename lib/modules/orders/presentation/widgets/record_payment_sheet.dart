@@ -9,6 +9,7 @@ import '../../../../design/tokens/tokens.dart';
 import '../../../inventory/inventory.dart';
 import '../../application/orders_providers.dart';
 import '../../domain/order_list.dart';
+import 'order_ui.dart';
 
 /// Tấm "Ghi thu" (bản mẫu NWUQNP): số tiền to (mặc định = còn phải thu, chạm
 /// để sửa bằng bàn phím số), "Thu đủ", hình thức, ngày, ghi chú →
@@ -87,7 +88,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
     final v = await showMoneyKeypad(
       context: context,
       title: 'Số tiền thu',
-      subtitle: 'còn phải thu ${Formatters.vnd(_full)}',
+      subtitle: 'còn phải thu ${OrderUi.vnd(_full)}',
       initial: _amount,
     );
     if (v != null && mounted) setState(() => _amount = v);
@@ -152,7 +153,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
       toDraft: _draft,
       onRestore: _restore,
       summary: () => [
-        Formatters.vnd(_amount),
+        OrderUi.vnd(_amount),
         _method.label,
         if (_note.isNotEmpty) _note,
       ].join(' · '),
@@ -167,13 +168,13 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
           onPressed: _amount <= 0 || over || _saving ? null : _save,
           // Nút mang số tiền ("<Việc> · <số tiền>").
           child: Text(
-            _amount > 0 ? 'Ghi thu · ${Formatters.vnd(_amount)}' : 'Ghi thu',
+            _amount > 0 ? 'Ghi thu · ${OrderUi.vnd(_amount)}' : 'Ghi thu',
           ),
         ),
         children: [
           Semantics(
             button: true,
-            label: 'Số tiền thu ${Formatters.vnd(_amount)}, chạm để sửa',
+            label: 'Số tiền thu ${OrderUi.vnd(_amount)}, chạm để sửa',
             excludeSemantics: true,
             child: InkWell(
               key: const ValueKey('pay-amount'),
@@ -184,7 +185,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
                 child: Column(
                   children: [
                     Text(
-                      Formatters.vnd(_amount),
+                      OrderUi.vnd(_amount),
                       textAlign: TextAlign.center,
                       style: OmniType.moneyHero.copyWith(
                         color: over
@@ -196,7 +197,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
                     Text(
                       over
                           ? 'Nhiều hơn số còn phải thu'
-                          : 'còn phải thu ${Formatters.vnd(_full)}',
+                          : 'còn phải thu ${OrderUi.vnd(_full)}',
                       textAlign: TextAlign.center,
                       style: OmniType.caption.copyWith(
                         color: over

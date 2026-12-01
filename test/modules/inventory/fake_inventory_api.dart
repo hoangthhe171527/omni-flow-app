@@ -276,6 +276,11 @@ class FakeInventoryApi extends InventoryApi {
     String? orderId,
     num? deposit,
     List<SellItem> items = const [],
+    String? depositPaidAt,
+    String? depositMethod,
+    String? depositAccountId,
+    String? deliverOn,
+    String? note,
   }) async {
     sells.add({
       'customer_id': customerId,
@@ -283,6 +288,12 @@ class FakeInventoryApi extends InventoryApi {
       'prices': prices,
       'order_id': orderId,
       if (items.isNotEmpty) 'items': [for (final i in items) i.toPayload()],
+      'deposit': ?deposit,
+      'deposit_paid_at': ?depositPaidAt,
+      'deposit_method': ?depositMethod,
+      'deposit_account_id': ?depositAccountId,
+      'deliver_on': ?deliverOn,
+      'note': ?note,
     });
     return (id: 'o1', code: 'DH-1043');
   }

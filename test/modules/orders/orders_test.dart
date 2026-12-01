@@ -26,6 +26,7 @@ class _OrdersApi extends OrdersApi {
   final List<OrderRow> rows;
   final payments = <Map<String, Object?>>[];
   final orderCalls = <Map<String, String?>>[];
+  final updates = <Map<String, Object?>>[];
 
   @override
   Future<Paged<OrderRow>> listOrders({
@@ -51,7 +52,23 @@ class _OrdersApi extends OrdersApi {
 
   @override
   Future<OrdersDue> ordersDue() async =>
-      (outstanding: 261500000.0, awaiting: 2);
+      (outstanding: 261500000.0, awaiting: 2, toDeliver: 3);
+
+  @override
+  Future<void> update(
+    String orderId, {
+    OrderStatus? status,
+    OrderSettlement? settlement,
+    DateTime? deliverOn,
+    bool clearDeliverOn = false,
+  }) async {
+    updates.add({
+      'order': orderId,
+      'status': ?status?.wire,
+      'settlement': ?settlement?.toJson(),
+      'deliver_on': ?deliverOn,
+    });
+  }
 
   @override
   Future<void> recordPayment(
@@ -203,19 +220,21 @@ void main() {
     expect(find.bySemanticsLabel('Cần thu 2'), findsOneWidget);
     expect(find.text('Còn phải thu'), findsOneWidget);
     expect(find.text('2 đơn'), findsOneWidget);
-    expect(find.text('261.500.000đ'), findsOneWidget);
+    expect(find.text('261.500.000 ₫'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cần giao 3'), findsOneWidget);
     // Đơn đã thu đủ không nằm trong "Cần thu".
     expect(find.text('Lê Thu Hà'), findsNothing);
 
     expect(find.text('Phạm Minh Đức'), findsOneWidget);
     // Dòng duy nhất của nhóm: tiền ở dòng = tổng đầu nhóm (lớp premium).
-    expect(find.text('203.500.000đ'), findsNWidgets(2));
-    expect(find.text('Thu một phần'), findsOneWidget);
+    expect(find.text('203.500.000 ₫'), findsNWidgets(2));
+    // Nhãn là bước đơn một trục (không còn chip thu ở dòng).
+    expect(find.text('Mới'), findsNWidgets(2));
     expect(find.text('TUẦN NÀY'), findsOneWidget);
     expect(find.text('TRƯỚC ĐÓ'), findsOneWidget);
     expect(api.orderCalls.last['status'], isNull);
 
-    await t.tap(find.text('Đang xử lý'));
+    await t.tap(find.text('Cần giao'));
     await t.pumpAndSettle();
     expect(api.orderCalls.last['status'], 'processing');
 
@@ -262,7 +281,7 @@ void main() {
     await t.tap(find.text('mở'));
     await t.pumpAndSettle();
 
-    expect(find.text('203.500.000đ'), findsOneWidget);
+    expect(find.text('203.500.000 ₫'), findsOneWidget);
     expect(find.text('Hôm nay, 12/11'), findsOneWidget);
     await t.tap(find.text('Tiền mặt'));
     await t.pumpAndSettle();
@@ -327,9 +346,9 @@ void main() {
   testWidgets('chi tiết đơn: sổ thu, chạm "còn …" mở Ghi thu', (t) async {
     await pumpDetail(t, {'orders.write'});
     expect(find.text('Đã thu'), findsWidgets);
-    expect(find.text('50.000.000đ'), findsOneWidget);
+    expect(find.text('50.000.000 ₫'), findsOneWidget);
     expect(find.text('05/11/2026 · Chuyển khoản · Cọc'), findsOneWidget);
-    expect(find.text('303.500.000đ'), findsOneWidget);
+    expect(find.text('303.500.000 ₫'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('order-due')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('pay-save')), findsOneWidget);

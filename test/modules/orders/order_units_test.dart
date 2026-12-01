@@ -112,7 +112,7 @@ void main() {
     );
     await t.pumpAndSettle();
 
-    expect(find.text('2/5 cây xong'), findsOneWidget);
+    expect(find.text('2/5 cây sẵn sàng'), findsOneWidget);
     expect(find.textContaining('203.500.000'), findsOneWidget);
     for (final label in [
       'Cần xem',
@@ -127,7 +127,7 @@ void main() {
     // ngay dưới, không còn thẻ tổng ở cuối màn.
     expect(find.text('Còn phải thu'), findsOneWidget);
     expect(find.text('Tổng đơn'), findsOneWidget);
-    expect(find.text('303.500.000đ'), findsOneWidget);
+    expect(find.text('303.500.000 ₫'), findsOneWidget);
     // Tên dòng = model; serial lên đầu dòng phụ.
     expect(find.text('YAMAHA BL71'), findsOneWidget);
     expect(find.text('1452098 · Nứt bảng cộng hưởng — Bảo'), findsOneWidget);

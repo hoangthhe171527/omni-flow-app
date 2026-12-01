@@ -180,7 +180,14 @@ void main() {
   ) async {
     await pump(t, _RemovalApi(), status: OrderStatus.delivered);
     expect(find.byKey(const ValueKey('order-unit-swipe-U3H')), findsNothing);
-    expect(find.text('DH-2611-014 · Đã giao'), findsOneWidget);
+    // Bước đơn ở dòng trạng thái đầu thân (artifact Bán hàng Đợt 2).
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('order-stage')),
+        matching: find.text('Đã giao'),
+      ),
+      findsOneWidget,
+    );
   });
 
   test(

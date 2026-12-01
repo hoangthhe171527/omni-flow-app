@@ -77,9 +77,9 @@ class OrdersListController
         .read(ordersApiProvider)
         .listOrders(
           search: q.isEmpty ? null : q,
-          status: arg.filter == OrderListFilter.processing
-              ? 'processing'
-              : null,
+          // Cần giao = mọi đơn Đã chốt (gồm Sẵn sàng giao): không gửi
+          // `split_ready` (API `withReadiness`).
+          status: arg.filter == OrderListFilter.deliver ? 'processing' : null,
           page: page,
           perPage: pageSize,
         );
@@ -163,6 +163,29 @@ final ordersDueProvider = FutureProvider.autoDispose<OrdersDue>((ref) async {
   ref.watch(inventoryRevisionProvider);
   return ref.watch(ordersApiProvider).ordersDue();
 });
+
+/// Sửa đơn (`PUT /orders/{id}`: trạng thái, huỷ + tiền đã thu, hẹn giao) rồi
+/// báo danh sách / chi tiết đơn / Kho đọc lại (Đã giao xuất kho, huỷ trả cây).
+Future<void> updateOrder(
+  WidgetRef ref,
+  String orderId, {
+  OrderStatus? status,
+  OrderSettlement? settlement,
+  DateTime? deliverOn,
+  bool clearDeliverOn = false,
+}) async {
+  await ref
+      .read(ordersApiProvider)
+      .update(
+        orderId,
+        status: status,
+        settlement: settlement,
+        deliverOn: deliverOn,
+        clearDeliverOn: clearDeliverOn,
+      );
+  bumpOrders(ref);
+  if (status != null) ref.read(inventoryRevisionProvider.notifier).state++;
+}
 
 /// Ghi một đợt thu cho đơn rồi báo danh sách / chi tiết đơn đọc lại.
 Future<void> recordOrderPayment(

@@ -13,14 +13,18 @@ import '../../tasks/domain/progress_level.dart';
 import '../../tasks/routes.dart';
 import '../../inventory/inventory.dart';
 import '../application/orders_providers.dart';
+import '../domain/order_list.dart';
 import '../domain/order_units.dart';
 import '../routes.dart';
+import 'widgets/cancel_order_sheet.dart';
+import 'widgets/order_ui.dart';
 import 'widgets/record_payment_sheet.dart';
 
-/// Chi tiết đơn theo cây (TNP_DON_HANG_THEO_CAY §6, bản mẫu 7LZPEX "App · Đơn
-/// hàng"): dòng "N/M cây xong" + vạch màu, cây gom theo trạng thái (nhóm lồng),
-/// mỗi cây hai dòng. Chạm cây có việc xưởng → màn việc (công đoạn, bình luận,
-/// báo vấn đề).
+/// Chi tiết đơn theo cây (TNP_DON_HANG_THEO_CAY §6; artifact Bán hàng Đợt 2 ›
+/// App › Chi tiết đơn): dòng trạng thái (bước đơn một trục + chip thu + hẹn
+/// giao), khối Còn phải thu + vạch cây, cây gom theo trạng thái, sổ thu, nhóm
+/// Đơn (Hẹn giao, Sale), "Huỷ đơn" đỏ cuối màn; nút đáy theo bước: Chốt đơn
+/// (Mới) → Đã giao (Đã chốt, xác nhận xuất kho). Mở lại đơn đã giao ở ⋯.
 class OrderUnitsPage extends ConsumerWidget {
   const OrderUnitsPage({super.key, required this.orderId});
   final String orderId;
@@ -29,7 +33,8 @@ class OrderUnitsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final res = ref.watch(orderUnitsProvider(orderId));
     final data = res.valueOrNull;
-    final bottom = ShellBarInset.coveredBottom(context);
+    // Đổi bước / huỷ / hẹn giao: quyền ghi đơn (như web `PERMS.ordersWrite`).
+    final canWrite = ref.watch(accessProvider).can('orders.write');
 
     final title = data == null
         ? 'Đơn hàng'
@@ -45,50 +50,87 @@ class OrderUnitsPage extends ConsumerWidget {
         ),
       ],
       _ when data == null => [const InvSkeleton(count: 4, height: 64)],
-      _ => _content(context, ref, data),
+      _ => _content(context, ref, data, canWrite: canWrite),
     };
+
+    final actions = data == null || !canWrite
+        ? null
+        : _OrderActions(context, ref, orderId, data);
+    final dock = actions?.dock();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: OmniAppBar(
         title: title,
-        // Tên khách + mã đơn dưới (spec phong cách iOS §3.4 Chi tiết đơn).
-        // + trạng thái đơn (Đã chốt / Đã giao / Hoàn tất…, API #184).
-        subtitle: data == null
-            ? null
-            : [
-                if (data.customerName.isNotEmpty) data.code,
-                data.status.label,
-              ].join(' · '),
+        // Tên khách + mã đơn dưới (spec phong cách iOS §3.4 Chi tiết đơn);
+        // bước đơn nằm ở dòng trạng thái đầu thân (artifact).
+        subtitle: data != null && data.customerName.isNotEmpty
+            ? data.code
+            : null,
         showAccount: false,
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.go(OrdersRoutes.listPath),
+        actions: [
+          if (actions != null && actions.hasMore)
+            Builder(
+              builder: (btn) => IconButton(
+                key: const ValueKey('order-more'),
+                tooltip: 'Thêm',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                onPressed: () => actions.openMore(btn),
+                icon: Icon(
+                  LucideIcons.ellipsis,
+                  size: OmniIconSize.md,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+        ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () => ref.refresh(orderUnitsProvider(orderId).future),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(16, 8, 16, bottom + 24),
-          children: [
-            for (var i = 0; i < body.length; i++) ...[
-              if (i > 0) const SizedBox(height: OmniGroupSection.gap),
-              body[i],
+      body: OmniDockLayer(
+        dock: dock,
+        body: RefreshIndicator(
+          onRefresh: () => ref.refresh(orderUnitsProvider(orderId).future),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              dock == null
+                  ? ShellBarInset.coveredBottom(context) + 24
+                  : OmniDockLayer.listBottom(context),
+            ),
+            children: [
+              for (var i = 0; i < body.length; i++) ...[
+                if (i > 0) const SizedBox(height: OmniGroupSection.gap),
+                body[i],
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  List<Widget> _content(BuildContext context, WidgetRef ref, OrderUnits d) {
+  List<Widget> _content(
+    BuildContext context,
+    WidgetRef ref,
+    OrderUnits d, {
+    required bool canWrite,
+  }) {
     final router = GoRouter.maybeOf(context);
     // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ thì không.
-    final canPay =
-        ref.watch(accessProvider).can('orders.write') && !d.cancelled;
+    final canPay = canWrite && !d.cancelled;
     // Gỡ một cây khỏi đơn (docs/kho-moi/03): ghi đơn + giữ hàng, đơn còn mở
     // (chưa giao, chưa huỷ — `OrderLifecycle::isOpen`); server chặn tiếp (thu
     // vượt…) bằng câu của nó.
     final canRemove =
         canPay && d.status.open && ref.watch(inventoryPermsProvider).reserve;
+    final actions = canWrite ? _OrderActions(context, ref, orderId, d) : null;
     Future<void> remove(OrderUnit u) async {
       final done = await confirmRemoveFromOrder(
         context,
@@ -111,6 +153,7 @@ class OrderUnitsPage extends ConsumerWidget {
     }
 
     return [
+      _StatusLine(data: d),
       _ProgressBlock(data: d, onPay: canPay && d.remaining > 0 ? pay : null),
       for (final (bucket, units) in d.groups)
         OmniGroupSection(
@@ -138,10 +181,11 @@ class OrderUnitsPage extends ConsumerWidget {
         OmniGroupSection(
           key: const ValueKey('order-payments'),
           title: 'Đã thu',
+          trailingTitle: d.paid > 0 ? _Sum(OrderUi.vnd(d.paid)) : null,
           children: [
             for (final p in d.payments)
               OmniGroupRow(
-                title: Formatters.vnd(p.amount),
+                title: OrderUi.vnd(p.amount),
                 subtitle: [
                   if (p.paidAt case final at?) Formatters.date(at),
                   p.method.label,
@@ -156,14 +200,279 @@ class OrderUnitsPage extends ConsumerWidget {
               ),
           ],
         ),
+      // Nhóm Đơn (artifact): hẹn giao chạm để đổi khi đơn còn chưa giao; sale.
+      OmniGroupSection(
+        key: const ValueKey('order-info'),
+        title: 'Đơn',
+        children: [
+          if (d.status.shipped && d.deliveredOn != null)
+            OmniGroupRow(
+              key: const ValueKey('order-delivered-on'),
+              title: 'Ngày giao',
+              value: OrderUi.dmy(d.deliveredOn!),
+            )
+          else if (!d.cancelled)
+            OmniGroupRow(
+              key: const ValueKey('order-deliver-on'),
+              title: 'Hẹn giao',
+              value: d.deliverOn == null
+                  ? (actions == null ? '—' : 'Chọn')
+                  : OrderUi.dmy(d.deliverOn!),
+              onTap: actions == null || d.status.shipped
+                  ? null
+                  : actions.pickDeliverOn,
+            ),
+          OmniGroupRow(
+            key: const ValueKey('order-owner'),
+            title: 'Sale',
+            value: d.ownerName ?? '—',
+          ),
+          // Tổng đơn chỉ đọc trên app (khối đầu "Tổng đơn"): Tổng = Σ dòng
+          // (API #179), sửa giá theo dòng làm trên web.
+        ],
+      ),
+      // Huỷ đơn: cuối màn, đỏ, mở hộp / sheet (artifact).
+      if (actions != null && d.status.open)
+        OmniGroupSection(
+          children: [
+            OmniGroupRow(
+              key: const ValueKey('order-cancel'),
+              title: 'Huỷ đơn',
+              destructive: true,
+              onTap: actions.cancel,
+            ),
+          ],
+        ),
     ];
   }
 }
 
+/// Các thao tác đổi bước của một đơn — dùng chung cho nút đáy, menu ⋯ và
+/// dòng "Huỷ đơn". Mọi lỗi (sai thứ tự, cây chưa giữ / chưa về → 422) hiện
+/// câu của server.
+class _OrderActions {
+  _OrderActions(this.context, this.ref, this.orderId, this.d);
+
+  final BuildContext context;
+  final WidgetRef ref;
+  final String orderId;
+  final OrderUnits d;
+
+  bool get hasMore => d.status.open || d.status.shipped;
+
+  Future<bool> _run(Future<void> Function() write, String done) async {
+    try {
+      await write();
+      if (context.mounted) InvUi.toast(context, done);
+      return true;
+    } catch (e) {
+      if (context.mounted) InvUi.toast(context, InvUi.error(e));
+      return false;
+    }
+  }
+
+  Future<void> confirm() => _run(
+    () => updateOrder(ref, orderId, status: OrderStatus.processing),
+    'Đã chốt đơn.',
+  );
+
+  Future<void> deliver() async {
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Giao đơn ${d.code}?',
+      message: [
+        'Xuất kho ${d.total} cây và hàng mới của đơn.',
+        'Đơn thành Đã giao; thu đủ thì tự Hoàn tất'
+            '${d.remaining > 0 ? ' (còn ${OrderUi.vnd(d.remaining)})' : ''}.',
+      ].join(' '),
+      confirmLabel: 'Đã giao · xuất kho',
+    );
+    if (!ok || !context.mounted) return;
+    await _run(
+      () => updateOrder(ref, orderId, status: OrderStatus.delivered),
+      'Đã giao — đã xuất kho.',
+    );
+  }
+
+  Future<void> reopen() async {
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Mở lại đơn ${d.code}?',
+      message:
+          'Huỷ phiếu xuất: cây về Đã giữ cho đơn, hàng mới về kho. '
+          'Đơn về Đã chốt.',
+      confirmLabel: 'Mở lại · trả hàng về kho',
+    );
+    if (!ok || !context.mounted) return;
+    await _run(
+      () => updateOrder(ref, orderId, status: OrderStatus.processing),
+      'Đơn đã về Đã chốt.',
+    );
+  }
+
+  /// Đơn chưa thu: hộp xác nhận một bước. Đã thu: sheet Hoàn / Giữ lại cọc.
+  Future<void> cancel() async {
+    if (d.paid <= 0) {
+      final ok = await showOmniConfirm(
+        context: context,
+        title: 'Huỷ đơn ${d.code}?',
+        message: d.total > 0
+            ? '${d.total} cây về Còn bán. Đơn huỷ không sửa được nữa.'
+            : 'Đơn huỷ không sửa được nữa.',
+        confirmLabel: 'Huỷ đơn',
+        cancelLabel: 'Không',
+        destructive: true,
+      );
+      if (!ok || !context.mounted) return;
+      await _run(
+        () => updateOrder(ref, orderId, status: OrderStatus.cancelled),
+        'Đã huỷ đơn ${d.code}.',
+      );
+      return;
+    }
+    final done = await openCancelOrderSheet(
+      context,
+      orderId: orderId,
+      order: d,
+    );
+    if (done && context.mounted) {
+      InvUi.toast(context, 'Đã huỷ đơn ${d.code}.');
+    }
+  }
+
+  Future<void> pickDeliverOn() async {
+    final today = ref.read(inventoryTodayProvider);
+    final picked = await pickOmniDate(
+      context: context,
+      initialDate: d.deliverOn ?? today,
+      firstDate: today.subtract(const Duration(days: 365)),
+      lastDate: today.add(const Duration(days: 365)),
+      helpText: 'Hẹn giao',
+    );
+    if (picked == null || !context.mounted) return;
+    await _run(
+      () => updateOrder(ref, orderId, deliverOn: picked),
+      'Đã hẹn giao ${OrderUi.dmy(picked)}.',
+    );
+  }
+
+  /// Nút chính ghim đáy theo bước: Mới → Chốt đơn; Đã chốt → Đã giao.
+  OmniBottomDock? dock() {
+    final (String label, Future<void> Function() onTap, String key)? a =
+        switch (d.status) {
+          OrderStatus.newOrder => ('Chốt đơn', confirm, 'order-confirm'),
+          OrderStatus.processing => ('Đã giao', deliver, 'order-deliver'),
+          _ => null,
+        };
+    if (a == null) return null;
+    return OmniBottomDock(
+      key: const ValueKey('order-dock'),
+      action: OmniTintedButtons(
+        child: FilledButton(
+          key: ValueKey(a.$3),
+          onPressed: a.$2,
+          child: Text(a.$1),
+        ),
+      ),
+    );
+  }
+
+  Future<void> openMore(BuildContext btn) async {
+    final box = btn.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final pick = await showOmniAnchoredMenu<String>(
+      context: context,
+      anchor: anchor,
+      menuKey: const ValueKey('order-more-menu'),
+      semanticsLabel: 'Thêm',
+      builder: (menu) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (d.status.shipped)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('order-reopen'),
+              icon: LucideIcons.rotateCcw,
+              label: 'Mở lại đơn',
+              onTap: () => Navigator.of(menu).pop('reopen'),
+            ),
+          if (d.status.open)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('order-more-cancel'),
+              icon: LucideIcons.x,
+              label: 'Huỷ đơn',
+              destructive: true,
+              onTap: () => Navigator.of(menu).pop('cancel'),
+            ),
+        ],
+      ),
+    );
+    if (!context.mounted) return;
+    switch (pick) {
+      case 'reopen':
+        await reopen();
+      case 'cancel':
+        await cancel();
+    }
+  }
+}
+
+/// Dòng trạng thái đầu thân (artifact): bước đơn · chip thu · hẹn / ngày giao;
+/// đơn huỷ có giữ cọc ghi số tiền giữ lại.
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({required this.data});
+  final OrderUnits data;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = data;
+    final scheme = Theme.of(context).colorScheme;
+    final String? note = d.cancelled
+        ? (d.kept > 0 ? 'giữ cọc ${OrderUi.vnd(d.kept)}' : null)
+        : d.status.shipped
+        ? (d.deliveredOn == null ? null : 'giao ${OrderUi.dmy(d.deliveredOn!)}')
+        : (d.deliverOn == null ? null : 'hẹn ${OrderUi.dmy(d.deliverOn!)}');
+    return Wrap(
+      key: const ValueKey('order-status-line'),
+      spacing: 6,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        OrderUi.stageLabel(d.stage, key: const ValueKey('order-stage')),
+        if (!d.cancelled && d.value > 0)
+          OrderUi.payLabel(d.payStatus, key: const ValueKey('order-pay')),
+        if (note != null)
+          Text(
+            note,
+            style: OmniType.caption.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Sum extends StatelessWidget {
+  const _Sum(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: OmniType.overline.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      fontFeatures: OmniType.tabular,
+    ),
+  );
+}
+
 /// Khối đầu (spec phong cách iOS §3.4 Chi tiết đơn): Còn phải thu là số chính,
-/// "N/M cây xong" cùng hàng nhãn, vạch gộp (đã giao, sẵn sàng, có vấn đề, ở
-/// xưởng, chưa vào — theo số cây), Tổng đơn · Đã thu ngay dưới. Chạm khối mở
-/// Ghi thu (tiền chạm để sửa).
+/// "x/y cây sẵn sàng" cùng hàng nhãn, vạch gộp (đã giao, sẵn sàng, có vấn đề,
+/// ở xưởng, chưa vào — theo số cây), Tổng đơn · Đã thu ngay dưới. Chạm khối
+/// mở Ghi thu (tiền chạm để sửa).
 class _ProgressBlock extends StatelessWidget {
   const _ProgressBlock({required this.data, this.onPay});
   final OrderUnits data;
@@ -196,17 +505,21 @@ class _ProgressBlock extends StatelessWidget {
     ].join(', ');
     final progress = data.total == 0
         ? 'Chưa có cây nào'
-        : '${data.done}/${data.total} cây xong';
+        : data.status.shipped
+        ? '${data.total} cây đã giao'
+        : '${data.done}/${data.total} cây sẵn sàng';
     final hasMoney = data.value > 0;
-    final due = data.remaining > 0;
+    final due = data.remaining > 0 && !data.cancelled;
     final label = !hasMoney
         ? 'Tiến độ'
         : due
         ? 'Còn phải thu'
+        : data.cancelled
+        ? 'Tổng đơn'
         : 'Đã thu đủ';
     final amount = !hasMoney
         ? progress
-        : Formatters.vnd(due ? data.remaining : data.value);
+        : OrderUi.vnd(due ? data.remaining : data.value);
 
     return OmniTotalCard(
       key: ValueKey(onPay == null ? 'order-progress' : 'order-due'),
@@ -217,8 +530,8 @@ class _ProgressBlock extends StatelessWidget {
       semanticsLabel: onPay == null ? null : '$label $amount, ghi thu',
       stats: [
         if (hasMoney) ...[
-          OmniTotalStat(value: Formatters.vnd(data.value), label: 'Tổng đơn'),
-          OmniTotalStat(value: Formatters.vnd(data.paid), label: 'Đã thu'),
+          OmniTotalStat(value: OrderUi.vnd(data.value), label: 'Tổng đơn'),
+          OmniTotalStat(value: OrderUi.vnd(data.paid), label: 'Đã thu'),
         ],
       ],
       child: data.total == 0
@@ -301,6 +614,7 @@ class _UnitRow extends StatelessWidget {
     final row = OmniMoneyRow(
       key: ValueKey('order-unit-${u.id}'),
       title: u.label.isEmpty ? '—' : u.label,
+      amount: u.price == null ? null : OrderUi.vnd(u.price),
       subtitle: sub.isEmpty ? null : Text(sub.join(' · ')),
       status: status,
       // Cây có vấn đề: dấu ! đỏ đầu dòng, lời báo ở dòng phụ.

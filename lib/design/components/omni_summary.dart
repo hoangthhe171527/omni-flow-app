@@ -268,9 +268,19 @@ class OmniMoneyRow extends StatelessWidget {
     this.selected = false,
     this.semanticsLabel,
     this.amountColor,
+    this.struck = false,
+    this.subtitleMaxLines = 1,
   });
 
   final String title;
+
+  /// Số dòng tối đa của dòng phụ — 2 khi dòng phụ mang ngày / số không được
+  /// cắt (vd "mã · cây · hẹn 05/12" cạnh nhãn trạng thái).
+  final int subtitleMaxLines;
+
+  /// Dòng đã huỷ (đơn huỷ): tên + số gạch ngang, màu phụ — vẫn đọc được,
+  /// không tính vào tổng nhóm.
+  final bool struck;
 
   /// Số tiền bên phải tên. `null` thì [status] lên hàng tên.
   final String? amount;
@@ -294,7 +304,10 @@ class OmniMoneyRow extends StatelessWidget {
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       // `row-title` 15/600.
-      style: OmniType.listTitle.copyWith(color: scheme.onSurface),
+      style: OmniType.listTitle.copyWith(
+        color: struck ? scheme.onSurfaceVariant : scheme.onSurface,
+        decoration: struck ? TextDecoration.lineThrough : null,
+      ),
     );
     final top = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,7 +323,10 @@ class OmniMoneyRow extends StatelessWidget {
             // `row-money` 15/600 — không cắt, không thu nhỏ.
             style: OmniType.money.copyWith(
               height: 1.4,
-              color: amountColor ?? scheme.onSurface,
+              color: struck
+                  ? scheme.onSurfaceVariant
+                  : amountColor ?? scheme.onSurface,
+              decoration: struck ? TextDecoration.lineThrough : null,
             ),
           ),
         ] else if (status case final s?) ...[
@@ -337,7 +353,7 @@ class OmniMoneyRow extends StatelessWidget {
                     color: scheme.onSurfaceVariant,
                     fontFeatures: OmniType.tabular,
                   ),
-                  maxLines: 1,
+                  maxLines: subtitleMaxLines,
                   overflow: TextOverflow.ellipsis,
                   child: subtitle ?? const SizedBox.shrink(),
                 ),

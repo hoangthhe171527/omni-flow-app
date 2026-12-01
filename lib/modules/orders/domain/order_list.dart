@@ -50,6 +50,52 @@ enum OrderStatus {
   bool get open => !shipped && this != cancelled;
 }
 
+/// Bước hiển thị của đơn trên app (artifact Bán hàng, Đợt 2): như
+/// [OrderStatus] + "Sẵn sàng giao" — trạng thái SUY (đơn Đã chốt có đủ cây
+/// xong, `units_progress.ready` của API), không lưu, không bao giờ gửi lên.
+enum OrderStage {
+  newOrder('Mới'),
+  confirmed('Đã chốt'),
+  ready('Sẵn sàng giao'),
+  delivered('Đã giao'),
+  completed('Hoàn tất'),
+  cancelled('Đã huỷ');
+
+  const OrderStage(this.label);
+  final String label;
+
+  static OrderStage of(OrderStatus s, {required bool ready}) => switch (s) {
+    OrderStatus.newOrder => newOrder,
+    OrderStatus.processing => ready ? OrderStage.ready : confirmed,
+    OrderStatus.delivered => delivered,
+    OrderStatus.completed => completed,
+    OrderStatus.cancelled => cancelled,
+  };
+}
+
+/// Tiến độ cây của đơn (`units_progress` khi gọi danh sách `with_units=1`).
+typedef OrderUnitsProgress = ({int total, int done, bool ready});
+
+OrderUnitsProgress? _unitsProgress(Object? raw) {
+  if (raw is! Map) return null;
+  final j = raw.cast<String, dynamic>();
+  return (
+    total: j.intOr('total'),
+    done: j.intOr('done'),
+    ready: j['ready'] == true,
+  );
+}
+
+/// Số tiền giữ lại khi huỷ đơn đã thu (`cancel_settlement.kept`, câu 28/29).
+double _kept(Object? raw) {
+  if (raw is! Map) return 0;
+  final v = raw['kept'];
+  return v is num ? v.toDouble() : 0;
+}
+
+DateTime? _ymd(Object? raw) =>
+    raw is String && raw.isNotEmpty ? DateTime.tryParse(raw) : null;
+
 /// Hình thức thu (`ORDER_PAYMENT_METHODS` của web).
 enum PaymentMethod {
   cash('cash', 'Tiền mặt'),
@@ -79,6 +125,10 @@ class OrderRow {
     this.status = OrderStatus.newOrder,
     this.payStatus = OrderPayStatus.unpaid,
     this.createdAt,
+    this.deliverOn,
+    this.deliveredOn,
+    this.units,
+    this.kept = 0,
   });
 
   factory OrderRow.fromJson(Map<String, dynamic> j) => OrderRow(
@@ -91,6 +141,10 @@ class OrderRow {
     status: OrderStatus.parse(j['status']),
     payStatus: OrderPayStatus.parse(j['pay_status']),
     createdAt: DateUtilsX.parse(j['closed_at'] ?? j['created_at']),
+    deliverOn: _ymd(j['deliver_on']),
+    deliveredOn: _ymd(j['delivered_on']),
+    units: _unitsProgress(j['units_progress']),
+    kept: _kept(j['cancel_settlement']),
   );
 
   final String id;
@@ -103,8 +157,20 @@ class OrderRow {
   final OrderPayStatus payStatus;
   final DateTime? createdAt;
 
+  /// Hẹn giao / ngày đã giao (`Y-m-d`, câu 15).
+  final DateTime? deliverOn;
+  final DateTime? deliveredOn;
+
+  /// null = API không gửi (thiếu `with_units`).
+  final OrderUnitsProgress? units;
+
+  /// Tiền giữ lại khi huỷ (cọc khách bỏ), 0 = không giữ.
+  final double kept;
+
   bool get cancelled => status == OrderStatus.cancelled;
   double get remaining => cancelled || paid >= value ? 0 : value - paid;
+
+  OrderStage get stage => OrderStage.of(status, ready: units?.ready ?? false);
 }
 
 /// Một đợt thu trong sổ thu của đơn (`payments[]`).
@@ -132,8 +198,64 @@ class OrderPayment {
   final String? note;
 }
 
-/// Lọc danh sách đơn (bản mẫu NWUQNP): Cần thu (mặc định), Đang xử lý, Tất cả.
-enum OrderListFilter { due, processing, all }
+/// Thanh chọn danh sách đơn (câu 30, chốt 01/12/2026): Cần thu (mặc định) ·
+/// Cần giao (Đã chốt + Sẵn sàng giao = `status=processing`) · Tất cả.
+enum OrderListFilter {
+  due('Cần thu'),
+  deliver('Cần giao'),
+  all('Tất cả');
 
-/// Dòng tổng của danh sách: `GET /orders/summary`.
-typedef OrdersDue = ({double outstanding, int awaiting});
+  const OrderListFilter(this.label);
+  final String label;
+}
+
+/// Dòng tổng của danh sách: `GET /orders/summary` — còn phải thu, số đơn chờ
+/// thu, số đơn cần giao (`by_status.processing`).
+typedef OrdersDue = ({double outstanding, int awaiting, int toDeliver});
+
+/// Cách xử lý tiền đã thu khi huỷ đơn (câu 14, 28, 29): Hoàn (phiếu chi, hoàn
+/// được một phần — phần còn lại server tự ghi giữ lại) hoặc Giữ lại cọc.
+enum SettlementAction {
+  refund('refund', 'Hoàn tiền'),
+  keep('keep', 'Giữ lại cọc');
+
+  const SettlementAction(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// Khối `settlement` của `PUT /orders/{id}` khi huỷ đơn đã thu (API #178).
+class OrderSettlement {
+  const OrderSettlement({
+    required this.action,
+    required this.date,
+    this.amount,
+    this.accountId,
+    this.note,
+  });
+
+  final SettlementAction action;
+  final DateTime date;
+
+  /// Số hoàn (chỉ khi Hoàn).
+  final int? amount;
+
+  /// Tài khoản chi tiền hoàn (chỉ khi Hoàn).
+  final String? accountId;
+  final String? note;
+
+  Map<String, Object?> toJson() => {
+    'action': action.wire,
+    if (action == SettlementAction.refund) ...{
+      'amount': ?amount,
+      'money_account_id': ?accountId,
+    },
+    'date': _isoDay(date),
+    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+  };
+
+  static String _isoDay(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+}

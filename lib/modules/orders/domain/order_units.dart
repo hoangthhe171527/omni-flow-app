@@ -144,6 +144,11 @@ class OrderUnits {
     this.paid = 0,
     this.payments = const [],
     this.status = OrderStatus.newOrder,
+    this.payStatus = OrderPayStatus.unpaid,
+    this.deliverOn,
+    this.deliveredOn,
+    this.ownerName,
+    this.kept = 0,
   });
 
   final String code;
@@ -158,7 +163,26 @@ class OrderUnits {
   /// Trạng thái đơn một trục (Mới → Đã chốt → Đã giao → Hoàn tất | Đã huỷ).
   final OrderStatus status;
 
+  /// Trục thu riêng (`pay_status`): Chưa thu / Thu một phần / Đã thu đủ.
+  final OrderPayStatus payStatus;
+
+  /// Hẹn giao / ngày đã giao (câu 15).
+  final DateTime? deliverOn;
+  final DateTime? deliveredOn;
+
+  /// Sale phụ trách (`owner_name`).
+  final String? ownerName;
+
+  /// Tiền giữ lại khi huỷ (`cancel_settlement.kept`).
+  final double kept;
+
   bool get cancelled => status == OrderStatus.cancelled;
+
+  /// Sẵn sàng giao (suy, như web): Đã chốt + mọi cây đã xong.
+  bool get ready =>
+      status == OrderStatus.processing && total > 0 && done >= total;
+
+  OrderStage get stage => OrderStage.of(status, ready: ready);
 
   int get total => units.length;
 

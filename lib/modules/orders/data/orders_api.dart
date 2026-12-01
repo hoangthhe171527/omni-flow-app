@@ -37,16 +37,30 @@ class OrdersApi {
       value: o.dbl('value') ?? 0,
       paid: o.dbl('paid') ?? 0,
       status: OrderStatus.parse(o['status']),
+      payStatus: OrderPayStatus.parse(o['pay_status']),
       payments: o.mapList('payments').map(OrderPayment.fromJson).toList(),
       units: data.mapList('units').map(OrderUnit.fromJson).toList(),
+      deliverOn: _ymd(o['deliver_on']),
+      deliveredOn: _ymd(o['delivered_on']),
+      ownerName: o.str('owner_name'),
+      kept: switch (o['cancel_settlement']) {
+        {'kept': final num k} => k.toDouble(),
+        _ => 0,
+      },
     );
   }
+
+  static DateTime? _ymd(Object? raw) =>
+      raw is String && raw.isNotEmpty ? DateTime.tryParse(raw) : null;
 
   /// Danh sách đơn (`GET /orders`), mới nhất trước. API lọc mỗi khoá một giá
   /// trị nên "Cần thu" (chưa thu + thu một phần) lọc ở app trên trang này.
   /// Một TRANG đơn (`GET /orders`, mới nhất trước; server cắt `per_page`
   /// ở 100). Trước 27/11/2026 app chỉ gọi trang đầu 100 đơn và không tải
   /// thêm: đơn thứ 101 trở đi không bao giờ hiện ở "Tất cả".
+  ///
+  /// `with_units=1` (câu 15): mỗi đơn kèm `units_progress` — số cây x/y và
+  /// "Sẵn sàng giao" (suy) cho dòng danh sách.
   Future<Paged<OrderRow>> listOrders({
     String? search,
     String? status,
@@ -60,6 +74,7 @@ class OrdersApi {
         'status': status,
         'page': page,
         'per_page': perPage,
+        'with_units': 1,
       },
     );
     final items = res.list.map(OrderRow.fromJson).toList();
@@ -85,6 +100,35 @@ class OrdersApi {
           s.dbl('outstanding') ??
           ((s.dbl('total_value') ?? 0) - (s.dbl('total_paid') ?? 0)),
       awaiting: s.intOr('awaiting_payment'),
+      // Cần giao = Đã chốt (gồm Sẵn sàng giao — không gửi `split_ready`).
+      toDeliver: switch (s['by_status']) {
+        {'processing': final num n} => n.toInt(),
+        _ => s.intOr('processing'),
+      },
+    );
+  }
+
+  /// Sửa đơn: `PUT /orders/{id}` — đổi trạng thái (Chốt, Đã giao, Mở lại,
+  /// Huỷ + [settlement]) hoặc hẹn giao. App chỉ gửi trạng thái trong
+  /// `OrderStatus.wire` (không bao giờ `awaiting` / `partial`); sai thứ tự,
+  /// cây chưa giữ / chưa về → 422 mang câu của server.
+  Future<void> update(
+    String orderId, {
+    OrderStatus? status,
+    OrderSettlement? settlement,
+    DateTime? deliverOn,
+    bool clearDeliverOn = false,
+  }) async {
+    await _api.put(
+      '/orders/${_e(orderId)}',
+      body: {
+        'status': ?status?.wire,
+        if (settlement != null) 'settlement': settlement.toJson(),
+        if (deliverOn != null)
+          'deliver_on': InventoryFormat.isoDay(deliverOn)
+        else if (clearDeliverOn)
+          'deliver_on': null,
+      },
     );
   }
 

@@ -4,17 +4,19 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/search/omni_fold.dart';
-import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/inventory.dart';
 import '../application/orders_providers.dart';
 import '../domain/order_list.dart';
 import '../routes.dart';
+import 'widgets/order_ui.dart';
 
-/// Danh sách đơn (bản mẫu NWUQNP "Danh sách đơn"): ô tìm, lọc Cần thu / Đang
-/// xử lý / Tất cả, dòng "Còn phải thu — số", đơn gom theo thời gian, nút +
-/// tạo đơn (chọn đàn → tấm Bán).
+/// Danh sách đơn (bản mẫu NWUQNP "Danh sách đơn"; artifact Bán hàng Đợt 2 ›
+/// App): ô tìm, thanh chọn Cần thu · Cần giao · Tất cả (câu 30), dòng "Còn
+/// phải thu — số", đơn gom theo thời gian, nút + tạo đơn (chọn đàn → tấm Bán).
+/// Mỗi dòng MỘT số: còn phải thu; thu đủ rồi thì tổng đơn + "Đã thu đủ". Nhãn
+/// là bước đơn một trục; đơn huỷ gạch ngang, không cộng vào tổng nhóm.
 class OrdersPage extends ConsumerStatefulWidget {
   const OrdersPage({super.key});
 
@@ -58,10 +60,10 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     final List<Widget> list = [
       SliverToBoxAdapter(
         child: OmniSegmented(
-          labels: const ['Cần thu', 'Đang xử lý', 'Tất cả'],
+          labels: [for (final f in OrderListFilter.values) f.label],
           counts: [
             if (due == null || due.awaiting == 0) null else due.awaiting,
-            null,
+            if (due == null || due.toDeliver == 0) null else due.toDeliver,
             null,
           ],
           index: OrderListFilter.values.indexOf(_filter),
@@ -75,7 +77,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
             key: const ValueKey('orders-due'),
             label: 'Còn phải thu',
             trailingLabel: due.awaiting > 0 ? '${due.awaiting} đơn' : null,
-            amount: Formatters.vnd(due.outstanding),
+            amount: OrderUi.vnd(due.outstanding),
             // Lớp premium (duyệt 25/11): vòng tỉ lệ cạnh số — thu một phần /
             // chưa thu, màu khớp nhãn trạng thái của dòng, không chú thích.
             aside: _filter == OrderListFilter.due && rows != null
@@ -129,10 +131,13 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
                 title: title,
                 // Tổng tiền đầu nhóm (lớp premium): liếc là biết nhóm bao nhiêu.
                 trailingTitle: _GroupSum(
-                  Formatters.vnd(
+                  OrderUi.vnd(
                     group.fold<double>(
                       0,
-                      (s, o) => s + (o.remaining > 0 ? o.remaining : o.value),
+                      // Đơn huỷ không cộng (artifact: "Huỷ gạch, không cộng nhóm").
+                      (s, o) => o.cancelled
+                          ? s
+                          : s + (o.remaining > 0 ? o.remaining : o.value),
                     ),
                   ),
                 ),
@@ -158,7 +163,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
       id: o.id,
       title: o.customerName.isEmpty ? o.code : o.customerName,
       subtitle: [o.code, o.product].where((s) => s.isNotEmpty).join(' · '),
-      trailing: Formatters.vnd(o.value),
+      trailing: OrderUi.vnd(o.value),
       icon: LucideIcons.receipt,
       value: o,
       wordStart: true,
@@ -350,7 +355,7 @@ class _DueRing extends StatelessWidget {
         (unpaid, OmniTone.warning.of(context).$1),
       ],
       semanticsLabel:
-          'Thu một phần ${Formatters.vnd(partial)}, chưa thu ${Formatters.vnd(unpaid)}',
+          'Thu một phần ${OrderUi.vnd(partial)}, chưa thu ${OrderUi.vnd(unpaid)}',
     );
   }
 }
@@ -373,12 +378,34 @@ class _OrderRowTile extends StatelessWidget {
   const _OrderRowTile({required this.order});
   final OrderRow order;
 
-  /// "5 cây: KAWAI BL-71, …" → "5 cây". Tên hàng tự do (đơn cũ) giữ nguyên.
+  /// "5 cây: KAWAI BL-71, …" → "5 cây"; "2 dòng: Lên dây đàn, …" → "2 dòng".
+  /// Tên hàng tự do (đơn cũ) giữ nguyên.
   static String? _unitCount(String product) {
     final p = product.trim();
     if (p.isEmpty) return null;
-    final m = RegExp(r'^(\d+ cây)\b').firstMatch(p);
+    final m = RegExp(r'^(\d+ (?:cây|dòng))\b').firstMatch(p);
     return m?.group(1) ?? p;
+  }
+
+  /// Dòng phụ (artifact): "mã · n cây" (chưa xong hết: "x/y cây") · "hẹn
+  /// dd/MM" / "giao dd/MM"; đơn huỷ: "mã · giữ cọc X ₫".
+  static String subtitleOf(OrderRow o) {
+    if (o.cancelled) {
+      return [
+        o.code,
+        if (o.kept > 0) 'giữ cọc ${OrderUi.vnd(o.kept)}',
+      ].join(' · ');
+    }
+    final u = o.units;
+    final String? units = u == null || u.total == 0
+        ? _unitCount(o.product)
+        : o.status.shipped || u.done >= u.total
+        ? '${u.total} cây'
+        : '${u.done}/${u.total} cây';
+    final String? when = o.status.shipped
+        ? (o.deliveredOn == null ? null : 'giao ${OrderUi.dm(o.deliveredOn!)}')
+        : (o.deliverOn == null ? null : 'hẹn ${OrderUi.dm(o.deliverOn!)}');
+    return [o.code, ?units, ?when].join(' · ');
   }
 
   @override
@@ -386,25 +413,27 @@ class _OrderRowTile extends StatelessWidget {
     final o = order;
     final router = GoRouter.maybeOf(context);
     final money = o.remaining > 0 ? o.remaining : o.value;
-    final (label, tone) = o.cancelled
-        ? (o.status.label, OmniTone.neutral)
-        // Hoàn tất = đã giao + thu đủ (server tự suy, API #184).
-        : o.status == OrderStatus.completed
-        ? (o.status.label, OmniTone.success)
-        : switch (o.payStatus) {
-            OrderPayStatus.unpaid => (o.payStatus.label, OmniTone.warning),
-            // Còn tiền phải thu → vàng như "Chưa thu" (duyệt 26/11/2026).
-            OrderPayStatus.partial => (o.payStatus.label, OmniTone.warning),
-            OrderPayStatus.paid => (o.payStatus.label, OmniTone.success),
-          };
+    // Hoàn tất (đã giao + thu đủ, server tự suy): tổng + "Đã thu đủ" xanh lá,
+    // không nhãn bước. Còn lại: nhãn bước đơn một trục.
+    final Widget status = o.status == OrderStatus.completed
+        ? Text(
+            OrderPayStatus.paid.label,
+            style: OmniType.caption.copyWith(
+              fontWeight: FontWeight.w600,
+              color: OmniTone.success.of(context).$1,
+            ),
+          )
+        : OrderUi.stageLabel(o.stage);
 
     return OmniMoneyRow(
       key: ValueKey('order-row-${o.id}'),
       title: o.customerName.isEmpty ? o.code : o.customerName,
-      amount: Formatters.vnd(money),
-      // Dòng phụ chỉ "mã · n cây" (spec §3.1): danh sách model ở màn chi tiết.
-      subtitle: Text([o.code, ?_unitCount(o.product)].join(' · ')),
-      status: OmniStatusLabel(label: label, tone: tone),
+      amount: OrderUi.vnd(money),
+      struck: o.cancelled,
+      // Không cắt ngày hẹn / số cây (Chuẩn Mobile UI): mã dài thì xuống dòng.
+      subtitleMaxLines: 2,
+      subtitle: Text(subtitleOf(o)),
+      status: status,
       onTap: router == null
           ? null
           : () => router.pushNamed(
