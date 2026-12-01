@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../platform/omni_performance.dart';
 import '../tokens/omni_colors.dart';
-import 'omni_top_bar.dart' show OmniSearchRecede;
+import 'omni_search.dart' show OmniSearchShift;
 
 /// Lớp nổi của điều hướng: "kính phẳng" (bớt kính mờ, duyệt 26/11/2026 —
 /// `docs/superpowers/specs/phong-cach-ios/bot-kinh-mo.html`).
@@ -187,12 +187,12 @@ class OmniTopBarOverlap extends InheritedWidget {
   const OmniTopBarOverlap._({required this.inset, required super.child});
 
   /// Bọc thân màn; đọc chiều cao từ đệm trên mà Scaffold đã cộng thanh trên.
-  /// Bọc luôn [OmniSearchRecede]: mọi màn có thân chạy dưới thanh trên đều
-  /// lùi lại khi ô tìm đang mở (thanh tìm kiểu Biến hình, duyệt 26/11/2026).
+  /// Bọc luôn [OmniSearchShift]: màn lọc tại chỗ có thân đi lên cùng ô tìm
+  /// khi ô trượt lên đỉnh (thanh tìm chung, duyệt 01/12/2026).
   static Widget wrap({required Widget child}) => Builder(
     builder: (context) => OmniTopBarOverlap._(
       inset: MediaQuery.paddingOf(context).top,
-      child: OmniSearchRecede(child: child),
+      child: OmniSearchShift(child: child),
     ),
   );
 

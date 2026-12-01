@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../team/application/team_providers.dart';
+import '../../../../core/search/omni_fold.dart';
 
 /// Chọn người phụ trách khách. Trả về `null` khi đóng mà không đổi gì;
 /// `(id: null, name: null)` là "Bỏ gán".
@@ -61,13 +62,13 @@ class _OwnerPickerSheetState extends ConsumerState<_OwnerPickerSheet> {
         OmniSearchBottom(
           hint: 'Tìm người',
           debounce: Duration.zero,
-          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+          onChanged: (v) => setState(() => _query = v),
         ),
         members.when(
           data: (all) {
             final shown = [
               for (final m in all)
-                if (_query.isEmpty || m.name.toLowerCase().contains(_query)) m,
+                if (omniMatches(m.name, _query)) m,
             ];
             return OmniGroupSection(
               dividerIndent: 62,

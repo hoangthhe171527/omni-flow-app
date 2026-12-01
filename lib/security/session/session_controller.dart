@@ -277,6 +277,7 @@ class SessionController extends Notifier<Session> {
       StorageKeys.threadOutbox,
       '${StorageKeys.subtaskOutbox}.',
       '${StorageKeys.sheetDraft}.',
+      '${StorageKeys.searchRecent}.',
     ]);
     ref.read(activeTenantIdProvider.notifier).state = null;
     // Detach the identity too. A shared demo phone would otherwise keep

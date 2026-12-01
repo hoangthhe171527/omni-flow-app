@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../team/team.dart';
+import '../../../../core/search/omni_fold.dart';
 
 /// Chọn ai làm một công việc, ngay trên điện thoại.
 ///
@@ -189,7 +190,7 @@ class _AssignTaskSheetState extends ConsumerState<_AssignTaskSheet> {
               allowed.contains(m.userId) ||
               _initial.contains(m.userId),
         )
-        .where((m) => needle.isEmpty || m.name.toLowerCase().contains(needle))
+        .where((m) => omniMatches(m.name, needle))
         .toList();
   }
 }

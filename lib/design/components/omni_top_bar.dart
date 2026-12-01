@@ -14,7 +14,7 @@ import '../tokens/tokens.dart';
 import 'brand_anchor.dart';
 import 'omni_app_bar.dart';
 import 'omni_brand.dart';
-import 'omni_inputs.dart';
+import 'omni_search.dart';
 import 'omni_pills.dart';
 
 /// Chỗ cắm cho phần của [OmniTopBar] thuộc về `modules/`: số thông báo chưa đọc
@@ -69,9 +69,11 @@ class OmniTopBarLeading extends InheritedWidget {
 /// của màn → chuông → tài khoản), ô tìm của màn ([bottom]) đặt trên một viên
 /// kính bên dưới.
 ///
-/// Chạm ô tìm: thân màn mờ hẳn, thanh tab trượt ẩn ([searchModeProvider]),
-/// hiện "Huỷ". Gõ chữ là lớp mờ tan để thấy kết quả lọc; "Huỷ" xoá chữ (qua
-/// đúng `onChanged` của ô, nên bộ lọc của màn cũng về trống) rồi thoát.
+/// Chạm ô tìm (thanh tìm chung kiểu Messenger, duyệt 01/12/2026): "Huỷ" hiện
+/// bên phải, thanh tab trượt ẩn ([searchModeProvider]). Màn bọc
+/// [OmniSearchScreen] thì thêm: tiêu đề lớn mờ + lên 10, ô trượt lên đỉnh, lớp
+/// tìm hiện. "Huỷ" xoá chữ (qua đúng `onChanged` của ô, nên bộ lọc của màn
+/// cũng về trống), hạ bàn phím rồi thoát.
 class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
   const OmniTopBar({
     super.key,
@@ -142,23 +144,27 @@ class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
 /// kể cả bài kiểm một màn lẻ không có ProviderScope. Riverpod chỉ được chạm
 /// khi thật sự cần — số chuông (chỉ khi app đã cắm [OmniTopBarSlot]) và cờ
 /// chế độ tìm (chỉ khi ô tìm có focus).
-class _OmniTopBarState extends State<OmniTopBar> {
-  final _portal = OverlayPortalController();
+class _OmniTopBarState extends State<OmniTopBar>
+    with SingleTickerProviderStateMixin {
   final _barKey = GlobalKey(debugLabel: 'OmniTopBar');
   StateController<bool>? _mode;
   EditableTextState? _field;
-  bool _focused = false;
   bool _hasQuery = false;
 
-  /// Thanh này đang bật [OmniSearchRecede] (focus mà chưa gõ).
-  bool _receding = false;
+  /// Đang ở chế độ tìm: vào khi ô có focus; ra khi bấm "Huỷ", nút quay lại,
+  /// hoặc chạm ra ngoài lúc ô còn trống. Hạ bàn phím (kéo kết quả, mở một
+  /// mục) KHÔNG thoát — quay lại vẫn còn chữ và kết quả.
+  bool _active = false;
 
-  void _syncRecede() {
-    final on = _focused && !_hasQuery;
-    if (on == _receding) return;
-    _receding = on;
-    OmniSearchRecede._active.value = on;
-  }
+  /// Nhịp vào / ra của chế độ tìm (0 → 1), xem [OmniSearchMotion].
+  late final AnimationController _search = AnimationController(
+    vsync: this,
+    duration: OmniSearchMotion.enter,
+    reverseDuration: OmniSearchMotion.exit,
+  );
+
+  /// Màn bọc [OmniSearchScreen] (nếu có): nhận vào / ra, chữ đang gõ.
+  OmniSearchHost? _host;
 
   /// Nội dung đã cuộn vào dưới thanh → thanh hiện nền kính phẳng (chuẩn iOS,
   /// gói Viomni: "thanh trên khi đã cuộn"). Đầu trang: trong suốt.
@@ -173,6 +179,18 @@ class _OmniTopBarState extends State<OmniTopBar> {
       _scrollObserver?.removeListener(_onScroll);
       _scrollObserver = observer?..addListener(_onScroll);
     }
+    final host = widget.searchBottom && widget.bottom != null
+        ? OmniSearchHost.maybeOf(context)
+        : null;
+    if (host != _host) {
+      _host?.bindBar(null, restBottom: 0);
+      _host = host;
+    }
+    // Giảm chuyển động: không trượt, chỉ mờ trong dur-base.
+    final motion = OmniMotion.enabled(context);
+    _search
+      ..duration = motion ? OmniSearchMotion.enter : OmniDuration.base
+      ..reverseDuration = motion ? OmniSearchMotion.exit : OmniDuration.base;
   }
 
   void _onScroll(ScrollNotification n) {
@@ -205,21 +223,19 @@ class _OmniTopBarState extends State<OmniTopBar> {
   void dispose() {
     _scrollObserver?.removeListener(_onScroll);
     _detach();
-    if (_receding) {
-      // Thân màn đang lùi: trả về sau khung hình (không báo listener giữa lúc
-      // cây đang tháo).
-      _receding = false;
-      Future.microtask(() => OmniSearchRecede._active.value = false);
-    }
-    if (_focused) {
+    final host = _host;
+    host?.bindBar(null, restBottom: 0);
+    if (_active) {
       // Rời màn khi đang tìm: trả thanh tab về (sau khung hình, không sửa
       // provider giữa lúc cây đang tháo).
       final mode = _mode;
       Future.microtask(() {
         // Cả ProviderScope có thể đã bị gỡ cùng lúc (đăng xuất, đóng app).
         if (mode != null && mode.mounted) mode.state = false;
+        host?.searchActive(false);
       });
     }
+    _search.dispose();
     super.dispose();
   }
 
@@ -228,42 +244,53 @@ class _OmniTopBarState extends State<OmniTopBar> {
     _field = null;
   }
 
+  void _attach() {
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (field == null || field == _field) return;
+    _detach();
+    _field = field..widget.controller.addListener(_onText);
+    _onText();
+  }
+
   void _onText() {
-    final has = (_field?.textEditingValue.text ?? '').isNotEmpty;
-    if (has != _hasQuery && mounted) {
-      setState(() => _hasQuery = has);
-      _syncRecede();
-    }
+    final text = _field?.textEditingValue.text ?? '';
+    _host?.searchQuery(text);
+    final has = text.isNotEmpty;
+    if (has != _hasQuery && mounted) setState(() => _hasQuery = has);
   }
 
   void _onFocus(bool focused) {
-    if (focused == _focused) return;
-    _detach();
-    if (focused) {
-      _field = FocusManager.instance.primaryFocus?.context
-          ?.findAncestorStateOfType<EditableTextState>();
-      _field?.widget.controller.addListener(_onText);
-      _hasQuery = (_field?.textEditingValue.text ?? '').isNotEmpty;
-      _portal.show();
-    } else {
-      _portal.hide();
-    }
-    setState(() => _focused = focused);
-    _syncRecede();
-    _searchMode()?.state = focused;
+    if (!focused) return; // Hạ bàn phím không thoát chế độ tìm.
+    _attach();
+    if (_active) return;
+    setState(() => _active = true);
+    _search.forward();
+    _searchMode()?.state = true;
+    _host?.searchActive(true);
   }
 
+  /// "Huỷ": xoá chữ (như người dùng tự xoá — đi qua `onChanged` của ô nên bộ
+  /// lọc của màn cũng về trống), hạ bàn phím, về danh sách đúng chỗ cuộn.
   void _cancel() {
     final field = _field;
     if (field != null && field.textEditingValue.text.isNotEmpty) {
-      // Như người dùng tự xoá: đi qua `onChanged` của ô nên bộ lọc của màn
-      // cũng về trống, không chỉ chữ trên ô.
       field.userUpdateTextEditingValue(
         TextEditingValue.empty,
         SelectionChangedCause.keyboard,
       );
     }
     FocusManager.instance.primaryFocus?.unfocus();
+    _detach();
+    _host?.searchQuery('');
+    if (!_active) return;
+    setState(() {
+      _active = false;
+      _hasQuery = false;
+    });
+    _search.reverse();
+    _searchMode()?.state = false;
+    _host?.searchActive(false);
   }
 
   @override
@@ -279,7 +306,6 @@ class _OmniTopBarState extends State<OmniTopBar> {
     final showBack =
         subPage ||
         (widget.allowBack && (ModalRoute.of(context)?.canPop ?? false));
-    final motion = OmniMotion.of(context).base;
     final title = widget.semanticsTitle;
     final bottom = widget.bottom;
     final leading = subPage || showBack
@@ -450,49 +476,122 @@ class _OmniTopBarState extends State<OmniTopBar> {
       ),
     );
 
+    final host = _host;
+    final reduce = !OmniMotion.enabled(context);
+    final slide = host != null && !reduce;
+    if (host != null && bottom != null) {
+      host.bindBar(
+        _search,
+        restBottom:
+            MediaQuery.paddingOf(context).top +
+            OmniTopBar._topPad +
+            OmniTopBar._rowHeight +
+            OmniTopBar._bottomPad +
+            bottom.preferredSize.height,
+      );
+    }
+
+    // Tiêu đề lớn + chuông: mờ + lên 10 khi ô trượt lên (chỉ màn có lớp tìm;
+    // màn lọc tại chỗ giữ tiêu đề vì ô đứng yên).
+    final titleRow = !slide
+        ? row
+        : AnimatedBuilder(
+            animation: _search,
+            child: row,
+            builder: (context, child) {
+              final t = OmniSearchMotion.title.transform(_search.value);
+              return IgnorePointer(
+                ignoring: _active,
+                child: Opacity(
+                  opacity: 1 - t,
+                  child: Transform.translate(
+                    offset: Offset(0, -10 * t),
+                    child: child,
+                  ),
+                ),
+              );
+            },
+          );
+
     final searchStrip = bottom == null
         ? null
         : !widget.searchBottom
         ? SizedBox(height: bottom.preferredSize.height, child: bottom)
-        : TapRegion(
-            onTapOutside: (_) {
-              if (!_focused) return;
-              if (!_hasQuery) {
-                _cancel();
-              } else {
-                FocusManager.instance.primaryFocus?.unfocus();
-              }
-            },
-            child: Focus(
-              canRequestFocus: false,
-              skipTraversal: true,
-              onFocusChange: _onFocus,
-              // Ô tìm nền xám đặc bo 10 (spec §3.4) — khung "Biến hình"
-              // (duyệt 26/11/2026): vầng sáng xanh khi focus, viền cầu vồng
-              // khi đang gõ.
-              child: OmniSearchFrame(
-                child: SizedBox(
-                  height: bottom.preferredSize.height,
-                  child: bottom,
+        : AnimatedBuilder(
+            animation: _search,
+            child: SizedBox(height: bottom.preferredSize.height, child: bottom),
+            builder: (context, child) {
+              final t = _search.value;
+              final eased = reduce
+                  ? (t > 0 ? 1.0 : 0.0)
+                  : OmniSearchMotion.strip.transform(t);
+              final dy = slide ? OmniSearchMotion.slide * eased : 0.0;
+              final cancelW = OmniSearchMotion.cancelWidth * eased;
+              // Transform ngoài cùng: vùng chạm đi theo ô khi đã trượt lên.
+              return Transform.translate(
+                offset: Offset(0, -dy),
+                child: TapRegion(
+                  groupId: host?.tapGroup,
+                  onTapOutside: (_) {
+                    if (!_active) return;
+                    if (!_hasQuery) {
+                      _cancel();
+                    } else {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                    }
+                  },
+                  child: SizedBox(
+                    height: bottom.preferredSize.height,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Focus(
+                            canRequestFocus: false,
+                            skipTraversal: true,
+                            onFocusChange: _onFocus,
+                            child: child!,
+                          ),
+                        ),
+                        if (cancelW > 0)
+                          SizedBox(
+                            width: cancelW,
+                            child: ClipRect(
+                              child: OverflowBox(
+                                alignment: Alignment.centerRight,
+                                minWidth: OmniSearchMotion.cancelWidth,
+                                maxWidth: OmniSearchMotion.cancelWidth,
+                                child: Opacity(
+                                  opacity: reduce
+                                      ? t
+                                      : OmniSearchMotion.cancelText.transform(
+                                          t,
+                                        ),
+                                  child: _CancelButton(onTap: _cancel),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           );
 
     final overlayStyle = Theme.of(context).brightness == Brightness.dark
         ? SystemUiOverlayStyle.light
         : SystemUiOverlayStyle.dark;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: overlayStyle,
-      child: OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: (overlayContext) => _SearchVeil(
-          barKey: _barKey,
-          visible: _focused && !_hasQuery,
-          onTap: _cancel,
-        ),
+    return PopScope(
+      // Nút quay lại của hệ khi đang tìm: thoát tìm trước, chưa rời màn.
+      canPop: !_active,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _active) _cancel();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
         child: _TopBarBackdrop(
-          visible: _scrolledUnder,
+          visible: _scrolledUnder && !(_active && slide),
           child: Padding(
             key: _barKey,
             padding: EdgeInsets.fromLTRB(
@@ -504,27 +603,48 @@ class _OmniTopBarState extends State<OmniTopBar> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (motion == Duration.zero)
-                  _focused
-                      ? const SizedBox(
-                          height: OmniTopBar._rowHeight,
-                          width: double.infinity,
-                        )
-                      : row
-                else
-                  IgnorePointer(
-                    ignoring: _focused,
-                    child: AnimatedOpacity(
-                      duration: motion,
-                      opacity: _focused ? 0 : 1,
-                      child: row,
-                    ),
-                  ),
+                titleRow,
                 if (searchStrip != null) ...[
                   const SizedBox(height: OmniTopBar._bottomPad),
                   searchStrip,
                 ],
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Huỷ" của chế độ tìm: chữ 16/400 màu nhấn, vùng chạm 44, khe 12 trước.
+class _CancelButton extends StatelessWidget {
+  const _CancelButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Huỷ tìm kiếm',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        key: const ValueKey('omni-search-cancel'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: 44,
+          width: OmniSearchMotion.cancelWidth,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              'Huỷ',
+              maxLines: 1,
+              style: OmniType.input.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              ),
             ),
           ),
         ),
@@ -588,88 +708,6 @@ class _TopBarBackdrop extends StatelessWidget {
         ),
         child,
       ],
-    );
-  }
-}
-
-/// Lớp mờ toàn thân màn khi đang tìm mà chưa gõ (từ mép dưới thanh trên tới
-/// đáy). Chạm vào là thoát tìm.
-class _SearchVeil extends StatelessWidget {
-  const _SearchVeil({
-    required this.barKey,
-    required this.visible,
-    required this.onTap,
-  });
-
-  final GlobalKey barKey;
-  final bool visible;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final box = barKey.currentContext?.findRenderObject() as RenderBox?;
-    final top = box == null || !box.hasSize
-        ? 0.0
-        : box.localToGlobal(Offset(0, box.size.height)).dy;
-    final base = Theme.of(context).scaffoldBackgroundColor;
-    final solid = MediaQuery.highContrastOf(context);
-
-    return Positioned.fill(
-      top: top,
-      child: IgnorePointer(
-        ignoring: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1 : 0,
-          duration: OmniMotion.of(context).base,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Semantics(
-              button: true,
-              label: 'Thoát tìm kiếm',
-              child: ClipRect(
-                // Phủ màu nền, không nhoè (bớt kính mờ 26/11/2026); tối hơn
-                // để thân màn lùi ra sau (kiểu "Biến hình", duyệt 26/11/2026).
-                child: ColoredBox(
-                  color: solid ? base : base.withValues(alpha: 0.6),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Thân màn "lùi" khi ô tìm của [OmniTopBar] đang focus mà chưa gõ (kiểu
-/// "Biến hình", duyệt 26/11/2026): co về 94% quanh mép trên, lớp phủ của thanh
-/// trên làm tối — chiều sâu, không nhoè. Gõ chữ là thân trở lại 100% để thấy
-/// kết quả lọc. Giảm chuyển động: không co.
-///
-/// Thân màn là anh em của thanh trên trong Scaffold, nên màn nào muốn hiệu ứng
-/// thì bọc thân bằng widget này.
-class OmniSearchRecede extends StatelessWidget {
-  const OmniSearchRecede({super.key, required this.child});
-
-  final Widget child;
-
-  /// Bật bởi thanh trên đang ở chế độ tìm (chỉ một ô có focus tại một lúc).
-  static final ValueNotifier<bool> _active = ValueNotifier<bool>(false);
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = OmniMotion.enabled(context);
-    return ValueListenableBuilder<bool>(
-      valueListenable: _active,
-      child: child,
-      builder: (context, on, child) => AnimatedScale(
-        scale: on && motion ? 0.94 : 1,
-        alignment: Alignment.topCenter,
-        duration: motion ? const Duration(milliseconds: 450) : Duration.zero,
-        curve: const Cubic(0.2, 0.9, 0.3, 1),
-        child: child,
-      ),
     );
   }
 }

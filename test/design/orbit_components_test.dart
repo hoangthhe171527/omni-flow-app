@@ -127,7 +127,7 @@ void main() {
       expect(shadows(), isEmpty);
     });
 
-    testWidgets('ô tìm mặc định là khối xám không viền', (tester) async {
+    testWidgets('ô tìm mặc định là viên xám không viền', (tester) async {
       await tester.pumpWidget(
         host(SizedBox(width: 300, child: OmniSearchField(onChanged: (_) {}))),
       );
@@ -135,15 +135,16 @@ void main() {
           .widget<TextField>(find.byType(TextField))
           .decoration!;
       final field = tester.widget<TextField>(find.byType(TextField));
-      expect(decoration.fillColor, OmniColors.muted);
-      expect(
-        (decoration.enabledBorder! as OutlineInputBorder).borderSide,
-        BorderSide.none,
+      final pill = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('omni-search-pill')),
       );
+      final box = pill.decoration as BoxDecoration;
+      expect(box.color, OmniColors.muted);
+      expect(box.border, isNull);
       expect(field.style?.fontSize, OmniType.search.fontSize);
       expect(field.style?.fontStyle, FontStyle.normal);
       expect(decoration.hintStyle?.fontSize, OmniType.searchHint.fontSize);
-      expect(decoration.hintStyle?.fontStyle, FontStyle.italic);
+      expect(decoration.hintStyle?.fontStyle, FontStyle.normal);
     });
   });
 

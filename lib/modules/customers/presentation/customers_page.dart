@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/module/extra_segment.dart';
+import '../../../core/search/omni_fold.dart';
 import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/permissions/resource_access.dart';
 import '../application/customers_providers.dart';
 import '../domain/customer.dart';
+import '../routes.dart';
 import 'widgets/customer_filter_panel.dart';
 import 'widgets/customer_quick_create_menu.dart';
 import 'widgets/customer_row.dart';
@@ -112,6 +115,62 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       if (showSegments) extra.label(ref),
     ];
 
+    // Thanh tìm chung (01/12/2026): đoạn Khách hàng lọc không dấu tại chỗ
+    // trên khách đã tải + hỏi máy chủ; đoạn Cơ hội tự lọc tại chỗ.
+    OmniSearchItem<Customer> item(Customer c) => OmniSearchItem<Customer>(
+      id: c.id,
+      title: c.name,
+      subtitle: [c.phone, c.code].where((s) => s.isNotEmpty).join(' · '),
+      value: c,
+      wordStart: true,
+    );
+    bool hit(Customer c, String q) =>
+        omniMatches(c.name, q, wordStart: true) ||
+        omniMatchesAny([c.phone, c.code, c.contactName], q);
+    final loaded = list.valueOrNull?.items ?? const <Customer>[];
+
+    return OmniSearchScreen<Customer>(
+      key: ValueKey('khach-search-$segment'),
+      id: segment == 1 ? 'opportunities' : 'customers',
+      onOpen: (it) => context.pushNamed(
+        CustomerRoutes.detail,
+        pathParameters: {'id': it.id},
+      ),
+      suggestions: segment == 1
+          ? null
+          : () => [for (final c in loaded.take(5)) item(c)],
+      local: segment == 1
+          ? null
+          : (q) => [
+              OmniSearchGroup('Khách hàng', [
+                for (final c in loaded)
+                  if (hit(c, q)) item(c),
+              ]),
+            ],
+      remote: segment == 1
+          ? null
+          : (q) async {
+              final found = await ref.read(
+                customerQuickSearchProvider(q.trim()).future,
+              );
+              return [
+                OmniSearchGroup('Trên máy chủ', [
+                  for (final c in found) item(c),
+                ]),
+              ];
+            },
+      child: _scaffold(list, filter, access, segment, extra, labels),
+    );
+  }
+
+  Widget _scaffold(
+    AsyncValue<CustomerListState> list,
+    CustomerFilter filter,
+    ResourceAccess access,
+    int segment,
+    ExtraSegment? extra,
+    List<String> labels,
+  ) {
     return Scaffold(
       extendBodyBehindAppBar: true,
       // Nền xám để thẻ nhóm lồng của danh sách nổi lên.

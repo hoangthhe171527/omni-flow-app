@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'omni_search.dart';
 import 'omni_top_bar.dart';
 
 /// Chỗ cắm cho nút tài khoản ở góc phải mọi [OmniAppBar].
@@ -100,7 +101,9 @@ class OmniAppBar extends StatelessWidget implements PreferredSizeWidget {
     onBack: canPop ? back : null,
     backIcon: close ? LucideIcons.x : null,
     showAccount: showAccount,
-    searchBottom: false,
+    // Ô tìm chung (01/12/2026): dải là [OmniSearchBottom] thì có chế độ tìm
+    // ("Huỷ"; màn bọc [OmniSearchScreen] thì ô trượt lên + lớp tìm).
+    searchBottom: bottom is OmniSearchBottom,
     bottom: bottom,
     actions: [for (final a in actions) OmniGlassAction(child: a)],
   );

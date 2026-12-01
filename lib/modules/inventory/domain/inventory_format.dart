@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 
 import 'inventory_models.dart';
+import '../../../core/search/omni_fold.dart';
 
 /// Logic thuần của Kho (không widget) — cùng quy tắc với web `domain/format.ts`.
 abstract final class InventoryFormat {
@@ -199,7 +200,7 @@ List<ModelSuggestion> suggestModels(
   final q = query.trim().toLowerCase();
   if (q.isEmpty) return const [];
   return catalog
-      .where((c) => '${c.maker} ${c.model}'.toLowerCase().contains(q))
+      .where((c) => omniMatches('${c.maker} ${c.model}', q))
       .take(limit)
       .toList();
 }

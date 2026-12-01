@@ -481,8 +481,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byTooltip('Xoá tìm kiếm'), findsNothing);
 
-        // Ô tìm còn focus mà trống thì thân màn bị phủ mờ: chạm ngoài để thoát tìm.
-        await tester.tap(find.bySemanticsLabel('Thoát tìm kiếm'));
+        // Thoát chế độ tìm bằng "Huỷ" (thanh tìm chung 01/12/2026).
+        await tester.tap(find.byKey(const ValueKey('omni-search-cancel')));
         await tester.pumpAndSettle();
 
         await tester.tap(find.byKey(const ValueKey('finance-sort-btn')));

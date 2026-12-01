@@ -14,6 +14,7 @@ import '../domain/inventory_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/supplier_sheet.dart';
+import '../../../core/search/omni_fold.dart';
 
 /// Nhà cung cấp (Kho chuẩn hóa Đợt A, bản xem trước màn 4): dòng tổng nợ quá
 /// hạn / tổng nợ / trả dư, danh sách nhà cung cấp với số nợ ¥ — số nợ chỉ khi
@@ -86,9 +87,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
                 final q = _q.trim().toLowerCase();
                 final rows = [
                   for (final s in all)
-                    if (q.isEmpty ||
-                        '${s.code} ${s.name}'.toLowerCase().contains(q))
-                      s,
+                    if (omniMatches('${s.code} ${s.name}', q)) s,
                 ];
                 // Số nợ: quyền thanh toán lô + API trả khoá.
                 final debt = perms.pay && all.any((s) => s.hasDebt);

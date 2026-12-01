@@ -9,6 +9,8 @@ import '../core/config/app_config.dart';
 import '../core/nav/account_extras_slot.dart';
 import '../core/lifecycle/background_policy.dart';
 import '../core/realtime/realtime_client.dart';
+import '../core/search/recent_search_store.dart';
+import '../core/storage/preferences_store.dart';
 import '../core/theme/theme_mode_controller.dart';
 import '../design/components/components.dart';
 import '../design/theme/omni_theme.dart';
@@ -35,6 +37,23 @@ import 'shell/directory_page.dart' show AppSettingsSections;
 import 'shell/launch_splash.dart';
 
 Widget _accountExtras(BuildContext context) => const AppSettingsSections();
+
+/// Kho "Tìm gần đây" của người đang đăng nhập ở công ty đang chọn: khoá gắn
+/// `<công ty>.<người>` nên đổi công ty / người là danh sách khác.
+final _recentSearchStoreProvider = Provider<RecentSearchStore>((ref) {
+  final scope = ref.watch(
+    sessionProvider.select(
+      (s) => '${s.tenant?.id ?? '-'}.${s.user?.id ?? '-'}',
+    ),
+  );
+  PreferencesStore? prefs;
+  try {
+    prefs = ref.watch(preferencesStoreProvider);
+  } on Object {
+    prefs = null; // Bài kiểm không cắm SharedPreferences: giữ trong bộ nhớ.
+  }
+  return RecentSearchStore(prefs: prefs, scope: scope);
+});
 
 class OmniApp extends ConsumerStatefulWidget {
   const OmniApp({super.key});
@@ -201,7 +220,13 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
                 child: PerformanceScopeHost(
                   // Hiệu ứng mở app phủ lên router, không nằm trong nó — xem
                   // docblock của LaunchSplash về lý do không làm chậm điều hướng.
-                  child: LaunchSplash(child: child ?? const SizedBox.shrink()),
+                  // "Tìm gần đây" của thanh tìm chung: một kho theo phiên.
+                  child: RecentSearchScope(
+                    store: ref.watch(_recentSearchStoreProvider),
+                    child: LaunchSplash(
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  ),
                 ),
               ),
             ),

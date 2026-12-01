@@ -2,6 +2,8 @@
 /// cho màn "Đàn điện" của app. Cùng luật với web (`omni-flow/src/modules/tasks/domain/ep-refurb.ts`).
 library;
 
+import '../../../core/search/omni_fold.dart';
+
 enum EpRequest { dung, k2, kall }
 
 enum EpMark { todo, ready, error, missing }
@@ -307,8 +309,8 @@ List<EpRow> filterEpRows(List<EpRow> rows, EpFilter filter, String query) {
       r.customerName,
       r.order?.code,
       r.note,
-    ].whereType<String>().join(' ').toLowerCase();
-    return hay.contains(q);
+    ].whereType<String>().join(' ');
+    return omniMatches(hay, q);
   }).toList();
 }
 
