@@ -15,9 +15,9 @@ import '../../modules/auth/application/login_controller.dart';
 import '../../modules/chat/chat.dart';
 import '../../security/session/session_controller.dart';
 import '../router/app_router.dart';
-import '../shell/tab_icons.dart';
 import 'app_manifest.dart';
 import 'app_shell_layout.dart';
+import 'app_visuals.dart';
 
 /// Màn Chọn ứng dụng (quyết định 2026-11-11): tới sau khi mở app, chọn hay đổi
 /// công ty. Chỉ những ứng dụng người dùng có quyền và công ty bật.
@@ -538,22 +538,8 @@ class _AppsGreeting extends ConsumerWidget {
   }
 }
 
-/// Tông + icon + mô tả của từng ứng dụng — khớp 1:1 web (`use-app-shell`
-/// `APP_ICONS` / `APP_TONES`, `nav.appDesc`). Ứng dụng web chưa khai báo thì
-/// theo mặc định của web: LayoutGrid, tông xanh, mô tả = các mục bên trong.
-OmniHue _hueOf(String key) => switch (key) {
-  homeAppKey => OmniHue.blue,
-  'sales' => OmniHue.red,
-  'stock' => OmniHue.orange,
-  'work' => OmniHue.violet,
-  'finance' => OmniHue.teal,
-  // Nhân sự chưa từng được khai: rơi vào mặc định (lưới 4 ô, xanh) trông như
-  // nút "Tất cả" và trùng màu Bàn làm việc.
-  'hr' => OmniHue.sky,
-  'system' => OmniHue.neutral,
-  _ => OmniHue.blue,
-};
-
+/// Icon nét + mô tả của từng ứng dụng — khớp 1:1 web (`use-app-shell`
+/// `APP_ICONS`, `nav.appDesc`); tông + icon đặc ở `app_visuals.dart`.
 IconData _iconOf(String key) => switch (key) {
   homeAppKey => LucideIcons.monitor,
   'sales' => LucideIcons.shoppingBag,
@@ -563,18 +549,6 @@ IconData _iconOf(String key) => switch (key) {
   'hr' => LucideIcons.users,
   'system' => LucideIcons.settings,
   _ => LucideIcons.layoutGrid,
-};
-
-/// Icon ĐẶC (Phosphor Fill, cùng bộ với thanh tab) cho ô ứng dụng của lưới.
-IconData _glyphOf(String key) => switch (key) {
-  homeAppKey => OmniFillIcons.desktop,
-  'sales' => OmniFillIcons.shoppingBag,
-  'stock' => OmniFillIcons.package,
-  'work' => OmniFillIcons.kanban,
-  'finance' => OmniFillIcons.wallet,
-  'hr' => OmniFillIcons.usersThree,
-  'system' => OmniFillIcons.gearSix,
-  _ => OmniFillIcons.squaresFour,
 };
 
 String _descOf(ShellApp app) => switch (app.key) {
@@ -639,53 +613,6 @@ class _AppIcon extends StatelessWidget {
         ),
       ),
       child: Icon(icon, size: iconSize, color: tone.foreground),
-    );
-  }
-}
-
-/// Ô ứng dụng kiểu màn hình chính iOS: 58 bo 16, nền màu ĐẶC dải trên → dưới
-/// theo tông, lớp sáng mảnh ở nửa trên, icon đặc trắng. Tương phản cao: thêm
-/// viền mực.
-class _SolidAppIcon extends StatelessWidget {
-  const _SolidAppIcon({required this.icon, required this.hue});
-
-  final IconData icon;
-  final OmniHue hue;
-
-  static const double size = 58;
-  static const double radius = 16;
-
-  @override
-  Widget build(BuildContext context) {
-    final (top, bottom) = OmniFeatureTones.solid(hue);
-    final contrast = MediaQuery.highContrastOf(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [top, bottom],
-        ),
-        border: contrast
-            ? Border.all(color: Theme.of(context).colorScheme.onSurface)
-            : null,
-      ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: .22),
-            Colors.white.withValues(alpha: 0),
-          ],
-          stops: const [0, .45],
-        ),
-      ),
-      child: Icon(icon, size: 28, color: Colors.white),
     );
   }
 }
@@ -782,7 +709,7 @@ class _AppTileState extends ConsumerState<_AppTile> {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  _SolidAppIcon(icon: _glyphOf(app.key), hue: _hueOf(app.key)),
+                  AppSolidIcon(appKey: app.key),
                   // Chấm đỏ "cần chú ý" (duyệt 26/11/2026): không ghi số.
                   if (alert > 0 || unread)
                     const Positioned(
@@ -972,7 +899,7 @@ class _SearchResults extends StatelessWidget {
                   key: ValueKey('app-search-app-${a.key}'),
                   leading: _AppIcon(
                     icon: _iconOf(a.key),
-                    hue: _hueOf(a.key),
+                    hue: appHueOf(a.key),
                     size: 32,
                     radius: 10,
                     iconSize: 18,
@@ -994,7 +921,7 @@ class _SearchResults extends StatelessWidget {
                   key: ValueKey('app-search-item-${i.key}'),
                   leading: _AppIcon(
                     icon: i.entry.icon,
-                    hue: _hueOf(a.key),
+                    hue: appHueOf(a.key),
                     size: 32,
                     radius: 10,
                     iconSize: 18,

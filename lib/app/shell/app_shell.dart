@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,7 @@ import '../../core/module/module_registry.dart';
 import '../../security/session/session_controller.dart';
 import '../apps/app_shell_layout.dart';
 import '../apps/app_title_leading.dart';
+import '../apps/recent_screens.dart';
 import '../router/shell_routes.dart';
 import '../../core/nav/search_mode.dart';
 import '../../core/nav/shell_bar_inset.dart';
@@ -18,7 +21,7 @@ import '../../core/module/nav_destination.dart';
 import '../../design/components/components.dart';
 import '../../design/platform/omni_motion_scope.dart';
 import '../../design/tokens/tokens.dart';
-import 'tab_bar_editor_sheet.dart';
+import 'app_switcher.dart';
 import 'tab_icons.dart';
 
 /// The tab shell.
@@ -120,8 +123,66 @@ class AppShell extends ConsumerWidget {
       };
     }
     final appMode = layout != null && app != null;
-    // Đầu thanh trên của màn gốc: nút ô lưới + tên ứng dụng về màn Chọn ứng
-    // dụng. Chỉ một ô thì không có nút (không có gì để chọn).
+    final multiApp = appMode && layout.entries.length > 1;
+
+    // Chuyển nhanh (duyệt 01/12/2026): ngăn chức năng + sheet Chọn ứng dụng.
+    final actions = AppSwitchActions(
+      openItem: (target, item) {
+        if (item.webUrl case final url?) {
+          unawaited(_openWeb(context, Uri.parse(url)));
+          return;
+        }
+        ref.read(currentAppKeyProvider.notifier).state = target.key;
+        unawaited(ref.read(lastAppStoreProvider).write(target.key));
+        goBranch(branchOf(item.entry.routeName));
+      },
+      openAllApps: () => context.go(ShellRoutes.appsPath),
+    );
+    void openDrawer() {
+      if (!appMode) return;
+      unawaited(
+        showAppDrawer(
+          context,
+          currentApp: app.key,
+          currentRoute: currentRoute,
+          actions: actions,
+        ),
+      );
+    }
+
+    void openPicker() {
+      if (!multiApp) return;
+      HapticFeedback.lightImpact();
+      unawaited(
+        showAppPicker(
+          context,
+          currentApp: app.key,
+          currentRoute: currentRoute,
+          actions: actions,
+        ),
+      );
+    }
+
+    // "Gần đây": ghi màn của ứng dụng đang xem (lưu tại máy).
+    if (appMode && currentRoute != null && app.contains(currentRoute)) {
+      final appKey = app.key;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!context.mounted) return;
+        unawaited(
+          ref.read(recentScreensProvider.notifier).record(appKey, currentRoute),
+        );
+      });
+    }
+
+    // Vuốt từ mép trái mở ngăn: CHỈ iOS (Android để mép cho cử chỉ Quay lại)
+    // và CHỈ ở màn gốc tab (màn đẩy vào dùng mép để quay lại).
+    final edgeSwipe =
+        appMode &&
+        Theme.of(context).platform == TargetPlatform.iOS &&
+        _atTabRoot(context);
+
+    // Đầu thanh trên của màn gốc: nút ứng dụng (ô màu + tên + ⌄) mở ngăn chức
+    // năng. Chỉ một ô thì vẫn mở ngăn (danh sách chức năng), không có lưới.
     final Widget body = !appMode
         ? navigationShell
         : ShellTabRoutes(
@@ -129,15 +190,28 @@ class AppShell extends ConsumerWidget {
             routes: {for (final item in app.all) item.entry.routeName},
             child: OmniTopBarLeading(
               builder: (context, title) => AppTitleLeading(
-                appName: layout.entries.length > 1
+                appKey: app.key,
+                appName: multiApp
                     ? app.name
                     : (ref.read(sessionProvider).tenant?.name ?? app.name),
                 title: title,
-                onSwitch: layout.entries.length > 1
-                    ? () => context.go(ShellRoutes.appsPath)
-                    : null,
+                onOpen: openDrawer,
               ),
-              child: navigationShell,
+              // Stack cố định (dải mép chỉ thêm / bớt ở trên) để đổi màn
+              // gốc ↔ màn đẩy vào không dựng lại các branch.
+              child: Stack(
+                children: [
+                  navigationShell,
+                  if (edgeSwipe)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: _EdgeSwipeOpener.width,
+                      child: _EdgeSwipeOpener(onOpen: openDrawer),
+                    ),
+                ],
+              ),
             ),
           );
 
@@ -148,14 +222,11 @@ class AppShell extends ConsumerWidget {
           return Scaffold(
             body: Row(
               children: [
-                _EditOnLongPress(
-                  enabled: !appMode,
-                  child: _ShellNavigationRail(
-                    tabs: tabs,
-                    more: more,
-                    selectedIndex: selectedIndex,
-                    onSelected: select,
-                  ),
+                _ShellNavigationRail(
+                  tabs: tabs,
+                  more: more,
+                  selectedIndex: selectedIndex,
+                  onSelected: select,
                 ),
                 VerticalDivider(
                   width: 1,
@@ -189,14 +260,14 @@ class AppShell extends ConsumerWidget {
                 duration: OmniMotion.of(context).base,
                 curve: OmniCurves.standard,
                 child: RepaintBoundary(
-                  child: _EditOnLongPress(
-                    enabled: !appMode,
-                    child: _ShellNavBar(
-                      tabs: tabs,
-                      more: more,
-                      selectedIndex: selectedIndex,
-                      onSelected: select,
-                    ),
+                  child: _ShellNavBar(
+                    tabs: tabs,
+                    more: more,
+                    selectedIndex: selectedIndex,
+                    onSelected: select,
+                    // Nhấn giữ ô cuối ("Thêm" / "Tất cả") → Chọn ứng dụng.
+                    // "Sửa menu" là nút trong màn "Tất cả".
+                    onLongPressLast: multiApp ? openPicker : null,
                   ),
                 ),
               ),
@@ -208,30 +279,68 @@ class AppShell extends ConsumerWidget {
   }
 }
 
-/// Nhấn giữ thanh điều hướng mở màn "Sửa menu". Lối vào thứ hai là nút ở
-/// "Tất cả" — thanh không mang thêm nút nào ngoài các mục của nó. Mục tab
-/// (InkWell) không bắt nhấn giữ nên cử chỉ này về tay thanh.
-class _EditOnLongPress extends StatelessWidget {
-  const _EditOnLongPress({required this.child, this.enabled = true});
+/// Màn đang xem là gốc của một tab (không có màn đẩy vào phía trên): lá của
+/// cấu hình router chỉ có một route.
+bool _atTabRoot(BuildContext context) {
+  final router = GoRouter.maybeOf(context);
+  if (router == null) return false;
+  var leaves = 0;
+  void walk(List<RouteMatchBase> matches) {
+    for (final m in matches) {
+      if (m is ShellRouteMatch) {
+        walk(m.matches);
+      } else {
+        leaves++;
+      }
+    }
+  }
 
-  final Widget child;
+  walk(router.routerDelegate.currentConfiguration.matches);
+  return leaves == 1;
+}
 
-  /// Tắt trong khung ứng dụng: thanh dưới theo ứng dụng, không tự chọn.
-  final bool enabled;
+/// Dải mép trái (iOS, màn gốc tab): kéo sang phải quá [_threshold] — hoặc
+/// hất nhanh — là mở ngăn chức năng. Chạm thường đi xuyên xuống màn.
+class _EdgeSwipeOpener extends StatefulWidget {
+  const _EdgeSwipeOpener({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  static const double width = 20;
+  static const double _threshold = 24;
 
   @override
-  Widget build(BuildContext context) {
-    if (!enabled) return child;
-    return Semantics(
-      onLongPressHint: 'Sửa menu',
-      onLongPress: () => showTabBarEditor(context),
-      child: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onLongPress: () => showTabBarEditor(context),
-        child: child,
-      ),
-    );
+  State<_EdgeSwipeOpener> createState() => _EdgeSwipeOpenerState();
+}
+
+class _EdgeSwipeOpenerState extends State<_EdgeSwipeOpener> {
+  double _dx = 0;
+  bool _fired = false;
+
+  void _fire() {
+    if (_fired) return;
+    _fired = true;
+    HapticFeedback.selectionClick();
+    widget.onOpen();
   }
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    key: const ValueKey('app-drawer-edge'),
+    behavior: HitTestBehavior.translucent,
+    excludeFromSemantics: true,
+    onHorizontalDragStart: (_) {
+      _dx = 0;
+      _fired = false;
+    },
+    onHorizontalDragUpdate: (d) {
+      _dx += d.delta.dx;
+      if (_dx > _EdgeSwipeOpener._threshold) _fire();
+    },
+    onHorizontalDragEnd: (d) {
+      if ((d.primaryVelocity ?? 0) > 300) _fire();
+    },
+  );
 }
 
 /// Huy hiệu số trên một mục điều hướng, đúng giọng của mục đó.
@@ -363,7 +472,12 @@ class _ShellNavBar extends StatelessWidget {
     required this.more,
     required this.selectedIndex,
     required this.onSelected,
+    this.onLongPressLast,
   });
+
+  /// Nhấn giữ ô CUỐI của thanh (ô "Thêm" / "Tất cả", hoặc tab cuối khi
+  /// không có ô đó); `null` = không có.
+  final VoidCallback? onLongPressLast;
 
   final List<ModuleNavEntry> tabs;
 
@@ -405,6 +519,9 @@ class _ShellNavBar extends StatelessWidget {
                         destination: tabs[i],
                         selected: selectedIndex == i,
                         onTap: () => onSelected(i),
+                        onLongPress: more == null && i == tabs.length - 1
+                            ? onLongPressLast
+                            : null,
                       ),
                     ),
                   if (more case final more?)
@@ -413,6 +530,7 @@ class _ShellNavBar extends StatelessWidget {
                         slot: more,
                         selected: selectedIndex == tabs.length,
                         onTap: () => onSelected(tabs.length),
+                        onLongPress: onLongPressLast,
                       ),
                     ),
                 ],
@@ -430,6 +548,7 @@ class _ShellNavItem extends ConsumerWidget {
     required this.destination,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
   }) : label = null,
        icon = null,
        lineIcon = null;
@@ -438,6 +557,7 @@ class _ShellNavItem extends ConsumerWidget {
     required _MoreSlot slot,
     required this.selected,
     required this.onTap,
+    this.onLongPress,
   }) : destination = null,
        label = slot.label,
        icon = slot.icon,
@@ -449,6 +569,9 @@ class _ShellNavItem extends ConsumerWidget {
   final IconData? lineIcon;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Ô cuối: nhấn giữ mở sheet "Chọn ứng dụng".
+  final VoidCallback? onLongPress;
 
   static const double _iconBoxHeight = 30;
   static const double _labelGap = 4;
@@ -484,11 +607,14 @@ class _ShellNavItem extends ConsumerWidget {
       button: true,
       label: semanticsLabel,
       excludeSemantics: true,
+      onLongPressHint: onLongPress == null ? null : 'Chọn ứng dụng',
+      onLongPress: onLongPress,
       // Không gợn, không tô khi rê chuột: iOS không có, và lớp tô hover của
       // Material trên web làm một mục trông "đậm" hơn các mục khác.
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
+        onLongPress: onLongPress,
         // Icon + nhãn ngắn (≤ 9 ký tự, `tabLabels`) — không thu nhỏ, không "…".
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

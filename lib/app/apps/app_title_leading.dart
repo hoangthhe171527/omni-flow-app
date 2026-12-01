@@ -2,46 +2,65 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../design/components/components.dart';
 import '../../design/tokens/tokens.dart';
+import 'app_visuals.dart';
 
-/// Đầu thanh trên của màn gốc trong một ứng dụng (khung ứng dụng): nút ô lưới
-/// trơn (không vòng kính), tên ứng dụng nhỏ và tên màn. Chạm nút hay tên ứng dụng đều về màn Chọn
-/// ứng dụng. [onSwitch] null (người chỉ có một ô) thì không có nút, chỉ chữ.
+/// Đầu thanh trên của màn gốc trong một ứng dụng (khung ứng dụng) — nút ứng
+/// dụng (chuyển nhanh, duyệt 01/12/2026): ô màu của ứng dụng 30, tên ứng
+/// dụng nhỏ + mũi xuống, tên màn bên dưới. Chạm cả khối mở ngăn chức năng
+/// ([onOpen]); thay nút ⊞ kính cũ về màn Chọn ứng dụng.
 class AppTitleLeading extends StatelessWidget {
   const AppTitleLeading({
     super.key,
+    required this.appKey,
     required this.appName,
     required this.title,
-    this.onSwitch,
+    this.onOpen,
   });
 
+  final String appKey;
   final String appName;
   final String? title;
-  final VoidCallback? onSwitch;
+
+  /// `null` = chỉ chữ (không có ngăn để mở).
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final onSwitch = this.onSwitch;
-    void tap() {
-      HapticFeedback.selectionClick();
-      onSwitch?.call();
-    }
+    final onOpen = this.onOpen;
+
+    final name = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            appName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: OmniType.micro.copyWith(
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (onOpen != null) ...[
+          const SizedBox(width: 2),
+          Icon(
+            LucideIcons.chevronDown,
+            size: OmniIconSize.xs,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      ],
+    );
 
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          appName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: OmniType.micro.copyWith(
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
+        name,
         if (title case final t? when t.isNotEmpty)
           Semantics(
             header: true,
@@ -49,41 +68,66 @@ class AppTitleLeading extends StatelessWidget {
               t,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: OmniType.navTitle.copyWith(color: scheme.onSurface),
+              style: OmniType.navTitle.copyWith(
+                height: 1.2,
+                color: scheme.onSurface,
+              ),
             ),
           ),
       ],
     );
 
-    return Row(
+    final content = Row(
       children: [
-        if (onSwitch != null) ...[
-          OmniGlassCircle(
-            child: IconButton(
-              key: const ValueKey('app-switch-button'),
-              tooltip: 'Đổi ứng dụng',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: tap,
-              icon: Icon(
-                LucideIcons.layoutGrid,
-                size: OmniIconSize.md,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
+        if (onOpen != null) ...[
+          AppSolidIcon(appKey: appKey, size: AppSolidIcon.lead),
+          const SizedBox(width: OmniSpacing.sm + 2),
         ],
+        // Hai dòng trong hàng thanh trên cao 48: dòng sát (1.2) và chữ phóng
+        // tối đa 1.3× — như tiêu đề thanh điều hướng iOS, chữ to hơn nữa đã
+        // có tên màn ở trang.
         Flexible(
-          child: onSwitch == null
-              ? text
-              : GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: tap,
-                  child: text,
-                ),
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: text,
+          ),
         ),
       ],
+    );
+    if (onOpen == null) return content;
+
+    void open() {
+      HapticFeedback.selectionClick();
+      onOpen();
+    }
+
+    // Một nút cho cả khối (vùng chạm ≥ 44 theo chiều cao thanh); trình đọc
+    // màn hình nghe "Kho, mở ngăn chức năng" rồi tên màn là tiêu đề riêng.
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      child: GestureDetector(
+        key: const ValueKey('app-drawer-button'),
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: open,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              content,
+              Positioned.fill(
+                child: Semantics(
+                  button: true,
+                  label: '$appName, mở ngăn chức năng',
+                  onTap: open,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
