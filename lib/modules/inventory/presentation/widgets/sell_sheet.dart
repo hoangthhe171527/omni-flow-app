@@ -11,6 +11,7 @@ import '../../domain/inventory_format.dart';
 import '../../domain/inventory_models.dart';
 import '../../domain/kho_moi_adapters.dart';
 import 'inventory_ui.dart';
+import 'kho_moi_ui.dart';
 import 'money_keypad_sheet.dart';
 
 /// Kiểu bán trong sheet "Bán / Đặt trước".
@@ -117,6 +118,21 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   String? _account;
   DateTime? _expires;
 
+  // ---- Kho mới: cọc đủ + hẹn giao (artifact Bán hàng Đợt 2 › App) ----
+  /// Hình thức cọc (`deposit_method`), mặc định Chuyển khoản như web.
+  String _method = 'transfer';
+  DateTime? _deliverOn;
+  String _note = '';
+
+  static const _methods = [
+    ('cash', 'Tiền mặt'),
+    ('transfer', 'Chuyển khoản'),
+    ('card', 'Thẻ'),
+  ];
+
+  /// Tiền đủ số; Kho mới ký hiệu "₫" (câu 20), luồng cũ giữ "đ".
+  String _vnd(num? n) => widget.khoMoi ? KhoUi.vnd(n) : InvUi.vnd(n);
+
   @override
   void initState() {
     super.initState();
@@ -167,6 +183,9 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     'paidAt': _paidAt?.toIso8601String(),
     'account': _account,
     'expires': _expires?.toIso8601String(),
+    'method': _method,
+    'deliverOn': _deliverOn?.toIso8601String(),
+    'note': _note,
   };
 
   static Map<String, Object?> _productJson(InvProduct p) => {
@@ -227,6 +246,9 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       _paidAt = DateTime.tryParse('${d['paidAt']}');
       _account = d['account'] as String?;
       _expires = DateTime.tryParse('${d['expires']}');
+      _method = d['method'] as String? ?? _method;
+      _deliverOn = DateTime.tryParse('${d['deliverOn']}');
+      _note = d['note'] as String? ?? '';
     });
   }
 
@@ -236,8 +258,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
         _items.fold<int>(0, (s, i) => s + i.qty * (i.price ?? 0));
     return [
       ?_customer?.name,
-      if (total > 0) InvUi.vnd(total),
-      if (_deposit > 0) 'cọc ${InvUi.vnd(_deposit)}',
+      if (total > 0) _vnd(total),
+      if (_deposit > 0) 'cọc ${_vnd(_deposit)}',
     ].join(' · ');
   }
 
@@ -265,7 +287,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     return [
       if (perms.reserve && !_onlyItems && !widget.khoMoi)
         (SellKind.hold, 'Đặt trước'),
-      if (!_incoming && perms.sell) (SellKind.order, 'Tạo đơn ngay'),
+      if (!_incoming && perms.sell)
+        (SellKind.order, widget.khoMoi ? 'Tạo đơn' : 'Tạo đơn ngay'),
       if (!_incoming && perms.sell && _customer != null && open.isNotEmpty)
         (SellKind.append, 'Thêm vào ${open.first.code}'),
     ];
@@ -381,10 +404,32 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     if (d != null && mounted) setState(() => _expires = d);
   }
 
+  Future<void> _pickDeliverOn() async {
+    final d = await pickOmniDate(
+      context: context,
+      initialDate: _deliverOn ?? _today,
+      firstDate: _today,
+      lastDate: _today.add(const Duration(days: 365)),
+      helpText: 'Hẹn giao',
+    );
+    if (d != null && mounted) setState(() => _deliverOn = d);
+  }
+
+  Future<void> _editNote() async {
+    final v = await showOmniPrompt(
+      context: context,
+      title: 'Ghi chú',
+      confirmLabel: 'Xong',
+      initialValue: _note,
+      maxLength: 1000,
+    );
+    if (v != null && mounted) setState(() => _note = v.trim());
+  }
+
   Future<void> _pickAccount(List<MoneyAccount> accounts) async {
     final r = await showInvOptions<String>(
       context: context,
-      title: 'Nguồn tiền',
+      title: widget.khoMoi ? 'Tài khoản' : 'Nguồn tiền',
       options: [for (final a in accounts) (a.id, a.name)],
       selected: _account,
       allLabel: 'Chưa ghi nguồn',
@@ -483,6 +528,10 @@ class _SellSheetState extends ConsumerState<SellSheet> {
         msg = 'Đã giữ $n cây cho ${_customer!.name}.';
       } else {
         final appendTo = kind == SellKind.append ? open.first : null;
+        // Kho mới, đơn mới: cọc thành đợt thu "Cọc" (ngày, hình thức, tài
+        // khoản) + hẹn giao + ghi chú, như web `SellUnitsDialog`.
+        final full = widget.khoMoi && appendTo == null;
+        final paid = full && _deposit > 0;
         final order = await _api.sell(
           customerId: _customer!.id,
           unitIds: ids,
@@ -490,7 +539,16 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           orderId: appendTo?.id,
           items: items,
           // Kho mới: cọc đi kèm đơn mới (Đặt trước = đơn có cọc, như web).
-          deposit: widget.khoMoi && appendTo == null ? _deposit : null,
+          deposit: full ? _deposit : null,
+          depositPaidAt: paid
+              ? InventoryFormat.isoDay(_paidAt ?? _today)
+              : null,
+          depositMethod: paid ? _method : null,
+          depositAccountId: paid ? _account : null,
+          deliverOn: full && _deliverOn != null
+              ? InventoryFormat.isoDay(_deliverOn!)
+              : null,
+          note: full ? _note : null,
         );
         final what = n > 0 ? '$n cây' : '${items.length} dòng';
         msg = appendTo != null
@@ -528,7 +586,13 @@ class _SellSheetState extends ConsumerState<SellSheet> {
         ? ref.watch(priceTiersProvider).valueOrNull ?? const <PriceTier>[]
         : const <PriceTier>[];
     final holdExtras = !_retail && kind == SellKind.hold && perms.reservations;
-    final accounts = holdExtras && _deposit > 0 && perms.pay
+    // Kho mới, đơn mới: cọc đủ (số, ngày, tài khoản, hình thức) + hẹn giao.
+    final khoFull = widget.khoMoi && kind == SellKind.order;
+    final khoPaid = khoFull && _deposit > 0;
+    final accounts = khoPaid
+        ? ref.watch(orderMoneyAccountsProvider).valueOrNull ??
+              const <MoneyAccount>[]
+        : holdExtras && _deposit > 0 && perms.pay
         ? ref.watch(moneyAccountsProvider).valueOrNull ?? const <MoneyAccount>[]
         : const <MoneyAccount>[];
     final accountName = accounts
@@ -543,11 +607,14 @@ class _SellSheetState extends ConsumerState<SellSheet> {
             SellKind.hold => 'Đặt trước',
           };
     final hasGoods = units.isNotEmpty || items.any((i) => i.qty > 0);
+    // Cọc không vượt tổng đơn (như web `badDeposit`).
+    final badDeposit = khoFull && _deposit > total;
     final ready =
         !_saving &&
         (_retail || _customer != null) &&
         kinds.isNotEmpty &&
-        hasGoods;
+        hasGoods &&
+        !badDeposit;
     final count = [
       if (units.isNotEmpty) '${units.length} cây',
       if (items.isNotEmpty) '${items.length} dòng',
@@ -557,10 +624,182 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       key: const ValueKey('inv-sell-save'),
       onPressed: ready ? () => _save(kind, open) : null,
       // Nút mang số tiền ("<Việc> · <số tiền>"); để bán lẻ không có tiền.
-      child: Text(
-        !_retail && total > 0 ? '$label · ${InvUi.vnd(total)}' : label,
-      ),
+      child: Text(!_retail && total > 0 ? '$label · ${_vnd(total)}' : label),
     );
+
+    final Widget? qtyGroup = _qty != null && widget.units.length > 1
+        ? OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                title: 'Số cây',
+                trailing: InvStepper(
+                  value: _qty!,
+                  min: 1,
+                  max: widget.units.length,
+                  suffix: '/${widget.units.length}',
+                  onChanged: (v) => setState(() => _qty = v),
+                ),
+              ),
+            ],
+          )
+        : null;
+    final Widget? tierPills = tiers.isNotEmpty && !_retail
+        ? Wrap(
+            key: const ValueKey('inv-sell-tiers'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final t in tiers)
+                OmniChoicePill(
+                  key: ValueKey('inv-sell-tier-${t.key.wire}'),
+                  label: t.name!,
+                  selected: _tier == t.key,
+                  onTap: () => _pickTier(t.key),
+                ),
+            ],
+          )
+        : null;
+    final Widget? priceGroup = units.isNotEmpty
+        ? OmniGroupSection(
+            title: widget.khoMoi ? 'Cây' : 'Giá chốt',
+            children: [
+              for (final u in units)
+                OmniGroupRow(
+                  key: ValueKey('inv-sell-price-${u.id}'),
+                  title: u.name,
+                  subtitle:
+                      u.serial ??
+                      (u.lineNo > 0 ? '#${u.lineNo}' : 'chưa có serial'),
+                  value: _vnd(_prices[u.id]),
+                  onTap: () => _editPrice(u),
+                ),
+            ],
+          )
+        : null;
+    final Widget? itemsGroup = canItems
+        ? OmniGroupSection(
+            key: const ValueKey('inv-sell-items'),
+            title: widget.khoMoi ? 'Hàng mới' : 'Hàng số lượng',
+            children: [
+              for (final i in _items)
+                OmniGroupRow(
+                  key: ValueKey('inv-sell-item-${i.product.id}'),
+                  title: i.product.name,
+                  subtitle:
+                      '${_vnd(i.price)} / ${i.product.unitLabel} · '
+                      'còn ${i.product.onHand}',
+                  chevron: false,
+                  onTap: () => _editItemPrice(i),
+                  trailing: InvStepper(
+                    value: i.qty,
+                    // Về 0 là bỏ dòng.
+                    min: 0,
+                    max: 100000,
+                    onChanged: (v) => setState(() {
+                      if (v <= 0) {
+                        _items.remove(i);
+                      } else {
+                        i.qty = v;
+                      }
+                    }),
+                  ),
+                ),
+              OmniGroupRow.add(
+                key: const ValueKey('inv-sell-add-item'),
+                title: widget.khoMoi ? 'Thêm hàng mới' : 'Thêm hàng số lượng',
+                onTap: _addItem,
+              ),
+            ],
+          )
+        : null;
+    final Widget? kindSeg = !_retail && kinds.length > 1
+        ? OmniSegmented(
+            labels: [for (final k in kinds) k.$2],
+            index: kinds.indexWhere((k) => k.$1 == kind),
+            onChanged: (i) => setState(() => _kind = kinds[i].$1),
+          )
+        : null;
+
+    // Kho mới (artifact Bán hàng Đợt 2 › App › Bán / Đặt trước): Khách → kiểu
+    // → Cây → Cọc (số, ngày nhận, tài khoản + hình thức) → Giữ và giao (hẹn
+    // giao, ghi chú). Nút ghi tổng tiền nên không lặp dòng Tổng.
+    final List<Widget> khoChildren = [
+      ?qtyGroup,
+      ..._customerSection(),
+      ?kindSeg,
+      ?tierPills,
+      ?priceGroup,
+      ?itemsGroup,
+      if (khoFull) ...[
+        OmniGroupSection(
+          key: const ValueKey('inv-sell-deposit-group'),
+          title: 'Cọc',
+          children: [
+            OmniGroupRow(
+              key: const ValueKey('inv-sell-deposit'),
+              title: 'Số tiền',
+              subtitle: badDeposit ? 'Lớn hơn tổng đơn' : null,
+              value: _vnd(_deposit),
+              onTap: _editDeposit,
+            ),
+            if (khoPaid) ...[
+              OmniGroupRow(
+                key: const ValueKey('inv-sell-paid-at'),
+                title: 'Ngày nhận',
+                value: _paidAt == null || _paidAt == _today
+                    ? 'Hôm nay, ${InventoryFormat.dmy(InventoryFormat.isoDay(_today)).substring(0, 5)}'
+                    : InventoryFormat.dmy(InventoryFormat.isoDay(_paidAt!)),
+                onTap: _pickPaidAt,
+              ),
+              OmniGroupRow(
+                key: const ValueKey('inv-sell-account'),
+                title: 'Tài khoản',
+                value: accountName ?? 'Chọn',
+                onTap: () => _pickAccount(accounts),
+              ),
+            ],
+          ],
+        ),
+        if (khoPaid)
+          // Ô chọn theo chữ, tự xuống dòng (như Ghi thu): "Chuyển khoản"
+          // không vừa một phần ba hàng ở chữ lớn.
+          Wrap(
+            key: const ValueKey('inv-sell-method'),
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (wire, name) in _methods)
+                OmniChoicePill(
+                  key: ValueKey('inv-sell-method-$wire'),
+                  label: name,
+                  selected: _method == wire,
+                  onTap: () => setState(() => _method = wire),
+                ),
+            ],
+          ),
+        OmniGroupSection(
+          key: const ValueKey('inv-sell-deliver-group'),
+          title: 'Giao',
+          children: [
+            OmniGroupRow(
+              key: const ValueKey('inv-sell-deliver-on'),
+              title: 'Hẹn giao',
+              value: _deliverOn == null
+                  ? 'Chọn'
+                  : InventoryFormat.dmy(InventoryFormat.isoDay(_deliverOn!)),
+              onTap: _pickDeliverOn,
+            ),
+            OmniGroupRow(
+              key: const ValueKey('inv-sell-note'),
+              title: 'Ghi chú',
+              subtitle: _note.isEmpty ? null : _note,
+              value: _note.isEmpty ? 'Thêm' : null,
+              onTap: _editNote,
+            ),
+          ],
+        ),
+      ],
+    ];
 
     return OmniSheetGuard(
       draftKind: 'inventory.sell',
@@ -597,169 +836,78 @@ class _SellSheetState extends ConsumerState<SellSheet> {
                 )
               : main,
         ),
-        children: [
-          if (_qty != null && widget.units.length > 1)
-            OmniGroupSection(
-              children: [
-                OmniGroupRow(
-                  title: 'Số cây',
-                  trailing: InvStepper(
-                    value: _qty!,
-                    min: 1,
-                    max: widget.units.length,
-                    suffix: '/${widget.units.length}',
-                    onChanged: (v) => setState(() => _qty = v),
+        children: widget.khoMoi
+            ? khoChildren
+            : [
+                ?qtyGroup,
+                ?tierPills,
+                ?priceGroup,
+                ?itemsGroup,
+                if (widget.allowRetail && perms.reserve)
+                  OmniGroupSection(
+                    children: [
+                      OmniGroupRow(
+                        title: 'Để bán lẻ',
+                        trailing: Switch.adaptive(
+                          key: const ValueKey('inv-sell-retail'),
+                          value: _retail,
+                          onChanged: (v) => setState(() => _retail = v),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-          if (tiers.isNotEmpty && !_retail)
-            Wrap(
-              key: const ValueKey('inv-sell-tiers'),
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final t in tiers)
-                  OmniChoicePill(
-                    key: ValueKey('inv-sell-tier-${t.key.wire}'),
-                    label: t.name!,
-                    selected: _tier == t.key,
-                    onTap: () => _pickTier(t.key),
-                  ),
-              ],
-            ),
-          if (units.isNotEmpty)
-            OmniGroupSection(
-              title: 'Giá chốt',
-              children: [
-                for (final u in units)
-                  OmniGroupRow(
-                    key: ValueKey('inv-sell-price-${u.id}'),
-                    title: u.name,
-                    subtitle:
-                        u.serial ??
-                        (u.lineNo > 0 ? '#${u.lineNo}' : 'chưa có serial'),
-                    value: InvUi.vnd(_prices[u.id]),
-                    onTap: () => _editPrice(u),
-                  ),
-              ],
-            ),
-          if (canItems)
-            OmniGroupSection(
-              key: const ValueKey('inv-sell-items'),
-              title: 'Hàng số lượng',
-              children: [
-                for (final i in _items)
-                  OmniGroupRow(
-                    key: ValueKey('inv-sell-item-${i.product.id}'),
-                    title: i.product.name,
-                    subtitle:
-                        '${InvUi.vnd(i.price)} / ${i.product.unitLabel} · '
-                        'còn ${i.product.onHand}',
-                    chevron: false,
-                    onTap: () => _editItemPrice(i),
-                    trailing: InvStepper(
-                      value: i.qty,
-                      // Về 0 là bỏ dòng.
-                      min: 0,
-                      max: 100000,
-                      onChanged: (v) => setState(() {
-                        if (v <= 0) {
-                          _items.remove(i);
-                        } else {
-                          i.qty = v;
-                        }
-                      }),
-                    ),
-                  ),
-                OmniGroupRow.add(
-                  key: const ValueKey('inv-sell-add-item'),
-                  title: 'Thêm hàng số lượng',
-                  onTap: _addItem,
-                ),
-              ],
-            ),
-          if (widget.allowRetail && perms.reserve && !widget.khoMoi)
-            OmniGroupSection(
-              children: [
-                OmniGroupRow(
-                  title: 'Để bán lẻ',
-                  trailing: Switch.adaptive(
-                    key: const ValueKey('inv-sell-retail'),
-                    value: _retail,
-                    onChanged: (v) => setState(() => _retail = v),
-                  ),
-                ),
-              ],
-            ),
-          if (!_retail) ..._customerSection(),
-          if (!_retail && kinds.length > 1)
-            OmniSegmented(
-              labels: [for (final k in kinds) k.$2],
-              index: kinds.indexWhere((k) => k.$1 == kind),
-              onChanged: (i) => setState(() => _kind = kinds[i].$1),
-            ),
-          if (widget.khoMoi && kind == SellKind.order)
-            OmniGroupSection(
-              children: [
-                OmniGroupRow(
-                  key: const ValueKey('inv-sell-deposit'),
-                  title: 'Cọc',
-                  value: InvUi.vnd(_deposit),
-                  onTap: _editDeposit,
-                ),
-              ],
-            ),
-          if (!_retail && kind == SellKind.hold)
-            OmniGroupSection(
-              children: [
-                OmniGroupRow(
-                  key: const ValueKey('inv-sell-deposit'),
-                  title: 'Cọc',
-                  value: InvUi.vnd(_deposit),
-                  onTap: _editDeposit,
-                ),
-                if (holdExtras && _deposit > 0)
-                  OmniGroupRow(
-                    key: const ValueKey('inv-sell-paid-at'),
-                    title: 'Ngày nhận cọc',
-                    value: InventoryFormat.dmy(
-                      InventoryFormat.isoDay(_paidAt ?? _today),
-                    ),
-                    onTap: _pickPaidAt,
-                  ),
-                if (holdExtras && _deposit > 0 && perms.pay)
-                  OmniGroupRow(
-                    key: const ValueKey('inv-sell-account'),
-                    title: 'Nguồn tiền',
-                    value: accountName ?? 'Chọn',
-                    onTap: () => _pickAccount(accounts),
-                  ),
-                if (holdExtras)
-                  OmniGroupRow(
-                    key: const ValueKey('inv-sell-expires'),
-                    title: 'Hạn giữ',
-                    value: _expires == null
-                        ? 'Chọn'
-                        : InventoryFormat.dmy(
-                            InventoryFormat.isoDay(_expires!),
+                if (!_retail) ..._customerSection(),
+                ?kindSeg,
+                if (!_retail && kind == SellKind.hold)
+                  OmniGroupSection(
+                    children: [
+                      OmniGroupRow(
+                        key: const ValueKey('inv-sell-deposit'),
+                        title: 'Cọc',
+                        value: InvUi.vnd(_deposit),
+                        onTap: _editDeposit,
+                      ),
+                      if (holdExtras && _deposit > 0)
+                        OmniGroupRow(
+                          key: const ValueKey('inv-sell-paid-at'),
+                          title: 'Ngày nhận cọc',
+                          value: InventoryFormat.dmy(
+                            InventoryFormat.isoDay(_paidAt ?? _today),
                           ),
-                    onTap: _pickExpires,
+                          onTap: _pickPaidAt,
+                        ),
+                      if (holdExtras && _deposit > 0 && perms.pay)
+                        OmniGroupRow(
+                          key: const ValueKey('inv-sell-account'),
+                          title: 'Nguồn tiền',
+                          value: accountName ?? 'Chọn',
+                          onTap: () => _pickAccount(accounts),
+                        ),
+                      if (holdExtras)
+                        OmniGroupRow(
+                          key: const ValueKey('inv-sell-expires'),
+                          title: 'Hạn giữ',
+                          value: _expires == null
+                              ? 'Chọn'
+                              : InventoryFormat.dmy(
+                                  InventoryFormat.isoDay(_expires!),
+                                ),
+                          onTap: _pickExpires,
+                        ),
+                    ],
                   ),
+                OmniGroupSection(
+                  children: [
+                    OmniGroupRow(
+                      key: const ValueKey('inv-sell-total'),
+                      title: units.isNotEmpty && items.isEmpty
+                          ? 'Tổng ${units.length} cây'
+                          : 'Tổng',
+                      trailing: InvValue(InvUi.vnd(total)),
+                    ),
+                  ],
+                ),
               ],
-            ),
-          OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                key: const ValueKey('inv-sell-total'),
-                title: units.isNotEmpty && items.isEmpty
-                    ? 'Tổng ${units.length} cây'
-                    : 'Tổng',
-                trailing: InvValue(InvUi.vnd(total)),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

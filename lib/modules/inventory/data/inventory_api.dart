@@ -722,6 +722,13 @@ class InventoryApi {
     return res.list.map(MoneyAccount.fromJson).toList();
   }
 
+  /// Tài khoản nhận tiền của Sổ chi phí cho đơn (`GET /orders/money-accounts`,
+  /// quyền ghi đơn hoặc ghi thu): cọc của đơn mới, hoàn tiền khi huỷ.
+  Future<List<MoneyAccount>> orderMoneyAccounts() async {
+    final res = await _api.get('/orders/money-accounts');
+    return res.list.map(MoneyAccount.fromJson).toList();
+  }
+
   // ---------------- xưởng ----------------
 
   /// `POST /tasks/from-units` `{project_id, unit_ids[], section_id?}` — đưa cây
@@ -770,6 +777,11 @@ class InventoryApi {
     String? orderId,
     num? deposit,
     List<SellItem> items = const [],
+    String? depositPaidAt,
+    String? depositMethod,
+    String? depositAccountId,
+    String? deliverOn,
+    String? note,
   }) async {
     final res = await _api.post(
       '/orders/from-units',
@@ -779,7 +791,16 @@ class InventoryApi {
         if (items.isNotEmpty) 'items': [for (final i in items) i.toPayload()],
         if (prices != null && prices.isNotEmpty) 'prices': prices,
         'order_id': ?orderId,
-        if (deposit != null && deposit > 0) 'deposit': deposit,
+        if (deposit != null && deposit > 0) ...{
+          'deposit': deposit,
+          // Cọc thành đợt thu "Cọc" thật (rà soát Bán hàng §4.1): ngày nhận,
+          // hình thức, tài khoản. Không gửi ngày = cọc chỉ nằm ở metadata.
+          'deposit_paid_at': ?depositPaidAt,
+          'deposit_method': ?depositMethod,
+          'deposit_account_id': ?depositAccountId,
+        },
+        'deliver_on': ?deliverOn,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       },
     );
     final o = res.object;

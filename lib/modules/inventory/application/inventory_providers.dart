@@ -409,6 +409,17 @@ final moneyAccountsProvider = FutureProvider.autoDispose<List<MoneyAccount>>((
   return ref.watch(inventoryApiProvider).moneyAccounts();
 });
 
+/// Tài khoản nhận tiền cho đơn (`/orders/money-accounts`): cọc của đơn mới
+/// (tấm Bán Kho mới), hoàn tiền khi huỷ đơn. Lỗi (thiếu quyền) → rỗng.
+final orderMoneyAccountsProvider =
+    FutureProvider.autoDispose<List<MoneyAccount>>((ref) async {
+      try {
+        return await ref.watch(inventoryApiProvider).orderMoneyAccounts();
+      } catch (_) {
+        return const [];
+      }
+    });
+
 // ------------------------------------- Đợt B: danh mục, hàng số lượng, giữ
 
 /// Bậc giá đang dùng (có tên). API thiếu `inventory.products` → rỗng (ẩn
