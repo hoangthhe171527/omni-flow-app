@@ -368,6 +368,12 @@ class ThreadRealtimeSignal extends AutoDisposeFamilyNotifier<int, String> {
       final unsubscribe = ref.watch(realtimeClientProvider).subscribePrivate(
         'conversation.$conversationId',
         (event) {
+          // Đợt 2 (API #185): sự kiện mang cả tin → chèn / vá thẳng, 0
+          // request. Thiếu `message` (tin > 8 KB, API cũ) → đường cũ bên dưới.
+          if (_applyMessage(event.event, event.data)) return;
+          if (event.event == 'conversation.read' && _applyRead(event.data)) {
+            return;
+          }
           if (event.event == 'message.status') {
             if (!_patchStatus(event.data)) coalescer.schedule();
             return;
@@ -389,6 +395,16 @@ class ThreadRealtimeSignal extends AutoDisposeFamilyNotifier<int, String> {
     ref.listen(inboxRealtimeSignalProvider, (_, _) => coalescer.schedule());
 
     return 0;
+  }
+
+  bool _applyMessage(String event, Map<String, dynamic> data) {
+    if (!ref.exists(threadProvider(arg))) return false;
+    return ref.read(threadProvider(arg).notifier).applyEvent(event, data);
+  }
+
+  bool _applyRead(Map<String, dynamic> data) {
+    if (!ref.exists(threadProvider(arg))) return false;
+    return ref.read(threadProvider(arg).notifier).applyRead(data);
   }
 
   /// Một tin gửi phát HAI `message.sent` (Đợt 7, review M7): API phát lúc

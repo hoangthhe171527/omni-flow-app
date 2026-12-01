@@ -16,6 +16,8 @@ import '../../../core/realtime/realtime_client.dart';
 import '../../settings/settings.dart';
 import '../application/inbox_providers.dart';
 import '../application/inbox_realtime.dart';
+import '../application/inbox_sounds.dart';
+import '../application/inbox_typing.dart';
 import '../application/media_url_resolver.dart';
 import '../application/thread_controller.dart';
 import '../data/inbox_api.dart';
@@ -24,6 +26,7 @@ import '../domain/message.dart';
 import '../domain/outbound_capabilities.dart';
 import '../domain/pending_attachment.dart';
 import '../../../security/session/session_controller.dart';
+import '../../chat/chat.dart';
 import '../../opportunities/opportunities.dart';
 import '../../tasks/domain/task_permissions.dart';
 import '../../tasks/routes.dart';
@@ -39,6 +42,7 @@ import 'widgets/message_composer.dart';
 import 'widgets/message_images.dart';
 import 'widgets/thread_header.dart';
 import 'widgets/thread_intro.dart';
+import 'widgets/thread_live_parts.dart';
 
 export '../application/media_url_resolver.dart' show mediaReloadCooldown;
 
@@ -100,6 +104,23 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
   bool _searchMode = false;
   List<Message> _searchResults = const [];
   int _searchIndex = 0;
+
+  /// Đang ở đáy luồng (danh sách đảo: cuộn gần 0). Tin mới về lúc này thì
+  /// luồng tự theo xuống; đang đọc phía trên thì giữ chỗ + viên "N tin mới".
+  bool _atBottom = true;
+
+  /// Tin khách về trong lúc đang đọc phía trên (viên "N tin mới").
+  int _unseen = 0;
+
+  /// Tin server cuối cùng của lượt state trước — so để biết tin nào vừa về
+  /// (viên tin mới, âm thanh). Null = chưa có mốc (lượt tải đầu).
+  String? _lastServerId;
+
+  /// Đã từng nối kênh: lần `connected` sau là NỐI LẠI → bù khoảng hụt.
+  bool _everConnected = false;
+
+  /// Khoá nháp của hội thoại này trong kho nháp chung với Nhắn tin.
+  String get _draftKey => 'inbox:${widget.conversationId}';
 
   /// Xin URL ký mới khi media hết hạn (MS-I24 + việc dồn từ Đợt 7 cho video).
   ///
@@ -170,7 +191,8 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      _refreshThread();
+      // Trở lại tiền cảnh: chỉ tải phần hụt (`after_seq`), không cả trang.
+      _catchUpThread();
       _startRealtimeFallback();
     } else {
       _syncTimer?.cancel();
@@ -247,6 +269,20 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
     }
   }
 
+  /// Bù khoảng hụt theo seq (Đợt 2): nối lại socket, trở lại tiền cảnh. Luồng
+  /// chưa có seq thì bộ điều khiển tự rơi về tải trang mới nhất.
+  void _catchUpThread() {
+    unawaited(
+      ref
+          .read(threadProvider(widget.conversationId).notifier)
+          .fillGap()
+          .catchError((_) {
+            // Lỗi mạng: lượt nối lại / poll sau sẽ bù.
+          }),
+    );
+    _invalidateSide();
+  }
+
   void _invalidateSide() {
     ref.invalidate(conversationProvider(widget.conversationId));
     ref.invalidate(inboxFacetsProvider);
@@ -283,10 +319,81 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
   }
 
   void _onScroll() {
+    final controller = ref.read(threadProvider(widget.conversationId).notifier);
     // The list is reversed, so "older" is at the far end of the scroll extent.
     if (_scrollController.position.extentAfter < 200) {
-      ref.read(threadProvider(widget.conversationId).notifier).loadOlder();
+      controller.loadOlder();
     }
+    // Cửa sổ quanh một kết quả tìm: gần đáy thì tải tiếp phía mới hơn.
+    if (_scrollController.offset < 200 &&
+        (ref
+                .read(threadProvider(widget.conversationId))
+                .valueOrNull
+                ?.hasNewer ??
+            false)) {
+      controller.loadNewer();
+    }
+    final bottom = _scrollController.offset <= 48;
+    if (bottom != _atBottom || (bottom && _unseen > 0)) {
+      setState(() {
+        _atBottom = bottom;
+        if (bottom) _unseen = 0;
+      });
+    }
+  }
+
+  /// Lượt state mới của luồng: tin nào vừa về SAU tin server cuối lần trước?
+  /// - đang ở đáy: theo xuống (tin mới nằm ngay chỗ mắt nhìn);
+  /// - đang đọc phía trên: giữ chỗ, đếm tin khách vào viên "N tin mới";
+  /// - tin khách tới hội thoại giao cho tôi / chưa giao: "ting".
+  void _onThreadChanged(ThreadState state) {
+    final messages = state.messages;
+    final previous = _lastServerId;
+    _lastServerId = messages.isEmpty ? null : messages.last.id;
+    if (previous == null || previous == _lastServerId || state.hasNewer) {
+      return;
+    }
+    final at = messages.indexWhere((m) => m.id == previous);
+    if (at < 0) return;
+    final myId = ref.read(sessionProvider).user?.id;
+    final arrived = [
+      for (final m in messages.skip(at + 1))
+        if (!m.isNote && !m.isMineFor(myId)) m,
+    ];
+    if (arrived.isEmpty) return;
+    final conversation = ref
+        .read(conversationProvider(widget.conversationId))
+        .valueOrNull;
+    if (conversation != null &&
+        inboxSoundsFor(conversation, myId) &&
+        inboxThreadInbound(messages, previous)) {
+      ref.read(inboxSoundsProvider).incoming();
+    }
+    if (_atBottom) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _atBottom) _scrollToBottom();
+      });
+    } else {
+      final customers = arrived
+          .where((m) => m.author == MessageAuthor.customer)
+          .length;
+      if (customers > 0 && mounted) setState(() => _unseen += customers);
+    }
+  }
+
+  /// Viên "N tin mới": về đáy (rời cửa sổ tìm nếu đang ở đó).
+  Future<void> _jumpToLatest() async {
+    setState(() => _unseen = 0);
+    final controller = ref.read(threadProvider(widget.conversationId).notifier);
+    if (ref.read(threadProvider(widget.conversationId)).valueOrNull?.hasNewer ??
+        false) {
+      try {
+        await controller.backToLatest();
+      } on Object {
+        // Giữ cửa sổ đang có; lượt sau thử lại.
+      }
+    }
+    if (mounted) _scrollToBottom();
   }
 
   @override
@@ -310,15 +417,25 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
       next,
     ) {
       final state = next.valueOrNull;
-      if (state != null) _pruneMessageKeys(state);
+      if (state != null) {
+        _pruneMessageKeys(state);
+        _onThreadChanged(state);
+      }
     });
 
     ref.listen<AsyncValue<RealtimeStatus>>(realtimeStatusProvider, (_, next) {
       final status = next.valueOrNull ?? RealtimeStatus.disabled;
+      final wasConnected = _realtime.status == RealtimeStatus.connected;
       if (_realtime.setState(status) && mounted) {
         _startRealtimeFallback();
       }
+      // NỐI LẠI sau khi rơi: bù đúng phần hụt bằng `after_seq`.
+      if (status == RealtimeStatus.connected) {
+        if (_everConnected && !wasConnected && mounted) _catchUpThread();
+        _everConnected = true;
+      }
     });
+    final typers = ref.watch(inboxTypingProvider(widget.conversationId));
 
     final conversation = ref.watch(conversationProvider(widget.conversationId));
     final thread = ref.watch(threadProvider(widget.conversationId));
@@ -330,6 +447,12 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
         session.featureEnabled('opportunities') &&
         policy.can(OpportunityPermissions.create);
     final myUserId = session.user?.id;
+    final typingLabel = inboxTypingLabel(
+      colleagues: typers.names,
+      customer: (conversation.valueOrNull?.typing ?? false)
+          ? conversation.valueOrNull?.title
+          : null,
+    );
     // Null = API cũ thiếu khoá: giữ chữ + ảnh, ẩn Tệp.
     final capabilities = conversation.valueOrNull?.outboundCapabilities;
     // Tên người thả cảm xúc: danh bạ đội nếu ĐÃ nạp ở nơi khác (không kéo cả
@@ -378,6 +501,9 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
                 // washed the bubbles back down into the page.
                 child: OmniAsyncView(
                   value: thread,
+                  // Mở lần đầu: tin đã biết (dòng xem trước) hiện ngay, khung
+                  // xương hình bong bóng cho phần còn lại.
+                  loading: ThreadSkeleton(preview: _knownPreview()),
                   onRetry: () =>
                       ref.invalidate(threadProvider(widget.conversationId)),
                   isEmpty: (state) => state.isEmpty,
@@ -390,44 +516,69 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
                     onLoadError: _onMediaLoadError,
                     onUserRetry: _onMediaUserRetry,
                     resolver: _mediaResolver,
-                    child: _MessageList(
-                      state: state,
-                      controller: _scrollController,
-                      conversation: conversation.valueOrNull,
-                      // retry(), not send(): a fresh send would drop the reply the
-                      // rep was answering, leave the failed bubble sitting below the
-                      // new one, and — because it would carry a new idempotency key —
-                      // deliver a second copy whenever the first attempt had in fact
-                      // reached the server.
-                      onRetry: _retry,
-                      onDiscard: (message) => ref
-                          .read(threadProvider(widget.conversationId).notifier)
-                          .discard(message.id),
-                      onReply: (message) =>
-                          setState(() => _replyingTo = message),
-                      // `/pin` cần `inbox.write`; null thì menu ẩn mục "Ghim".
-                      onPin: access.canSend ? _togglePin : null,
-                      onCreateTask: canCreateTask ? _createTaskFrom : null,
-                      onCreateOpportunity: canCreateOpportunity
-                          ? _createOpportunityFrom
-                          : null,
-                      // `team-reactions` cần `inbox.write`; cần biết tôi là ai
-                      // để đảo đúng mục của mình.
-                      onReact:
-                          access.canReact &&
-                              myUserId != null &&
-                              myUserId.isNotEmpty
-                          ? (message, emoji) => _react(
-                              message,
-                              emoji,
-                              myUserId: myUserId,
-                              myName: session.user?.fullName,
-                            )
-                          : null,
-                      myUserId: myUserId,
-                      myName: session.user?.fullName,
-                      memberNames: memberNames,
-                      keyForMessage: _keyForMessage,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: _MessageList(
+                            state: state,
+                            controller: _scrollController,
+                            conversation: conversation.valueOrNull,
+                            // retry(), not send(): a fresh send would drop the reply the
+                            // rep was answering, leave the failed bubble sitting below the
+                            // new one, and — because it would carry a new idempotency key —
+                            // deliver a second copy whenever the first attempt had in fact
+                            // reached the server.
+                            onRetry: _retry,
+                            onDiscard: (message) => ref
+                                .read(
+                                  threadProvider(
+                                    widget.conversationId,
+                                  ).notifier,
+                                )
+                                .discard(message.id),
+                            onReply: (message) =>
+                                setState(() => _replyingTo = message),
+                            // `/pin` cần `inbox.write`; null thì menu ẩn mục "Ghim".
+                            onPin: access.canSend ? _togglePin : null,
+                            onCreateTask: canCreateTask
+                                ? _createTaskFrom
+                                : null,
+                            onCreateOpportunity: canCreateOpportunity
+                                ? _createOpportunityFrom
+                                : null,
+                            // `team-reactions` cần `inbox.write`; cần biết tôi là ai
+                            // để đảo đúng mục của mình.
+                            onReact:
+                                access.canReact &&
+                                    myUserId != null &&
+                                    myUserId.isNotEmpty
+                                ? (message, emoji) => _react(
+                                    message,
+                                    emoji,
+                                    myUserId: myUserId,
+                                    myName: session.user?.fullName,
+                                  )
+                                : null,
+                            myUserId: myUserId,
+                            myName: session.user?.fullName,
+                            memberNames: memberNames,
+                            keyForMessage: _keyForMessage,
+                            // Đang soạn: chỉ khi đang ở đáy (không đẩy chỗ đang đọc).
+                            typingLabel: _atBottom && !_searchMode
+                                ? typingLabel
+                                : '',
+                          ),
+                        ),
+                        if (_unseen > 0)
+                          Positioned(
+                            right: 12,
+                            bottom: 12,
+                            child: ThreadNewMessagesPill(
+                              count: _unseen,
+                              onTap: _jumpToLatest,
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -438,6 +589,23 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
                     ? const _ChannelCannotSendBar()
                     : access.canSend
                     ? MessageComposer(
+                        initialText:
+                            ref.read(chatDraftsProvider)[_draftKey] ?? '',
+                        onChanged: _saveDraft,
+                        onTyping: () => ref
+                            .read(
+                              inboxTypingProvider(
+                                widget.conversationId,
+                              ).notifier,
+                            )
+                            .typed(),
+                        onTypingStop: () => ref
+                            .read(
+                              inboxTypingProvider(
+                                widget.conversationId,
+                              ).notifier,
+                            )
+                            .stopped(),
                         replyTo: _replyingTo,
                         onCancelReply: () => setState(() => _replyingTo = null),
                         capabilities: capabilities,
@@ -467,6 +635,29 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
     );
   }
 
+  /// Nháp theo hội thoại (giữ khi rời hội thoại, dòng "Nháp: …" ở danh sách).
+  void _saveDraft(String text) {
+    final drafts = ref.read(chatDraftsProvider);
+    final had = drafts[_draftKey];
+    if (text.trim().isEmpty) {
+      if (had == null) return;
+      ref.read(chatDraftsProvider.notifier).state = Map.of(drafts)
+        ..remove(_draftKey);
+      return;
+    }
+    if (had == text) return;
+    ref.read(chatDraftsProvider.notifier).state = {...drafts, _draftKey: text};
+  }
+
+  /// Tin đã biết từ dòng danh sách, CHỈ khi chắc là tin khách (hội thoại còn
+  /// chưa đọc) — đoán sai bên là tệ hơn không hiện.
+  String? _knownPreview() {
+    final items = ref.read(inboxListProvider).valueOrNull?.items;
+    final row = items?.where((c) => c.id == widget.conversationId).firstOrNull;
+    if (row == null || row.unread <= 0) return null;
+    return row.lastMessage;
+  }
+
   /// Thanh dưới đáy (composer / dòng chỉ xem): snackbar nổi phía trên nó.
   final _bottomBarKey = GlobalKey(debugLabel: 'thread-bottom-bar');
 
@@ -486,11 +677,24 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
       final upload = Future.wait(
         attachments.map((a) => api.uploadMedia(a.path, filename: a.name)),
       );
-      await controller.sendAfterUpload(
+      final sending = controller.sendAfterUpload(
         text,
         attachments: upload,
         replyTo: replyTo,
       );
+      // Tự gửi → xuống đáy NGAY (bong bóng "Đang gửi…" đã vào luồng).
+      _unseen = 0;
+      if (ref
+              .read(threadProvider(widget.conversationId))
+              .valueOrNull
+              ?.hasNewer ??
+          false) {
+        unawaited(controller.backToLatest().catchError((Object _) {}));
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToBottom();
+      });
+      await sending;
     } on AppException catch (error) {
       if (error is ValidationException &&
           error.reason == kChannelSendUnsupported) {
@@ -534,6 +738,13 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
   }
 
   void _closeSearch() {
+    // Đã nhảy tới một khúc giữa (`around`): quay về tin mới nhất.
+    unawaited(
+      ref
+          .read(threadProvider(widget.conversationId).notifier)
+          .backToLatest()
+          .catchError((Object _) {}),
+    );
     _searchDebounce?.cancel();
     _searchController.clear();
     _searchFocusNode.unfocus();
@@ -562,9 +773,6 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
         // Ghi chú nội bộ ẩn khỏi danh sách tin nên không có đích để cuộn tới.
         final found = all.where((m) => !m.isNote).toList();
         if (!mounted || _searchController.text.trim() != query) return;
-        ref
-            .read(threadProvider(widget.conversationId).notifier)
-            .mergeMessages(found);
         final focus = _pendingFocusId;
         _pendingFocusId = null;
         final focusIndex = focus == null
@@ -592,11 +800,27 @@ class _ThreadPageState extends ConsumerState<ThreadPage>
 
   void _ensureSearchVisible() {
     if (_searchResults.isEmpty) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final targetId = _searchResults[_searchIndex].id;
+      final hit = _searchResults[_searchIndex];
+      final targetId = hit.id;
       if (_messageKeys.lookup(targetId)?.currentContext == null) {
-        _jumpToOffscreenSearchTarget(targetId);
+        // Tin chưa có trên màn: tải đúng trang quanh nó (`around=`), không
+        // đoán vị trí. API cũ / 404 → gộp tin đó vào rồi ước lượng như cũ.
+        final controller = ref.read(
+          threadProvider(widget.conversationId).notifier,
+        );
+        bool landed;
+        try {
+          landed = await controller.jumpTo(targetId);
+        } on AppException {
+          landed = false;
+        }
+        if (!mounted) return;
+        if (!landed) controller.mergeMessages([hit]);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _jumpToOffscreenSearchTarget(targetId);
+        });
         return;
       }
       final key = _messageKeys.lookup(_searchResults[_searchIndex].id);
@@ -831,6 +1055,7 @@ class _MessageList extends StatelessWidget {
     required this.myName,
     required this.memberNames,
     required this.keyForMessage,
+    this.typingLabel = '',
   });
 
   final ThreadState state;
@@ -848,6 +1073,9 @@ class _MessageList extends StatelessWidget {
   final Map<String, String> memberNames;
   final GlobalKey Function(String id) keyForMessage;
 
+  /// "Lan đang trả lời" cuối luồng; rỗng = không hiện.
+  final String typingLabel;
+
   @override
   Widget build(BuildContext context) {
     // Rendered bottom-up so new messages land where the eye already is and
@@ -864,15 +1092,24 @@ class _MessageList extends StatelessWidget {
         !state.hasMore && conversation != null && !conversation.isGroup;
     final isGroup = conversation?.isGroup ?? false;
     final count = visible.length;
-    // "Đã nhận / Đã xem" chỉ ghi chữ dưới tin GỬI mới nhất, như Messenger.
-    final latestOutbound = visible.reversed
-        .where((m) => m.isOutbound)
-        .firstOrNull;
+    // Trạng thái (Đang gửi… / Đã gửi / Đã xem 10:42) CHỈ ở tin cuối của cả
+    // luồng, và chỉ khi tin đó là CỦA TÔI (như Nhắn tin, chốt 01/12): khách
+    // hay đồng nghiệp đã nói sau đó thì không còn dòng trạng thái nào.
+    final last = count == 0 ? null : visible[count - 1];
+    final statusMessage = last != null && last.isMineFor(myUserId)
+        ? last
+        : null;
+    final typing = typingLabel.isNotEmpty ? 1 : 0;
     // The list runs newest→oldest: reversed index i is visible[count - 1 - i].
     Message? at(int reversedIndex) =>
         reversedIndex < 0 || reversedIndex >= count
         ? null
         : visible[count - 1 - reversedIndex];
+    // Khoá ổn định theo id: tin mới chèn ở đáy không làm các bong bóng đang
+    // hiện đổi chỗ (giữ chỗ khi đang đọc phía trên).
+    final indexById = <String, int>{
+      for (var i = 0; i < count; i++) visible[count - 1 - i].id: i + typing,
+    };
 
     return ListView.builder(
       controller: controller,
@@ -885,8 +1122,22 @@ class _MessageList extends StatelessWidget {
         12,
         OmniSpacing.md,
       ),
-      itemCount: count + (state.hasMore ? 1 : 0) + (showIntro ? 1 : 0),
-      itemBuilder: (context, index) {
+      itemCount: typing + count + (state.hasMore ? 1 : 0) + (showIntro ? 1 : 0),
+      findChildIndexCallback: (key) {
+        if (key is! ValueKey<String>) return null;
+        final value = key.value;
+        if (value == 'typing') return typing == 1 ? 0 : null;
+        if (!value.startsWith('m:')) return null;
+        return indexById[value.substring(2)];
+      },
+      itemBuilder: (context, rawIndex) {
+        if (typing == 1 && rawIndex == 0) {
+          return ThreadTypingRow(
+            key: const ValueKey('typing'),
+            label: typingLabel,
+          );
+        }
+        final index = rawIndex - typing;
         if (index >= count) {
           if (showIntro) return ThreadIntro(conversation: conversation);
           return const Padding(
@@ -905,76 +1156,96 @@ class _MessageList extends StatelessWidget {
         // Newest→oldest, so the *next* index is the earlier message.
         final earlier = at(index + 1);
         final later = at(index - 1);
-        final needsDayHeader =
-            message.sentAt != null &&
-            (earlier?.sentAt == null ||
-                !_sameDay(message.sentAt!, earlier!.sentAt!));
+        final needsStamp = threadNeedsStamp(message, earlier);
+        final laterStamped = later != null && threadNeedsStamp(later, message);
 
-        // A run is consecutive messages from the same side with no day break
-        // between them. Only the LAST of a run carries the avatar.
+        // Cụm: tin liền nhau cùng phía, cách nhau ≤ 5 phút, không mốc giờ
+        // chen giữa (như Nhắn tin). Chỉ tin CUỐI cụm mang đuôi / avatar.
         final grouped =
-            !needsDayHeader &&
+            !needsStamp &&
             earlier != null &&
-            earlier.isOutbound == message.isOutbound;
+            threadSameCluster(earlier, message);
         final isLastInGroup =
-            later == null || later.isOutbound != message.isOutbound;
+            later == null || laterStamped || !threadSameCluster(message, later);
 
         return KeyedSubtree(
-          key: keyForMessage(message.id),
-          child: Column(
-            // Without this the Column defaults to centre, which collapsed to the
-            // bubble's own width and parked every message in the middle of the
-            // screen — the side a message is on is the whole point of a thread.
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (needsDayHeader) _DaySeparator(date: message.sentAt!),
-              MessageBubble(
-                message: message,
-                showSender: isGroup && !message.isOutbound && !grouped,
-                groupedWithPrevious: grouped,
-                isLastInGroup: isLastInGroup,
-                isLatestOutbound: identical(message, latestOutbound),
-                // 1-1 không có avatar nhỏ bên tin khách (duyệt 26/11/2026).
-                showAvatar: isGroup,
-                // Kênh không có đường gửi đi: gửi lại không bao giờ được.
-                onRetry:
-                    message.status == DeliveryStatus.failed &&
-                        !message.isChannelUnsupported
-                    ? () => onRetry(message)
-                    : null,
-                onDiscard: message.status == DeliveryStatus.failed
-                    ? () => onDiscard(message)
-                    : null,
-                onReply: () => onReply(message),
-                onPin: onPin == null ? null : () => onPin!(message),
-                onCreateTask: onCreateTask == null
-                    ? null
-                    : () => onCreateTask!(message),
-                onCreateOpportunity: onCreateOpportunity == null
-                    ? null
-                    : () => onCreateOpportunity!(message),
-                // Chỉ tin đã có id server: tin nháp chưa có gì để thả lên.
-                onReact:
-                    onReact == null ||
-                        message.isPending ||
-                        message.isNote ||
-                        message.id.isEmpty
-                    ? null
-                    : (emoji) => onReact!(message, emoji),
-                myUserId: myUserId,
-                myName: myName,
-                memberNames: memberNames,
-              ),
-            ],
+          key: ValueKey('m:${message.id}'),
+          child: KeyedSubtree(
+            key: keyForMessage(message.id),
+            child: Column(
+              // Without this the Column defaults to centre, which collapsed to
+              // the bubble's own width and parked every message in the middle
+              // of the screen — the side a message is on is the whole point of
+              // a thread.
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (needsStamp) _DaySeparator(date: message.sentAt!),
+                MessageBubble(
+                  message: message,
+                  showSender: isGroup && !message.isOutbound && !grouped,
+                  groupedWithPrevious: grouped,
+                  isLastInGroup: isLastInGroup,
+                  isLatestOutbound: identical(message, statusMessage),
+                  // 1-1 không có avatar nhỏ bên tin khách (duyệt 26/11/2026).
+                  showAvatar: isGroup,
+                  // Kênh không có đường gửi đi: gửi lại không bao giờ được.
+                  onRetry:
+                      message.status == DeliveryStatus.failed &&
+                          !message.isChannelUnsupported
+                      ? () => onRetry(message)
+                      : null,
+                  onDiscard: message.status == DeliveryStatus.failed
+                      ? () => onDiscard(message)
+                      : null,
+                  onReply: () => onReply(message),
+                  onPin: onPin == null ? null : () => onPin!(message),
+                  onCreateTask: onCreateTask == null
+                      ? null
+                      : () => onCreateTask!(message),
+                  onCreateOpportunity: onCreateOpportunity == null
+                      ? null
+                      : () => onCreateOpportunity!(message),
+                  // Chỉ tin đã có id server: tin nháp chưa có gì để thả lên.
+                  onReact:
+                      onReact == null ||
+                          message.isPending ||
+                          message.isNote ||
+                          message.id.isEmpty
+                      ? null
+                      : (emoji) => onReact!(message, emoji),
+                  myUserId: myUserId,
+                  myName: myName,
+                  memberNames: memberNames,
+                ),
+              ],
+            ),
           ),
         );
       },
     );
   }
+}
 
-  /// Ngày theo giờ VN như tiêu đề dải ngày (`Formatters.dayHeader`), không
-  /// theo ngày UTC hay múi máy (APP-I14).
-  bool _sameDay(DateTime a, DateTime b) => VnTime.day(a) == VnTime.day(b);
+/// Mốc giờ giữa luồng (như Nhắn tin app): tin đầu, sang ngày mới (giờ VN —
+/// không theo ngày UTC hay múi máy, APP-I14), hoặc cách tin trước > 60 phút.
+@visibleForTesting
+bool threadNeedsStamp(Message message, Message? earlier) {
+  final at = message.sentAt;
+  if (at == null) return false;
+  final before = earlier?.sentAt;
+  if (before == null) return true;
+  return VnTime.day(at) != VnTime.day(before) ||
+      at.difference(before).inMinutes > 60;
+}
+
+/// Hai tin liền nhau cùng cụm: cùng phía và cách nhau ≤ 5 phút.
+@visibleForTesting
+bool threadSameCluster(Message earlier, Message later) {
+  if (earlier.isOutbound != later.isOutbound) return false;
+  final a = earlier.sentAt;
+  final b = later.sentAt;
+  if (a == null || b == null) return true;
+  return b.difference(a).inMinutes.abs() <= 5;
 }
 
 class _DaySeparator extends StatelessWidget {

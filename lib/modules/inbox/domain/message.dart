@@ -115,6 +115,9 @@ class Message {
     this.attachments = const [],
     this.teamReactions = const [],
     this.errorCode,
+    this.seq,
+    this.readAt,
+    this.agentId,
   });
 
   factory Message.fromJson(Map<String, dynamic> json) {
@@ -150,8 +153,18 @@ class Message {
           .mapList('team_reactions')
           .map(TeamReaction.fromJson)
           .toList(),
+      seq: _seqOf(json['seq']),
+      readAt: DateUtilsX.parse(json['read_at']),
+      agentId: json.str('agent_id'),
     );
   }
+
+  static int? _seqOf(Object? raw) => switch (raw) {
+    final int v => v,
+    final num v => v.toInt(),
+    final String v => int.tryParse(v),
+    _ => null,
+  };
 
   final String id;
 
@@ -190,6 +203,58 @@ class Message {
 
   /// Mã máy của lỗi gửi (`channel_send_unsupported`…); null khi không lỗi.
   final String? errorCode;
+
+  /// Số thứ tự của tin trong hội thoại (API #185). CÓ THỂ HỞ SỐ — một số
+  /// nhảy không có nghĩa là thiếu tin. Null ở tin cũ chưa backfill và ở bản
+  /// lạc quan.
+  final int? seq;
+
+  /// Khách đã xem lúc nào (kênh báo đã xem: Zalo OA, Messenger) — "Đã xem
+  /// 10:42". Null khi kênh không báo.
+  final DateTime? readAt;
+
+  /// Nhân viên đã gửi tin (`agent_id`). Null ở tin khách, tin gửi từ app của
+  /// kênh hay tự động — những tin đó KHÔNG phải của tôi.
+  final String? agentId;
+
+  /// Tin của tôi: bản lạc quan của máy này, hoặc tin đi mang `agent_id` là
+  /// tôi. Tin không `agent_id` không bao giờ là của tôi.
+  bool isMineFor(String? userId) {
+    if (isPending) return true;
+    if (!isOutbound) return false;
+    final agent = agentId;
+    return agent != null &&
+        agent.isNotEmpty &&
+        userId != null &&
+        userId.isNotEmpty &&
+        agent == userId;
+  }
+
+  /// Thứ bậc giao nhận: một bản về muộn không kéo trạng thái lùi.
+  static int? deliveryRank(DeliveryStatus status) => switch (status) {
+    DeliveryStatus.queued => 0,
+    DeliveryStatus.sent => 1,
+    DeliveryStatus.delivered || DeliveryStatus.received => 2,
+    DeliveryStatus.read => 3,
+    _ => null,
+  };
+
+  /// Bản server MỚI [next] thay bản đang có [current] (cùng id): lấy mọi
+  /// trường của bản mới, trừ trạng thái không lùi (queued < sent < delivered
+  /// < read; `failed` đi theo bản mới) và `read_at` đã biết không bị xoá bởi
+  /// một bản thiếu nó. Giống `mergeServerMessage` của web.
+  static Message mergeServer(Message current, Message next) {
+    if (identical(current, next)) return current;
+    final a = deliveryRank(current.status);
+    final b = deliveryRank(next.status);
+    final keepStatus = a != null && b != null && a > b;
+    final readAt = next.readAt ?? current.readAt;
+    if (!keepStatus && identical(readAt, next.readAt)) return next;
+    return next.copyWith(
+      status: keepStatus ? current.status : null,
+      readAt: readAt,
+    );
+  }
 
   /// Tin lỗi vì kênh không có đường gửi đi: gửi lại không bao giờ thành công.
   bool get isChannelUnsupported => errorCode == kChannelSendUnsupported;
@@ -289,6 +354,9 @@ class Message {
     List<MessageAttachment>? attachments,
     List<TeamReaction>? teamReactions,
     String? errorCode,
+    int? seq,
+    DateTime? readAt,
+    String? agentId,
   }) {
     return Message(
       id: id ?? this.id,
@@ -317,6 +385,9 @@ class Message {
           (status != null && status != DeliveryStatus.failed
               ? null
               : this.errorCode),
+      seq: seq ?? this.seq,
+      readAt: readAt ?? this.readAt,
+      agentId: agentId ?? this.agentId,
     );
   }
 

@@ -335,6 +335,46 @@ void main() {
     },
   );
 
+  testWidgets(
+    'nhảy tới kết quả tìm chưa tải: trang around thay cửa sổ, đóng tìm về mới nhất',
+    (tester) async {
+      api.history = [_serverMessage('m1', 'Chào shop')];
+      final old = Message(
+        id: 'm8',
+        author: MessageAuthor.customer,
+        text: 'đàn cũ',
+        sentAt: DateTime.utc(2025, 6, 1, 9),
+      );
+      api.searchResult = [old];
+      api.aroundPage = (id) => AroundPage(
+        messages: [old],
+        anchorId: id,
+        hasMore: true,
+        nextBefore: 'b8',
+        hasNewer: true,
+        nextAfterSeq: 8,
+      );
+      await tester.pumpWidget(
+        host(
+          page: const ThreadPage(
+            conversationId: 'c1',
+            initialQuery: 'đàn',
+            focusMessageId: 'm8',
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+      await tester.pump();
+
+      expect(api.aroundCalls, ['m8']);
+      expect(state(tester).messages.map((m) => m.id), ['m8']);
+      expect(state(tester).hasNewer, isTrue);
+      await closeThread(tester);
+    },
+  );
+
   testWidgets('tìm tin từ trang Thông tin: kết quả không gồm ghi chú nội bộ', (
     tester,
   ) async {
@@ -1023,6 +1063,22 @@ class _FakeInboxApi extends InboxApi {
 
   final markReadCalls = <String>[];
   int messagesCalls = 0;
+
+  /// Trang `around=` (API #185); null = 404 như tin không thuộc hội thoại.
+  AroundPage Function(String messageId)? aroundPage;
+  final aroundCalls = <String>[];
+
+  @override
+  Future<AroundPage> messagesAround(
+    String id,
+    String messageId, {
+    int perPage = AppConfig.messagePageSize,
+  }) async {
+    aroundCalls.add(messageId);
+    final page = aroundPage;
+    if (page == null) throw const NotFoundException('Không thấy tin.');
+    return page(messageId);
+  }
 
   /// Lượt gọi `messages` kế tiếp ném lỗi mạng.
   bool failNextMessages = false;

@@ -29,6 +29,7 @@ List<Object?> _fields(Conversation c) => [
   c.isMuted,
   c.blockedAt,
   c.outboundCapabilities,
+  c.typing,
 ];
 
 void main() {
@@ -62,6 +63,7 @@ void main() {
       'audio': 'link',
       'video': 'link',
     }),
+    typing: true,
   );
 
   test(

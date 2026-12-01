@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/platform/omni_motion_scope.dart';
 import '../../../../design/tokens/tokens.dart';
+import '../../../chat/chat.dart';
 import '../../application/voice_recorder.dart';
 import '../../data/inbox_api.dart';
 import '../../domain/message.dart';
@@ -46,6 +47,10 @@ class MessageComposer extends StatefulWidget {
     this.enabled = true,
     this.replyTo,
     this.onCancelReply,
+    this.initialText = '',
+    this.onChanged,
+    this.onTyping,
+    this.onTypingStop,
   });
 
   final Future<void> Function(
@@ -100,15 +105,70 @@ class MessageComposer extends StatefulWidget {
   final Message? replyTo;
   final VoidCallback? onCancelReply;
 
+  /// Nháp của hội thoại này (giữ khi rời hội thoại, như Nhắn tin).
+  final String initialText;
+
+  /// Chữ trong ô đổi (gõ, chèn emoji, xoá sau khi gửi) — để lưu nháp.
+  final ValueChanged<String>? onChanged;
+
+  /// Đang gõ (ô có chữ): báo đồng nghiệp "đang trả lời". Chỉ whisper giữa
+  /// nhân viên — không bao giờ gửi "đang gõ" ra kênh của khách.
+  final VoidCallback? onTyping;
+
+  /// Ô vừa trống (xoá hết / đã gửi).
+  final VoidCallback? onTypingStop;
+
   @override
   State<MessageComposer> createState() => _MessageComposerState();
 }
 
 const _toolWidth = 44.0;
 
-class _MessageComposerState extends State<MessageComposer> {
-  final _controller = TextEditingController();
+class _MessageComposerState extends State<MessageComposer>
+    with WidgetsBindingObserver {
+  late final _controller = TextEditingController(text: widget.initialText)
+    ..addListener(_onText);
+  late String _lastText = widget.initialText;
   final _focus = FocusNode();
+
+  /// Bảng emoji đang thay bàn phím (như Nhắn tin; không thẻ nhãn dán).
+  bool _emojiOpen = false;
+
+  /// Cao bàn phím lần cuối thấy — bảng cao bằng nó.
+  double _keyboard = 0;
+  bool _emojiSearch = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeMetrics() {
+    final view = View.maybeOf(context);
+    if (view == null) return;
+    final h = view.viewInsets.bottom / view.devicePixelRatio;
+    if (h > 160 && !_emojiSearch && h != _keyboard) {
+      setState(() => _keyboard = h);
+    }
+  }
+
+  /// Mọi lần chữ đổi (gõ, emoji, mẫu trả lời, xoá sau khi gửi): lưu nháp và
+  /// báo "đang trả lời" / thôi.
+  void _onText() {
+    final text = _controller.text;
+    if (text == _lastText) return;
+    final wasEmpty = _lastText.trim().isEmpty;
+    _lastText = text;
+    widget.onChanged?.call(text);
+    if (text.trim().isEmpty) {
+      if (!wasEmpty) widget.onTypingStop?.call();
+    } else {
+      widget.onTyping?.call();
+    }
+  }
+
   bool _sending = false;
   bool _loadingTemplates = false;
 
@@ -151,6 +211,7 @@ class _MessageComposerState extends State<MessageComposer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _dropVoiceTicks();
     // Rời trang khi đang ghi (hoặc còn bản ghi chưa gửi): dừng và xoá tệp.
     if (_voiceActive) unawaited(widget.voiceRecorder?.cancel());
@@ -430,15 +491,56 @@ class _MessageComposerState extends State<MessageComposer> {
       text: next,
       selection: TextSelection.collapsed(offset: selection.start + text.length),
     );
-    _focus.requestFocus();
+    // Bảng emoji đang mở thay bàn phím: không gọi bàn phím lên giữa chừng.
+    if (!_emojiOpen) _focus.requestFocus();
   }
 
-  Future<void> _openEmoji() async {
-    final picked = await showOmniSheet<String>(
-      context: context,
-      builder: (_) => const _EmojiSheet(),
+  /// ⌫ của bảng emoji: xoá một cụm ký tự trước con trỏ.
+  void _backspace() {
+    final v = _controller.value;
+    final sel = v.selection.isValid
+        ? v.selection
+        : TextSelection.collapsed(offset: v.text.length);
+    String next;
+    int at;
+    if (!sel.isCollapsed) {
+      next = v.text.replaceRange(sel.start, sel.end, '');
+      at = sel.start;
+    } else {
+      final before = v.text.substring(0, sel.start);
+      if (before.isEmpty) return;
+      final kept = before.characters.skipLast(1).string;
+      next = kept + v.text.substring(sel.start);
+      at = kept.length;
+    }
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: at),
     );
-    if (picked != null && mounted) _insert(picked);
+  }
+
+  /// ☺ ↔ ⌨: bảng emoji thay bàn phím như Nhắn tin, không mở tấm riêng.
+  void _toggleEmoji() {
+    HapticFeedback.selectionClick();
+    if (!_emojiOpen) {
+      _focus.unfocus();
+      setState(() => _emojiOpen = true);
+    } else {
+      setState(() {
+        _emojiOpen = false;
+        _emojiSearch = false;
+      });
+      _focus.requestFocus();
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    }
+  }
+
+  void _closeEmoji() {
+    if (!_emojiOpen) return;
+    setState(() {
+      _emojiOpen = false;
+      _emojiSearch = false;
+    });
   }
 
   /// Mẫu trả lời: chọn là chèn vào ô, KHÔNG gửi — người bán thường sửa một chữ.
@@ -552,180 +654,208 @@ class _MessageComposerState extends State<MessageComposer> {
       ),
     );
 
+    final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
+    final panelHeight = _emojiSearch
+        ? 156.0
+        : (_keyboard > 0 ? _keyboard - safeBottom : 300.0).clamp(240.0, 420.0);
+
     // Lớp vẽ riêng: gõ phím, nháy con trỏ, đổi nút gửi — chỉ composer raster
     // lại, danh sách tin nhắn và nền phía trên nó thì không.
     //
     // Thanh soạn phẳng sát đáy, nền đặc + vạch mảnh trên (kiểu iMessage, duyệt
     // 26/11/2026) — không còn viên thuốc nổi.
-    return RepaintBoundary(
-      child: DecoratedBox(
-        key: const ValueKey('composer-glass'),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          border: Border(
-            top: BorderSide(
-              color: highContrast ? scheme.outline : scheme.outlineVariant,
-              width: highContrast ? 1 : 0.5,
+    return PopScope(
+      // Nút "Quay lại" của máy đóng bảng emoji trước.
+      canPop: !_emojiOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _closeEmoji();
+      },
+      child: RepaintBoundary(
+        child: DecoratedBox(
+          key: const ValueKey('composer-glass'),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            border: Border(
+              top: BorderSide(
+                color: highContrast ? scheme.outline : scheme.outlineVariant,
+                width: highContrast ? 1 : 0.5,
+              ),
             ),
           ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.replyTo != null)
-                _ReplyPreview(
-                  message: widget.replyTo!,
-                  onClose: widget.onCancelReply,
-                ),
-              if (_pendingImages.isNotEmpty)
-                _ImageTray(
-                  images: _pendingImages,
-                  onRemove: (image) =>
-                      setState(() => _pendingImages.remove(image)),
-                ),
-              if (widget.errorText != null)
-                _ComposerError(text: widget.errorText!),
-              Padding(
-                padding: const EdgeInsets.all(4),
-                // Đang ghi âm: thanh ghi thay cả hàng — các nút khác khoá.
-                child: _voiceActive
-                    ? VoiceRecordBar(
-                        elapsed: _voiceElapsed,
-                        stopped: _voiceStopped && !_sending,
-                        onCancel: _sending ? null : _cancelVoice,
-                        sendButton: _SendButton(
-                          sending: _sending,
-                          tooltip: 'Gửi ghi âm',
-                          onTap: widget.enabled ? _sendVoice : null,
-                        ),
-                      )
-                    : Row(
-                        // Ô nhiều dòng: nút ⊕ và nút cuối nằm ở đáy như iOS.
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Builder(
-                            builder: (buttonContext) => _AddButton(
-                              onTap: widget.enabled && _hasMenuItems
-                                  ? () {
-                                      final box =
-                                          buttonContext.findRenderObject()
-                                              as RenderBox?;
-                                      if (box == null || !box.hasSize) return;
-                                      unawaited(
-                                        _openAddMenu(
-                                          box.localToGlobal(Offset.zero) &
-                                              box.size,
-                                        ),
-                                      );
-                                    }
-                                  : null,
-                            ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.replyTo != null)
+                  _ReplyPreview(
+                    message: widget.replyTo!,
+                    onClose: widget.onCancelReply,
+                  ),
+                if (_pendingImages.isNotEmpty)
+                  _ImageTray(
+                    images: _pendingImages,
+                    onRemove: (image) =>
+                        setState(() => _pendingImages.remove(image)),
+                  ),
+                if (widget.errorText != null)
+                  _ComposerError(text: widget.errorText!),
+                Padding(
+                  padding: const EdgeInsets.all(4),
+                  // Đang ghi âm: thanh ghi thay cả hàng — các nút khác khoá.
+                  child: _voiceActive
+                      ? VoiceRecordBar(
+                          elapsed: _voiceElapsed,
+                          stopped: _voiceStopped && !_sending,
+                          onCancel: _sending ? null : _cancelVoice,
+                          sendButton: _SendButton(
+                            sending: _sending,
+                            tooltip: 'Gửi ghi âm',
+                            onTap: widget.enabled ? _sendVoice : null,
                           ),
-                          Expanded(
-                            child: Padding(
-                              // Ô 38 giữa hàng nút 44: lề 3 trên/dưới.
-                              padding: const EdgeInsets.symmetric(vertical: 3),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 38,
-                                  maxHeight: 120,
+                        )
+                      : Row(
+                          // Ô nhiều dòng: nút ⊕ và nút cuối nằm ở đáy như iOS.
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Builder(
+                              builder: (buttonContext) => _AddButton(
+                                onTap: widget.enabled && _hasMenuItems
+                                    ? () {
+                                        final box =
+                                            buttonContext.findRenderObject()
+                                                as RenderBox?;
+                                        if (box == null || !box.hasSize) return;
+                                        unawaited(
+                                          _openAddMenu(
+                                            box.localToGlobal(Offset.zero) &
+                                                box.size,
+                                          ),
+                                        );
+                                      }
+                                    : null,
+                              ),
+                            ),
+                            Expanded(
+                              child: Padding(
+                                // Ô 38 giữa hàng nút 44: lề 3 trên/dưới.
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 3,
                                 ),
-                                child: TextField(
-                                  controller: _controller,
-                                  focusNode: _focus,
-                                  enabled: widget.enabled,
-                                  minLines: 1,
-                                  maxLines: null,
-                                  textCapitalization:
-                                      TextCapitalization.sentences,
-                                  style: OmniType.input.copyWith(
-                                    color: scheme.onSurface,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 38,
+                                    maxHeight: 120,
                                   ),
-                                  decoration: InputDecoration(
-                                    hintText: 'Nhắn tin',
-                                    hintStyle: OmniType.input.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                  child: TextField(
+                                    controller: _controller,
+                                    focusNode: _focus,
+                                    enabled: widget.enabled,
+                                    minLines: 1,
+                                    maxLines: null,
+                                    onTap: _closeEmoji,
+                                    textCapitalization:
+                                        TextCapitalization.sentences,
+                                    style: OmniType.input.copyWith(
+                                      color: scheme.onSurface,
                                     ),
-                                    isDense: true,
-                                    filled: true,
-                                    fillColor: scheme.surface,
-                                    border: fieldBorder,
-                                    enabledBorder: fieldBorder,
-                                    focusedBorder: fieldBorder,
-                                    disabledBorder: fieldBorder,
-                                    contentPadding: const EdgeInsets.fromLTRB(
-                                      14,
-                                      8,
-                                      2,
-                                      8,
-                                    ),
-                                    // Mặt cười NẰM TRONG ô, bên phải.
-                                    suffixIconConstraints: const BoxConstraints(
-                                      minWidth: 44,
-                                      minHeight: 36,
-                                    ),
-                                    suffixIcon: IconButton(
-                                      onPressed: widget.enabled
-                                          ? _openEmoji
-                                          : null,
-                                      tooltip: 'Biểu tượng cảm xúc',
-                                      padding: EdgeInsets.zero,
-                                      style: IconButton.styleFrom(
-                                        fixedSize: const Size(44, 36),
-                                        minimumSize: const Size(44, 36),
-                                        tapTargetSize:
-                                            MaterialTapTargetSize.shrinkWrap,
-                                      ),
-                                      icon: Icon(
-                                        LucideIcons.smile,
-                                        size: 22,
+                                    decoration: InputDecoration(
+                                      hintText: 'Nhắn tin',
+                                      hintStyle: OmniType.input.copyWith(
                                         color: scheme.onSurfaceVariant,
                                       ),
+                                      isDense: true,
+                                      filled: true,
+                                      fillColor: scheme.surface,
+                                      border: fieldBorder,
+                                      enabledBorder: fieldBorder,
+                                      focusedBorder: fieldBorder,
+                                      disabledBorder: fieldBorder,
+                                      contentPadding: const EdgeInsets.fromLTRB(
+                                        14,
+                                        8,
+                                        2,
+                                        8,
+                                      ),
+                                      // Mặt cười NẰM TRONG ô, bên phải.
+                                      suffixIconConstraints:
+                                          const BoxConstraints(
+                                            minWidth: 44,
+                                            minHeight: 36,
+                                          ),
+                                      suffixIcon: IconButton(
+                                        key: const Key('inbox-emoji-toggle'),
+                                        onPressed: widget.enabled
+                                            ? _toggleEmoji
+                                            : null,
+                                        tooltip: _emojiOpen
+                                            ? 'Bàn phím'
+                                            : 'Biểu tượng cảm xúc',
+                                        padding: EdgeInsets.zero,
+                                        style: IconButton.styleFrom(
+                                          fixedSize: const Size(44, 36),
+                                          minimumSize: const Size(44, 36),
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        icon: Icon(
+                                          _emojiOpen
+                                              ? LucideIcons.keyboard
+                                              : LucideIcons.smile,
+                                          size: 22,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      ),
                                     ),
+                                    onSubmitted: (_) => _send(),
                                   ),
-                                  onSubmitted: (_) => _send(),
                                 ),
                               ),
                             ),
-                          ),
-                          // Chỉ nút cuối nghe controller: một phím gõ không
-                          // dựng lại ô nhập và khay ảnh.
-                          ValueListenableBuilder<TextEditingValue>(
-                            valueListenable: _controller,
-                            builder: (context, value, _) {
-                              final canSend =
-                                  value.text.trim().isNotEmpty ||
-                                  _pendingImages.isNotEmpty;
-                              if (canSend || _sending) {
-                                return _SendButton(
-                                  sending: _sending,
-                                  onTap: widget.enabled ? _send : null,
+                            // Chỉ nút cuối nghe controller: một phím gõ không
+                            // dựng lại ô nhập và khay ảnh.
+                            ValueListenableBuilder<TextEditingValue>(
+                              valueListenable: _controller,
+                              builder: (context, value, _) {
+                                final canSend =
+                                    value.text.trim().isNotEmpty ||
+                                    _pendingImages.isNotEmpty;
+                                if (canSend || _sending) {
+                                  return _SendButton(
+                                    sending: _sending,
+                                    onTap: widget.enabled ? _send : null,
+                                  );
+                                }
+                                // Ô trống: mic khi kênh nhận tin thoại; không
+                                // thì nút ↑ mờ giữ chỗ để ô nhập không co giãn
+                                // khi gõ (đã bỏ 👍).
+                                if (_showVoice) {
+                                  return _ComposerIcon(
+                                    icon: LucideIcons.mic,
+                                    tooltip: 'Ghi âm',
+                                    onTap: widget.enabled && !_sending
+                                        ? _startVoice
+                                        : null,
+                                  );
+                                }
+                                return const _SendButton(
+                                  sending: false,
+                                  onTap: null,
                                 );
-                              }
-                              // Ô trống: mic khi kênh nhận tin thoại; không
-                              // thì nút ↑ mờ giữ chỗ để ô nhập không co giãn
-                              // khi gõ (đã bỏ 👍).
-                              if (_showVoice) {
-                                return _ComposerIcon(
-                                  icon: LucideIcons.mic,
-                                  tooltip: 'Ghi âm',
-                                  onTap: widget.enabled && !_sending
-                                      ? _startVoice
-                                      : null,
-                                );
-                              }
-                              return const _SendButton(
-                                sending: false,
-                                onTap: null,
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-              ),
-            ],
+                              },
+                            ),
+                          ],
+                        ),
+                ),
+                if (_emojiOpen && !_voiceActive)
+                  ChatEmojiPanel(
+                    height: panelHeight,
+                    onEmoji: _insert,
+                    onBackspace: _backspace,
+                    onSearchFocus: (f) => setState(() => _emojiSearch = f),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
