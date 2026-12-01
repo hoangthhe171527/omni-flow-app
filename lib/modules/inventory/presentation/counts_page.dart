@@ -9,9 +9,11 @@ import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
+import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart';
 import '../routes.dart';
+import 'kho_counts_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
 
@@ -215,6 +217,8 @@ class _CountsPageState extends ConsumerState<CountsPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Công ty bật Kho mới: phiếu kiểm ở `/kho/counts` (rà soát 01/12/2026).
+    if (ref.watch(khoMoiOnProvider)) return const KhoCountsPage();
     final perms = ref.watch(inventoryPermsProvider);
     _api = ref.watch(inventoryApiProvider);
     final subPage = !ShellTabRoutes.reachable(context, InventoryRoutes.counts);

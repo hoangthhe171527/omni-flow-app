@@ -380,6 +380,7 @@ class OmniMoneyRow extends StatelessWidget {
 /// Số tiền có ký hiệu "đ" NHỎ và NHẠT (lớp premium, Chuẩn Mobile UI): số giữ
 /// nguyên cỡ và đủ, chỉ ký hiệu đơn vị thu 0.7em màu phụ. Vẫn là MỘT Text
 /// (Text.rich) — tìm kiếm, test, trình đọc màn hình đọc nguyên chuỗi.
+/// Nhận cả "₫" (Kho mới, rà soát 01/12/2026 câu 20: "12.500.000 ₫").
 Widget omniMoneyText(
   String amount, {
   required TextStyle style,
@@ -388,7 +389,9 @@ Widget omniMoneyText(
   int? maxLines,
   bool? softWrap,
 }) {
-  final i = amount.endsWith('đ') ? amount.length - 1 : -1;
+  final i = amount.endsWith('đ') || amount.endsWith('₫')
+      ? amount.length - 1
+      : -1;
   if (i <= 0) {
     return Text(
       amount,
@@ -403,7 +406,7 @@ Widget omniMoneyText(
       children: [
         TextSpan(text: amount.substring(0, i)),
         TextSpan(
-          text: 'đ',
+          text: amount.substring(i),
           style: TextStyle(
             fontSize: (style.fontSize ?? 15) * .7,
             fontWeight: FontWeight.w600,

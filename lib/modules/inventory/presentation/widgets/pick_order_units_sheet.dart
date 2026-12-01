@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
 import '../../application/inventory_providers.dart';
+import '../../application/kho_moi_providers.dart';
 import '../../domain/inventory_models.dart';
+import '../../domain/kho_moi_adapters.dart';
 import 'inventory_ui.dart';
 
 /// Cây chọn được cho đơn mới: còn bán, đang trong kho, chưa thuộc đơn nào
@@ -55,21 +57,33 @@ class _PickOrderUnitsSheetState extends ConsumerState<_PickOrderUnitsSheet> {
       _error = null;
     });
     try {
-      final page = await ref
-          .read(inventoryApiProvider)
-          .listUnits(
-            place: UnitPlace.inStock.wire,
-            q: q.trim().isEmpty ? null : q.trim(),
-            limit: 50,
-          );
+      final List<InventoryUnit> items;
+      if (ref.read(khoMoiOnProvider)) {
+        // Kho mới: cây còn bán của `/kho/units` (rà soát 01/12/2026, câu 1).
+        final page = await ref
+            .read(khoMoiUnitsReaderProvider)
+            .available(q: q, perPage: 50);
+        items = [for (final u in page) khoUnitAsInventory(u)];
+      } else {
+        final page = await ref
+            .read(inventoryApiProvider)
+            .listUnits(
+              place: UnitPlace.inStock.wire,
+              q: q.trim().isEmpty ? null : q.trim(),
+              limit: 50,
+            );
+        items = page.items;
+      }
       if (!mounted || seq != _seq) return;
-      setState(() => _rows = page.items);
+      setState(() => _rows = items);
     } catch (e) {
       if (mounted && seq == _seq) setState(() => _error = e);
     } finally {
       if (mounted && seq == _seq) setState(() => _loading = false);
     }
   }
+
+  bool get _khoMoi => ref.read(khoMoiOnProvider);
 
   void _toggle(InventoryUnit u) => setState(() {
     if (_picked.remove(u.id) == null) _picked[u.id] = u;
@@ -111,7 +125,10 @@ class _PickOrderUnitsSheetState extends ConsumerState<_PickOrderUnitsSheet> {
                   title: [u.name, ?u.serial].join(' '),
                   subtitle: pickableForOrder(u)
                       ? [
-                          u.condition?.label ?? 'Chưa kiểm',
+                          if (u.condition case final c?)
+                            c.label
+                          else if (!_khoMoi)
+                            'Chưa kiểm',
                           ?u.lotCode,
                           if (u.sale == UnitSale.reserved) ?u.customerName,
                         ].join(' · ')

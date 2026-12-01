@@ -9,6 +9,8 @@ export 'domain/inventory_permissions.dart';
 export 'routes.dart';
 // Phần Đơn hàng mượn của Kho (tách 29/11/2026). Kho mới (Đợt 6) phải giữ
 // đủ các tên này hoặc sửa Đơn hàng cùng lúc.
+// Kho mới (cờ `kho_moi`): Đơn hàng mở tấm bán ở chế độ Kho mới.
+export 'application/kho_moi_providers.dart' show khoMoiOnProvider;
 export 'application/inventory_providers.dart'
     show
         inventoryPermsProvider,

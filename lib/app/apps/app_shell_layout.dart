@@ -56,6 +56,7 @@ class AppItemSpec {
 
 const _inventory = 'inventory';
 const _nhapKhau = 'nhap_khau';
+const _kho = 'kho';
 
 /// Khoá bản khai báo → màn của app. Khoá không có ở đây (Báo giá, Tài liệu,
 /// Lịch nhắc…) là màn app chưa có: bỏ qua, không vẽ. Tên route chép chuỗi để
@@ -115,6 +116,30 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.clipboardCheck,
     selectedIcon: LucideIcons.clipboardCheck,
     capabilities: [_inventory, 'inventory.counts'],
+  ),
+  // Kho mới — chỉ vào khung qua [khoMoiItemSwap] (khoá `_kho_*` không có
+  // trong bản khai báo; khoá `kho_*` của bản khai báo là màn web, app bỏ qua).
+  '_kho_stock': AppItemSpec(
+    'kho.stock',
+    label: 'Tồn kho',
+    icon: LucideIcons.package,
+    selectedIcon: LucideIcons.package,
+    capabilities: [_kho],
+  ),
+  '_kho_sales_stock': AppItemSpec(
+    'kho.stock',
+    label: 'Tồn kho',
+    icon: LucideIcons.package,
+    selectedIcon: LucideIcons.package,
+    capabilities: [_kho],
+    shellOnly: true,
+  ),
+  '_kho_counts': AppItemSpec(
+    'kho.counts',
+    label: 'Kiểm kê',
+    icon: LucideIcons.clipboardCheck,
+    selectedIcon: LucideIcons.clipboardCheck,
+    capabilities: [_kho],
   ),
   // Nhập khẩu (docs/nhap-khau NK-2b): app có Theo dõi lô; Quy trình, Hải quan
   // mở trên web tới khi có màn app.
@@ -194,6 +219,19 @@ const tabLabels = <String, String>{
 };
 
 const maxTabLabelLength = 9;
+
+/// Kho mới (rà soát Kho/NK/Bán hàng 01/12/2026, câu 1 — artifact `kho.html`
+/// › App): công ty bật `kho_moi` (+ capability `kho`, quyền `kho.read`) thì
+/// mục Kho cũ đổi sang màn `/kho/*` TẠI CHỖ, để thanh tab ra đúng artifact:
+/// Lô hàng · Tồn kho · Kiểm kê · Đã giao. "Đang giữ" thành phân đoạn Đã giữ
+/// trong Tồn kho, Kiểm kê lên chỗ của nó; Kiểm kê cũ bỏ (`null`). Tra cứu kho
+/// của Bán hàng cũng mở Tồn kho mới (như web `/sales/stock`).
+const khoMoiItemSwap = <String, String?>{
+  'inventory_stock': '_kho_stock',
+  'sales_stock': '_kho_sales_stock',
+  'inventory_reservations': '_kho_counts',
+  'inventory_counts': null,
+};
 
 /// Nhãn của một mục trên thanh tab / thanh bên.
 String tabLabelOf(ModuleNavEntry entry) =>
@@ -358,6 +396,7 @@ AppShellLayout buildAppShellLayout({
   required Map<String, ModuleRoute> routes,
   required bool Function(ModuleRoute route) allowed,
   required bool Function(String capability) supports,
+  bool khoMoi = false,
 }) {
   final declaredByRoute = {for (final e in declared) e.routeName: e};
   final visibleRoutes = {for (final e in visible) e.routeName};
@@ -410,8 +449,18 @@ AppShellLayout buildAppShellLayout({
     );
   }
 
+  // Kho mới chỉ đổi khi màn Tồn kho mới mở được (quyền `kho.read`); không thì
+  // giữ màn cũ.
+  final khoOn = khoMoi && itemFor('_kho_stock') != null;
+
+  ShellItem? resolve(String k) {
+    if (!khoOn || !khoMoiItemSwap.containsKey(k)) return itemFor(k);
+    final to = khoMoiItemSwap[k];
+    return to == null ? null : itemFor(to);
+  }
+
   List<ShellItem> pick(Iterable<String> keys) => [
-    for (final k in keys) ?itemFor(k),
+    for (final k in keys) ?resolve(k),
   ];
 
   // Màn mà bản khai báo đã xếp chỗ — kể cả trong ứng dụng công ty tắt (tắt
@@ -472,6 +521,7 @@ final appShellLayoutProvider = Provider<AppShellLayout?>((ref) {
     routes: {for (final r in ref.watch(moduleRoutesProvider)) r.name: r},
     allowed: (route) => route.access.isSatisfiedBy(session.policy),
     supports: session.apiSupports,
+    khoMoi: session.featureEnabled('kho_moi'),
   );
 });
 

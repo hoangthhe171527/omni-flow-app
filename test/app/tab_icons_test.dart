@@ -27,9 +27,14 @@ void main() {
 
   test('không hai mục dùng chung một icon đặc', () {
     final byIcon = <int, List<String>>{};
-    tabIcons.forEach(
-      (route, icon) => (byIcon[icon.codePoint] ??= []).add(route),
-    );
+    tabIcons.forEach((route, icon) {
+      // Màn Kho mới thay màn Kho cũ tại chỗ: cùng icon là đúng ý.
+      if (tabIconAliases.containsKey(route)) return;
+      (byIcon[icon.codePoint] ??= []).add(route);
+    });
+    for (final MapEntry(:key, :value) in tabIconAliases.entries) {
+      expect(tabIcons[key], tabIcons[value]);
+    }
     final shared = byIcon.values.where((r) => r.length > 1).toList();
     expect(shared, isEmpty);
   });

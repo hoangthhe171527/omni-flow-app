@@ -7,11 +7,13 @@ import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
+import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart';
 import '../domain/inventory_permissions.dart';
 import '../routes.dart';
 import 'widgets/inventory_intro.dart';
+import 'kho_stock_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/sell_sheet.dart';
 import 'widgets/serial_field.dart';
@@ -425,12 +427,17 @@ class _StockPageState extends ConsumerState<StockPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) maybeShowInventoryIntro(context, ref);
+      if (mounted && !ref.read(khoMoiOnProvider)) {
+        maybeShowInventoryIntro(context, ref);
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    // Công ty bật Kho mới: route Tồn kho cũ (menu cũ, link từ màn khác) mở
+    // Tồn kho mới — `/inventory/*` không còn là sổ thật (rà soát 01/12/2026).
+    if (ref.watch(khoMoiOnProvider)) return const KhoStockPage();
     final perms = ref.watch(inventoryPermsProvider);
     if (!perms.read) {
       return const Scaffold(

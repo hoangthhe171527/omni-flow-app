@@ -8,6 +8,9 @@ import 'domain/inventory_permissions.dart';
 import 'presentation/catalog_page.dart';
 import 'presentation/counts_page.dart';
 import 'presentation/delivered_page.dart';
+import 'presentation/kho_counts_page.dart';
+import 'presentation/kho_stock_page.dart';
+import 'presentation/kho_unit_page.dart';
 import 'presentation/lot_detail_page.dart';
 import 'presentation/lots_page.dart';
 import 'presentation/receive_page.dart';
@@ -114,6 +117,36 @@ class InventoryModule extends OmniModule {
       rootNavigator: true,
       access: const AccessRequirement.all(InventoryPermissions.readOnly),
       builder: (_, _) => const DeliveredPage(),
+    ),
+    // Kho mới (`kho.read`; màn tự ẩn nội dung khi cờ `kho_moi` / capability
+    // `kho` thiếu).
+    ModuleRoute(
+      path: InventoryRoutes.khoStockPath,
+      name: InventoryRoutes.khoStock,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoStockPage(),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoUnitPath,
+      name: InventoryRoutes.khoUnit,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) =>
+          KhoUnitPage(unitId: state.pathParameters['unitId']!),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoCountsPath,
+      name: InventoryRoutes.khoCounts,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoCountsPage(),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoCountPath,
+      name: InventoryRoutes.khoCount,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) =>
+          KhoCountPage(countId: state.pathParameters['countId']!),
     ),
   ];
 

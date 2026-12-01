@@ -6,8 +6,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../design/components/components.dart';
 import '../../application/inventory_providers.dart';
+import '../../application/kho_moi_providers.dart';
 import '../../domain/inventory_format.dart';
 import '../../domain/inventory_models.dart';
+import '../../domain/kho_moi_adapters.dart';
 import 'inventory_ui.dart';
 import 'money_keypad_sheet.dart';
 
@@ -32,6 +34,7 @@ Future<bool> openSellSheet(
   bool allowRetail = false,
   int? pickCount,
   List<InvProduct> products = const [],
+  bool khoMoi = false,
 }) async {
   final message = await showOmniSheet<String>(
     context: context,
@@ -42,6 +45,7 @@ Future<bool> openSellSheet(
       allowRetail: allowRetail,
       pickCount: pickCount,
       products: products,
+      khoMoi: khoMoi,
     ),
   );
   if (message == null) return false;
@@ -57,9 +61,16 @@ class SellSheet extends ConsumerStatefulWidget {
     this.allowRetail = false,
     this.pickCount,
     this.products = const [],
+    this.khoMoi = false,
   });
 
   final List<InventoryUnit> units;
+
+  /// Kho mới (`kho_moi`, rà soát 01/12/2026): giữ hàng luôn gắn một đơn như
+  /// web `SellUnitsDialog` — chỉ Tạo đơn (có cọc = Đặt trước) / Thêm vào đơn
+  /// đang mở; hàng mới chọn từ `/kho/items`. Không giữ hàng rời, không để bán
+  /// lẻ, không bỏ giữ ở đây (nhả giữ làm ở đơn).
+  final bool khoMoi;
   final String title;
   final bool allowRetail;
   final int? pickCount;
@@ -252,7 +263,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   List<(SellKind, String)> _kinds(List<OpenOrder> open) {
     final perms = ref.watch(inventoryPermsProvider);
     return [
-      if (perms.reserve && !_onlyItems) (SellKind.hold, 'Đặt trước'),
+      if (perms.reserve && !_onlyItems && !widget.khoMoi)
+        (SellKind.hold, 'Đặt trước'),
       if (!_incoming && perms.sell) (SellKind.order, 'Tạo đơn ngay'),
       if (!_incoming && perms.sell && _customer != null && open.isNotEmpty)
         (SellKind.append, 'Thêm vào ${open.first.code}'),
@@ -261,7 +273,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
   /// Dòng hàng số lượng chỉ đi kèm đơn (giữ hàng chỉ giữ cây).
   bool _canItems(SellKind kind) =>
-      ref.watch(inventoryPermsProvider).stockQty &&
+      (widget.khoMoi || ref.watch(inventoryPermsProvider).stockQty) &&
       !_incoming &&
       !_retail &&
       kind != SellKind.hold;
@@ -282,11 +294,25 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
   Future<void> _addItem() async {
     // Giữ provider tự huỷ sống trong lúc chờ (như `_pickLot` ở Tồn kho).
-    final sub = ref.listenManual(qtyProductsProvider, (_, _) {});
-    final list = await ref
-        .read(qtyProductsProvider.future)
-        .catchError((_) => <InvProduct>[]);
-    sub.close();
+    final List<InvProduct> list;
+    if (widget.khoMoi) {
+      // Kho mới: mã còn bán của `/kho/items` (hết còn bán thì không chọn được).
+      final sub = ref.listenManual(khoItemsProvider, (_, _) {});
+      final items = await ref
+          .read(khoItemsProvider.future)
+          .catchError((_) => <KhoItem>[]);
+      sub.close();
+      list = [
+        for (final i in items)
+          if (!i.soldOut) khoItemAsProduct(i),
+      ];
+    } else {
+      final sub = ref.listenManual(qtyProductsProvider, (_, _) {});
+      list = await ref
+          .read(qtyProductsProvider.future)
+          .catchError((_) => <InvProduct>[]);
+      sub.close();
+    }
     if (!mounted) return;
     final taken = {for (final i in _items) i.product.id};
     final r = await showInvOptions<String>(
@@ -463,6 +489,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           prices: prices,
           orderId: appendTo?.id,
           items: items,
+          // Kho mới: cọc đi kèm đơn mới (Đặt trước = đơn có cọc, như web).
+          deposit: widget.khoMoi && appendTo == null ? _deposit : null,
         );
         final what = n > 0 ? '$n cây' : '${items.length} dòng';
         msg = appendTo != null
@@ -553,7 +581,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           subtitle: count.isEmpty ? null : count,
         ),
         footer: OmniTintedButtons(
-          child: _alreadyHeld && perms.reserve
+          child: _alreadyHeld && perms.reserve && !widget.khoMoi
               ? Row(
                   children: [
                     Expanded(
@@ -651,7 +679,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
                 ),
               ],
             ),
-          if (widget.allowRetail && perms.reserve)
+          if (widget.allowRetail && perms.reserve && !widget.khoMoi)
             OmniGroupSection(
               children: [
                 OmniGroupRow(
@@ -670,6 +698,17 @@ class _SellSheetState extends ConsumerState<SellSheet> {
               labels: [for (final k in kinds) k.$2],
               index: kinds.indexWhere((k) => k.$1 == kind),
               onChanged: (i) => setState(() => _kind = kinds[i].$1),
+            ),
+          if (widget.khoMoi && kind == SellKind.order)
+            OmniGroupSection(
+              children: [
+                OmniGroupRow(
+                  key: const ValueKey('inv-sell-deposit'),
+                  title: 'Cọc',
+                  value: InvUi.vnd(_deposit),
+                  onTap: _editDeposit,
+                ),
+              ],
             ),
           if (!_retail && kind == SellKind.hold)
             OmniGroupSection(
