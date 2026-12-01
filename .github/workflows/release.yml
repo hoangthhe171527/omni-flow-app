@@ -85,6 +85,18 @@ jobs:
             echo "::error::Thiếu secret ENV_FILE cho bản release production (thiếu REALTIME_KEY/REALTIME_HOST sẽ làm tắt realtime âm thầm)."
             exit 1
           fi
+          # Có ENV_FILE mà để trống REALTIME_* thì bản production TẮT realtime:
+          # Nhắn tin chỉ còn nhịp hỏi lại, và push vẫn tới khi đang mở phòng.
+          # Bản 2026-11 đã ra như vậy (docs/PHAT_HANH.md §2.5) — giờ chặn hẳn.
+          if [ "$DEMO_MODE" != "true" ]; then
+            for k in REALTIME_KEY REALTIME_HOST; do
+              if ! grep -Eq "^${k}=[^[:space:]#]+" .env; then
+                echo "::error::ENV_FILE thiếu ${k} — bản production sẽ tắt realtime. Điền theo docs/PHAT_HANH.md §2.5."
+                exit 1
+              fi
+            done
+            echo "Realtime: $(grep -E '^REALTIME_HOST=' .env | cut -d= -f2-):$(grep -E '^REALTIME_PORT=' .env | cut -d= -f2- || true)"
+          fi
 
       - name: Dựng google-services.json
         env:
@@ -218,6 +230,18 @@ jobs:
           else
             echo "::error::Thiếu secret ENV_FILE cho bản release production (thiếu REALTIME_KEY/REALTIME_HOST sẽ làm tắt realtime âm thầm)."
             exit 1
+          fi
+          # Có ENV_FILE mà để trống REALTIME_* thì bản production TẮT realtime:
+          # Nhắn tin chỉ còn nhịp hỏi lại, và push vẫn tới khi đang mở phòng.
+          # Bản 2026-11 đã ra như vậy (docs/PHAT_HANH.md §2.5) — giờ chặn hẳn.
+          if [ "$DEMO_MODE" != "true" ]; then
+            for k in REALTIME_KEY REALTIME_HOST; do
+              if ! grep -Eq "^${k}=[^[:space:]#]+" .env; then
+                echo "::error::ENV_FILE thiếu ${k} — bản production sẽ tắt realtime. Điền theo docs/PHAT_HANH.md §2.5."
+                exit 1
+              fi
+            done
+            echo "Realtime: $(grep -E '^REALTIME_HOST=' .env | cut -d= -f2-):$(grep -E '^REALTIME_PORT=' .env | cut -d= -f2- || true)"
           fi
 
       - name: Nạp chứng thư ký vào keychain tạm

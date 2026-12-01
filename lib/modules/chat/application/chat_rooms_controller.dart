@@ -50,7 +50,8 @@ class ChatRoomsState {
 ///
 /// Realtime: `room.bumped` cập nhật seq / chưa đọc / tin cuối (phòng chưa có
 /// trong danh sách — 1-1 vừa có tin đầu — đọc chi tiết rồi chèn);
-/// `room.updated` đổi tên; `member.removed` bỏ phòng; nối lại socket → tải lại.
+/// `room.updated` đổi tên; `member.removed` bỏ phòng; nối lại socket → tải lại;
+/// không có socket → đọc lại trang đầu theo nhịp khi đang được xem.
 class ChatRoomsController extends StateNotifier<ChatRoomsState> {
   ChatRoomsController(this._api, ChatRealtimeHub? hub)
     : super(const ChatRoomsState()) {
@@ -80,6 +81,25 @@ class ChatRoomsController extends StateNotifier<ChatRoomsState> {
 
   Future<void> refresh() => load();
 
+  /// Trang đầu đọc lại, gộp theo id vào danh sách đang có (giữ các trang đã
+  /// cuộn tới). Lỗi thì giữ nguyên — nhịp sau thử lại.
+  Future<void> _reloadQuietly() async {
+    if (state.loading) return;
+    try {
+      final page = await _api.rooms();
+      if (!mounted) return;
+      final fresh = {for (final r in page.rooms) r.id: r};
+      state = state.copyWith(
+        rooms: _sorted([
+          ...page.rooms,
+          ...state.rooms.where((r) => !fresh.containsKey(r.id)),
+        ]),
+      );
+    } on AppException {
+      // Giữ danh sách cũ.
+    }
+  }
+
   Future<void> loadMore() async {
     if (!state.hasMore || state.loadingMore || state.nextBefore == null) {
       return;
@@ -108,6 +128,10 @@ class ChatRoomsController extends StateNotifier<ChatRoomsState> {
     switch (e.name) {
       case ChatEvent.reconnected:
         unawaited(load());
+      // Không có socket: chỉ đọc lại khi danh sách đang được xem (có màn
+      // nghe), và đọc lặng — không bật vòng xoay mỗi nhịp.
+      case ChatEvent.poll when e.data['full'] == true && hasListeners:
+        unawaited(_reloadQuietly());
       case 'room.bumped' when id != null:
         _bump(id, e.data);
       case 'room.updated' when id != null:
