@@ -520,13 +520,20 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
   }
 
   /// Gõ phím trong ô soạn: whisper "typing" (tối đa mỗi [typingThrottle]).
+  /// Kênh phòng chưa ký xong (vừa mở phòng) thì whisper không đi: KHÔNG tính
+  /// là đã gửi, để phím kế tiếp thử lại ngay thay vì chờ hết nhịp 3 giây.
   void typed() {
     final now = _clock();
     final last = _lastTypingSent;
     if (last != null && now.difference(last) < typingThrottle) return;
     if (state.left) return;
-    _lastTypingSent = now;
-    hub?.whisper(roomId, 'typing', {'user_id': myId, 'name': myName ?? ''});
+    final sent =
+        hub?.whisper(roomId, 'typing', {
+          'user_id': myId,
+          'name': myName ?? '',
+        }) ??
+        false;
+    if (sent) _lastTypingSent = now;
   }
 
   /// Ô soạn vừa trống (xoá hết / gửi): báo `typing-stop` để bên kia ẩn ngay

@@ -84,6 +84,45 @@ void main() {
     c.dispose();
   });
 
+  test(
+    'message.updated chỉ đổi cảm xúc → bong bóng nhận ngay, gỡ thì mất',
+    () async {
+      final c = thread();
+      await settle();
+      Map<String, dynamic> react(List<String> users) => {
+        'key': 'love',
+        'emoji': '❤️',
+        'user_ids': users,
+        'count': users.length,
+      };
+      ChatEvent updated(List<Map<String, dynamic>> reactions) => ChatEvent(
+        'message.updated',
+        {'room_id': 'r1', 'message': msgJson(2, reactions: reactions)},
+      );
+      hub.emit(
+        updated([
+          react([lan]),
+        ]),
+      );
+      await settle();
+      var m2 = c.state.messages.firstWhere((m) => m.id == 'm2');
+      expect(m2.reactions.single.count, 1);
+      hub.emit(
+        updated([
+          react([lan, hung]),
+        ]),
+      );
+      await settle();
+      m2 = c.state.messages.firstWhere((m) => m.id == 'm2');
+      expect(m2.reactions.single.count, 2);
+      hub.emit(updated(const []));
+      await settle();
+      m2 = c.state.messages.firstWhere((m) => m.id == 'm2');
+      expect(m2.reactions, isEmpty);
+      c.dispose();
+    },
+  );
+
   test('sự kiện phòng khác bị bỏ qua', () async {
     final c = thread();
     await settle();

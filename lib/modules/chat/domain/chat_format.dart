@@ -53,6 +53,23 @@ abstract final class ChatFormat {
     };
   }
 
+  /// Tin mang dòng trạng thái (Đang gửi… / Đã gửi / Đã xem 10:31 / N người
+  /// đã xem): CHỈ tin GẦN NHẤT của cả luồng, và chỉ khi tin đó là của tôi —
+  /// người khác đã trả lời sau tin của tôi thì không còn trạng thái nào (luật
+  /// người dùng chốt 01/12, giống web `statusMessageId`). Tin hệ thống, tin
+  /// đã thu hồi và tin gửi lỗi không tính (tin lỗi tự có dòng "Chưa gửi được
+  /// · Gửi lại" ngay dưới nó). Trả `null` khi không tin nào mang trạng thái.
+  static ChatMessage? statusMessage(List<ChatMessage> messages, String myId) {
+    for (var i = messages.length - 1; i >= 0; i--) {
+      final m = messages[i];
+      if (m.isSystem || m.recalled || m.sendState == ChatSendState.failed) {
+        continue;
+      }
+      return m.senderId == myId ? m : null;
+    }
+    return null;
+  }
+
   /// Giờ đã xem: hôm nay `10:31`, hôm qua `Hôm qua 10:31`, cũ hơn `28/11`.
   static String seenAt(DateTime? value, {DateTime? clock}) {
     if (value == null) return '';

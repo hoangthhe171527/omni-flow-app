@@ -192,6 +192,22 @@ void main() {
       c.dispose();
     });
 
+    test(
+      'kênh phòng chưa ký xong → phím kế tiếp gửi typing ngay (không chờ 3 s)',
+      () async {
+        final c = thread();
+        await settle();
+        hub.ready = false;
+        c.typed(); // vừa mở phòng: kênh chưa sẵn sàng, whisper không đi
+        expect(hub.whispers, isEmpty);
+        c.typingStopped(); // chưa báo được typing → không báo stop
+        hub.ready = true;
+        c.typed(); // phím kế tiếp: gửi ngay
+        expect(hub.whispers, ['typing']);
+        c.dispose();
+      },
+    );
+
     test('tin của người đang soạn tới → ẩn ba chấm', () async {
       final c = thread();
       await settle();
@@ -581,6 +597,24 @@ void main() {
       expect(find.text('Đã xem ${ChatFormat.seenAt(readAt)}'), findsOneWidget);
     });
 
+    testWidgets(
+      '1-1: người kia đã trả lời sau tin của tôi → không còn trạng thái',
+      (t) async {
+        final api = FakeChatApi(
+          room: direct(lanRead: 3, lanReadAt: DateTime.now().toUtc()),
+          messages: [
+            msg(1, sender: me, body: 'Của tôi'),
+            msg(2, sender: me, body: 'Của tôi nữa'),
+            msg(3, body: 'Lan trả lời'),
+          ],
+        );
+        await pump(t, api);
+        expect(find.text('Đã gửi'), findsNothing);
+        expect(find.textContaining('Đã xem'), findsNothing);
+        expect(find.byKey(const Key('chat-receipt')), findsNothing);
+      },
+    );
+
     testWidgets('nhóm: "2 người đã xem ›" → sheet Đã xem / Chưa xem', (
       t,
     ) async {
@@ -817,9 +851,15 @@ void main() {
 class _SpyHub extends ChatRealtimeHub {
   final whispers = <String>[];
 
+  /// `false` = kênh phòng chưa ký xong: whisper không đi.
+  bool ready = true;
+
   @override
-  void whisper(String roomId, String event, Map<String, dynamic> data) =>
-      whispers.add(event);
+  bool whisper(String roomId, String event, Map<String, dynamic> data) {
+    if (!ready) return false;
+    whispers.add(event);
+    return true;
+  }
 }
 
 class _SpyPlayer implements ChatSoundPlayer {

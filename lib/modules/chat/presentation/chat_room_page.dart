@@ -923,24 +923,15 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
       );
     }
 
-    // Dưới tin cuối của tôi: "Đã gửi" → "Đã xem 10:31" (1-1) / "5 người đã
-    // xem ›" (nhóm). Còn bong bóng đang gửi phía sau thì nó tự báo "Đang
-    // gửi…", tin trước không ghi gì.
-    final lastMine = messages.lastWhere(
-      (m) => m.senderId == myId && m.seq > 0 && !m.isSystem && !m.recalled,
-      orElse: () => const ChatMessage(
-        id: '',
-        roomId: '',
-        seq: 0,
-        senderId: '',
-        senderName: '',
-        kind: 'text',
-        body: '',
-      ),
-    );
-    final pendingAfter = messages.any((m) => m.isPending && m.senderId == myId);
+    // Chỉ tin GẦN NHẤT của cả luồng, khi nó là của tôi: "Đang gửi…" (bong
+    // bóng tự báo) → "Đã gửi" → "Đã xem 10:31" (1-1) / "5 người đã xem ›"
+    // (nhóm). Người khác đã trả lời sau đó → không dòng trạng thái nào.
+    final statusMsg = myId == null
+        ? null
+        : ChatFormat.statusMessage(messages, myId);
+    final lastMine = statusMsg != null && statusMsg.seq > 0 ? statusMsg : null;
     ChatReceipt? receipt;
-    if (lastMine.seq > 0 && room != null && !pendingAfter) {
+    if (lastMine != null && room != null) {
       final readers =
           (room.members ?? const <ChatMember>[])
               .where(
@@ -1010,6 +1001,7 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
         searchHit: _searching && _hitId == m.id,
         marks: marks,
         receipt: identical(m, lastMine) ? receipt : null,
+        showSending: identical(m, statusMsg),
         onMenu: () => _menu(
           m,
           outbound,
