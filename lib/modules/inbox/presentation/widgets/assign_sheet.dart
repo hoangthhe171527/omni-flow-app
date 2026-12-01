@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../design/components/components.dart';
 import '../../../../security/session/session_controller.dart';
 import '../../../team/team.dart';
+import '../../../../core/search/omni_fold.dart';
 
 class AssignResult {
   const AssignResult({required this.assigneeId, this.note});
@@ -49,7 +50,7 @@ class _AssignSheetState extends ConsumerState<AssignSheet> {
         OmniSearchBottom(
           hint: 'Tìm nhân viên...',
           debounce: const Duration(milliseconds: 150),
-          onChanged: (value) => setState(() => _search = value.toLowerCase()),
+          onChanged: (value) => setState(() => _search = value),
         ),
         OmniGroupSection(
           title: 'Ghi chú bàn giao',
@@ -90,8 +91,7 @@ class _AssignSheetState extends ConsumerState<AssignSheet> {
                   (member) =>
                       // `teamMembersProvider` chỉ có người chọn được
                       // (đang làm, đã nhận lời mời — APP-I10).
-                      _search.isEmpty ||
-                      member.name.toLowerCase().contains(_search),
+                      _search.isEmpty || omniMatches(member.name, _search),
                 )
                 .toList();
 

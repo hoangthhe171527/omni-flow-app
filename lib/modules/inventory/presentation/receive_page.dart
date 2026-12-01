@@ -12,6 +12,7 @@ import '../domain/receive.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
 import 'widgets/serial_field.dart';
+import '../../../core/search/omni_fold.dart';
 
 /// Nhận hàng một lô: mặc định mọi cây Đã nhận — chỉ bấm Thiếu / Lỗi; gõ serial
 /// hoặc model để dòng khớp lên đầu; cây chưa có serial nhập tại dòng. Xong thì
@@ -222,9 +223,10 @@ class _ReceivePageState extends ConsumerState<ReceivePage> {
     final needle = _q.trim().toLowerCase();
     bool hit(InventoryUnit u) =>
         needle.isNotEmpty &&
-        '${u.maker} ${u.model} ${u.serial ?? ''} ${_serials[u.id] ?? ''}'
-            .toLowerCase()
-            .contains(needle);
+        omniMatches(
+          '${u.maker} ${u.model} ${u.serial ?? ''} ${_serials[u.id] ?? ''}',
+          needle,
+        );
     final ordered = needle.isEmpty
         ? units
         : [...units.where(hit), ...units.where((u) => !hit(u))];

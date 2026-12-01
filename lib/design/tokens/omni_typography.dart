@@ -116,23 +116,23 @@ abstract final class OmniType {
     height: 1.4,
   );
 
-  /// Chữ người dùng đã nhập trong mọi ô tìm kiếm. Cùng thông số với ô tìm
-  /// của tab Việc để chuyển màn không tạo cảm giác chữ phình/co bất chợt.
+  /// Chữ người dùng đã nhập trong mọi ô tìm kiếm: 16/400 thẳng (thanh tìm
+  /// chung 01/12/2026, `t-input`) — 16 là ngưỡng iOS không tự phóng khi focus.
   static const TextStyle search = TextStyle(
     fontFamily: family,
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: FontWeight.w400,
     fontStyle: FontStyle.normal,
     height: 1.4,
   );
 
-  /// Nội dung hướng dẫn trong ô tìm kiếm. Giữ nguyên kích thước của [search]
-  /// nhưng in nghiêng để phân biệt với truy vấn thật sau khi người dùng gõ.
+  /// Gợi ý trong ô tìm: cùng cỡ [search], chữ THẲNG (bỏ nghiêng 01/12/2026);
+  /// phân biệt với chữ đã gõ bằng màu `muted` (≥ 4,8:1).
   static const TextStyle searchHint = TextStyle(
     fontFamily: family,
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: FontWeight.w400,
-    fontStyle: FontStyle.italic,
+    fontStyle: FontStyle.normal,
     height: 1.4,
   );
 

@@ -6,6 +6,7 @@ import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../team/team.dart';
 import '../../domain/board_person.dart';
+import '../../../../core/search/omni_fold.dart';
 
 export '../../domain/board_person.dart';
 
@@ -103,7 +104,7 @@ class _PersonFilterSheetState extends ConsumerState<_PersonFilterSheet> {
                   final shown = _query.isEmpty
                       ? allMembers
                       : allMembers
-                            .where((m) => m.name.toLowerCase().contains(_query))
+                            .where((m) => omniMatches(m.name, _query))
                             .toList();
                   return Column(
                     mainAxisSize: MainAxisSize.min,
@@ -112,8 +113,7 @@ class _PersonFilterSheetState extends ConsumerState<_PersonFilterSheet> {
                       if (allMembers.length > 6) ...[
                         OmniSearchField(
                           hint: 'Tìm người…',
-                          onChanged: (v) =>
-                              setState(() => _query = v.trim().toLowerCase()),
+                          onChanged: (v) => setState(() => _query = v),
                         ),
                         const SizedBox(height: OmniGroupSection.sheetGap),
                       ],

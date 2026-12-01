@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
+import '../../../core/search/omni_fold.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/chat_providers.dart';
@@ -29,7 +30,6 @@ class ChatListPage extends ConsumerStatefulWidget {
 
 class _ChatListPageState extends ConsumerState<ChatListPage> {
   int _segment = 0;
-  String _query = '';
   final _scroll = ScrollController();
   bool? _visible;
   late final StateController<bool> _listVisible;
@@ -70,8 +70,11 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
 
   void _open(ChatRoom room) {
     HapticFeedback.selectionClick();
-    context.pushNamed(ChatRoutes.room, pathParameters: {'id': room.id});
+    _openId(room.id);
   }
+
+  void _openId(String id) =>
+      context.pushNamed(ChatRoutes.room, pathParameters: {'id': id});
 
   Future<void> _newMessage() async {
     final room = await showChatNewSheet(context);
@@ -130,12 +133,9 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
     final state = ref.watch(chatRoomsProvider);
     final drafts = ref.watch(chatDraftsProvider);
     final myId = ref.watch(chatMeProvider).id;
-    final q = _query.trim().toLowerCase();
-
     bool keep(ChatRoom r) {
       if (_segment == 1 && r.unread <= 0) return false;
       if (_segment == 2 && !r.isGroup) return false;
-      if (q.isNotEmpty && !r.title.toLowerCase().contains(q)) return false;
       return true;
     }
 
@@ -155,15 +155,67 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
       onMute: () => _toggle(r),
     );
 
+    // Thanh tìm chung (01/12/2026): lọc không dấu tại chỗ mỗi phím trên các
+    // phòng đã tải, nhóm "Người" / "Nhóm"; danh sách gốc giữ nguyên chỗ cuộn.
+    OmniSearchItem<ChatRoom> item(ChatRoom r) => OmniSearchItem<ChatRoom>(
+      id: r.id,
+      title: r.title,
+      subtitle: ChatFormat.preview(r, myId),
+      trailing: ChatFormat.stamp(r.lastMessageAt),
+      avatarUrl: r.avatar,
+      leading: ChatRoomAvatar(room: r, size: 40, myId: myId),
+      value: r,
+      wordStart: true,
+    );
+
+    return OmniSearchScreen<ChatRoom>(
+      id: 'chat',
+      onOpen: (it) => _openId(it.id),
+      suggestions: () => [for (final r in state.rooms.take(5)) item(r)],
+      local: (query) {
+        final hits = state.rooms
+            .where((r) => omniMatches(r.title, query, wordStart: true))
+            .toList();
+        return [
+          OmniSearchGroup('Người', [
+            for (final r in hits)
+              if (!r.isGroup) item(r),
+          ]),
+          OmniSearchGroup('Nhóm', [
+            for (final r in hits)
+              if (r.isGroup) item(r),
+          ]),
+        ];
+      },
+      child: _scaffold(
+        context,
+        state,
+        empty,
+        pinned,
+        recent,
+        unreadRooms,
+        groups,
+        row,
+      ),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    ChatRoomsState state,
+    bool empty,
+    List<ChatRoom> pinned,
+    List<ChatRoom> recent,
+    int unreadRooms,
+    int groups,
+    Widget Function(ChatRoom) row,
+  ) {
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: OmniTopBar(
         semanticsTitle: 'Nhắn tin',
-        bottom: _SearchRow(
-          enabled: !empty,
-          onChanged: (v) => setState(() => _query = v),
-        ),
+        bottom: _SearchRow(enabled: !empty),
       ),
       body: OmniFabLayer(
         // Trống thì ẩn nút +: màn trống đã có nút "Nhắn tin mới".
@@ -277,9 +329,8 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
 }
 
 class _SearchRow extends StatelessWidget implements PreferredSizeWidget {
-  const _SearchRow({required this.onChanged, required this.enabled});
+  const _SearchRow({required this.enabled});
 
-  final ValueChanged<String> onChanged;
   final bool enabled;
 
   @override
@@ -287,19 +338,12 @@ class _SearchRow extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 0, 6, 0),
-        child: OmniSearchField(
-          key: const Key('chat-search'),
-          hint: 'Tìm người, nhóm',
-          flat: true,
-          dense: true,
-          debounce: const Duration(milliseconds: 200),
-          onChanged: onChanged,
-        ),
-      ),
+    // Kết quả do lớp tìm của [OmniSearchScreen] dựng (theo chữ trong ô).
+    return OmniSearchField(
+      key: const Key('chat-search'),
+      hint: 'Tìm người, nhóm',
+      debounce: Duration.zero,
+      onChanged: (_) {},
     );
   }
 }

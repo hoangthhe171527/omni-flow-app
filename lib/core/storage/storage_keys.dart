@@ -48,4 +48,9 @@ abstract final class StorageKeys {
   /// một sheet đang nhập dở (D16/D17, 27/11/2026) — xem `OmniDraftStore`.
   /// Xoá khi đăng xuất.
   static const sheetDraft = 'omni.sheet_draft';
+
+  /// Tiền tố; khoá thật là `<tiền tố>.<id công ty>.<id người dùng>.<màn>`.
+  /// "Tìm gần đây" của thanh tìm chung (01/12/2026): ≤ 8 mục đã mở mỗi màn,
+  /// lưu theo máy. Xoá khi đăng xuất.
+  static const searchRecent = 'search.recent';
 }

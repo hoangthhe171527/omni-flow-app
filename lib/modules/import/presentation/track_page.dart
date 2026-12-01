@@ -8,6 +8,7 @@ import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 import 'lot_sheet.dart';
+import '../../../core/search/omni_fold.dart';
 
 /// Theo dõi lô (docs/nhap-khau NK-2b, artifact VVbw): tìm mã lô / nhà cung
 /// cấp, chip lọc theo chặng, nhóm Đang về / Đã về kho 30 ngày; chạm dòng mở
@@ -81,9 +82,7 @@ class _TrackPageState extends ConsumerState<TrackPage> {
               data: (all) {
                 final q = _q.trim().toLowerCase();
                 bool hit(NkLot l) =>
-                    q.isEmpty ||
-                    l.code.toLowerCase().contains(q) ||
-                    (l.supplierName?.toLowerCase().contains(q) ?? false);
+                    omniMatchesAny([l.code, l.supplierName], q);
                 final found = [
                   for (final l in all)
                     if (hit(l)) l,

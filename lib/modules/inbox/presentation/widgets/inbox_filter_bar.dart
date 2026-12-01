@@ -29,28 +29,18 @@ class InboxSearchRow extends ConsumerWidget implements PreferredSizeWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final count = ref.watch(inboxFilterProvider.select((f) => f.activeCount));
 
-    return SizedBox(
-      height: 44,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 0, 2, 0),
-        child: Row(
-          children: [
-            const Expanded(child: _SearchField()),
-            // Ô lọc rộng 44 mà vẽ 36: 4 mỗi bên đã nằm trong ô.
-            const SizedBox(width: 4),
-            Builder(
-              builder: (buttonContext) => _FilterButton(
-                open: filtersOpen,
-                count: count,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  final box = buttonContext.findRenderObject() as RenderBox?;
-                  if (box == null || !box.hasSize) return;
-                  onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
-                },
-              ),
-            ),
-          ],
+    // Nút lọc nằm trong viên thuốc của ô (thanh tìm chung 01/12/2026).
+    return _SearchField(
+      filter: Builder(
+        builder: (buttonContext) => _FilterButton(
+          open: filtersOpen,
+          count: count,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            final box = buttonContext.findRenderObject() as RenderBox?;
+            if (box == null || !box.hasSize) return;
+            onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
+          },
         ),
       ),
     );
@@ -61,7 +51,9 @@ class InboxSearchRow extends ConsumerWidget implements PreferredSizeWidget {
 /// lọc" đặt lại cả khi `search` vốn rỗng (còn lượt gõ đang chờ) — ô được dựng
 /// lại theo mỗi lần đặt lại để không giữ chữ cũ.
 class _SearchField extends ConsumerWidget {
-  const _SearchField();
+  const _SearchField({required this.filter});
+
+  final Widget filter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => KeyedSubtree(
@@ -69,8 +61,7 @@ class _SearchField extends ConsumerWidget {
     child: OmniSearchField(
       key: const Key('inbox-search-flat'),
       hint: 'Tìm khách, tin nhắn…',
-      flat: true,
-      dense: true,
+      filter: filter,
       debounce: const Duration(milliseconds: 300),
       value: ref.watch(inboxFilterProvider.select((f) => f.search)),
       onChanged: ref.read(inboxFilterProvider.notifier).setSearch,

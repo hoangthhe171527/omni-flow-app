@@ -14,6 +14,7 @@ import '../routes.dart';
 import 'widgets/create_lot_sheet.dart';
 import 'widgets/inventory_intro.dart';
 import 'widgets/inventory_ui.dart';
+import '../../../core/search/omni_fold.dart';
 
 /// Hàng sắp về (rà soát app mobile 12/11, `#s-sap-ve`): tìm mã lô / nhà cung
 /// cấp, lô chia hai nhóm Đang về (gồm lô đã đặt hàng) / Đã về kho, vạch đặt
@@ -86,10 +87,7 @@ class _LotsPageState extends ConsumerState<LotsPage> {
               loading: const OmniSkeletonList(count: 6, height: 72),
               data: (all) {
                 final q = _q.trim().toLowerCase();
-                bool hit(Lot l) =>
-                    q.isEmpty ||
-                    l.code.toLowerCase().contains(q) ||
-                    (l.supplierName?.toLowerCase().contains(q) ?? false);
+                bool hit(Lot l) => omniMatchesAny([l.code, l.supplierName], q);
                 List<Lot> of(LotStatus s) => [
                   for (final l in all)
                     if (l.status == s && hit(l)) l,

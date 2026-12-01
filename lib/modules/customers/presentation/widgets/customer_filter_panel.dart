@@ -33,48 +33,46 @@ class CustomerSearchRow extends ConsumerWidget implements PreferredSizeWidget {
       customerFilterProvider.select((f) => f.activeCountFor(scope)),
     );
 
+    // Nút lọc nằm trong viên thuốc của ô (thanh tìm chung 01/12/2026).
+    final filter = Builder(
+      builder: (buttonContext) => _FilterButton(
+        open: filtersOpen,
+        count: count,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          final box = buttonContext.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return;
+          onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
+        },
+      ),
+    );
     return SizedBox(
       height: 44,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 0, 2, 0),
-        child: Row(
-          children: [
-            const Expanded(child: _SearchField()),
-            const SizedBox(width: 8),
-            Builder(
-              builder: (buttonContext) => _FilterButton(
-                open: filtersOpen,
-                count: count,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  final box = buttonContext.findRenderObject() as RenderBox?;
-                  if (box == null || !box.hasSize) return;
-                  onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
-                },
-              ),
-            ),
-            ...trailing,
-          ],
-        ),
+      child: Row(
+        children: [
+          Expanded(child: _SearchField(filter: filter)),
+          ...trailing,
+        ],
       ),
     );
   }
 }
 
-/// Ô tìm chuẩn (Chuẩn Mobile UI — SearchBar) theo bộ lọc khách: bộ lọc bị đặt
-/// lại / quyền đổi thì ô theo giá trị mới, huỷ lượt gõ đang chờ.
-class _SearchField extends ConsumerWidget {
-  const _SearchField();
+/// Ô tìm của tab Khách. Kết quả do lớp tìm của `OmniSearchScreen` dựng (lọc
+/// tại chỗ + máy chủ), nên ô không đổi bộ lọc danh sách — "Huỷ" trả về đúng
+/// chỗ cuộn.
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.filter});
+
+  final Widget filter;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => OmniSearchField(
+  Widget build(BuildContext context) => OmniSearchField(
     key: const Key('customer-search-flat'),
     hint: 'Tìm tên, số điện thoại',
-    flat: true,
-    dense: true,
-    debounce: const Duration(milliseconds: 300),
-    value: ref.watch(customerFilterProvider.select((f) => f.search)),
-    onChanged: ref.read(customerFilterProvider.notifier).setSearch,
+    debounce: Duration.zero,
+    filter: filter,
+    onChanged: (_) {},
   );
 }
 

@@ -19,13 +19,8 @@ void main() {
     );
     await tester.pump();
 
-    // Flutter đặt tooltip vào thuộc tính `tooltip` của node ngữ nghĩa, không
-    // phải `label` — nên find.bySemanticsLabel không thấy nó, dù screen reader
-    // vẫn đọc. Kiểm đúng thuộc tính mà nền tảng thật sự đọc.
-    expect(
-      tester.getSemantics(find.byType(IconButton)).tooltip,
-      'Xoá tìm kiếm',
-    );
+    // Ô tìm chung (01/12/2026): ✕ là nút có nhãn ngữ nghĩa riêng.
+    expect(find.bySemanticsLabel('Xoá tìm kiếm'), findsOneWidget);
     handle.dispose();
   });
 
@@ -37,7 +32,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(IconButton), findsNothing);
+    expect(find.byKey(const ValueKey('omni-search-clear')), findsNothing);
   });
 
   testWidgets('nút hiện/ẩn mật khẩu xướng cả trạng thái', (tester) async {

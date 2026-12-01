@@ -218,10 +218,7 @@ class CustomerListController
           if (seen.add(item.id)) item,
       ];
       state = AsyncData(
-        CustomerListState(
-          items: merged,
-          pagination: next.pagination,
-        ),
+        CustomerListState(items: merged, pagination: next.pagination),
       );
     } catch (_) {
       if (gen == _generation) {
@@ -273,4 +270,14 @@ final customerActivityProvider = FutureProvider.autoDispose
     .family<List<CustomerActivity>, String>((ref, id) {
       ref.watch(customerRealtimeSignalProvider);
       return ref.watch(customersApiProvider).activities(id);
+    });
+
+/// Tìm khách trên máy chủ cho thanh tìm chung của tab Khách (01/12/2026):
+/// gọi khi chữ ≥ 2 ký tự và đã ngừng gõ 300 ms; danh sách gốc không đổi.
+final customerQuickSearchProvider = FutureProvider.autoDispose
+    .family<List<Customer>, String>((ref, search) async {
+      final page = await ref
+          .watch(customersApiProvider)
+          .list(query: {'search': search}, perPage: 20);
+      return page.items;
     });

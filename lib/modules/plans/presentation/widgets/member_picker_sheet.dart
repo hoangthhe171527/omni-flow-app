@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../team/application/team_providers.dart';
+import '../../../../core/search/omni_fold.dart';
 
 /// Chọn ai vào team. Trả về null khi đóng mà không đổi gì.
 ///
@@ -62,7 +63,7 @@ class _MemberPickerSheetState extends ConsumerState<_MemberPickerSheet> {
       children: [
         OmniSearchField(
           hint: 'Tìm người',
-          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+          onChanged: (v) => setState(() => _query = v),
         ),
         members.when(
           data: (all) {
@@ -74,11 +75,7 @@ class _MemberPickerSheetState extends ConsumerState<_MemberPickerSheet> {
                       _selected,
                       ref.watch(teamMemberByIdProvider),
                     )
-                    .where(
-                      (m) =>
-                          _query.isEmpty ||
-                          m.name.toLowerCase().contains(_query),
-                    )
+                    .where((m) => _query.isEmpty || omniMatches(m.name, _query))
                     .toList();
 
             if (shown.isEmpty) {

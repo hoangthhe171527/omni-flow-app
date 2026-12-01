@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -23,7 +24,6 @@ class OrdersPage extends ConsumerStatefulWidget {
 
 class _OrdersPageState extends ConsumerState<OrdersPage> {
   OrderListFilter _filter = OrderListFilter.due;
-  String _q = '';
 
   Future<void> _create() async {
     final units = await pickOrderUnits(context);
@@ -34,7 +34,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
 
   @override
   Widget build(BuildContext context) {
-    final query = (filter: _filter, q: _q);
+    final query = (filter: _filter, q: '');
     final res = ref.watch(ordersListProvider(query));
     final due = ref.watch(ordersDueProvider).valueOrNull;
     final perms = ref.watch(inventoryPermsProvider);
@@ -146,6 +146,61 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
       },
     ];
 
+    // Thanh tìm chung (01/12/2026): lọc không dấu tại chỗ trên đơn đã tải
+    // (khách, mã, sản phẩm) + hỏi máy chủ cho đơn cũ ở mọi trạng thái.
+    OmniSearchItem<OrderRow> item(OrderRow o) => OmniSearchItem<OrderRow>(
+      id: o.id,
+      title: o.customerName.isEmpty ? o.code : o.customerName,
+      subtitle: [o.code, o.product].where((s) => s.isNotEmpty).join(' · '),
+      trailing: Formatters.vnd(o.value),
+      icon: LucideIcons.receipt,
+      value: o,
+      wordStart: true,
+    );
+    bool hit(OrderRow o, String q) =>
+        omniMatchesAny([o.customerName, o.code, o.product], q);
+    final loaded = rows ?? const <OrderRow>[];
+
+    return OmniSearchScreen<OrderRow>(
+      id: 'orders',
+      recentCards: true,
+      onOpen: (it) => context.pushNamed(
+        OrdersRoutes.detail,
+        pathParameters: {'orderId': it.id},
+      ),
+      suggestions: () => [for (final o in loaded.take(5)) item(o)],
+      local: (q) => [
+        OmniSearchGroup('Đơn', [
+          for (final o in loaded)
+            if (hit(o, q)) item(o),
+        ]),
+      ],
+      remote: (q) async {
+        final provider = ordersListProvider((
+          filter: OrderListFilter.all,
+          q: q.trim(),
+        ));
+        // Giữ provider tự huỷ sống tới khi có kết quả.
+        final sub = ref.listenManual(provider, (_, _) {});
+        try {
+          final found = await ref.read(provider.future);
+          return [
+            OmniSearchGroup('Đơn khác', [for (final o in found.rows) item(o)]),
+          ];
+        } finally {
+          sub.close();
+        }
+      },
+      child: _scaffold(context, perms, list, query),
+    );
+  }
+
+  Widget _scaffold(
+    BuildContext context,
+    InventoryPerms perms,
+    List<Widget> list,
+    OrderListQuery query,
+  ) {
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -154,7 +209,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
         bottom: OmniSearchBottom(
           fieldKey: const ValueKey('orders-search'),
           hint: 'Tìm khách, mã đơn',
-          onChanged: (v) => setState(() => _q = v),
+          debounce: Duration.zero,
+          onChanged: (_) {},
         ),
       ),
       // Nút + kính qua OmniFabLayer (rà soát 12/11): một chỗ tính phần đáy bị

@@ -192,37 +192,35 @@ void main() {
     expect(back, 1);
   });
 
-  testWidgets(
-    'chạm ô tìm: bật chế độ tìm, không hiện Huỷ, chạm ngoài thì thoát',
-    (tester) async {
-      final c = ProviderContainer();
-      addTearDown(c.dispose);
-      final ctrl = TextEditingController();
-      addTearDown(ctrl.dispose);
-      await tester.pumpWidget(
-        _host(
-          c,
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(44),
-            child: TextField(controller: ctrl),
-          ),
+  testWidgets('chạm ô tìm: bật chế độ tìm, hiện Huỷ; Huỷ thì thoát', (
+    tester,
+  ) async {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    final ctrl = TextEditingController();
+    addTearDown(ctrl.dispose);
+    await tester.pumpWidget(
+      _host(
+        c,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: TextField(controller: ctrl),
         ),
-      );
-      await tester.pump();
-      expect(find.text('Huỷ'), findsNothing);
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Huỷ'), findsNothing);
 
-      await tester.tap(find.byType(TextField));
-      await tester.pumpAndSettle();
-      expect(c.read(searchModeProvider), isTrue);
-      expect(find.text('Huỷ'), findsNothing);
+    await tester.tap(find.byType(TextField));
+    await tester.pumpAndSettle();
+    expect(c.read(searchModeProvider), isTrue);
+    expect(find.text('Huỷ'), findsOneWidget);
 
-      // Chạm ra ngoài vùng tìm kiếm (lớp mờ) -> thoát chế độ tìm.
-      await tester.tap(find.bySemanticsLabel('Thoát tìm kiếm'));
-      await tester.pumpAndSettle();
-      expect(c.read(searchModeProvider), isFalse);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await tester.tap(find.byKey(const ValueKey('omni-search-cancel')));
+    await tester.pumpAndSettle();
+    expect(c.read(searchModeProvider), isFalse);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'AnnotatedRegion<SystemUiOverlayStyle> theo brightness của theme',

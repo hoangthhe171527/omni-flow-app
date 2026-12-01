@@ -410,27 +410,18 @@ class OpportunitySearchRow extends ConsumerWidget
         (closed ? 1 : 0) +
         (searching ? 1 : 0);
 
-    return SizedBox(
-      height: 44,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 0, 2, 0),
-        child: Row(
-          children: [
-            const Expanded(child: _SearchField()),
-            const SizedBox(width: 8),
-            Builder(
-              builder: (buttonContext) => _FilterButton(
-                open: filtersOpen,
-                count: count,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  final box = buttonContext.findRenderObject() as RenderBox?;
-                  if (box == null || !box.hasSize) return;
-                  onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
-                },
-              ),
-            ),
-          ],
+    // Nút lọc nằm trong viên thuốc của ô (thanh tìm chung 01/12/2026).
+    return _SearchField(
+      filter: Builder(
+        builder: (buttonContext) => _FilterButton(
+          open: filtersOpen,
+          count: count,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            final box = buttonContext.findRenderObject() as RenderBox?;
+            if (box == null || !box.hasSize) return;
+            onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
+          },
         ),
       ),
     );
@@ -439,20 +430,15 @@ class OpportunitySearchRow extends ConsumerWidget
 
 /// Ô tìm chuẩn (Chuẩn Mobile UI — SearchBar) theo `pipelineSearchProvider`.
 class _SearchField extends ConsumerWidget {
-  const _SearchField();
+  const _SearchField({required this.filter});
+
+  final Widget filter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => OmniSearchField(
     key: const Key('opportunity-search-flat'),
     hint: 'Tìm cơ hội, khách hàng',
-    // Gợi ý quay như máy đánh số (kiểu "Biến hình", duyệt 26/11/2026).
-    hints: const [
-      'Tìm cơ hội, khách hàng',
-      'Tìm tên cơ hội…',
-      'Tìm tên khách hàng…',
-    ],
-    flat: true,
-    dense: true,
+    filter: filter,
     debounce: const Duration(milliseconds: 300),
     value: ref.watch(pipelineSearchProvider),
     onChanged: (v) => ref.read(pipelineSearchProvider.notifier).state = v,

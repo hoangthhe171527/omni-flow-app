@@ -110,9 +110,15 @@ void main() {
     await pumpBare(t, field());
     final input = t.widget<TextField>(find.byType(TextField));
     expect(input.style!.color, Colors.white);
-    final border = input.decoration!.border! as OutlineInputBorder;
-    expect(border.borderRadius, OmniRadius.pillAll);
-    expect(input.decoration!.fillColor, Colors.white.withValues(alpha: .20));
+    BoxDecoration pill() =>
+        t
+                .widget<DecoratedBox>(
+                  find.byKey(const ValueKey('omni-search-pill')),
+                )
+                .decoration
+            as BoxDecoration;
+    expect(pill().borderRadius, OmniRadius.pillAll);
+    expect(pill().color, Colors.white.withValues(alpha: .20));
 
     await t.pumpWidget(
       MaterialApp(
@@ -124,9 +130,6 @@ void main() {
         home: Scaffold(body: field()),
       ),
     );
-    expect(
-      t.widget<TextField>(find.byType(TextField)).decoration!.fillColor,
-      OmniCovers.glass,
-    );
+    expect(pill().color, OmniCovers.glass);
   });
 }

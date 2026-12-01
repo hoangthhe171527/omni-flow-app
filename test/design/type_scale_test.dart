@@ -35,9 +35,10 @@ void main() {
     'moneyHero': OmniType.moneyHero,
   };
 
-  test('ô tìm chỉ in nghiêng phần hướng dẫn', () {
+  test('ô tìm: chữ và gợi ý đều thẳng, cỡ 16 (thanh tìm chung 01/12)', () {
     expect(OmniType.search.fontStyle, FontStyle.normal);
-    expect(OmniType.searchHint.fontStyle, FontStyle.italic);
+    expect(OmniType.searchHint.fontStyle, FontStyle.normal);
+    expect(OmniType.search.fontSize, 16);
     expect(OmniType.searchHint.fontSize, OmniType.search.fontSize);
     expect(OmniType.searchHint.fontWeight, OmniType.search.fontWeight);
   });
