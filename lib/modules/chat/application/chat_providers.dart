@@ -7,6 +7,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/chat_api.dart';
 import '../domain/chat_models.dart';
+import 'chat_presence.dart';
 import 'chat_realtime.dart';
 
 /// Lối vào Nhắn tin của người đang đăng nhập.
@@ -94,6 +95,9 @@ final unreadChatProvider = StateNotifierProvider<UnreadChatController, int>((
   if (!ref.watch(chatPermsProvider).canUse) {
     return UnreadChatController(null, null);
   }
+  // "Ai đang hoạt động" sống cùng huy hiệu (lối vào Nhắn tin luôn được vẽ khi
+  // dùng được): tôi có mặt với đồng nghiệp ở MỌI màn, không chỉ khi mở tab.
+  ref.listen(chatPresenceProvider, (_, _) {});
   return UnreadChatController(
     ref.watch(chatApiProvider),
     ref.watch(chatRealtimeHubProvider),

@@ -129,4 +129,47 @@ abstract final class ChatFormat {
         : room.memberCount;
     return n == null ? 'Nhóm' : '$n người';
   }
+
+  /// Rời bao nhiêu phút (1–59) — viên "N phút" trên avatar; null khi đang
+  /// hoạt động, không biết, hoặc đã rời từ 60 phút.
+  static int? awayMinutes({
+    required bool online,
+    DateTime? lastSeenAt,
+    DateTime? clock,
+  }) {
+    if (online || lastSeenAt == null) return null;
+    final m = (clock ?? DateTime.now()).difference(lastSeenAt).inMinutes;
+    if (m >= 60) return null;
+    return m < 1 ? 1 : m;
+  }
+
+  /// Khi nào hoạt động lần cuối, không chữ "Hoạt động": `5 phút trước`,
+  /// `2 giờ trước`, `Hôm qua`, `3 ngày trước`; quá 7 ngày / không biết → ''.
+  static String lastSeen(DateTime? lastSeenAt, {DateTime? clock}) {
+    if (lastSeenAt == null) return '';
+    final now = clock ?? DateTime.now();
+    final gap = now.difference(lastSeenAt);
+    if (gap.inMinutes < 60) {
+      return '${gap.inMinutes < 1 ? 1 : gap.inMinutes} phút trước';
+    }
+    if (gap.inHours < 24) return '${gap.inHours} giờ trước';
+    final days = VnTime.today(clock).difference(VnTime.day(lastSeenAt)).inDays;
+    if (days <= 1) return 'Hôm qua';
+    if (days <= 7) return '$days ngày trước';
+    return '';
+  }
+
+  /// Dòng trạng thái dưới tên ở đầu phòng 1-1 (chốt 01/12): "Đang hoạt động"
+  /// · "Hoạt động 5 phút trước" · "Hoạt động hôm qua" … tới 7 ngày; xa hơn,
+  /// đang ẩn hoặc không biết → ''. "Đang soạn…" thắng dòng này (ở màn).
+  static String presence({
+    required bool online,
+    DateTime? lastSeenAt,
+    DateTime? clock,
+  }) {
+    if (online) return 'Đang hoạt động';
+    final ago = lastSeen(lastSeenAt, clock: clock);
+    if (ago.isEmpty) return '';
+    return 'Hoạt động ${ago == 'Hôm qua' ? 'hôm qua' : ago}';
+  }
 }

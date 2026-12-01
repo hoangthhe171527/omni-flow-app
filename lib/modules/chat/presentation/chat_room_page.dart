@@ -16,6 +16,7 @@ import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/platform/omni_platform.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../core/utils/text_search.dart';
+import '../application/chat_presence.dart';
 import '../application/chat_providers.dart';
 import '../application/chat_search_controller.dart';
 import '../application/chat_sounds.dart';
@@ -656,10 +657,26 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
         .map(ChatFormat.shortName)
         .where((n) => n.isNotEmpty)
         .toList();
+    // 1-1: dòng trạng thái hoạt động dưới tên; "đang soạn…" thắng nó.
+    final peer = room != null && !room.isGroup ? room.peer : null;
+    final mark = peer == null
+        ? ChatPresenceMark.none
+        : ref
+              .watch(chatPresenceProvider)
+              .mark(
+                peer.id,
+                snapshotOnline: peer.online,
+                snapshotSeen: peer.lastSeenAt,
+              );
     final subtitle = typingNames.isNotEmpty
         ? ChatFormat.typing(typingNames, group: room?.isGroup ?? false)
         : (room == null
               ? ''
+              : peer != null
+              ? ChatFormat.presence(
+                  online: mark.online,
+                  lastSeenAt: mark.lastSeenAt,
+                )
               : ChatFormat.roomSubtitle(
                   room,
                   removed: state.removedByOther(me.id),
@@ -1205,6 +1222,8 @@ class _RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                                       room: r,
                                       size: 36,
                                       myId: myId,
+                                      presence: true,
+                                      awayPill: false,
                                     ),
                                     const SizedBox(height: 2),
                                     Text(

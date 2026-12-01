@@ -614,6 +614,9 @@ class OmniSearchShift extends StatelessWidget {
 ///   lớp tìm chỉ hiện khi chưa gõ (Tìm gần đây + Gợi ý); mở một mục từ danh
 ///   sách đã lọc thì gọi [remember] để nó vào "Tìm gần đây".
 /// - [suggestions]: gợi ý theo màn khi chưa gõ (≤ 5).
+/// - [browse]: nhóm duyệt khi chưa gõ, hiện đủ dòng ("Đang hoạt động" /
+///   "Không hoạt động" của Nhắn tin — Messenger: chạm ô tìm = danh bạ). Có
+///   nhóm nào không rỗng thì thay [suggestions].
 /// - [onOpen]: mở một mục (kết quả, gợi ý, gần đây) — theo [OmniSearchItem.id].
 class OmniSearchScreen<T> extends StatefulWidget {
   const OmniSearchScreen({
@@ -624,6 +627,7 @@ class OmniSearchScreen<T> extends StatefulWidget {
     this.local,
     this.remote,
     this.suggestions,
+    this.browse,
     this.recentCards = false,
     this.remoteDelay = const Duration(milliseconds: 300),
   });
@@ -635,6 +639,7 @@ class OmniSearchScreen<T> extends StatefulWidget {
   final List<OmniSearchGroup<T>> Function(String query)? local;
   final Future<List<OmniSearchGroup<T>>> Function(String query)? remote;
   final List<OmniSearchItem<T>> Function()? suggestions;
+  final List<OmniSearchGroup<T>> Function()? browse;
 
   /// "Tìm gần đây" dạng thẻ 156 (đơn hàng, lô) thay avatar 56.
   final bool recentCards;
@@ -831,11 +836,18 @@ class _OmniSearchScreenState<T> extends State<OmniSearchScreen<T>>
   Widget _layer(BuildContext context, double t) {
     if (t == 0 && !_active) return const SizedBox.shrink();
     final recents = _store?.list(widget.id) ?? const <RecentSearchEntry>[];
-    final suggestions = (widget.suggestions?.call() ?? const [])
-        .take(5)
-        .toList();
+    final browse = [
+      for (final g in widget.browse?.call() ?? <OmniSearchGroup<T>>[])
+        if (g.items.isNotEmpty) g,
+    ];
+    final suggestions = browse.isNotEmpty
+        ? <OmniSearchItem<T>>[]
+        : (widget.suggestions?.call() ?? const []).take(5).toList();
     final showLayer = inPlace
-        ? !_typing && (recents.isNotEmpty || suggestions.isNotEmpty)
+        ? !_typing &&
+              (recents.isNotEmpty ||
+                  suggestions.isNotEmpty ||
+                  browse.isNotEmpty)
         : true;
     if (!showLayer) return const SizedBox.shrink();
 
@@ -846,7 +858,7 @@ class _OmniSearchScreenState<T> extends State<OmniSearchScreen<T>>
 
     final content = _typing
         ? _results(context)
-        : _idle(context, recents, suggestions);
+        : _idle(context, recents, suggestions, browse);
 
     return Positioned(
       top: top,
@@ -885,8 +897,9 @@ class _OmniSearchScreenState<T> extends State<OmniSearchScreen<T>>
   Widget _idle(
     BuildContext context,
     List<RecentSearchEntry> recents,
-    List<OmniSearchItem<T>> suggestions,
-  ) {
+    List<OmniSearchItem<T>> suggestions, [
+    List<OmniSearchGroup<T>> browse = const [],
+  ]) {
     return ListView(
       key: const ValueKey('omni-search-idle'),
       padding: _listPadding(context),
@@ -930,6 +943,10 @@ class _OmniSearchScreenState<T> extends State<OmniSearchScreen<T>>
         if (suggestions.isNotEmpty) ...[
           const _SectionHeader(title: 'Gợi ý'),
           _ResultCard<T>(items: suggestions, query: '', onOpen: _open),
+        ],
+        for (final g in browse) ...[
+          _SectionHeader(title: g.title),
+          _ResultCard<T>(items: g.items, query: '', onOpen: _open),
         ],
       ],
     );

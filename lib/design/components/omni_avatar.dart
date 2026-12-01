@@ -20,6 +20,8 @@ class OmniAvatar extends StatelessWidget {
     this.imageUrl,
     this.size = 44,
     this.online = false,
+    this.awayMinutes,
+    this.ringColor,
     this.badge,
     this.borderRadius,
   });
@@ -27,7 +29,17 @@ class OmniAvatar extends StatelessWidget {
   final String name;
   final String? imageUrl;
   final double size;
+
+  /// Chấm xanh "đang hoạt động" góc dưới phải (27 % cỡ, tối thiểu 11).
   final bool online;
+
+  /// Vừa rời (1–59 phút): viên "N phút" thay chấm, như Messenger. Bỏ qua khi
+  /// [online].
+  final int? awayMinutes;
+
+  /// Màu viền tách chấm / viên khỏi avatar = màu nền ngay dưới (mặc định
+  /// `surface` của thẻ; dải trên nền trang truyền nền trang).
+  final Color? ringColor;
 
   /// Small overlay at the bottom-right — the channel dot on inbox rows.
   final Widget? badge;
@@ -96,8 +108,11 @@ class OmniAvatar extends StatelessWidget {
           : fallback,
     );
 
-    if (!online && badge == null) return avatar;
+    final away = online ? null : awayMinutes;
+    if (!online && away == null && badge == null) return avatar;
 
+    final ring = ringColor ?? Theme.of(context).colorScheme.surface;
+    final dot = size * 0.27 < 11 ? 11.0 : size * 0.27;
     return SizedBox(
       width: size,
       height: size,
@@ -107,23 +122,73 @@ class OmniAvatar extends StatelessWidget {
           avatar,
           if (online)
             Positioned(
-              right: 0,
-              bottom: 0,
+              right: size >= 56 ? 1 : 0,
+              bottom: size >= 56 ? 1 : 0,
               child: Container(
-                width: size * 0.26,
-                height: size * 0.26,
+                key: const ValueKey('omni-avatar-online'),
+                width: dot,
+                height: dot,
                 decoration: BoxDecoration(
                   color: OmniColors.successMarkOf(context),
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Theme.of(context).colorScheme.surface,
-                    width: 2,
-                  ),
+                  border: Border.all(color: ring, width: size >= 56 ? 3 : 2),
                 ),
               ),
             ),
+          if (away != null)
+            Positioned(
+              right: size < 44 ? -8 : -7,
+              bottom: size < 44 ? -4 : -3,
+              child: OmniAwayPill(minutes: away, ring: ring, small: size < 44),
+            ),
           if (badge != null) Positioned(right: -2, bottom: -2, child: badge!),
         ],
+      ),
+    );
+  }
+}
+
+/// Viên "N phút" (vừa rời < 60 phút) đè góc avatar: nền xanh nhạt pha trên
+/// nền thẻ, chữ `success` đậm — dấu "có mặt gần đây", không bấm được.
+class OmniAwayPill extends StatelessWidget {
+  const OmniAwayPill({
+    super.key,
+    required this.minutes,
+    required this.ring,
+    this.small = false,
+  });
+
+  final int minutes;
+  final Color ring;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final fill = Color.alphaBlend(
+      OmniColors.successMarkOf(context).withValues(alpha: dark ? .24 : .16),
+      Theme.of(context).colorScheme.surface,
+    );
+    return Container(
+      key: const ValueKey('omni-avatar-away'),
+      height: small ? 18 : 20,
+      padding: EdgeInsets.symmetric(horizontal: small ? 4 : 5),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: ring, width: 2),
+      ),
+      child: Text(
+        '$minutes phút',
+        textScaler: TextScaler.noScaling,
+        style: OmniType.micro.copyWith(
+          fontSize: small ? 11 : 11.5,
+          height: 1.1,
+          fontWeight: FontWeight.w700,
+          color: OmniColors.successTextOf(context),
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     );
   }

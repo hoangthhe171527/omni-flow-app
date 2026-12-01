@@ -53,17 +53,32 @@ abstract final class ChatReactions {
 const chatEditWindow = Duration(hours: 24);
 
 class ChatPeer {
-  const ChatPeer({required this.id, required this.name, this.avatar});
+  const ChatPeer({
+    required this.id,
+    required this.name,
+    this.avatar,
+    this.lastSeenAt,
+    this.online = false,
+  });
 
   factory ChatPeer.fromJson(Map<String, dynamic> json) => ChatPeer(
     id: json.strOr('id', ''),
     name: json.strOr('name', ''),
     avatar: json.str('avatar'),
+    lastSeenAt: DateUtilsX.parse(json['last_seen_at']),
+    online: json.flag('online'),
   );
 
   final String id;
   final String name;
   final String? avatar;
+
+  /// Lần cuối thấy (`peer.last_seen_at`, §8.3). null = người đó ẩn, TÔI ẩn,
+  /// hoặc chưa từng hoạt động ở công ty này.
+  final DateTime? lastSeenAt;
+
+  /// Ảnh chụp lúc tải; sau khi vào kênh presence thì kênh là nguồn.
+  final bool online;
 }
 
 /// Người trong công ty có thể nhắn (`GET /chat/people`).
@@ -73,6 +88,8 @@ class ChatPerson {
     required this.name,
     this.avatar,
     this.email,
+    this.lastSeenAt,
+    this.online = false,
   });
 
   factory ChatPerson.fromJson(Map<String, dynamic> json) => ChatPerson(
@@ -80,12 +97,18 @@ class ChatPerson {
     name: json.strOr('name', ''),
     avatar: json.str('avatar'),
     email: json.str('email'),
+    lastSeenAt: DateUtilsX.parse(json['last_seen_at']),
+    online: json.flag('online'),
   );
 
   final String id;
   final String name;
   final String? avatar;
   final String? email;
+
+  /// Như [ChatPeer.lastSeenAt] / [ChatPeer.online] (`GET /chat/people`).
+  final DateTime? lastSeenAt;
+  final bool online;
 }
 
 class ChatLastMessage {

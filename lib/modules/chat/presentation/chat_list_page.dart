@@ -9,6 +9,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../application/chat_presence.dart';
 import '../application/chat_providers.dart';
 import '../application/chat_rooms_controller.dart';
 import '../application/chat_sounds.dart';
@@ -17,10 +18,12 @@ import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_disabled_view.dart';
 import 'chat_new_sheet.dart';
+import 'widgets/chat_active_strip.dart';
 
 /// Màn **Nhắn tin** (tab của Bàn làm việc, CN-0 đã duyệt 30/11/2026): ô tìm,
-/// Tất cả / Chưa đọc / Nhóm, nhóm "Đã ghim" + "Gần đây", nút + mở "Nhắn tin
-/// mới". Chạm dòng → đẩy cuộc trò chuyện (ẩn thanh tab).
+/// dải "Ai đang hoạt động" (01/12), Tất cả / Chưa đọc / Nhóm, nhóm "Đã ghim"
+/// + "Gần đây", nút + mở thẳng "Nhóm mới" (nhắn riêng: chạm dải hoặc tìm).
+/// Chạm dòng → đẩy cuộc trò chuyện (ẩn thanh tab).
 class ChatListPage extends ConsumerStatefulWidget {
   const ChatListPage({super.key});
 
@@ -76,9 +79,28 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
   void _openId(String id) =>
       context.pushNamed(ChatRoutes.room, pathParameters: {'id': id});
 
-  Future<void> _newMessage() async {
-    final room = await showChatNewSheet(context);
+  Future<void> _newMessage({bool group = false}) async {
+    final room = await showChatNewSheet(context, group: group);
     if (room != null && mounted) _open(room);
+  }
+
+  bool _opening = false;
+
+  /// Chạm một người (dải / ô tìm): có phòng 1-1 thì mở, chưa thì tạo
+  /// (`POST /chat/rooms/direct`, idempotent) rồi mở. Không hỏi lại.
+  Future<void> _openPerson(String userId, {String? roomId}) async {
+    HapticFeedback.selectionClick();
+    if (roomId != null) return _openId(roomId);
+    if (_opening) return;
+    _opening = true;
+    try {
+      final room = await ref.read(chatRoomActionsProvider).openDirect(userId);
+      if (mounted) _openId(room.id);
+    } on AppException catch (e) {
+      if (mounted) showOmniToast(context, humanError(e));
+    } finally {
+      _opening = false;
+    }
   }
 
   Future<void> _toggle(ChatRoom room, {bool pin = false}) async {
@@ -133,6 +155,36 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
     final state = ref.watch(chatRoomsProvider);
     final drafts = ref.watch(chatDraftsProvider);
     final myId = ref.watch(chatMeProvider).id;
+    final presence = ref.watch(chatPresenceProvider);
+    // Kênh chưa nối (socket tắt / rớt): ảnh chụp `online` của API là nguồn,
+    // đọc lại theo nhịp 60 s của presence.
+    ref.listen(chatPresenceProvider.select((s) => s.tick), (_, _) {
+      if (!ref.read(chatPresenceProvider).live) {
+        ref.invalidate(chatPeopleProvider(''));
+      }
+    });
+    final peopleAsync = presence.on
+        ? ref.watch(chatPeopleProvider(''))
+        : const AsyncValue<List<ChatPerson>>.data([]);
+    final everyone = chatPeopleWithPresence(
+      people: peopleAsync.valueOrNull ?? const [],
+      rooms: state.rooms,
+      presence: presence,
+      myId: myId,
+    );
+    final now = DateTime.now();
+    final active = chatActiveStrip(everyone, clock: now);
+    final Widget? strip = !presence.on
+        ? null
+        : (peopleAsync.isLoading && !peopleAsync.hasValue)
+        ? const ChatActiveStripSkeleton()
+        : active.isEmpty
+        ? null
+        : ChatActiveStrip(
+            people: active,
+            now: now,
+            onOpen: (p) => _openPerson(p.id, roomId: p.roomId),
+          );
     bool keep(ChatRoom r) {
       if (_segment == 1 && r.unread <= 0) return false;
       if (_segment == 2 && !r.isGroup) return false;
@@ -163,23 +215,75 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
       subtitle: ChatFormat.preview(r, myId),
       trailing: ChatFormat.stamp(r.lastMessageAt),
       avatarUrl: r.avatar,
-      leading: ChatRoomAvatar(room: r, size: 40, myId: myId),
+      leading: ChatRoomAvatar(room: r, size: 40, myId: myId, presence: true),
       value: r,
       wordStart: true,
     );
 
+    // Người (chưa có phòng 1-1 thì mở bằng `/rooms/direct`): id `person:…`.
+    OmniSearchItem<ChatRoom> person(ChatActivePerson p) {
+      final away = p.awayMinutes(now);
+      return OmniSearchItem<ChatRoom>(
+        id: p.roomId ?? '$_personPrefix${p.id}',
+        title: p.name,
+        trailing: p.mark.online || away != null
+            ? null
+            : ChatFormat.lastSeen(p.mark.lastSeenAt, clock: now),
+        avatarUrl: p.avatar,
+        leading: OmniAvatar(
+          name: p.name,
+          imageUrl: p.avatar,
+          size: 40,
+          online: p.mark.online,
+          awayMinutes: away,
+        ),
+        wordStart: true,
+      );
+    }
+
     return OmniSearchScreen<ChatRoom>(
       id: 'chat',
-      onOpen: (it) => _openId(it.id),
+      onOpen: (it) => it.id.startsWith(_personPrefix)
+          ? _openPerson(it.id.substring(_personPrefix.length))
+          : _openId(it.id),
       suggestions: () => [for (final r in state.rooms.take(5)) item(r)],
+      // Chạm ô tìm = danh bạ kiểu Messenger, thay màn "Mọi người" riêng
+      // (quyết định 01/12): ai đang hoạt động, rồi những người còn lại.
+      browse: () {
+        if (!presence.on) return const [];
+        final on = [
+          for (final p in everyone)
+            if (p.mark.online) person(p),
+        ];
+        return [
+          OmniSearchGroup(
+            on.isEmpty ? 'Đang hoạt động' : 'Đang hoạt động · ${on.length}',
+            on,
+          ),
+          OmniSearchGroup('Không hoạt động', [
+            for (final p in everyone)
+              if (!p.mark.online) person(p),
+          ]),
+        ];
+      },
       local: (query) {
         final hits = state.rooms
             .where((r) => omniMatches(r.title, query, wordStart: true))
             .toList();
+        final roomPeers = {
+          for (final r in hits)
+            if (!r.isGroup && r.peer != null) r.peer!.id,
+        };
         return [
           OmniSearchGroup('Người', [
             for (final r in hits)
               if (!r.isGroup) item(r),
+            // Người chưa từng nhắn: tìm ra là nhắn được, khỏi qua nút +.
+            for (final p in everyone)
+              if (p.roomId == null &&
+                  !roomPeers.contains(p.id) &&
+                  omniMatches(p.name, query, wordStart: true))
+                person(p),
           ]),
           OmniSearchGroup('Nhóm', [
             for (final r in hits)
@@ -190,6 +294,7 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
       child: _scaffold(
         context,
         state,
+        strip,
         empty,
         pinned,
         recent,
@@ -203,6 +308,7 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
   Widget _scaffold(
     BuildContext context,
     ChatRoomsState state,
+    Widget? strip,
     bool empty,
     List<ChatRoom> pinned,
     List<ChatRoom> recent,
@@ -223,8 +329,8 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
             ? null
             : OmniLiquidFab(
                 key: const Key('chat-new'),
-                tooltip: 'Nhắn tin mới',
-                onPressed: (_) => _newMessage(),
+                tooltip: 'Nhóm mới',
+                onPressed: (_) => _newMessage(group: true),
               ),
         body: OmniTopBarOverlap.wrap(
           child: Builder(
@@ -232,7 +338,10 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
               final top = OmniTopBarOverlap.of(context);
               return RefreshIndicator.adaptive(
                 edgeOffset: top,
-                onRefresh: () => ref.read(chatRoomsProvider.notifier).refresh(),
+                onRefresh: () {
+                  ref.invalidate(chatPeopleProvider(''));
+                  return ref.read(chatRoomsProvider.notifier).refresh();
+                },
                 child: ListView(
                   key: const Key('chat-list'),
                   controller: _scroll,
@@ -244,6 +353,7 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                     bottom: OmniFabLayer.listBottom(context, hasFab: !empty),
                   ),
                   children: [
+                    ?strip,
                     if (!empty)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -328,6 +438,8 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
   }
 }
 
+const _personPrefix = 'person:';
+
 class _SearchRow extends StatelessWidget implements PreferredSizeWidget {
   const _SearchRow({required this.enabled});
 
@@ -387,7 +499,8 @@ class _Group extends StatelessWidget {
     final divider = Divider(
       height: 1,
       thickness: 1,
-      indent: 74,
+      // Lề 20 + avatar 56 + khe 12.
+      indent: 88,
       color: OmniColors.byBrightness(
         context,
         OmniColors.divider,
@@ -445,7 +558,7 @@ class _ChatRow extends StatelessWidget {
       preview: hasDraft ? draft!.trim() : ChatFormat.preview(room, myId),
       draft: hasDraft,
       stamp: ChatFormat.stamp(room.lastMessageAt),
-      leading: ChatRoomAvatar(room: room, size: 42, myId: myId),
+      leading: ChatRoomAvatar(room: room, size: 56, myId: myId, presence: true),
       onTap: onTap,
       onPeek: onMenu,
       unread: room.unread > 0,
@@ -483,21 +596,29 @@ class _ChatRow extends StatelessWidget {
 }
 
 /// Avatar của phòng: nhóm = hai vòng chữ cái chồng nhau (chữ ≥ 11 từ cỡ
-/// 36 — ghi chú chấm điểm CN-0); 1-1 = avatar người kia.
-class ChatRoomAvatar extends StatelessWidget {
+/// 36 — ghi chú chấm điểm CN-0); 1-1 = avatar người kia, kèm dấu hoạt động
+/// (chấm xanh / viên "N phút") khi [presence]. Nhóm không có dấu.
+class ChatRoomAvatar extends ConsumerWidget {
   const ChatRoomAvatar({
     super.key,
     required this.room,
     this.size = 42,
     this.myId,
+    this.presence = false,
+    this.awayPill = true,
   });
 
   final ChatRoom room;
   final double size;
   final String? myId;
+  final bool presence;
+
+  /// Viên "N phút" khi vừa rời. Đầu phòng tắt (avatar 36 nhỏ, dòng chữ dưới
+  /// tên đã nói "Hoạt động N phút trước").
+  final bool awayPill;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final photo = room.avatar;
     if (room.isGroup && photo != null && photo.isNotEmpty) {
       return OmniAvatar(
@@ -538,16 +659,34 @@ class ChatRoomAvatar extends StatelessWidget {
         label: room.title,
       );
     }
+    final peer = room.peer;
+    var mark = ChatPresenceMark.none;
+    if (presence && peer != null) {
+      mark = ref
+          .watch(chatPresenceProvider)
+          .mark(
+            peer.id,
+            snapshotOnline: peer.online,
+            snapshotSeen: peer.lastSeenAt,
+          );
+    }
     return OmniAvatar(
       name: room.title,
-      imageUrl: room.peer?.avatar ?? room.avatar,
+      imageUrl: peer?.avatar ?? room.avatar,
       size: size,
       borderRadius: 999,
+      online: mark.online,
+      awayMinutes: awayPill
+          ? ChatFormat.awayMinutes(
+              online: mark.online,
+              lastSeenAt: mark.lastSeenAt,
+            )
+          : null,
     );
   }
 }
 
-/// Khung xương 6 dòng (tròn 42 + 2 vạch) khi tải lần đầu.
+/// Khung xương 6 dòng (tròn 56 + 2 vạch) khi tải lần đầu.
 class _ListSkeleton extends StatelessWidget {
   const _ListSkeleton();
 
@@ -564,7 +703,7 @@ class _ListSkeleton extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 14, 16, 14),
                 child: Row(
                   children: [
-                    const OmniSkeletonBox(width: 42, height: 42, radius: 21),
+                    const OmniSkeletonBox(width: 56, height: 56, radius: 28),
                     const SizedBox(width: 12),
                     Expanded(
                       child: LayoutBuilder(

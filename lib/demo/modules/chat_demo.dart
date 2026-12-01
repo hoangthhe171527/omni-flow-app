@@ -26,6 +26,23 @@ const _people = <String, (String, String)>{
   _quoc: ('Ngô Quốc Anh', 'quocanh@viomni.vn'),
 };
 
+/// Ai đang hoạt động (§8): đang ở kênh, hoặc rời bao nhiêu phút. Bản demo
+/// không có socket nên `online` là ảnh chụp của API.
+const _onlineIds = {_lan, _ha, _binh, _quoc};
+const _awayMinutes = <String, int>{_hung: 5, _tuan: 24, _minh: 180};
+var _showPresence = true;
+
+Map<String, dynamic> _presence(String id) => !_showPresence
+    ? {'online': false, 'last_seen_at': null}
+    : {
+        'online': _onlineIds.contains(id),
+        'last_seen_at': _onlineIds.contains(id)
+            ? demoAgo(minutes: 0)
+            : (_awayMinutes[id] == null
+                  ? null
+                  : demoAgo(minutes: _awayMinutes[id]!)),
+      };
+
 String _name(String id) =>
     id == demoMeId ? demoMe.name : (_people[id]?.$1 ?? 'Thành viên');
 
@@ -340,7 +357,12 @@ Map<String, dynamic> _row(_Room r) {
     'avatar': null,
     'peer': peerId == null
         ? null
-        : {'id': peerId, 'name': _name(peerId), 'avatar': null},
+        : {
+            'id': peerId,
+            'name': _name(peerId),
+            'avatar': null,
+            ..._presence(peerId),
+          },
     'seq': r.seq,
     'last_read_seq': myRead,
     'unread': r.left ? 0 : (r.seq - myRead).clamp(0, 1 << 30),
@@ -453,9 +475,17 @@ void registerChatDemo(DemoRoutes r) {
             'name': e.value.$1,
             'avatar': null,
             'email': e.value.$2,
+            ..._presence(e.key),
           },
     ]);
   });
+  r.get('/chat/me', (_) => ok({'show_presence': _showPresence}));
+  r.patch('/chat/me', (req) {
+    _showPresence = req.json['show_presence'] != false;
+    return ok({'show_presence': _showPresence});
+  });
+  r.post('/chat/presence/ping', (_) => ok({'recorded': _showPresence}));
+  r.post('/chat/presence/away', (_) => ok({'recorded': _showPresence}));
   r.post('/chat/rooms/direct', (req) {
     _seed();
     final user = '${req.json['user_id'] ?? ''}';
