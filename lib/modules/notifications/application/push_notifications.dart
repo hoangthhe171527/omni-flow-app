@@ -10,7 +10,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../security/session/session.dart';
-import '../../chat/chat.dart' show openChatRoomProvider;
+import '../../chat/chat.dart'
+    show chatListVisibleProvider, openChatRoomProvider;
 import '../../inbox/application/inbox_providers.dart';
 import 'notifications_providers.dart';
 import '../data/push_api.dart';
@@ -377,11 +378,16 @@ class ChatPush {
 }
 
 /// Push Nhắn tin tới khi app ở tiền cảnh mà người dùng đang mở đúng phòng đó
-/// → không hiện gì (họ đang đọc chính các tin này).
-bool shouldSuppressForegroundPush(PushIntent? intent, String? openChatRoom) =>
+/// → không hiện gì (họ đang đọc chính các tin này). Đang nhìn danh sách Nhắn
+/// tin ([inChatList]) → cũng không: dòng phòng đã nhảy lên đầu + chấm đỏ +
+/// tiếng "ting" (thiết kế "Tương tác Nhắn tin", bảng Âm thanh · push).
+bool shouldSuppressForegroundPush(
+  PushIntent? intent,
+  String? openChatRoom, {
+  bool inChatList = false,
+}) =>
     intent?.target == PushTarget.chatRoom &&
-    openChatRoom != null &&
-    intent!.id == openChatRoom;
+    (inChatList || (openChatRoom != null && intent!.id == openChatRoom));
 
 /// Required by FCM for background delivery. Do not do navigation or network
 /// work here: the platform gives this isolate only a short execution window.
@@ -728,7 +734,11 @@ class PushNotifications {
     final platform = _runtimePushPlatform;
     if (platform == null) return;
     final intent = PushIntent.fromData(message.data);
-    if (shouldSuppressForegroundPush(intent, _ref.read(openChatRoomProvider))) {
+    if (shouldSuppressForegroundPush(
+      intent,
+      _ref.read(openChatRoomProvider),
+      inChatList: _ref.read(chatListVisibleProvider),
+    )) {
       return;
     }
     // Only an inbox push refreshes the inbox. A task assignment arriving while

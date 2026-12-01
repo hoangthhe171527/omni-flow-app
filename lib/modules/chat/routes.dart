@@ -6,11 +6,15 @@ abstract final class ChatRoutes {
   static const listPath = '/chat';
 
   /// Cuộc trò chuyện — đẩy lên navigator gốc (che thanh tab). `?m=` cuộn tới
-  /// tin (chuông "nhắc bạn").
+  /// tin (chuông "nhắc bạn"); `?find=1` mở thẳng ô tìm.
   static const room = 'chat.room';
   static const roomPath = '/chat/rooms/:id';
 
   /// Thông tin nhóm / người.
   static const info = 'chat.info';
   static const infoPath = '/chat/rooms/:id/info';
+
+  /// Thông tin → "Tìm tin": kết quả `pop` về cuộc trò chuyện (mở chế độ
+  /// tìm), hoặc `?find=1` khi Thông tin là màn gốc.
+  static const searchResult = 'search';
 }

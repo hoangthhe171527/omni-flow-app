@@ -12,6 +12,7 @@ import 'package:omni_app/modules/chat/data/chat_api.dart';
 import 'package:omni_app/modules/chat/domain/chat_models.dart';
 import 'package:omni_app/modules/chat/presentation/chat_info_page.dart';
 import 'package:omni_app/modules/chat/presentation/chat_room_page.dart';
+import 'package:omni_app/modules/chat/routes.dart';
 
 import 'chat_fakes.dart';
 
@@ -137,22 +138,32 @@ void main() {
       expect(find.text('Giao cây Yamaha U3H'), findsOneWidget);
     });
 
-    testWidgets('Tìm tin từ Thông tin: gõ → kết quả', (t) async {
+    testWidgets('Tìm tin từ Thông tin: về cuộc trò chuyện ở chế độ tìm', (
+      t,
+    ) async {
       final api = FakeChatApi(messages: many(5));
-      await pump(t, const ChatInfoPage(roomId: 'r1'), api);
+      Object? result;
+      await pump(
+        t,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await Navigator.of(context).push<Object>(
+                MaterialPageRoute(
+                  builder: (_) => const ChatInfoPage(roomId: 'r1'),
+                ),
+              );
+            },
+            child: const Text('mở'),
+          ),
+        ),
+        api,
+      );
+      await t.tap(find.text('mở'));
+      await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('chat-info-search')));
       await t.pumpAndSettle();
-      await t.enterText(
-        find.descendant(
-          of: find.byKey(const Key('chat-search-field')),
-          matching: find.byType(EditableText),
-        ),
-        'yamaha',
-      );
-      await t.pump(const Duration(milliseconds: 400));
-      await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('chat-search-hit-m3')), findsOneWidget);
-      expect(api.searches.last.$1, 'yamaha');
+      expect(result, ChatRoutes.searchResult);
     });
 
     testWidgets('quản trị: chạm thành viên → Bớt / Chuyển quyền (hỏi lại)', (

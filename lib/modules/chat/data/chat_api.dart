@@ -88,17 +88,27 @@ class ChatApi {
     return ChatRoom.fromJson(res.object);
   }
 
-  /// Tìm tin trong phòng: khớp đầu từ, mới nhất trước; trang sau gửi
-  /// `before_seq = meta.next_before_seq`.
+  /// Tìm tin trong phòng: khớp đầu từ KHÔNG DẤU ("bua" ra "búa"), mới nhất
+  /// trước; trang sau gửi `before_seq = meta.next_before_seq`. Lọc người gửi
+  /// ([sender]) / loại ([kind] `image|file|link`); có lọc thì [q] được rỗng.
+  /// Mỗi kết quả có `snippet` (tuong-tac-api §4).
   Future<ChatSearchPage> search(
     String id,
     String q, {
     int? beforeSeq,
+    String? sender,
+    String? kind,
     int limit = 30,
   }) async {
     final res = await _api.get(
       '/chat/rooms/${_e(id)}/search',
-      query: {'q': q, 'before_seq': ?beforeSeq, 'limit': limit},
+      query: {
+        if (q.isNotEmpty) 'q': q,
+        'sender': ?sender,
+        'kind': ?kind,
+        'before_seq': ?beforeSeq,
+        'limit': limit,
+      },
     );
     final meta = _meta(res);
     final next = meta['next_before_seq'];
@@ -156,21 +166,31 @@ class ChatApi {
     return v is num ? v.toInt() : seq;
   }
 
+  /// Trang tin tăng dần. [aroundSeq] (nhảy tới kết quả tìm): tin đó và cũ
+  /// hơn chiếm nửa trang, `meta.has_more_after` = còn tin mới hơn; không dùng
+  /// chung với [beforeSeq] / [afterSeq].
   Future<ChatMessagePage> messages(
     String id, {
     int? beforeSeq,
     int? afterSeq,
+    int? aroundSeq,
     int limit = 30,
   }) async {
     final res = await _api.get(
       '/chat/rooms/${_e(id)}/messages',
-      query: {'before_seq': ?beforeSeq, 'after_seq': ?afterSeq, 'limit': limit},
+      query: {
+        'before_seq': ?beforeSeq,
+        'after_seq': ?afterSeq,
+        'around_seq': ?aroundSeq,
+        'limit': limit,
+      },
     );
     final meta = _meta(res);
     final roomSeq = meta['room_seq'];
     return ChatMessagePage(
       messages: res.list.map(ChatMessage.fromJson).toList(),
       hasMore: meta['has_more'] == true,
+      hasMoreAfter: meta['has_more_after'] == true,
       roomSeq: roomSeq is num ? roomSeq.toInt() : 0,
     );
   }
@@ -182,11 +202,17 @@ class ChatApi {
     List<String> attachmentIds = const [],
     String? replyTo,
     List<String> mentions = const [],
+    ChatStickerRef? sticker,
   }) async {
     final res = await _api.post(
       '/chat/rooms/${_e(roomId)}/messages',
       body: {
         'client_message_id': clientMessageId,
+        // Nhãn dán (tuong-tac-api §1): `kind` + `{pack, id}`, không chữ/tệp.
+        if (sticker != null) ...{
+          'kind': 'sticker',
+          'sticker': sticker.toJson(),
+        },
         if (body != null && body.isNotEmpty) 'body': body,
         if (attachmentIds.isNotEmpty) 'attachments': attachmentIds,
         'reply_to': ?replyTo,
@@ -224,6 +250,8 @@ class ChatApi {
     return ChatMessage.fromJson(res.object);
   }
 
+  /// Thả / gỡ cảm xúc. [key] = khoá cũ (`like`…) hoặc chính emoji (mã hoá
+  /// phần trăm trên URL); quá 12 loại → 422 `CHAT_REACTION_LIMIT`.
   Future<ChatMessage> react(
     String messageId,
     String key, {

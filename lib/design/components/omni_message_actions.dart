@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../platform/omni_motion_scope.dart';
 import '../tokens/tokens.dart';
@@ -42,6 +43,9 @@ const kTeamReactionChoices = ['👍', '❤️', '😂', '😮', '🙏', '✅'];
 /// (`team_reactions`), không gửi cho khách. Chọn một emoji thì đóng hộp rồi
 /// gọi [onReact]; [myReaction] (emoji tôi đang thả) có nền nhấn — chọn lại nó
 /// là bỏ.
+///
+/// [onMore] (Nhắn tin — cảm xúc tự do): thêm nút "+" cuối thanh; chạm thì
+/// đóng hộp rồi gọi [onMore] (mở bảng emoji đầy đủ).
 Future<void> showMessageActions({
   required BuildContext context,
   required Widget bubble,
@@ -49,6 +53,7 @@ Future<void> showMessageActions({
   required List<MessageActionItem> items,
   String? myReaction,
   ValueChanged<String>? onReact,
+  VoidCallback? onMore,
   List<String> reactionChoices = kTeamReactionChoices,
 }) {
   final motion = OmniMotion.enabled(context);
@@ -75,6 +80,12 @@ Future<void> showMessageActions({
           : (emoji) {
               Navigator.pop(dialogContext);
               onReact(emoji);
+            },
+      onMore: onMore == null
+          ? null
+          : () {
+              Navigator.pop(dialogContext);
+              onMore();
             },
     ),
     transitionBuilder: (context, animation, _, child) {
@@ -106,6 +117,7 @@ class _MessageActionsOverlay extends StatelessWidget {
     required this.onSelected,
     this.myReaction,
     this.onReact,
+    this.onMore,
     this.reactionChoices = kTeamReactionChoices,
   });
 
@@ -116,6 +128,7 @@ class _MessageActionsOverlay extends StatelessWidget {
   final ValueChanged<MessageActionItem> onSelected;
   final String? myReaction;
   final ValueChanged<String>? onReact;
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -146,6 +159,7 @@ class _MessageActionsOverlay extends StatelessWidget {
                           choices: reactionChoices,
                           selected: myReaction,
                           onPick: onReact!,
+                          onMore: onMore,
                         ),
                         const SizedBox(height: 8),
                       ],
@@ -201,12 +215,14 @@ class _ReactionBar extends StatefulWidget {
     required this.choices,
     required this.selected,
     required this.onPick,
+    this.onMore,
   });
 
   final List<String> choices;
 
   final String? selected;
   final ValueChanged<String> onPick;
+  final VoidCallback? onMore;
 
   @override
   State<_ReactionBar> createState() => _ReactionBarState();
@@ -303,6 +319,10 @@ class _ReactionBarState extends State<_ReactionBar>
                 ),
               ),
             ],
+            if (widget.onMore != null) ...[
+              const SizedBox(width: 2),
+              _MoreReactionsButton(onTap: widget.onMore!),
+            ],
           ],
         ),
       ),
@@ -345,6 +365,47 @@ class _ReactionButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(22),
           ),
           child: Text(emoji, style: OmniChatType.reaction),
+        ),
+      ),
+    );
+  }
+}
+
+/// Nút "+" cuối thanh cảm xúc: ô tròn 40 nền xám nhạt (vùng chạm 44).
+class _MoreReactionsButton extends StatelessWidget {
+  const _MoreReactionsButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: 'Thêm cảm xúc khác',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: InkResponse(
+        key: const ValueKey('reaction-more'),
+        onTap: onTap,
+        radius: 22,
+        child: SizedBox.square(
+          dimension: 44,
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHighest,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                LucideIcons.plus,
+                size: 22,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ),
         ),
       ),
     );

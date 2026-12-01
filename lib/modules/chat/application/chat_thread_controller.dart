@@ -10,6 +10,7 @@ import '../domain/chat_models.dart';
 import 'chat_providers.dart';
 import 'chat_realtime.dart';
 import 'chat_rooms_controller.dart';
+import 'chat_sounds.dart';
 
 /// Một tệp đã chọn, chưa tải lên.
 class ChatLocalFile {
@@ -35,6 +36,7 @@ class _Outbox {
     required this.files,
     this.replyTo,
     this.mentions = const [],
+    this.sticker,
   });
 
   final String clientMessageId;
@@ -42,6 +44,7 @@ class _Outbox {
   final List<ChatLocalFile> files;
   final ChatReplyRef? replyTo;
   final List<String> mentions;
+  final ChatStickerRef? sticker;
   final Map<String, String> uploaded = {};
 }
 
@@ -53,6 +56,7 @@ class ChatThreadState {
     this.error,
     this.hasOlder = false,
     this.loadingOlder = false,
+    this.hasNewer = false,
     this.disabled = false,
     this.typing = const {},
     this.removedBy,
@@ -70,10 +74,14 @@ class ChatThreadState {
   final bool hasOlder;
   final bool loadingOlder;
 
+  /// Đang xem một khúc giữa (nhảy tới kết quả tìm bằng `around_seq`): còn
+  /// tin mới hơn chưa nạp. Tin realtime của người khác chờ tới khi về cuối.
+  final bool hasNewer;
+
   /// API báo cờ `chat` tắt (403 FEATURE_DISABLED).
   final bool disabled;
 
-  /// Người đang soạn: user_id → tên.
+  /// Người đang soạn: user_id → tên (thứ tự whisper tới).
   final Map<String, String> typing;
 
   bool get left => room?.left ?? false;
@@ -100,6 +108,7 @@ class ChatThreadState {
     bool clearError = false,
     bool? hasOlder,
     bool? loadingOlder,
+    bool? hasNewer,
     bool? disabled,
     Map<String, String>? typing,
     String? removedBy,
@@ -110,6 +119,7 @@ class ChatThreadState {
     error: clearError ? null : (error ?? this.error),
     hasOlder: hasOlder ?? this.hasOlder,
     loadingOlder: loadingOlder ?? this.loadingOlder,
+    hasNewer: hasNewer ?? this.hasNewer,
     disabled: disabled ?? this.disabled,
     typing: typing ?? this.typing,
     removedBy: removedBy ?? this.removedBy,
@@ -146,6 +156,9 @@ class ChatThreadState {
 /// - `message.created` có `seq > seq cuối + 1` → bù hụt bằng `after_seq`; nối
 ///   lại socket, hoặc nhịp hỏi lại khi không có socket ([ChatEvent.poll]) →
 ///   bù từ seq cuối.
+/// - Đang soạn: whisper `typing` ≤ 1 lần / [typingThrottle], `typing-stop`
+///   khi xoá trống / gửi; bên nhận ẩn sau [typingTtl], khi tin của người đó
+///   tới, hoặc khi nhận `typing-stop`.
 /// - Cuộn lên → `before_seq`.
 /// - Đánh dấu đã đọc khi màn đang hiện (gộp [readDebounce]).
 /// - Gửi lỗi → bong bóng đỏ "Gửi lại · Bỏ"; KHÔNG BAO GIỜ tự gửi lại.
@@ -158,6 +171,8 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     this.hub,
     this.rooms,
     this.onRead,
+    this.onSent,
+    this.onIncoming,
     this.readDebounce = const Duration(milliseconds: 500),
     this.typingTtl = const Duration(seconds: 6),
     this.typingThrottle = const Duration(seconds: 3),
@@ -178,6 +193,13 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
   final ChatRealtimeHub? hub;
   final ChatRoomsController? rooms;
   final void Function()? onRead;
+
+  /// Máy chủ vừa nhận một tin tôi gửi (tiếng "vút").
+  final void Function()? onSent;
+
+  /// Lượt bù hụt (không socket / nối lại) đưa về tin mới của người khác —
+  /// realtime thì tiếng "ting" nghe thẳng từ hub.
+  final void Function(ChatMessage message)? onIncoming;
   final Duration readDebounce;
   final Duration typingTtl;
   final Duration typingThrottle;
@@ -211,9 +233,11 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
       }
       state = state.copyWith(
         room: room,
-        messages: _merge(const [], page.messages),
+        messages: _merge(const [], page.messages)
+          ..addAll(state.messages.where((m) => m.isPending)),
         loading: false,
         hasOlder: page.hasMore,
+        hasNewer: false,
       );
       _scheduleRead();
     } on ForbiddenException catch (e) {
@@ -263,6 +287,50 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     return state.messages.any((m) => m.seq == seq);
   }
 
+  /// Nhảy tới tin [seq] ở xa (kết quả tìm): thay khúc đang xem bằng trang
+  /// `around_seq` (một lượt, thay vì tải lùi từng trang). Trả `true` khi tin
+  /// đã nằm trong danh sách.
+  Future<bool> loadAround(int seq, {int limit = 40}) async {
+    if (seq <= 0) return false;
+    if (state.messages.any((m) => m.seq == seq)) return true;
+    try {
+      final page = await _api.messages(roomId, aroundSeq: seq, limit: limit);
+      if (!mounted) return false;
+      state = state.copyWith(
+        messages: _merge(const [], page.messages)
+          ..addAll(state.messages.where((m) => m.isPending)),
+        hasOlder: page.hasMore,
+        hasNewer: page.hasMoreAfter,
+      );
+    } on AppException {
+      return false;
+    }
+    return state.messages.any((m) => m.seq == seq);
+  }
+
+  /// Cuộn xuống cuối khúc giữa: nạp trang mới hơn (`after_seq`).
+  Future<void> loadNewer() async {
+    if (!state.hasNewer || _filling) return;
+    _filling = true;
+    try {
+      final page = await _api.messages(
+        roomId,
+        afterSeq: state.lastSeq,
+        limit: 40,
+      );
+      if (!mounted) return;
+      state = state.copyWith(
+        messages: _merge(state.messages, page.messages),
+        hasNewer: page.hasMore && page.messages.isNotEmpty,
+      );
+      _scheduleRead();
+    } on AppException {
+      // Lượt cuộn sau thử lại.
+    } finally {
+      _filling = false;
+    }
+  }
+
   /// Bù hụt từ [fromSeq] (mặc định seq cuối) bằng `after_seq` cho tới khi hết.
   Future<void> fillGap({int? fromSeq}) async {
     if (_filling) {
@@ -279,13 +347,19 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
         while (more && mounted) {
           final page = await _api.messages(roomId, afterSeq: after, limit: 50);
           if (!mounted) return;
+          final known = {for (final m in state.messages) m.id};
           state = state.copyWith(
             messages: _merge(state.messages, page.messages),
           );
+          final fresh = page.messages.where(
+            (m) => !known.contains(m.id) && m.senderId != myId,
+          );
+          if (fresh.isNotEmpty) onIncoming?.call(fresh.last);
           more = page.hasMore && page.messages.isNotEmpty;
           if (page.messages.isNotEmpty) after = page.messages.last.seq;
         }
       } while (_fillAgain && mounted);
+      if (mounted && state.hasNewer) state = state.copyWith(hasNewer: false);
       _scheduleRead();
     } on AppException {
       // Lượt sau (sự kiện kế, nối lại) bù tiếp.
@@ -317,8 +391,10 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
         if (raw is! Map) return;
         final m = ChatMessage.fromJson(raw.cast<String, dynamic>());
         final last = state.lastSeq;
-        state = state.copyWith(messages: _merge(state.messages, [m]));
         _clearTyping(m.senderId);
+        // Đang xem khúc giữa: tin mới của người khác nạp khi cuộn về cuối.
+        if (state.hasNewer && m.senderId != myId) return;
+        state = state.copyWith(messages: _merge(state.messages, [m]));
         if (last > 0 && m.seq > last + 1) unawaited(fillGap(fromSeq: last));
         _scheduleRead();
       case 'message.updated':
@@ -331,11 +407,13 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
         final seq = e.data['last_read_seq'];
         final room = state.room;
         if (room == null || seq is! num) return;
+        // `at` = giờ đọc (tuong-tac-api §3) → "Đã xem 10:31".
+        final at = DateTime.tryParse('${e.data['at'] ?? ''}');
         state = state.copyWith(
           room: room.copyWith(
             members: [
               for (final m in room.members ?? const <ChatMember>[])
-                m.userId == user ? m.withRead(seq.toInt()) : m,
+                m.userId == user ? m.withRead(seq.toInt(), at: at) : m,
             ],
           ),
         );
@@ -366,9 +444,13 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
   }
 
   void _onWhisper(String event, Map<String, dynamic> data) {
-    if (event != 'typing') return;
     final user = '${data['user_id'] ?? ''}';
     if (user.isEmpty || user == myId) return;
+    if (event == 'typing-stop') {
+      _clearTyping(user);
+      return;
+    }
+    if (event != 'typing') return;
     final name = '${data['name'] ?? ''}';
     _typingTimers[user]?.cancel();
     _typingTimers[user] = Timer(typingTtl, () => _clearTyping(user));
@@ -394,6 +476,15 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     if (state.left) return;
     _lastTypingSent = now;
     hub?.whisper(roomId, 'typing', {'user_id': myId, 'name': myName ?? ''});
+  }
+
+  /// Ô soạn vừa trống (xoá hết / gửi): báo `typing-stop` để bên kia ẩn ngay
+  /// thay vì chờ 6 s. Chỉ báo khi đã từng báo `typing`.
+  void typingStopped() {
+    if (_lastTypingSent == null) return;
+    _lastTypingSent = null;
+    if (state.left) return;
+    hub?.whisper(roomId, 'typing-stop', {'user_id': myId});
   }
 
   // ------------------------------------------------------------- đã đọc
@@ -451,6 +542,24 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     return clientId;
   }
 
+  /// Gửi một nhãn dán (chạm là gửi, như Zalo / Messenger). Trả
+  /// `client_message_id`.
+  String sendSticker(ChatStickerRef sticker, {ChatReplyRef? replyTo}) {
+    final clientId = _newId();
+    _outbox[clientId] = _Outbox(
+      clientMessageId: clientId,
+      body: '',
+      files: const [],
+      replyTo: replyTo,
+      sticker: sticker,
+    );
+    state = state.copyWith(
+      messages: [...state.messages, _pendingBubble(_outbox[clientId]!, null)],
+    );
+    unawaited(_deliver(clientId));
+    return clientId;
+  }
+
   /// "Gửi lại" một bong bóng lỗi — CÙNG `client_message_id`.
   void retry(String clientMessageId) {
     final box = _outbox[clientMessageId];
@@ -485,10 +594,12 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
         attachmentIds: box.uploaded.values.toList(),
         replyTo: box.replyTo?.id,
         mentions: box.mentions,
+        sticker: box.sticker,
       );
       if (!mounted) return;
       _outbox.remove(clientId);
       state = state.copyWith(messages: _merge(state.messages, [sent]));
+      onSent?.call();
       // Gửi tin = đã đọc tới tin đó (server); danh sách nhảy lên đầu.
       if (sent.seq > _readSent) _readSent = sent.seq;
       rooms?.noteSent(sent);
@@ -513,8 +624,11 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     seq: 0,
     senderId: myId ?? '',
     senderName: myName ?? '',
-    kind: box.files.isEmpty ? 'text' : 'file',
+    kind: box.sticker != null
+        ? 'sticker'
+        : (box.files.isEmpty ? 'text' : 'file'),
     body: box.body,
+    sticker: box.sticker,
     attachments: [
       for (final f in box.files)
         ChatAttachment(
@@ -556,10 +670,12 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     if (mounted) state = state.copyWith(messages: _merge(state.messages, [m]));
   }
 
-  /// Thả / bỏ cảm xúc [key]. Chọn lại cảm xúc đang thả = bỏ.
+  /// Thả / bỏ cảm xúc [key] (khoá cũ hoặc chính emoji — [ChatReactions.keyFor]).
+  /// Chọn lại cảm xúc tôi đã thả = bỏ. Quá 12 loại: API trả 422
+  /// `CHAT_REACTION_LIMIT` (chỗ gọi báo người dùng).
   Future<void> react(ChatMessage message, String key) async {
     if (message.isPending || message.recalled || message.isSystem) return;
-    final on = message.myReactionKey(myId) != key;
+    final on = !message.reactedWith(key, myId);
     final m = await _api.react(message.id, key, on: on);
     if (mounted) state = state.copyWith(messages: _merge(state.messages, [m]));
   }
@@ -624,5 +740,7 @@ final chatThreadProvider = StateNotifierProvider.autoDispose
         hub: ref.watch(chatRealtimeHubProvider),
         rooms: ref.read(chatRoomsProvider.notifier),
         onRead: () => ref.read(unreadChatProvider.notifier).schedule(),
+        onSent: () => ref.read(chatSoundsProvider).sent(),
+        onIncoming: (m) => ref.read(chatSoundsProvider).incoming(m),
       );
     });

@@ -77,6 +77,10 @@ dependencies:
   crypto: 3.0.7
   # Mã QR nhận lương (VietQR) vẽ bằng CustomPainter — gói Dart thuần, không plugin.
   qr: 3.0.2
+  # Nhắn tin: tiếng "vút" (gửi xong) / "ting" (tin tới) khi đang mở app. Ghim
+  # cứng: plugin âm thanh đụng phiên âm thanh của máy (iOS "ambient" — gạt Im
+  # lặng là không kêu, không ngắt nhạc), lên bản phải thử máy thật.
+  audioplayers: 6.8.1
   lucide_icons_flutter: ^4.0.3
 
 dev_dependencies:
@@ -94,6 +98,10 @@ flutter:
     - .env
     # Giấy phép của font, hiện trong trang "Giấy phép" của app (xem bootstrap).
     - assets/fonts/BeVietnamPro-OFL.txt
+    # Nhắn tin: nhãn dán dựng sẵn (tool/chat_assets/render_stickers.py) và
+    # hai tiếng tự tạo (tool/chat_assets/make_sounds.py).
+    - assets/chat/stickers/
+    - assets/chat/sounds/
 
   # Be Vietnam Pro — font giao diện duy nhất, đóng gói các độ đậm 400-800
   # (không tải lúc chạy: xưởng hay mất sóng, chữ không được nháy khi mở app).

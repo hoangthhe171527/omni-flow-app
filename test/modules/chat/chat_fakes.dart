@@ -19,6 +19,10 @@ Map<String, dynamic> msgJson(
   bool recalled = false,
   DateTime? at,
   List<Map<String, dynamic>> reactions = const [],
+  String kind = 'text',
+  Map<String, String>? sticker,
+  List<String> mentions = const [],
+  bool mentionAll = false,
 }) => {
   'id': 'm$seq',
   'room_id': room,
@@ -27,12 +31,13 @@ Map<String, dynamic> msgJson(
   'sender_name': sender == me
       ? 'Tôi'
       : (sender == lan ? 'Trần Thị Lan' : 'Phạm Văn Hùng'),
-  'kind': 'text',
-  'body': recalled ? '' : (body ?? 'Tin $seq'),
+  'kind': sticker != null ? 'sticker' : kind,
+  'body': recalled || sticker != null ? '' : (body ?? 'Tin $seq'),
   'attachments': <Object>[],
+  'sticker': recalled ? null : sticker,
   'reply_to': null,
-  'mentions': <Object>[],
-  'mention_all': false,
+  'mentions': mentions,
+  'mention_all': mentionAll,
   'reactions': reactions,
   'system': null,
   'client_message_id': clientId,
@@ -121,6 +126,7 @@ ChatRoom roomOf({
         'name': m.name,
         'role': m.role,
         'last_read_seq': m.lastReadSeq,
+        'last_read_at': m.lastReadAt?.toUtc().toIso8601String(),
       },
   ],
 });
@@ -147,6 +153,15 @@ class FakeChatApi extends ChatApi {
   /// Lượt gửi kế tiếp ném lỗi này (rồi xoá).
   AppException? failNextSend;
   final sends = <String>[];
+
+  /// Nhãn dán của từng lượt gửi (null = tin thường).
+  final sentStickers = <ChatStickerRef?>[];
+
+  /// (id tin, khoá, bật/gỡ) của từng lượt thả cảm xúc.
+  final reacts = <(String, String, bool)>[];
+
+  /// Lượt thả cảm xúc kế tiếp ném lỗi này (rồi xoá).
+  AppException? failNextReact;
   final afterCalls = <int>[];
   final beforeCalls = <int>[];
   final reads = <int>[];
@@ -173,9 +188,24 @@ class FakeChatApi extends ChatApi {
     String id, {
     int? beforeSeq,
     int? afterSeq,
+    int? aroundSeq,
     int limit = 30,
   }) async {
     var list = List.of(store)..sort((a, b) => a.seq.compareTo(b.seq));
+    if (aroundSeq != null) {
+      aroundCalls.add(aroundSeq);
+      final older = list.where((m) => m.seq <= aroundSeq).toList();
+      final newer = list.where((m) => m.seq > aroundSeq).toList();
+      final half = (limit + 1) ~/ 2;
+      final a = older.skip(older.length > half ? older.length - half : 0);
+      final b = newer.take(limit - a.length).toList();
+      return ChatMessagePage(
+        messages: [...a, ...b],
+        hasMore: older.length > half,
+        hasMoreAfter: newer.length > b.length,
+        roomSeq: list.isEmpty ? 0 : list.last.seq,
+      );
+    }
     final latest = latestLimit;
     if (afterSeq == null && beforeSeq == null && latest != null) {
       return ChatMessagePage(
@@ -208,8 +238,10 @@ class FakeChatApi extends ChatApi {
     List<String> attachmentIds = const [],
     String? replyTo,
     List<String> mentions = const [],
+    ChatStickerRef? sticker,
   }) async {
     sends.add(clientMessageId);
+    sentStickers.add(sticker);
     final fail = failNextSend;
     if (fail != null) {
       failNextSend = null;
@@ -218,9 +250,67 @@ class FakeChatApi extends ChatApi {
     final existing = store.where((m) => m.clientMessageId == clientMessageId);
     if (existing.isNotEmpty) return existing.first;
     final seq = store.map((m) => m.seq).fold(0, (a, b) => a > b ? a : b) + 1;
-    final m = msg(seq, sender: me, body: body, clientId: clientMessageId);
+    final m = ChatMessage.fromJson(
+      msgJson(
+        seq,
+        sender: me,
+        body: body,
+        clientId: clientMessageId,
+        sticker: sticker?.toJson(),
+      ),
+    );
     store.add(m);
     return m;
+  }
+
+  @override
+  Future<ChatMessage> react(
+    String messageId,
+    String key, {
+    required bool on,
+  }) async {
+    reacts.add((messageId, key, on));
+    final fail = failNextReact;
+    if (fail != null) {
+      failNextReact = null;
+      throw fail;
+    }
+    final i = store.indexWhere((m) => m.id == messageId);
+    final m = store[i];
+    final reactions = [
+      for (final r in m.reactions)
+        ChatReaction(
+          key: r.key,
+          emoji: r.emoji,
+          userIds: [
+            for (final u in r.userIds)
+              if (u != me) u,
+          ],
+        ),
+    ];
+    if (on) {
+      final hit = reactions.indexWhere((r) => r.key == key);
+      if (hit < 0) {
+        reactions.add(
+          ChatReaction(
+            key: key,
+            emoji: ChatReactions.emojiOf(key),
+            userIds: const [me],
+          ),
+        );
+      } else {
+        reactions[hit] = ChatReaction(
+          key: key,
+          emoji: reactions[hit].emoji,
+          userIds: [...reactions[hit].userIds, me],
+        );
+      }
+    }
+    final next = m.copyWith(
+      reactions: reactions.where((r) => r.userIds.isNotEmpty).toList(),
+    );
+    store[i] = next;
+    return next;
   }
 
   @override
@@ -254,6 +344,13 @@ class FakeChatApi extends ChatApi {
   ];
 
   final searches = <(String, int?)>[];
+
+  /// (người gửi, loại) của từng lượt tìm.
+  final searchFilters = <(String?, String?)>[];
+  final aroundCalls = <int>[];
+
+  /// Lượt tìm kế tiếp ném lỗi này (rồi xoá).
+  AppException? failNextSearch;
   final removed = <String>[];
   final owners = <String>[];
 
@@ -266,12 +363,22 @@ class FakeChatApi extends ChatApi {
     String id,
     String q, {
     int? beforeSeq,
+    String? sender,
+    String? kind,
     int limit = 30,
   }) async {
     searches.add((q, beforeSeq));
+    searchFilters.add((sender, kind));
+    final fail = failNextSearch;
+    if (fail != null) {
+      failNextSearch = null;
+      throw fail;
+    }
     final hits =
         store
             .where((m) => m.body.toLowerCase().contains(q.toLowerCase()))
+            .where((m) => sender == null || m.senderId == sender)
+            .where((m) => kind == null || m.attachments.isNotEmpty)
             .where((m) => beforeSeq == null || m.seq < beforeSeq)
             .toList()
           ..sort((a, b) => b.seq.compareTo(a.seq));

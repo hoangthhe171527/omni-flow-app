@@ -20,9 +20,16 @@ abstract final class ChatErrors {
   static const notMember = 'CHAT_NOT_MEMBER';
   static const featureDisabled = 'FEATURE_DISABLED';
   static const editWindowPassed = 'CHAT_EDIT_WINDOW_PASSED';
+
+  /// Tin đã đủ 12 loại cảm xúc, thả loại thứ 13 (tuong-tac-api §2).
+  static const reactionLimit = 'CHAT_REACTION_LIMIT';
+
+  /// `PATCH` tin nhãn dán (§1).
+  static const stickerNotEditable = 'CHAT_STICKER_NOT_EDITABLE';
 }
 
-/// Sáu cảm xúc cố định của API (§3.3): URL dùng khoá, không dùng emoji.
+/// Cảm xúc (§3.3 + tuong-tac-api §2): sáu cảm xúc nhanh có khoá cũ
+/// (`like`…), mọi emoji khác thì khoá = chính emoji (≤ 12 loại / tin).
 abstract final class ChatReactions {
   static const keys = ['like', 'love', 'haha', 'wow', 'sad', 'angry'];
   static const emojis = ['👍', '❤️', '😂', '😮', '😢', '😡'];
@@ -31,6 +38,10 @@ abstract final class ChatReactions {
     final i = emojis.indexOf(emoji);
     return i < 0 ? null : keys[i];
   }
+
+  /// Khoá gửi lên URL cho một emoji bất kỳ: sáu cảm xúc nhanh quy về khoá
+  /// cũ (máy chủ cũng quy `👍` → `like`), emoji khác giữ nguyên.
+  static String keyFor(String emoji) => keyOf(emoji) ?? emoji;
 
   static String emojiOf(String key) {
     final i = keys.indexOf(key);
@@ -115,6 +126,7 @@ class ChatMember {
     required this.role,
     required this.lastReadSeq,
     this.avatar,
+    this.lastReadAt,
   });
 
   factory ChatMember.fromJson(Map<String, dynamic> json) => ChatMember(
@@ -123,6 +135,7 @@ class ChatMember {
     avatar: json.str('avatar'),
     role: json.strOr('role', 'member'),
     lastReadSeq: json.intOr('last_read_seq'),
+    lastReadAt: DateUtilsX.parse(json['last_read_at']),
   );
 
   final String userId;
@@ -131,15 +144,24 @@ class ChatMember {
   final String role;
   final int lastReadSeq;
 
+  /// Lúc con trỏ đọc tiến lần cuối (tuong-tac-api §3). Null với bản ghi cũ /
+  /// API cũ: chỉ hiện "Đã xem", không giờ.
+  final DateTime? lastReadAt;
+
   bool get isOwner => role == 'owner';
 
-  ChatMember withRead(int seq) => ChatMember(
-    userId: userId,
-    name: name,
-    avatar: avatar,
-    role: role,
-    lastReadSeq: seq > lastReadSeq ? seq : lastReadSeq,
-  );
+  /// Con trỏ đọc mới từ `read.updated` (`at` = giờ đọc). Seq cũ hơn thì giữ.
+  ChatMember withRead(int seq, {DateTime? at}) {
+    final forward = seq > lastReadSeq;
+    return ChatMember(
+      userId: userId,
+      name: name,
+      avatar: avatar,
+      role: role,
+      lastReadSeq: forward ? seq : lastReadSeq,
+      lastReadAt: forward ? (at ?? lastReadAt) : lastReadAt,
+    );
+  }
 }
 
 /// Phòng (dòng danh sách §3.1, chi tiết §3.2 thêm `members`).
@@ -326,6 +348,7 @@ class ChatReplyRef {
     required this.seq,
     required this.senderName,
     required this.preview,
+    this.kind = 'text',
   });
 
   factory ChatReplyRef.fromJson(Map<String, dynamic> json) => ChatReplyRef(
@@ -333,12 +356,42 @@ class ChatReplyRef {
     seq: json.intOr('seq'),
     senderName: json.strOr('sender_name', ''),
     preview: json.strOr('preview', ''),
+    kind: json.strOr('kind', 'text'),
   );
 
   final String id;
   final int seq;
   final String senderName;
   final String preview;
+
+  /// Loại tin gốc (`sticker` khi trả lời một nhãn dán).
+  final String kind;
+}
+
+/// Mã một nhãn dán (`{pack, id}`, tuong-tac-api §1). Ảnh đóng gói sẵn trong
+/// app (`ChatStickers`); máy chủ chỉ kiểm mã.
+class ChatStickerRef {
+  const ChatStickerRef({required this.pack, required this.id});
+
+  static ChatStickerRef? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final pack = '${json['pack'] ?? ''}';
+    final id = '${json['id'] ?? ''}';
+    if (pack.isEmpty || id.isEmpty) return null;
+    return ChatStickerRef(pack: pack, id: id);
+  }
+
+  final String pack;
+  final String id;
+
+  Map<String, String> toJson() => {'pack': pack, 'id': id};
+
+  @override
+  bool operator ==(Object other) =>
+      other is ChatStickerRef && other.pack == pack && other.id == id;
+
+  @override
+  int get hashCode => Object.hash(pack, id);
 }
 
 class ChatReaction {
@@ -381,6 +434,7 @@ class ChatMessage {
     required this.body,
     this.senderAvatar,
     this.attachments = const [],
+    this.sticker,
     this.replyTo,
     this.mentions = const [],
     this.mentionAll = false,
@@ -394,6 +448,7 @@ class ChatMessage {
     this.recalled = false,
     this.sendState = ChatSendState.sent,
     this.sendError,
+    this.snippet,
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -412,6 +467,7 @@ class ChatMessage {
           .mapList('attachments')
           .map(ChatAttachment.fromJson)
           .toList(),
+      sticker: ChatStickerRef.fromJson(json['sticker']),
       replyTo: reply is Map ? ChatReplyRef.fromJson(reply.cast()) : null,
       mentions: json.strList('mentions'),
       mentionAll: json.flag('mention_all'),
@@ -427,6 +483,7 @@ class ChatMessage {
       createdAt: DateUtilsX.parse(json['created_at']),
       editedAt: DateUtilsX.parse(json['edited_at']),
       recalled: json.flag('recalled'),
+      snippet: json.str('snippet'),
     );
   }
 
@@ -437,10 +494,13 @@ class ChatMessage {
   final String senderName;
   final String? senderAvatar;
 
-  /// `text` | `file` | `system`.
+  /// `text` | `file` | `sticker` | `system`.
   final String kind;
   final String body;
   final List<ChatAttachment> attachments;
+
+  /// Nhãn dán (`kind = sticker`); null với tin khác và tin đã thu hồi.
+  final ChatStickerRef? sticker;
   final ChatReplyRef? replyTo;
   final List<String> mentions;
   final bool mentionAll;
@@ -459,7 +519,13 @@ class ChatMessage {
   /// Câu lỗi của lượt gửi hỏng (chỉ bong bóng [ChatSendState.failed]).
   final String? sendError;
 
+  /// Chỉ ở kết quả tìm: đoạn ≤ 140 ký tự quanh chỗ khớp ("…" khi cắt).
+  final String? snippet;
+
   bool get isSystem => kind == 'system';
+
+  /// Tin nhãn dán còn hiện ảnh (chưa thu hồi).
+  bool get isSticker => sticker != null && !recalled;
   bool get isPending => id.isEmpty;
   bool get edited => editedAt != null;
 
@@ -485,6 +551,12 @@ class ChatMessage {
     return null;
   }
 
+  /// Tôi đã thả cảm xúc [key] chưa (cảm xúc tự do: một người có thể ở nhiều
+  /// nhóm).
+  bool reactedWith(String key, String? myId) =>
+      myId != null &&
+      reactions.any((r) => r.key == key && r.userIds.contains(myId));
+
   ChatMessage copyWith({
     List<ChatReaction>? reactions,
     ChatSendState? sendState,
@@ -500,6 +572,7 @@ class ChatMessage {
     kind: kind,
     body: body ?? this.body,
     attachments: attachments,
+    sticker: sticker,
     replyTo: replyTo,
     mentions: mentions,
     mentionAll: mentionAll,
@@ -522,11 +595,15 @@ class ChatMessagePage {
     required this.messages,
     required this.hasMore,
     required this.roomSeq,
+    this.hasMoreAfter = false,
   });
 
   final List<ChatMessage> messages;
   final bool hasMore;
   final int roomSeq;
+
+  /// Chỉ trang `around_seq`: còn tin mới hơn trang này.
+  final bool hasMoreAfter;
 }
 
 /// Một trang kết quả tìm trong phòng (`GET …/search`): mới nhất trước.

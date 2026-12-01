@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../data/chat_api.dart';
+import '../domain/chat_format.dart';
 import '../domain/chat_models.dart';
 import 'chat_providers.dart';
 import 'chat_realtime.dart';
@@ -234,9 +235,7 @@ class ChatRoomsController extends StateNotifier<ChatRoomsState> {
           senderId: m.senderId,
           senderName: m.senderName,
           kind: m.kind,
-          preview: m.body.isNotEmpty
-              ? m.body
-              : (m.attachments.isNotEmpty ? m.attachments.first.name : ''),
+          preview: ChatFormat.messagePreview(m),
           recalled: false,
           at: m.createdAt,
         ),

@@ -41,6 +41,12 @@ abstract final class OmniColors {
   static const sun = Color(0xFFFFC43D);
   static const sunForeground = ink;
 
+  /// Tô chữ khớp khi tìm trong hội thoại + vòng tin đích (thiết kế "Tương
+  /// tác Nhắn tin", duyệt 01/12/2026) — vàng hệ thống iOS, khác [sun] để
+  /// không đọc thành "có cái mới". Chữ trên nó là [ink].
+  static const searchMark = Color(0xFFFFD60A);
+  static const searchMarkForeground = ink;
+
   // ---- Màu chính ----------------------------------------------------------
   /// Xanh Viomni — MÀU NHẤN DUY NHẤT (token `accent` của Chuẩn Mobile UI, gói
   /// Viomni): nút chính, nút +, liên kết, tab đang chọn, ‹ quay lại.
@@ -273,6 +279,16 @@ abstract final class OmniColors {
   /// Chọn bản sáng/tối của một cặp màu theo chế độ đang bật.
   static Color byBrightness(BuildContext context, Color light, Color dark) =>
       _byBrightness(context, light, dark);
+
+  /// Nền LUỒNG hội thoại Nhắn tin (`--a-thread-bg` của kit, chốt 01/12/2026):
+  /// sáng = mặt thẻ (trắng, như cũ), tối = [darkBackground] #000. Đầu màn, ô
+  /// soạn, khay, bảng emoji giữ mặt thẻ #1C1C1E để tách khỏi luồng; bong bóng
+  /// nhận [darkMuted] #2C2C2E nổi trên đen như iMessage.
+  static Color threadOf(BuildContext context) => _byBrightness(
+    context,
+    Theme.of(context).colorScheme.surface,
+    darkBackground,
+  );
 
   static const darkForeground = Color(0xFFFFFFFF);
   static const darkMutedForeground = Color(0xFF98989F);
