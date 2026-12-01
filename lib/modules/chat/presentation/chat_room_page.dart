@@ -153,6 +153,20 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     super.dispose();
   }
 
+  @override
+  void didUpdateWidget(covariant ChatRoomPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Router dùng lại màn cho phòng khác (mở từ thông báo khi đang ở một
+    // phòng): chế độ tìm của phòng cũ không được theo sang.
+    if (oldWidget.roomId != widget.roomId && _searching) {
+      _searchDebounce?.cancel();
+      _searchText.clear();
+      _searching = false;
+      _hitId = null;
+      _hit = 0;
+    }
+  }
+
   // ------------------------------------------------------------- tìm
 
   void _openSearch() {
