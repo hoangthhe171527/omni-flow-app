@@ -129,4 +129,24 @@ void main() {
     });
     expect(shouldSuppressForegroundPush(inbox, 'r1'), isFalse);
   });
+
+  test('tiền cảnh theo màn: danh sách Nhắn tin chặn push Nhắn tin, '
+      'không chặn loại khác', () {
+    final chat = PushIntent.fromData(data);
+    // Đang ở danh sách Nhắn tin: tin phòng nào cũng không banner (chỉ ting).
+    expect(shouldSuppressForegroundPush(chat, null, inChatList: true), isTrue);
+    expect(shouldSuppressForegroundPush(chat, 'r2', inChatList: true), isTrue);
+    // Màn khác trong app: có banner.
+    expect(shouldSuppressForegroundPush(chat, null), isFalse);
+    // Push không phải Nhắn tin giữ hành vi cũ ở mọi màn.
+    final inbox = PushIntent.fromData({
+      'type': 'inbox_message',
+      'conversation_id': 'c1',
+    });
+    expect(
+      shouldSuppressForegroundPush(inbox, 'r1', inChatList: true),
+      isFalse,
+    );
+    expect(shouldSuppressForegroundPush(null, 'r1', inChatList: true), isFalse);
+  });
 }
