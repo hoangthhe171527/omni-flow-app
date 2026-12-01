@@ -89,6 +89,31 @@ void main() {
       expect(_row('4', {'pay_status': 'lạ'}).payStatus, OrderPayStatus.unpaid);
     });
 
+    test('trạng thái một trục (API #184): cũ awaiting/partial → Đã chốt', () {
+      OrderStatus st(Object? raw) => _row('s', {'status': raw}).status;
+      expect(st('new'), OrderStatus.newOrder);
+      expect(st('pending'), OrderStatus.newOrder);
+      expect(st(null), OrderStatus.newOrder);
+      expect(st('processing'), OrderStatus.processing);
+      expect(st('awaiting'), OrderStatus.processing);
+      expect(st('partial'), OrderStatus.processing);
+      expect(st('delivered').label, 'Đã giao');
+      expect(st('completed').label, 'Hoàn tất');
+      expect(st('cancelled').label, 'Đã huỷ');
+      expect(st('awaiting').label, 'Đã chốt');
+      // Không bao giờ ghi awaiting/partial (API trả 422).
+      expect(
+        OrderStatus.values.map((s) => s.wire),
+        everyElement(
+          isIn(['new', 'processing', 'delivered', 'completed', 'cancelled']),
+        ),
+      );
+      expect(OrderStatus.processing.open, isTrue);
+      expect(OrderStatus.delivered.open, isFalse);
+      expect(OrderStatus.delivered.shipped, isTrue);
+      expect(OrderStatus.cancelled.open, isFalse);
+    });
+
     test('sổ thu đọc hình thức; hình thức lạ → Khác', () {
       final p = OrderPayment.fromJson(const {
         'id': 'p',

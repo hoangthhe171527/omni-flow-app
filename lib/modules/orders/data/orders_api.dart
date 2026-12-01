@@ -36,7 +36,7 @@ class OrdersApi {
       customerName: o.str('customer_name') ?? '',
       value: o.dbl('value') ?? 0,
       paid: o.dbl('paid') ?? 0,
-      cancelled: o.str('status') == 'cancelled',
+      status: OrderStatus.parse(o['status']),
       payments: o.mapList('payments').map(OrderPayment.fromJson).toList(),
       units: data.mapList('units').map(OrderUnit.fromJson).toList(),
     );

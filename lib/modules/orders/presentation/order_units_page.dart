@@ -53,9 +53,13 @@ class OrderUnitsPage extends ConsumerWidget {
       appBar: OmniAppBar(
         title: title,
         // Tên khách + mã đơn dưới (spec phong cách iOS §3.4 Chi tiết đơn).
-        subtitle: data != null && data.customerName.isNotEmpty
-            ? data.code
-            : null,
+        // + trạng thái đơn (Đã chốt / Đã giao / Hoàn tất…, API #184).
+        subtitle: data == null
+            ? null
+            : [
+                if (data.customerName.isNotEmpty) data.code,
+                data.status.label,
+              ].join(' · '),
         showAccount: false,
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.go(OrdersRoutes.listPath),
@@ -80,9 +84,11 @@ class OrderUnitsPage extends ConsumerWidget {
     // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ thì không.
     final canPay =
         ref.watch(accessProvider).can('orders.write') && !d.cancelled;
-    // Gỡ một cây khỏi đơn (docs/kho-moi/03): ghi đơn + giữ hàng, đơn chưa huỷ;
-    // server chặn tiếp (đơn hoàn tất, thu vượt…) bằng câu của nó.
-    final canRemove = canPay && ref.watch(inventoryPermsProvider).reserve;
+    // Gỡ một cây khỏi đơn (docs/kho-moi/03): ghi đơn + giữ hàng, đơn còn mở
+    // (chưa giao, chưa huỷ — `OrderLifecycle::isOpen`); server chặn tiếp (thu
+    // vượt…) bằng câu của nó.
+    final canRemove =
+        canPay && d.status.open && ref.watch(inventoryPermsProvider).reserve;
     Future<void> remove(OrderUnit u) async {
       final done = await confirmRemoveFromOrder(
         context,
