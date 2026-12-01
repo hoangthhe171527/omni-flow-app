@@ -7,6 +7,8 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/error/crash_reporting.dart';
 import '../../../core/storage/preferences_store.dart';
 import '../../../core/storage/storage_keys.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../security/session/session_controller.dart';
 import '../data/inbox_api.dart';
 import '../domain/message.dart';
 import 'inbox_providers.dart';
@@ -57,6 +59,9 @@ class ThreadState {
     this.hasMore = false,
     this.nextBefore,
     this.loadingOlder = false,
+    this.hasNewer = false,
+    this.nextAfterSeq,
+    this.loadingNewer = false,
   });
 
   /// Server-owned history, oldest first. A refresh replaces this wholesale.
@@ -75,6 +80,24 @@ class ThreadState {
   final bool hasMore;
   final String? nextBefore;
   final bool loadingOlder;
+
+  /// Cửa sổ đang là trang QUANH một tin (nhảy tới kết quả tìm, `around=`):
+  /// còn tin mới hơn chưa tải. Tải tiếp bằng `after_seq=`[nextAfterSeq]. Lúc
+  /// này tin realtime mới KHÔNG chèn vào (sẽ hở giữa cửa sổ và tin mới).
+  final bool hasNewer;
+  final int? nextAfterSeq;
+  final bool loadingNewer;
+
+  /// Seq lớn nhất đang giữ; null khi chưa tin nào mang seq (API cũ, tin cũ
+  /// chưa backfill) — lúc đó bù khoảng hụt rơi về tải trang mới nhất.
+  late final int? maxSeq = () {
+    int? max;
+    for (final m in messages) {
+      final seq = m.seq;
+      if (seq != null && (max == null || seq > max)) max = seq;
+    }
+    return max;
+  }();
 
   /// What the thread renders: history plus this device's outbox, in time order.
   ///
@@ -139,6 +162,9 @@ class ThreadState {
     bool? hasMore,
     String? nextBefore,
     bool? loadingOlder,
+    bool? hasNewer,
+    int? nextAfterSeq,
+    bool? loadingNewer,
   }) {
     return ThreadState(
       messages: messages ?? this.messages,
@@ -146,6 +172,9 @@ class ThreadState {
       hasMore: hasMore ?? this.hasMore,
       nextBefore: nextBefore ?? this.nextBefore,
       loadingOlder: loadingOlder ?? this.loadingOlder,
+      hasNewer: hasNewer ?? this.hasNewer,
+      nextAfterSeq: nextAfterSeq ?? this.nextAfterSeq,
+      loadingNewer: loadingNewer ?? this.loadingNewer,
     );
   }
 }
@@ -193,8 +222,12 @@ class ThreadController
   /// older page the rep had scrolled back through, and — when a send was in
   /// flight — the notifier that send was about to write its result to.
   Future<void> refresh() async {
+    // Đang xem cửa sổ quanh một kết quả tìm: trang mới nhất không nối được
+    // vào cửa sổ đó — tin mới tới qua `loadNewer` / [backToLatest].
+    if (state.valueOrNull?.hasNewer ?? false) return;
     final page = await ref.read(inboxApiProvider).messages(arg);
     if (_disposed) return;
+    if (state.valueOrNull?.hasNewer ?? false) return;
 
     // Read state AFTER the request, not before: a send can settle while this is
     // in flight, and writing back a pre-request snapshot would put the bubble
@@ -230,10 +263,17 @@ class ThreadController
     }
 
     // Fresh copies win, so a status that advanced server-side (sent → delivered
-    // → read) lands on the message already on screen.
+    // → read) lands on the message already on screen — but never step BACK
+    // (a realtime "Đã xem" that beat this page stays).
     final byId = <String, Message>{
-      for (final message in [...history, ...fresh]) message.id: message,
+      for (final message in history) message.id: message,
     };
+    for (final message in fresh) {
+      final held = byId[message.id];
+      byId[message.id] = held == null
+          ? message
+          : Message.mergeServer(held, message);
+    }
 
     state = AsyncData(
       ThreadState(
@@ -332,6 +372,318 @@ class ThreadController
       if (latest == null) return;
       state = AsyncData(latest.copyWith(loadingOlder: false));
     }
+  }
+
+  // ---------------------------------------------------------------------
+  // Realtime (Đợt 2, API #185): sự kiện mang cả tin, seq, bù khoảng hụt.
+
+  /// Sự kiện tin MỚI: chèn nếu chưa có. Các sự kiện còn lại chỉ cập nhật tin
+  /// đã có — tin chưa tải (trang cũ chưa cuộn tới) thì bỏ qua, không chèn tin
+  /// cũ vào trang mới nhất.
+  static const insertEvents = {'message.created', 'message.sent'};
+  static const updateEvents = {
+    'message.status',
+    'message.updated',
+    'message.reaction',
+    'message.team_reaction',
+  };
+
+  /// Trần số trang của một lượt bù: hụt quá nhiều thì lượt sau / poll lo.
+  static const gapFillMaxPages = 20;
+
+  /// CHÈN THẲNG tin từ sự kiện realtime — 0 request. `true` khi đã xử lý xong
+  /// (người gọi KHÔNG tải lại); `false` khi sự kiện thiếu `message` (tin > 8
+  /// KB, API cũ), luồng chưa tải, hay tin của hội thoại khác → đường cũ.
+  ///
+  /// - tin mang `client_message_id` của một mục hàng chờ: gỡ mục đó (realtime
+  ///   có thể về TRƯỚC phản hồi POST) — một tin, một bong bóng;
+  /// - tin đã có: thay bằng bản mới, trạng thái không lùi;
+  /// - seq nhảy quá seq lớn nhất + 1: bù bằng `after_seq` (có thể chỉ là hở
+  ///   số — không có gì để bù thì thôi).
+  bool applyEvent(String event, Map<String, dynamic> data) {
+    if (_disposed) return false;
+    final insert = insertEvents.contains(event);
+    if (!insert && !updateEvents.contains(event)) return false;
+    final raw = data['message'];
+    if (raw is! Map) return false;
+    final json = Map<String, dynamic>.from(raw);
+    final conv = json['conversation_id'];
+    if (conv is String && conv.isNotEmpty && conv != arg) return false;
+    final parsed = Message.fromJson(json);
+    if (parsed.id.isEmpty) return false;
+    final current = state.valueOrNull;
+    if (current == null) return false;
+    final parsedClient = parsed.clientId;
+    // Bản server của một tin trong hàng chờ máy này: tin của tôi.
+    final message =
+        parsedClient != null &&
+            parsedClient.isNotEmpty &&
+            current.pending.any((m) => m.clientId == parsedClient)
+        ? _mine(parsed)
+        : parsed;
+
+    final lastSeq = current.maxSeq;
+    final known = current.messages.any((m) => m.id == message.id);
+    final clientId = message.clientId;
+    final settles =
+        clientId != null &&
+        clientId.isNotEmpty &&
+        current.pending.any((m) => m.clientId == clientId);
+    final nextPending = settles
+        ? [
+            for (final m in current.pending)
+              if (m.clientId != clientId) m,
+          ]
+        : current.pending;
+    if (settles) _persistPending(nextPending);
+
+    var nextMessages = current.messages;
+    if (known) {
+      nextMessages = [
+        for (final m in current.messages)
+          m.id == message.id ? Message.mergeServer(m, message) : m,
+      ];
+    } else if (insert && !current.hasNewer) {
+      nextMessages = [...current.messages, message]..sort(compareMessages);
+    }
+    if (!identical(nextMessages, current.messages) || settles) {
+      state = AsyncData(
+        current.copyWith(messages: nextMessages, pending: nextPending),
+      );
+    }
+
+    final seq = message.seq;
+    if (insert &&
+        !known &&
+        !current.hasNewer &&
+        seq != null &&
+        lastSeq != null &&
+        seq > lastSeq + 1) {
+      unawaited(fillGap(fromSeq: lastSeq).catchError((Object _) {}));
+    }
+    return true;
+  }
+
+  /// `conversation.read` mang `read_at`: khách đã xem tới mốc đó → tin đi đã
+  /// gửi trước mốc thành "Đã xem" + giờ, 0 request. Không có `read_at` →
+  /// `false` (đường cũ: tải trang mới nhất).
+  bool applyRead(Map<String, dynamic> data) {
+    if (_disposed) return false;
+    final readAt = DateUtilsX.parse(data['read_at']);
+    if (readAt == null) return false;
+    final current = state.valueOrNull;
+    if (current == null) return false;
+    var changed = false;
+    final next = <Message>[];
+    for (final m in current.messages) {
+      final sentAt = m.sentAt;
+      final reads =
+          m.isOutbound &&
+          !m.recalled &&
+          (m.status == DeliveryStatus.sent ||
+              m.status == DeliveryStatus.delivered) &&
+          sentAt != null &&
+          !sentAt.isAfter(readAt);
+      if (reads) {
+        changed = true;
+        next.add(
+          m.copyWith(status: DeliveryStatus.read, readAt: m.readAt ?? readAt),
+        );
+      } else {
+        next.add(m);
+      }
+    }
+    if (changed) state = AsyncData(current.copyWith(messages: next));
+    return true;
+  }
+
+  Future<void>? _gapRun;
+  int? _gapFrom;
+
+  /// BÙ KHOẢNG HỤT: tải mọi tin có seq > [fromSeq] (mặc định seq lớn nhất
+  /// đang có) bằng `after_seq`, lặp theo `has_more` tối đa [gapFillMaxPages]
+  /// trang. Gọi khi socket nối lại, app trở lại tiền cảnh, hay seq nhảy xa.
+  ///
+  /// Chưa tin nào mang seq → tải trang mới nhất như cũ ([refresh]). Các lượt
+  /// chồng nhau gộp làm một, giữ mốc NHỎ nhất.
+  Future<void> fillGap({int? fromSeq}) {
+    if (fromSeq != null) {
+      final held = _gapFrom;
+      _gapFrom = held == null || fromSeq < held ? fromSeq : held;
+    }
+    final running = _gapRun;
+    if (running != null) {
+      // Lượt đang chạy có thể đã qua mốc mới: chạy thêm một lượt sau nó.
+      final chained = running.then((_) => _fillGapOnce());
+      _gapRun = chained;
+      return chained.whenComplete(() {
+        if (identical(_gapRun, chained)) _gapRun = null;
+      });
+    }
+    final run = _fillGapOnce();
+    _gapRun = run;
+    return run.whenComplete(() {
+      if (identical(_gapRun, run)) _gapRun = null;
+    });
+  }
+
+  Future<void> _fillGapOnce() async {
+    final requested = _gapFrom;
+    _gapFrom = null;
+    final current = state.valueOrNull;
+    if (_disposed || current == null || current.hasNewer) return;
+    final start = requested ?? current.maxSeq;
+    if (start == null) return refresh();
+    var cursor = start;
+    final api = ref.read(inboxApiProvider);
+    for (var page = 0; page < gapFillMaxPages; page++) {
+      final result = await api.messagesAfterSeq(arg, cursor);
+      if (_disposed) return;
+      if (result.messages.isNotEmpty) _receive(result.messages);
+      final next = result.nextAfterSeq;
+      if (!result.hasMore || next == null || next <= cursor) break;
+      cursor = next;
+    }
+  }
+
+  /// Gộp [incoming] vào lịch sử (chèn tin mới, thay tin đã có theo
+  /// [Message.mergeServer]) và gỡ mục hàng chờ đã có bản server.
+  void _receive(List<Message> incoming) {
+    final current = state.valueOrNull;
+    if (current == null || incoming.isEmpty) return;
+    final byId = <String, Message>{for (final m in current.messages) m.id: m};
+    final ours = {
+      for (final m in current.pending)
+        if (m.clientId != null && m.clientId!.isNotEmpty) m.clientId,
+    };
+    for (final raw in incoming) {
+      final m = ours.contains(raw.clientId) ? _mine(raw) : raw;
+      final held = byId[m.id];
+      byId[m.id] = held == null ? m : Message.mergeServer(held, m);
+    }
+    final settled = {
+      for (final m in incoming)
+        if (m.clientId != null && m.clientId!.isNotEmpty) m.clientId,
+    };
+    final nextPending = settled.isEmpty
+        ? current.pending
+        : [
+            for (final m in current.pending)
+              if (!settled.contains(m.clientId)) m,
+          ];
+    if (nextPending.length != current.pending.length) {
+      _persistPending(nextPending);
+    }
+    state = AsyncData(
+      current.copyWith(
+        messages: byId.values.toList()..sort(compareMessages),
+        pending: nextPending,
+      ),
+    );
+  }
+
+  /// Tin máy này đã gửi: gắn `agent_id` của tôi khi server chưa ghi.
+  Message _mine(Message m) {
+    if (m.agentId != null && m.agentId!.isNotEmpty) return m;
+    String? me;
+    // Không dựng phiên chỉ để gắn nhãn (app luôn có phiên sống sẵn).
+    if (!ref.exists(sessionProvider)) return m;
+    try {
+      me = ref.read(sessionProvider).user?.id;
+    } on Object {
+      me = null;
+    }
+    return me == null || me.isEmpty ? m : m.copyWith(agentId: me);
+  }
+
+  /// Nhảy tới tin [messageId] (kết quả tìm). Tin đã có trên màn → `true`
+  /// ngay. Không thì tải trang QUANH nó (`around=`) và thay cửa sổ — trang
+  /// cũ hơn tải bằng `before`, mới hơn bằng [loadNewer]. `false` khi server
+  /// 404 (tin không thuộc hội thoại) hay API cũ không hiểu `around`.
+  Future<bool> jumpTo(String messageId) async {
+    final current = state.valueOrNull;
+    if (current == null) return false;
+    if (current.messages.any((m) => m.id == messageId)) return true;
+    final AroundPage page;
+    try {
+      page = await ref.read(inboxApiProvider).messagesAround(arg, messageId);
+    } on NotFoundException {
+      return false;
+    }
+    if (_disposed) return false;
+    // API cũ bỏ qua `around` và trả trang mới nhất: không có tin cần tới.
+    if (!page.messages.any((m) => m.id == messageId)) return false;
+    final latest = state.valueOrNull ?? current;
+    state = AsyncData(
+      ThreadState(
+        messages: page.messages.reversed.toList(),
+        pending: latest.pending,
+        hasMore: page.hasMore,
+        nextBefore: page.nextBefore,
+        hasNewer: page.hasNewer && page.nextAfterSeq != null,
+        nextAfterSeq: page.nextAfterSeq,
+      ),
+    );
+    return true;
+  }
+
+  /// Cửa sổ quanh một tin: tải tiếp phía MỚI hơn (`after_seq`). Tới tin mới
+  /// nhất thì cửa sổ nối liền, tin realtime lại chèn thẳng.
+  Future<void> loadNewer() async {
+    final current = state.valueOrNull;
+    final cursor = current?.nextAfterSeq;
+    if (current == null ||
+        !current.hasNewer ||
+        current.loadingNewer ||
+        cursor == null) {
+      return;
+    }
+    state = AsyncData(current.copyWith(loadingNewer: true));
+    try {
+      final page = await ref
+          .read(inboxApiProvider)
+          .messagesAfterSeq(arg, cursor);
+      if (_disposed) return;
+      _receive(page.messages);
+      final latest = state.valueOrNull;
+      if (latest == null) return;
+      final next = page.nextAfterSeq;
+      final more = page.hasMore && next != null && next > cursor;
+      state = AsyncData(
+        ThreadState(
+          messages: latest.messages,
+          pending: latest.pending,
+          hasMore: latest.hasMore,
+          nextBefore: latest.nextBefore,
+          loadingOlder: latest.loadingOlder,
+          hasNewer: more,
+          nextAfterSeq: more ? next : null,
+        ),
+      );
+    } catch (_) {
+      if (_disposed) return;
+      final latest = state.valueOrNull;
+      if (latest != null) {
+        state = AsyncData(latest.copyWith(loadingNewer: false));
+      }
+    }
+  }
+
+  /// Rời cửa sổ quanh kết quả tìm: dựng lại từ trang mới nhất (giữ hàng chờ).
+  Future<void> backToLatest() async {
+    final current = state.valueOrNull;
+    if (current == null || !current.hasNewer) return;
+    final page = await ref.read(inboxApiProvider).messages(arg);
+    if (_disposed) return;
+    final latest = state.valueOrNull ?? current;
+    state = AsyncData(
+      ThreadState(
+        messages: page.messages.reversed.toList(),
+        pending: latest.pending,
+        hasMore: page.cursor.hasMore,
+        nextBefore: page.cursor.nextBefore,
+      ),
+    );
   }
 
   Future<void> send(
@@ -863,17 +1215,24 @@ class ThreadController
 
     // The API does not echo quoted-reply metadata for every channel, so carry
     // over what the draft knew rather than losing the quote on resolution.
-    final saved = draft != null && resolved.replyToMessageId == null
+    final carried = draft != null && resolved.replyToMessageId == null
         ? resolved.copyWith(
             replyToMessageId: draft.replyToMessageId,
             replyToText: draft.replyToText,
             replyToAuthorName: draft.replyToAuthorName,
           )
         : resolved;
+    // Phản hồi POST của CHÍNH máy này: tin của tôi, kể cả khi server chưa
+    // ghi `agent_id`.
+    final saved = _mine(carried);
 
+    // Realtime có thể đã chèn bản server (cùng id) TRƯỚC phản hồi POST, với
+    // trạng thái đi xa hơn ("Đã xem"): không kéo lùi.
     final byId = <String, Message>{
-      for (final message in [...current.messages, saved]) message.id: message,
+      for (final message in current.messages) message.id: message,
     };
+    final held = byId[saved.id];
+    byId[saved.id] = held == null ? saved : Message.mergeServer(held, saved);
     final nextPending = [
       for (final message in current.pending)
         if (message.id != draftId) message,

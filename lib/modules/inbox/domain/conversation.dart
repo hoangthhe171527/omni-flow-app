@@ -66,6 +66,7 @@ class Conversation {
     this.isMuted = false,
     this.blockedAt,
     this.outboundCapabilities,
+    this.typing = false,
   });
 
   /// Bản sao với các trường đổi (trường không truyền giữ nguyên). Mọi trường
@@ -97,6 +98,7 @@ class Conversation {
     bool? isMuted,
     DateTime? blockedAt,
     OutboundCapabilities? outboundCapabilities,
+    bool? typing,
   }) => Conversation(
     id: id ?? this.id,
     channel: channel ?? this.channel,
@@ -120,6 +122,7 @@ class Conversation {
     isMuted: isMuted ?? this.isMuted,
     blockedAt: blockedAt ?? this.blockedAt,
     outboundCapabilities: outboundCapabilities ?? this.outboundCapabilities,
+    typing: typing ?? this.typing,
   );
 
   /// Bỏ người phụ trách. `copyWith(assigneeId: null)` GIỮ giá trị cũ (null =
@@ -147,6 +150,7 @@ class Conversation {
     isMuted: isMuted,
     blockedAt: blockedAt,
     outboundCapabilities: outboundCapabilities,
+    typing: typing,
   );
 
   /// The same thread with its unread counter cleared.
@@ -199,6 +203,7 @@ class Conversation {
       outboundCapabilities: OutboundCapabilities.fromJson(
         json['outbound_capabilities'],
       ),
+      typing: json.flag('typing'),
     );
   }
 
@@ -238,6 +243,10 @@ class Conversation {
 
   /// Kênh gửi đi được gì; null = API cũ chưa có khoá.
   final OutboundCapabilities? outboundCapabilities;
+
+  /// Kênh báo khách đang soạn (`typing`, như web `conv.typing`) — chỉ kênh có
+  /// tín hiệu này mới bật; Hộp thư KHÔNG gửi "đang gõ" ra kênh ngoài.
+  final bool typing;
 
   bool get isBlocked => blockedAt != null;
   bool get isUnassigned => assigneeId == null || assigneeId!.isEmpty;

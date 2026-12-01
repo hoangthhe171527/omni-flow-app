@@ -76,6 +76,47 @@ class MessagePage {
   final CursorPage cursor;
 }
 
+/// Trang `after_seq` (API #185): tin có seq > mốc, TĂNG dần (cũ → mới).
+/// [hasMore] = còn tin mới hơn, tải tiếp với [nextAfterSeq].
+class SeqPage {
+  const SeqPage({
+    required this.messages,
+    required this.hasMore,
+    this.nextAfterSeq,
+  });
+
+  final List<Message> messages;
+  final bool hasMore;
+  final int? nextAfterSeq;
+}
+
+/// Trang `around=<id>` (API #185): cửa sổ quanh một tin, MỚI NHẤT TRƯỚC như
+/// trang thường. Tải cũ hơn bằng `before=`[nextBefore], mới hơn bằng
+/// `after_seq=`[nextAfterSeq] khi [hasNewer].
+class AroundPage {
+  const AroundPage({
+    required this.messages,
+    required this.anchorId,
+    required this.hasMore,
+    required this.hasNewer,
+    this.nextBefore,
+    this.nextAfterSeq,
+  });
+
+  final List<Message> messages;
+  final String anchorId;
+  final bool hasMore;
+  final String? nextBefore;
+  final bool hasNewer;
+  final int? nextAfterSeq;
+}
+
+int? _intOrNull(Object? raw) => switch (raw) {
+  final num v => v.toInt(),
+  final String v => int.tryParse(v),
+  _ => null,
+};
+
 class ConversationAssets {
   const ConversationAssets({
     this.media = const [],
@@ -232,6 +273,57 @@ class InboxApi {
     return MessagePage(
       messages: response.list.map(Message.fromJson).toList(),
       cursor: response.cursor ?? const CursorPage.empty(),
+    );
+  }
+
+  /// Bù khoảng hụt (API #185): tin có seq > [afterSeq], tăng dần. Ba chế độ
+  /// `before` / `after_seq` / `around` loại trừ nhau — chỉ gửi một.
+  Future<SeqPage> messagesAfterSeq(
+    String id,
+    int afterSeq, {
+    int perPage = AppConfig.messagePageSize,
+  }) async {
+    final response = await _client.get(
+      '$_base/${pathSegment(id)}/messages',
+      query: {'after_seq': afterSeq, 'per_page': perPage},
+    );
+    final p = response.raw['pagination'];
+    final page = p is Map
+        ? p.cast<String, dynamic>()
+        : const <String, dynamic>{};
+    return SeqPage(
+      messages: response.list.map(Message.fromJson).toList(),
+      hasMore: page['has_more'] == true,
+      nextAfterSeq: _intOrNull(page['next_after_seq']),
+    );
+  }
+
+  /// Trang quanh tin [messageId] (nhảy tới kết quả tìm). Tin không thuộc hội
+  /// thoại → server 404 ([NotFoundException]).
+  Future<AroundPage> messagesAround(
+    String id,
+    String messageId, {
+    int perPage = AppConfig.messagePageSize,
+  }) async {
+    final response = await _client.get(
+      '$_base/${pathSegment(id)}/messages',
+      query: {'around': messageId, 'per_page': perPage},
+    );
+    final p = response.raw['pagination'];
+    final page = p is Map
+        ? p.cast<String, dynamic>()
+        : const <String, dynamic>{};
+    return AroundPage(
+      messages: response.list.map(Message.fromJson).toList(),
+      anchorId: page['anchor_id'] is String
+          ? page['anchor_id'] as String
+          : messageId,
+      hasMore: page['has_more'] == true,
+      nextBefore: page['next_before'] is String
+          ? page['next_before'] as String
+          : null,
+      hasNewer: page['has_newer'] == true,
+      nextAfterSeq: _intOrNull(page['next_after_seq']),
     );
   }
 

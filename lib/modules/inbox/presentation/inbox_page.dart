@@ -10,8 +10,11 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/permissions/access_scope.dart';
 import '../../../core/realtime/realtime_client.dart';
+import '../../../security/session/session_controller.dart';
+import '../../chat/chat.dart';
 import '../application/inbox_providers.dart';
 import '../application/inbox_realtime.dart';
+import '../application/inbox_sounds.dart';
 import '../data/inbox_api.dart';
 import '../domain/inbox_filter.dart';
 import '../inbox_routes.dart';
@@ -166,9 +169,30 @@ class _InboxPageState extends ConsumerState<InboxPage>
     );
   }
 
+  /// Số chưa đọc của lượt danh sách trước — so để biết tin khách vừa đến
+  /// (âm thanh). Null = chưa có mốc: mở Hộp thư không kêu vì tin cũ.
+  Map<String, int>? _unreadSeen;
+
+  /// Nháp theo hội thoại (dòng "Nháp: …"), đọc trong `build`.
+  Map<String, String> _drafts = const {};
+
+  void _soundForArrivals(List<Conversation> items) {
+    final previous = _unreadSeen;
+    // Danh sách rỗng (đang tải) không làm mốc.
+    if (items.isNotEmpty || previous != null) {
+      _unreadSeen = {for (final c in items) c.id: c.unread};
+    }
+    if (!_tabVisible) return;
+    final myId = ref.read(sessionProvider).user?.id;
+    if (inboxInboundArrivals(previous, items, myId).isNotEmpty) {
+      ref.read(inboxSoundsProvider).incoming();
+    }
+  }
+
   Widget _row(Conversation conversation) => ConversationRow(
     key: ValueKey('row-${conversation.id}'),
     conversation: conversation,
+    draft: _drafts['inbox:${conversation.id}'],
     onPeek: () => _openPeek(conversation),
     onTap: () {
       // Mở từ danh sách đang lọc theo ô tìm → vào "Tìm gần đây".
@@ -205,6 +229,13 @@ class _InboxPageState extends ConsumerState<InboxPage>
         _startRealtimeFallback();
       }
     });
+    // Âm thanh (chốt 01/12): tin khách đến hội thoại giao cho tôi / chưa
+    // giao, khi danh sách đang hiện.
+    ref.listen<AsyncValue<ConversationListState>>(inboxListProvider, (_, next) {
+      final items = next.valueOrNull?.items;
+      if (items != null) _soundForArrivals(items);
+    });
+    _drafts = ref.watch(chatDraftsProvider);
     final access = ref.watch(inboxAccessProvider);
     final list = ref.watch(inboxListProvider);
     // Mục ghim lỗi hay đang tải thì ẩn — danh sách chính vẫn hiện.

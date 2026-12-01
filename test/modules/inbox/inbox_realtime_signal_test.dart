@@ -328,6 +328,91 @@ void main() {
     );
   });
 
+  // Hộp thư mượt Đợt 2 (API #185): sự kiện mang cả tin (`message`).
+  group('sự kiện mang đủ tin', () {
+    testWidgets('message.created có message → chèn thẳng, không tải lại', (
+      tester,
+    ) async {
+      final h = _Harness();
+      h.api.history = [_serverMessage('m1', 'Chào shop')];
+      var bumps = 0;
+      h.container.listen(threadProvider('A'), (_, _) {});
+      h.container.listen(threadSignalProvider('A'), (_, _) => bumps++);
+      await h.container.read(threadProvider('A').future);
+
+      await h.handshakeFake(tester);
+      h.emit(
+        channel: 'private-conversation.A',
+        event: 'message.created',
+        data: {
+          'conversation_id': 'A',
+          'message_id': 'm2',
+          'seq': 2,
+          'message': {
+            'id': 'm2',
+            'conversation_id': 'A',
+            'from': 'customer',
+            'text': 'Còn hàng không ạ?',
+            'sent_at': DateTime.utc(2026, 1, 1, 8, 2).toIso8601String(),
+          },
+        },
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      final thread = h.container.read(threadProvider('A')).requireValue;
+      expect(thread.messages.map((m) => m.id), ['m1', 'm2']);
+      expect(h.api.messagesCalls, 1, reason: '0 request cho tin đã có sẵn');
+      expect(bumps, 0);
+    });
+
+    testWidgets('message.created THIẾU message (tin > 8 KB) → tải lại như cũ', (
+      tester,
+    ) async {
+      final h = _Harness();
+      h.api.history = [_serverMessage('m1', 'Chào shop')];
+      var bumps = 0;
+      h.container.listen(threadProvider('A'), (_, _) {});
+      h.container.listen(threadSignalProvider('A'), (_, _) => bumps++);
+      await h.container.read(threadProvider('A').future);
+
+      await h.handshakeFake(tester);
+      h.emit(
+        channel: 'private-conversation.A',
+        event: 'message.created',
+        data: {'conversation_id': 'A', 'message_id': 'm2', 'seq': 2},
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(bumps, 1, reason: 'rơi về đường cũ: gộp nhịp rồi tải lại');
+    });
+
+    testWidgets('conversation.read có read_at → vá Đã xem, không tải lại', (
+      tester,
+    ) async {
+      final h = _Harness();
+      h.api.history = [_serverMessage('m1', 'Dạ em gửi ạ', status: 'sent')];
+      var bumps = 0;
+      h.container.listen(threadProvider('A'), (_, _) {});
+      h.container.listen(threadSignalProvider('A'), (_, _) => bumps++);
+      await h.container.read(threadProvider('A').future);
+
+      await h.handshakeFake(tester);
+      h.emit(
+        channel: 'private-conversation.A',
+        event: 'conversation.read',
+        data: {
+          'conversation_id': 'A',
+          'read_at': DateTime.utc(2026, 1, 1, 9).toIso8601String(),
+        },
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      final m = h.container.read(threadProvider('A')).requireValue.messages;
+      expect(m.single.status, DeliveryStatus.read);
+      expect(m.single.readAt, DateTime.utc(2026, 1, 1, 9));
+      expect(bumps, 0);
+    });
+  });
+
   testWidgets('message.status vá trạng thái tại chỗ, không hỏi lại API', (
     tester,
   ) async {

@@ -182,6 +182,11 @@ class MessageBubble extends StatelessWidget {
     // Dòng dưới bong bóng: tin mình gửi CUỐI là "Đã xem 09:12" (chữ, không
     // dấu tích); các tin khác chỉ hiện khi chạm vào: giờ + dấu tích (duyệt
     // 26/11/2026 — giờ gom về mốc giữa màn).
+    // "Đã xem 10:42" (giờ KHÁCH xem, `read_at`) thay cho giờ gửi.
+    final seenAt =
+        outbound && isLatestOutbound && message.status == DeliveryStatus.read
+        ? message.readAt
+        : null;
     Widget messageMeta(Color color) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -190,13 +195,15 @@ class MessageBubble extends StatelessWidget {
             status: message.status,
             fallbackColor: color,
             showLabel: true,
+            readAt: seenAt,
           ),
-          const SizedBox(width: 4),
+          if (seenAt == null) const SizedBox(width: 4),
         ],
-        Text(
-          Formatters.time(message.sentAt),
-          style: OmniChatType.meta.copyWith(color: color),
-        ),
+        if (seenAt == null)
+          Text(
+            Formatters.time(message.sentAt),
+            style: OmniChatType.meta.copyWith(color: color),
+          ),
         if (outbound && !isLatestOutbound) ...[
           const SizedBox(width: 5),
           _DeliveryReceipt(
@@ -1015,11 +1022,15 @@ class _DeliveryReceipt extends StatelessWidget {
     required this.status,
     required this.fallbackColor,
     required this.showLabel,
+    this.readAt,
   });
 
   final DeliveryStatus status;
   final Color fallbackColor;
   final bool showLabel;
+
+  /// Khách xem lúc nào (`read_at`): "Đã xem 10:42".
+  final DateTime? readAt;
 
   @override
   Widget build(BuildContext context) {
@@ -1029,9 +1040,11 @@ class _DeliveryReceipt extends StatelessWidget {
     // 26/11/2026).
     final color = failed ? OmniColors.dangerTextOf(context) : fallbackColor;
     final label = switch (status) {
-      DeliveryStatus.queued => 'Đang gửi',
+      DeliveryStatus.queued => 'Đang gửi…',
       DeliveryStatus.sent => 'Đã gửi',
       DeliveryStatus.delivered => 'Đã nhận',
+      DeliveryStatus.read when readAt != null =>
+        'Đã xem ${Formatters.time(readAt)}',
       DeliveryStatus.read => 'Đã xem',
       DeliveryStatus.failed => 'Gửi lỗi',
       _ => 'Đã gửi',

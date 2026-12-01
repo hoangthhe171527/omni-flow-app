@@ -21,6 +21,7 @@ class ConversationRow extends StatelessWidget {
     this.onPeek,
     this.selected = false,
     this.selectionMode = false,
+    this.draft,
   });
 
   /// Thời gian giữ để mở xem trước.
@@ -32,15 +33,23 @@ class ConversationRow extends StatelessWidget {
   final bool selected;
   final bool selectionMode;
 
+  /// Nháp tôi đang soạn dở cho hội thoại này: dòng xem trước thành
+  /// "Nháp: …" (như Nhắn tin).
+  final String? draft;
+
   @override
   Widget build(BuildContext context) {
     final c = conversation;
     // Khẩn / quá hạn trả lời: giờ đổi sang đỏ "cần chú ý" thay cho chấm đỏ
     // giữa câu (duyệt 26/11/2026).
     final attention = c.urgent || c.breachesSla;
+    final draft = this.draft?.trim() ?? '';
+    final hasDraft = draft.isNotEmpty;
     return OmniConversationRow(
       title: c.title,
-      preview: c.lastMessage,
+      preview: hasDraft ? draft.replaceAll(RegExp(r'\s+'), ' ') : c.lastMessage,
+      draft: hasDraft,
+      typing: !hasDraft && c.typing,
       stamp: Formatters.relative(c.lastMessageAt),
       leading: _Avatar(conversation: c),
       onTap: onTap,
