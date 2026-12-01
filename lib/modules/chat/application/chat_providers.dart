@@ -39,14 +39,16 @@ final chatMeProvider = Provider<({String? id, String? name})>((ref) {
 });
 
 /// Tổng tin chưa đọc (không tính phòng tắt tiếng — `GET /chat/unread-count`).
-/// Đọc lại (gộp 600ms) mỗi khi có `room.bumped` / `member.removed` / nối lại.
+/// Đọc lại (gộp 600ms) mỗi khi có `room.bumped` / `member.removed` / nối lại,
+/// và theo nhịp hỏi lại đầy đủ khi không có socket.
 class UnreadChatController extends StateNotifier<int> {
   UnreadChatController(this._api, ChatRealtimeHub? hub, {this.debounce})
     : super(0) {
     _sub = hub?.events.listen((e) {
       if (e.name == 'room.bumped' ||
           e.name == 'member.removed' ||
-          e.name == ChatEvent.reconnected) {
+          e.name == ChatEvent.reconnected ||
+          (e.name == ChatEvent.poll && e.data['full'] == true)) {
         schedule();
       }
     });

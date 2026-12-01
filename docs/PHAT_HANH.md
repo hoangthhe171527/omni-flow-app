@@ -126,11 +126,27 @@ GitHub repo → Settings → Secrets and variables → Actions:
 
 ### 2.5 `ENV_FILE`
 
-Chép từ `.env.example` rồi điền `REALTIME_KEY` cho khớp `REVERB_APP_KEY` bên
-API, và `REALTIME_HOST` trỏ vào máy chủ Reverb.
+Chép từ `.env.example` rồi điền bốn khoá realtime — **bắt buộc** cho bản
+production (workflow dừng nếu thiếu `REALTIME_KEY` / `REALTIME_HOST`):
 
-Bỏ trống cũng chạy: app tự lùi về hỏi lại theo chu kỳ — chậm hơn, nhưng không
-bao giờ sai. Workflow in một cảnh báo để không ai tưởng realtime đang chạy.
+| Khoá | Giá trị production | Phải khớp |
+|---|---|---|
+| `REALTIME_KEY` | khoá ứng dụng Reverb | `REVERB_APP_KEY` của API + Reverb **và** `VITE_REVERB_APP_KEY` của web (`/runtime-env.js`) |
+| `REALTIME_HOST` | `ws.app.sunriseieco.vn` | `VITE_REVERB_HOST` của web |
+| `REALTIME_PORT` | `443` | `VITE_REVERB_PORT` |
+| `REALTIME_SCHEME` | `https` | `VITE_REVERB_SCHEME` |
+
+Kiểm trước khi dựng: mở `wss://<REALTIME_HOST>/app/<REALTIME_KEY>?protocol=7`
+(vd bằng một script WebSocket) phải nhận `pusher:connection_established`. Nhận
+`pusher:error 4001 Application does not exist` nghĩa là khoá KHÔNG khớp Reverb —
+app, web đều không nhận realtime (đo được 01/12/2026 với khoá web đang phát).
+
+Vì sao bắt buộc: bản 2026-11 dựng với `.env` để trống hai khoá này. App không
+mở socket nào, Nhắn tin không tự cập nhật (push tới nhưng màn đang mở không hiện
+tin), và vì phòng đang mở không đánh dấu đọc, server vẫn đẩy thông báo của chính
+phòng đó. Từ bản này Nhắn tin có nhịp hỏi lại 4 giây khi không có socket (lưới
+an toàn, đủ để đánh dấu đọc trước cửa sổ đẩy 8 giây), nhưng realtime vẫn là
+đường chính.
 
 ### 2.6 Chạy
 

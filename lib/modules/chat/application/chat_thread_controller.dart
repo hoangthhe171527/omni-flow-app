@@ -144,7 +144,8 @@ class ChatThreadState {
 /// - Gộp tin theo `id` VÀ `client_message_id`: echo realtime của tin tôi vừa
 ///   gửi, phản hồi POST và lượt bù hụt chỉ ra MỘT bong bóng.
 /// - `message.created` có `seq > seq cuối + 1` → bù hụt bằng `after_seq`; nối
-///   lại socket → bù từ seq cuối.
+///   lại socket, hoặc nhịp hỏi lại khi không có socket ([ChatEvent.poll]) →
+///   bù từ seq cuối.
 /// - Cuộn lên → `before_seq`.
 /// - Đánh dấu đã đọc khi màn đang hiện (gộp [readDebounce]).
 /// - Gửi lỗi → bong bóng đỏ "Gửi lại · Bỏ"; KHÔNG BAO GIỜ tự gửi lại.
@@ -296,8 +297,17 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
   // ------------------------------------------------------------ realtime
 
   void _onEvent(ChatEvent e) {
-    if (e.name == ChatEvent.reconnected) {
+    // Nối lại socket, hoặc nhịp hỏi lại khi không có socket: bù từ seq cuối.
+    // Bù xong là đánh dấu đọc (màn đang hiện) — trước khi job đẩy của server
+    // chạy, nên người đang mở phòng không nhận push của chính phòng này.
+    if (e.name == ChatEvent.reconnected || e.name == ChatEvent.poll) {
+      if (state.loading || state.room == null) return;
       unawaited(fillGap());
+      // Không socket thì `read.updated` / `room.updated` cũng không tới: đọc
+      // lại phòng (con trỏ đọc của người khác, tên, thành viên) mỗi nhịp đầy.
+      if (e.name == ChatEvent.poll && e.data['full'] == true) {
+        unawaited(_reloadRoom());
+      }
       return;
     }
     if (e.roomId != roomId) return;
