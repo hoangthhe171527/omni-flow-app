@@ -478,14 +478,15 @@ class RealtimeClient {
 
   /// Gửi một whisper (`client-<event>`) lên kênh private đang nghe — "đang
   /// soạn" của Nhắn tin. Chưa đăng ký xong kênh thì bỏ qua: whisper là tín
-  /// hiệu thoáng qua, không xếp hàng gửi lại.
-  void whisper(String name, String event, Map<String, dynamic> data) {
-    if (!_config.isEnabled) return;
+  /// hiệu thoáng qua, không xếp hàng gửi lại. Trả `true` khi đã gửi đi.
+  bool whisper(String name, String event, Map<String, dynamic> data) {
+    if (!_config.isEnabled) return false;
     final channel = PusherProtocol.privateChannel(name);
-    if (!_subscribed.contains(channel)) return;
+    if (!_subscribed.contains(channel)) return false;
     _send(
       PusherProtocol.clientEvent(channel: channel, event: event, data: data),
     );
+    return true;
   }
 
   /// Tạm ngắt khi app ở nền lâu: đóng socket, dừng watchdog, huỷ hẹn nối lại,

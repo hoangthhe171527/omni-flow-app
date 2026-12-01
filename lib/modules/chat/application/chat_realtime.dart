@@ -145,8 +145,9 @@ class ChatRealtimeHub {
     });
   }
 
-  void whisper(String roomId, String event, Map<String, dynamic> data) =>
-      _client?.whisper('chat.room.$roomId', event, data);
+  /// Trả `true` khi whisper đã đi (kênh phòng đã ký xong).
+  bool whisper(String roomId, String event, Map<String, dynamic> data) =>
+      _client?.whisper('chat.room.$roomId', event, data) ?? false;
 
   void dispose() {
     _disposed = true;

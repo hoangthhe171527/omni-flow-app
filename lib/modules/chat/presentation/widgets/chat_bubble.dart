@@ -45,6 +45,7 @@ class ChatBubble extends StatefulWidget {
     this.lastInGroup = true,
     this.gutter = false,
     this.receipt,
+    this.showSending = true,
     this.highlight = false,
     this.searchHit = false,
     this.marks = const [],
@@ -70,6 +71,10 @@ class ChatBubble extends StatefulWidget {
   final bool gutter;
   final bool groupedWithPrevious;
   final bool lastInGroup;
+
+  /// "Đang gửi…" dưới bong bóng đang gửi — chỉ khi nó là tin gần nhất của
+  /// luồng (`ChatFormat.statusMessage`); bong bóng đang gửi phía trước im.
+  final bool showSending;
 
   /// Dòng dưới tin cuối của tôi: "Đã gửi" / "Đã xem 10:31" / "3 người đã
   /// xem ›".
@@ -146,7 +151,7 @@ class _ChatBubbleState extends State<ChatBubble> {
             onDiscard: widget.onDiscard,
             error: m.sendError,
           )
-        else if (m.sendState == ChatSendState.sending)
+        else if (m.sendState == ChatSendState.sending && widget.showSending)
           _meta(context, 'Đang gửi…', icon: LucideIcons.clock)
         else if (widget.receipt?.onTap != null)
           _ReceiptButton(
