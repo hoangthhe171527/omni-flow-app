@@ -12,6 +12,7 @@ import '../../domain/chat_emoji.dart';
 import '../../domain/chat_format.dart';
 import '../../domain/chat_models.dart';
 import '../../domain/chat_stickers.dart';
+import 'chat_backdrop.dart';
 
 /// Dòng trạng thái dưới tin cuối của tôi: "Đã gửi", "Đã xem 10:31", nhóm
 /// "5 người đã xem" + tối đa 3 avatar 16 + "›" (chạm → ai đã xem).
@@ -119,9 +120,14 @@ class _ChatBubbleState extends State<ChatBubble> {
         if (widget.showSender)
           Padding(
             padding: const EdgeInsets.only(left: 12, bottom: 2),
-            child: Text(
-              m.senderName,
-              style: OmniChatType.meta.copyWith(color: scheme.onSurfaceVariant),
+            child: ChatMetaPill(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+              builder: (_, ink) => Text(
+                m.senderName,
+                style: OmniChatType.meta.copyWith(
+                  color: ink ?? scheme.onSurfaceVariant,
+                ),
+              ),
             ),
           ),
         Row(
@@ -261,15 +267,19 @@ class _ChatBubbleState extends State<ChatBubble> {
     final scheme = Theme.of(context).colorScheme;
     final out = widget.outbound;
     final onFill = out && !m.recalled;
+    // Nền chat khác Mặc định: bong bóng nhận đặc `card` + viền 0,5 (Sáng).
+    final backdrop = ChatBackdropScope.of(context);
     final fill = m.recalled
         ? Colors.transparent
         : out
         ? OmniColors.primaryFillOf(context)
-        : OmniColors.byBrightness(
-            context,
-            OmniColors.muted,
-            OmniColors.darkMuted,
-          );
+        : backdrop?.incoming ??
+              OmniColors.byBrightness(
+                context,
+                OmniColors.muted,
+                OmniColors.darkMuted,
+              );
+    final edge = out || m.recalled ? null : backdrop?.incomingEdge;
     final ink = onFill ? Colors.white : scheme.onSurface;
     const round = Radius.circular(19);
     final top = Radius.circular(widget.groupedWithPrevious ? 6 : 19);
@@ -370,7 +380,9 @@ class _ChatBubbleState extends State<ChatBubble> {
                   ? Border.all(color: scheme.outlineVariant)
                   : (widget.highlight
                         ? Border.all(color: scheme.primary, width: 2)
-                        : null),
+                        : (edge == null
+                              ? null
+                              : Border.all(color: edge, width: .5))),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -474,18 +486,22 @@ class _ChatBubbleState extends State<ChatBubble> {
   }
 
   Widget _meta(BuildContext context, String text, {IconData? icon}) {
-    final color = Theme.of(context).colorScheme.onSurfaceVariant;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: OmniIconSize.xs, color: color),
-            const SizedBox(width: 3),
-          ],
-          Text(text, style: OmniChatType.meta.copyWith(color: color)),
-        ],
+      child: ChatMetaPill(
+        builder: (context, ink) {
+          final color = ink ?? Theme.of(context).colorScheme.onSurfaceVariant;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: OmniIconSize.xs, color: color),
+                const SizedBox(width: 3),
+              ],
+              Text(text, style: OmniChatType.meta.copyWith(color: color)),
+            ],
+          );
+        },
       ),
     );
   }
@@ -542,7 +558,9 @@ class _ReceiptButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final color = scheme.onSurfaceVariant;
+    final backdrop = ChatBackdropScope.of(context);
+    final pill = backdrop != null && backdrop.pill;
+    final color = pill ? backdrop.pillInk : scheme.onSurfaceVariant;
     final faces = receipt.avatars.take(3).toList();
     return Semantics(
       button: true,
@@ -556,45 +574,53 @@ class _ReceiptButton extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (faces.isNotEmpty) ...[
-                  SizedBox(
-                    width: 16 + 12.0 * (faces.length - 1),
-                    height: 16,
-                    child: Stack(
-                      children: [
-                        for (var i = 0; i < faces.length; i++)
-                          Positioned(
-                            left: 12.0 * i,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: OmniColors.threadOf(context),
-                                  width: 1.5,
+            child: Align(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: ChatMetaPill(
+                builder: (_, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (faces.isNotEmpty) ...[
+                      SizedBox(
+                        width: 16 + 12.0 * (faces.length - 1),
+                        height: 16,
+                        child: Stack(
+                          children: [
+                            for (var i = 0; i < faces.length; i++)
+                              Positioned(
+                                left: 12.0 * i,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: pill
+                                          ? backdrop.pillColor
+                                          : OmniColors.threadOf(context),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: OmniAvatar(
+                                    name: faces[i].name,
+                                    imageUrl: faces[i].avatar,
+                                    size: 16,
+                                    borderRadius: 999,
+                                  ),
                                 ),
                               ),
-                              child: OmniAvatar(
-                                name: faces[i].name,
-                                imageUrl: faces[i].avatar,
-                                size: 16,
-                                borderRadius: 999,
-                              ),
-                            ),
-                          ),
-                      ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      '$prefix${receipt.text}',
+                      style: OmniChatType.meta.copyWith(color: color),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                ],
-                Text(
-                  '$prefix${receipt.text}',
-                  style: OmniChatType.meta.copyWith(color: color),
+                    Icon(LucideIcons.chevronRight, size: 12, color: color),
+                  ],
                 ),
-                Icon(LucideIcons.chevronRight, size: 12, color: color),
-              ],
+              ),
             ),
           ),
         ),
@@ -1024,11 +1050,16 @@ class ChatSystemLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 2),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: OmniType.micro.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
+      child: Center(
+        child: ChatMetaPill(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          builder: (context, ink) => Text(
+            text,
+            textAlign: TextAlign.center,
+            style: OmniType.micro.copyWith(
+              color: ink ?? Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
     );
@@ -1046,14 +1077,18 @@ class ChatDayStamp extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 24, bottom: 4),
       child: Center(
-        child: Text(
-          text,
-          style: OmniType.micro.copyWith(
-            fontWeight: FontWeight.w500,
-            color: OmniColors.byBrightness(
-              context,
-              OmniColors.mutedForeground,
-              OmniColors.darkMutedForeground,
+        child: ChatMetaPill(
+          builder: (context, ink) => Text(
+            text,
+            style: OmniType.micro.copyWith(
+              fontWeight: FontWeight.w500,
+              color:
+                  ink ??
+                  OmniColors.byBrightness(
+                    context,
+                    OmniColors.mutedForeground,
+                    OmniColors.darkMutedForeground,
+                  ),
             ),
           ),
         ),

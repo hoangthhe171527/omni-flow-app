@@ -136,16 +136,20 @@ class ChatRoomsController extends StateNotifier<ChatRoomsState> {
       case 'room.bumped' when id != null:
         _bump(id, e.data);
       case 'room.updated' when id != null:
+        // Hai dạng cùng tên sự kiện: đổi tên / ảnh (tới mọi thành viên, có
+        // `room`) và đổi nền của tôi (chỉ `{room_id, my_background}`). Khoá
+        // vắng thì giữ nguyên trường đó — không ghi đè bằng null.
         final room = e.data['room'];
         final name = room is Map ? room['name'] : null;
         final count = room is Map ? room['member_count'] : null;
-        _patch(
-          id,
-          (r) => r.copyWith(
+        final (hasBg, bg) = ChatRoom.backgroundIn(e.data);
+        _patch(id, (r) {
+          final next = r.copyWith(
             name: name is String ? name : null,
             memberCount: count is num ? count.toInt() : null,
-          ),
-        );
+          );
+          return hasBg ? next.withBackground(bg) : next;
+        });
       case 'member.removed' when id != null:
         remove(id);
     }
@@ -212,6 +216,10 @@ class ChatRoomsController extends StateNotifier<ChatRoomsState> {
       rooms: state.rooms.where((r) => r.id != id).toList(),
     );
   }
+
+  /// Nền riêng vừa đổi (lạc quan, hoàn tác, sự kiện): chỉ đổi nền.
+  void setBackgroundLocal(String id, String? code) =>
+      _patch(id, (r) => r.withBackground(code));
 
   /// Đã đọc tới [seq] trên máy này: chấm đỏ tắt ngay, không chờ realtime.
   void markReadLocal(String id, int seq) {

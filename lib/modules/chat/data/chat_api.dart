@@ -156,6 +156,18 @@ class ChatApi {
     return ChatRoom.fromJson(res.object);
   }
 
+  /// `PATCH /rooms/{id}/me {background}` — nền riêng ("Chỉ mình tôi").
+  /// [code] null = Mặc định. Trả mã API đã lưu (phản hồi thiếu khoá thì coi
+  /// như lưu đúng mã gửi — không âm thầm về Mặc định).
+  Future<String?> setBackground(String id, String? code) async {
+    final res = await _api.patch(
+      '/chat/rooms/${_e(id)}/me',
+      body: {'background': code},
+    );
+    final (has, saved) = ChatRoom.backgroundIn(res.object);
+    return has ? saved : code;
+  }
+
   /// `POST /rooms/{id}/read {seq}` → con trỏ đọc mới.
   Future<int> markRead(String id, int seq) async {
     final res = await _api.post(

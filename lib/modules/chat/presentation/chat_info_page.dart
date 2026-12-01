@@ -9,9 +9,11 @@ import '../../../design/tokens/tokens.dart';
 import '../application/chat_providers.dart';
 import '../application/chat_rooms_controller.dart';
 import '../application/chat_thread_controller.dart';
+import '../domain/chat_backgrounds.dart';
 import '../domain/chat_format.dart';
 import '../domain/chat_models.dart';
 import '../routes.dart';
+import 'chat_background_page.dart';
 import 'chat_list_page.dart' show ChatRoomAvatar;
 import 'chat_new_sheet.dart';
 
@@ -176,6 +178,33 @@ class ChatInfoPage extends ConsumerWidget {
                       ),
                     ],
                   ),
+                if (!room.left) ...[
+                  const SizedBox(height: 20),
+                  OmniGroupSection(
+                    children: [
+                      OmniGroupRow(
+                        key: const Key('chat-info-background'),
+                        icon: LucideIcons.palette,
+                        title: 'Nền chat',
+                        semanticsLabel:
+                            'Nền chat, đang dùng '
+                            '${ChatBackgrounds.of(room.myBackground).name}',
+                        trailing: ChatBackgroundValue(code: room.myBackground),
+                        chevron: true,
+                        onTap: () async {
+                          final code = await ChatBackgroundPage.open(
+                            context,
+                            roomId,
+                          );
+                          if (code == null) return;
+                          // Lưu lạc quan: luồng đổi ngay, lỗi thì về nền
+                          // cũ + báo.
+                          await run(() => thread.setBackground(code));
+                        },
+                      ),
+                    ],
+                  ),
+                ],
                 if (room.isGroup && (room.members ?? const []).isNotEmpty) ...[
                   const SizedBox(height: OmniGroupSection.gap),
                   OmniGroupSection(

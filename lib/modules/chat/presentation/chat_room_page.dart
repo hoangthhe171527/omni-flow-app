@@ -25,6 +25,7 @@ import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_disabled_view.dart';
 import 'chat_list_page.dart' show ChatRoomAvatar;
+import 'widgets/chat_backdrop.dart';
 import 'widgets/chat_bubble.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_emoji_panel.dart';
@@ -751,10 +752,14 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
                   ),
                 ),
               ),
+            // Nền chat riêng chỉ ở luồng tin; thanh trên, ô soạn giữ đặc.
             Expanded(
-              child: _searching && !hasResults
-                  ? _searchState(search, room, me.id)
-                  : _body(state, me.id, search),
+              child: ChatBackdrop(
+                code: room?.myBackground,
+                child: _searching && !hasResults
+                    ? _searchState(search, room, me.id)
+                    : _body(state, me.id, search),
+              ),
             ),
             if (_searching)
               hasResults
