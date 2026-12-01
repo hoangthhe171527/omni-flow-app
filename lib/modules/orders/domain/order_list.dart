@@ -17,6 +17,39 @@ enum OrderPayStatus {
   };
 }
 
+/// Trạng thái đơn một trục (rà soát Bán hàng, chốt 01/12/2026 — câu 15; API
+/// `OrderLifecycle`): Mới → Đã chốt → Đã giao → Hoàn tất (server tự suy khi đã
+/// giao + thu đủ) | Đã huỷ. `awaiting` / `partial` là dữ liệu cũ — API không
+/// còn nhận, app đọc như Đã chốt và không bao giờ gửi lên.
+enum OrderStatus {
+  newOrder('new', 'Mới'),
+  processing('processing', 'Đã chốt'),
+  delivered('delivered', 'Đã giao'),
+  completed('completed', 'Hoàn tất'),
+  cancelled('cancelled', 'Đã huỷ');
+
+  const OrderStatus(this.wire, this.label);
+
+  /// Giá trị ghi lên API (chỉ trong `OrderLifecycle::WRITABLE`).
+  final String wire;
+  final String label;
+
+  static OrderStatus parse(Object? raw) => switch (raw) {
+    'processing' || 'awaiting' || 'partial' => processing,
+    'delivered' => delivered,
+    'completed' => completed,
+    'cancelled' => cancelled,
+    // `pending` (Chờ xử lý, đơn cũ) đi như Mới.
+    _ => newOrder,
+  };
+
+  /// Đã giao hàng (đã xuất kho): Đã giao + Hoàn tất.
+  bool get shipped => this == delivered || this == completed;
+
+  /// Còn sửa hàng được (thêm / gỡ cây, gộp đơn): chưa giao, chưa huỷ.
+  bool get open => !shipped && this != cancelled;
+}
+
 /// Hình thức thu (`ORDER_PAYMENT_METHODS` của web).
 enum PaymentMethod {
   cash('cash', 'Tiền mặt'),
@@ -43,7 +76,7 @@ class OrderRow {
     this.product = '',
     this.value = 0,
     this.paid = 0,
-    this.status = 'new',
+    this.status = OrderStatus.newOrder,
     this.payStatus = OrderPayStatus.unpaid,
     this.createdAt,
   });
@@ -55,7 +88,7 @@ class OrderRow {
     product: j.strOr('product', ''),
     value: j.dbl('value') ?? 0,
     paid: j.dbl('paid') ?? 0,
-    status: j.strOr('status', 'new'),
+    status: OrderStatus.parse(j['status']),
     payStatus: OrderPayStatus.parse(j['pay_status']),
     createdAt: DateUtilsX.parse(j['closed_at'] ?? j['created_at']),
   );
@@ -66,11 +99,11 @@ class OrderRow {
   final String product;
   final double value;
   final double paid;
-  final String status;
+  final OrderStatus status;
   final OrderPayStatus payStatus;
   final DateTime? createdAt;
 
-  bool get cancelled => status == 'cancelled';
+  bool get cancelled => status == OrderStatus.cancelled;
   double get remaining => cancelled || paid >= value ? 0 : value - paid;
 }
 

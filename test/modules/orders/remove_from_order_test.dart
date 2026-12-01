@@ -9,6 +9,7 @@ import 'package:omni_app/modules/inventory/application/inventory_providers.dart'
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/remove_from_order.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
+import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/orders/domain/order_units.dart';
 import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -49,8 +50,9 @@ class _RemovalApi extends InventoryApi {
   }
 }
 
-OrderUnits _order() => OrderUnits(
+OrderUnits _order({OrderStatus status = OrderStatus.processing}) => OrderUnits(
   code: 'DH-2611-014',
+  status: status,
   customerName: 'Phạm Minh Đức',
   value: 138500000,
   paid: 0,
@@ -77,6 +79,7 @@ void main() {
     WidgetTester t,
     _RemovalApi api, {
     bool reserve = true,
+    OrderStatus status = OrderStatus.processing,
   }) async {
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -84,7 +87,9 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          orderUnitsProvider('o1').overrideWith((ref) async => _order()),
+          orderUnitsProvider(
+            'o1',
+          ).overrideWith((ref) async => _order(status: status)),
           inventoryApiProvider.overrideWithValue(api),
           inventoryPermsProvider.overrideWithValue(
             InventoryPerms(read: true, reserve: reserve, sell: reserve),
@@ -168,6 +173,14 @@ void main() {
   testWidgets('thiếu quyền giữ hàng: không vuốt được', (t) async {
     await pump(t, _RemovalApi(), reserve: false);
     expect(find.byKey(const ValueKey('order-unit-swipe-U3H')), findsNothing);
+  });
+
+  testWidgets('đơn đã giao (API #184): không gỡ cây, đầu màn ghi Đã giao', (
+    t,
+  ) async {
+    await pump(t, _RemovalApi(), status: OrderStatus.delivered);
+    expect(find.byKey(const ValueKey('order-unit-swipe-U3H')), findsNothing);
+    expect(find.text('DH-2611-014 · Đã giao'), findsOneWidget);
   });
 
   test(

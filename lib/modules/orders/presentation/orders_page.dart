@@ -381,7 +381,10 @@ class _OrderRowTile extends StatelessWidget {
     final router = GoRouter.maybeOf(context);
     final money = o.remaining > 0 ? o.remaining : o.value;
     final (label, tone) = o.cancelled
-        ? ('Đã huỷ', OmniTone.neutral)
+        ? (o.status.label, OmniTone.neutral)
+        // Hoàn tất = đã giao + thu đủ (server tự suy, API #184).
+        : o.status == OrderStatus.completed
+        ? (o.status.label, OmniTone.success)
         : switch (o.payStatus) {
             OrderPayStatus.unpaid => (o.payStatus.label, OmniTone.warning),
             // Còn tiền phải thu → vàng như "Chưa thu" (duyệt 26/11/2026).

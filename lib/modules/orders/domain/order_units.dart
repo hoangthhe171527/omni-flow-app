@@ -143,7 +143,7 @@ class OrderUnits {
     this.value = 0,
     this.paid = 0,
     this.payments = const [],
-    this.cancelled = false,
+    this.status = OrderStatus.newOrder,
   });
 
   final String code;
@@ -154,7 +154,11 @@ class OrderUnits {
 
   /// Sổ thu, mới nhất cuối (như API). Người không có quyền tiền đơn: rỗng.
   final List<OrderPayment> payments;
-  final bool cancelled;
+
+  /// Trạng thái đơn một trục (Mới → Đã chốt → Đã giao → Hoàn tất | Đã huỷ).
+  final OrderStatus status;
+
+  bool get cancelled => status == OrderStatus.cancelled;
 
   int get total => units.length;
 

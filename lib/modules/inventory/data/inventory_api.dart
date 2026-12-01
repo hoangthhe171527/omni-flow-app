@@ -811,7 +811,11 @@ class InventoryApi {
     );
   }
 
-  /// Đơn còn mở (chưa huỷ / hoàn tất) của một khách.
+  /// Trạng thái đơn đã đóng với việc thêm hàng (`OrderLifecycle::isOpen` của
+  /// API): đã giao, hoàn tất, huỷ. Đơn cũ `awaiting`/`partial` vẫn mở.
+  static const _closedOrderStatuses = {'delivered', 'completed', 'cancelled'};
+
+  /// Đơn còn mở (chưa giao, chưa huỷ) của một khách.
   Future<List<OpenOrder>> openOrders(String customerId) async {
     final res = await _api.get(
       '/orders',
@@ -819,7 +823,7 @@ class InventoryApi {
     );
     return [
       for (final o in res.list)
-        if (o.str('status') != 'cancelled' && o.str('status') != 'completed')
+        if (!_closedOrderStatuses.contains(o.str('status')))
           OpenOrder(
             id: o.strOr('id', ''),
             code: o.str('code') ?? o.strOr('id', ''),
