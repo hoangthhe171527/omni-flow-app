@@ -51,6 +51,9 @@ class _Room {
   bool muted;
   bool left;
 
+  /// Nền chat riêng của tôi (`my_background`), null = Mặc định.
+  String? background;
+
   /// user_id → last_read_seq.
   final Map<String, int> reads;
   final messages = <Map<String, dynamic>>[];
@@ -366,6 +369,7 @@ Map<String, dynamic> _row(_Room r) {
     'muted': r.muted,
     'pinned': r.pinnedAt != null,
     'pinned_at': r.pinnedAt,
+    'my_background': r.background,
     'left': r.left,
     'created_by': r.owner,
     'created_at': demoAgo(days: 30),
@@ -522,6 +526,11 @@ void registerChatDemo(DemoRoutes r) {
     }
     if (body.containsKey('muted_until')) {
       room.muted = body['muted_until'] != null;
+    }
+    // Như API: `macdinh` và null đều lưu null.
+    if (body.containsKey('background')) {
+      final bg = body['background'];
+      room.background = bg is String && bg != 'macdinh' ? bg : null;
     }
     return ok(_detail(room));
   });

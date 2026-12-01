@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/utils/client_id.dart';
 import '../data/chat_api.dart';
+import '../domain/chat_backgrounds.dart';
 import '../domain/chat_models.dart';
 import 'chat_providers.dart';
 import 'chat_realtime.dart';
@@ -217,6 +218,16 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
   bool _fillAgain = false;
   DateTime? _lastTypingSent;
 
+  /// Nền đang lưu lạc quan: `(mã,)` khi PATCH chưa về. Bản đọc lại phòng
+  /// (nhịp hỏi lại, sự kiện) giữ mã này thay vì nháy về nền cũ.
+  (String?,)? _pendingBackground;
+  int _backgroundTurn = 0;
+
+  ChatRoom _keepPending(ChatRoom room) {
+    final p = _pendingBackground;
+    return p == null ? room : room.withBackground(p.$1);
+  }
+
   // ---------------------------------------------------------------- tải
 
   Future<void> load() async {
@@ -232,7 +243,7 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
         _unlistenRoom = hub?.listenRoom(roomId, _onWhisper);
       }
       state = state.copyWith(
-        room: room,
+        room: _keepPending(room),
         messages: _merge(const [], page.messages)
           ..addAll(state.messages.where((m) => m.isPending)),
         loading: false,
@@ -418,7 +429,14 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
           ),
         );
       case 'room.updated':
-        unawaited(_reloadRoom());
+        // Dạng chỉ `{room_id, my_background}` (tôi đổi nền ở máy khác): đổi
+        // nền ngay, không đọc lại. Dạng đầy đủ (tên, ảnh…): đọc lại phòng.
+        final (hasBg, bg) = ChatRoom.backgroundIn(e.data);
+        final room = state.room;
+        if (hasBg && room != null && _pendingBackground == null) {
+          state = state.copyWith(room: room.withBackground(bg));
+        }
+        if (!hasBg || e.data.containsKey('room')) unawaited(_reloadRoom());
       case 'member.removed':
         // Tôi vừa rời / bị bớt (sự kiện chỉ tới người đó): chỉ còn đọc tin cũ.
         final room = state.room;
@@ -437,9 +455,42 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
   Future<void> _reloadRoom() async {
     try {
       final room = await _api.room(roomId);
-      if (mounted) state = state.copyWith(room: room);
+      if (mounted) state = state.copyWith(room: _keepPending(room));
     } on AppException {
       // Giữ thông tin cũ.
+    }
+  }
+
+  /// Đổi nền riêng ("Chỉ mình tôi"): đổi ngay trên màn + danh sách, lưu
+  /// sau; API lỗi thì về nền cũ và ném lại để màn báo. [code] null hoặc
+  /// `macdinh` = Mặc định.
+  Future<void> setBackground(String? code) async {
+    final room = state.room;
+    if (room == null) return;
+    final wire = code == null ? null : ChatBackgrounds.wire(code);
+    final before = room.myBackground;
+    final turn = ++_backgroundTurn;
+    _pendingBackground = (wire,);
+    state = state.copyWith(room: room.withBackground(wire));
+    rooms?.setBackgroundLocal(roomId, wire);
+    try {
+      final saved = await _api.setBackground(roomId, wire);
+      if (turn != _backgroundTurn) return;
+      _pendingBackground = null;
+      _applyBackground(saved);
+    } on AppException {
+      if (turn != _backgroundTurn) rethrow;
+      _pendingBackground = null;
+      _applyBackground(before);
+      rethrow;
+    }
+  }
+
+  void _applyBackground(String? code) {
+    rooms?.setBackgroundLocal(roomId, code);
+    final room = state.room;
+    if (mounted && room != null) {
+      state = state.copyWith(room: room.withBackground(code));
     }
   }
 

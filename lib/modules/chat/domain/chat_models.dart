@@ -186,6 +186,7 @@ class ChatRoom {
     this.memberCount,
     this.members,
     this.removedBy,
+    this.myBackground,
   });
 
   factory ChatRoom.fromJson(Map<String, dynamic> json) {
@@ -223,8 +224,19 @@ class ChatRoom {
                 .map((m) => ChatMember.fromJson(m.cast()))
                 .toList()
           : null,
+      myBackground: _background(json['my_background']),
     );
   }
+
+  static String? _background(Object? v) =>
+      v is String && v.isNotEmpty ? v : null;
+
+  /// Đọc `my_background` của một sự kiện / phản hồi: `(có khoá, mã)`. Khoá
+  /// vắng ≠ `null` (null = về Mặc định) — sự kiện đổi tên không mang nền.
+  static (bool, String?) backgroundIn(Map<String, dynamic> json) =>
+      json.containsKey('my_background')
+      ? (true, _background(json['my_background']))
+      : (false, null);
 
   final String id;
 
@@ -252,6 +264,10 @@ class ChatRoom {
   /// `me.removed_by`: ai đã bớt tôi khỏi nhóm (null = tự rời / còn trong
   /// nhóm).
   final String? removedBy;
+
+  /// Nền chat riêng của tôi trong phòng (`my_background`, "Chỉ mình tôi").
+  /// `null` = Mặc định; mã lạ cũng vẽ Mặc định (`ChatBackgrounds.of`).
+  final String? myBackground;
 
   bool get isGroup => type == 'group';
   bool get isOwner => myRole == 'owner';
@@ -288,6 +304,8 @@ class ChatRoom {
     bool? left,
     int? memberCount,
     List<ChatMember>? members,
+    String? myBackground,
+    bool clearMyBackground = false,
   }) => ChatRoom(
     id: id,
     type: type,
@@ -308,7 +326,15 @@ class ChatRoom {
     memberCount: memberCount ?? this.memberCount,
     members: members ?? this.members,
     removedBy: removedBy,
+    myBackground: clearMyBackground
+        ? null
+        : (myBackground ?? this.myBackground),
   );
+
+  /// Đặt nền riêng ([code] null = Mặc định).
+  ChatRoom withBackground(String? code) => code == null
+      ? copyWith(clearMyBackground: true)
+      : copyWith(myBackground: code);
 }
 
 class ChatAttachment {

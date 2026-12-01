@@ -73,6 +73,7 @@ ChatRoom roomOf({
   bool left = false,
   bool pinned = false,
   bool muted = false,
+  String? background,
   List<ChatMember>? members,
 }) => ChatRoom.fromJson({
   'id': id,
@@ -97,6 +98,7 @@ ChatRoom roomOf({
   'pinned': pinned,
   'pinned_at': pinned ? DateTime.now().toUtc().toIso8601String() : null,
   'left': left,
+  'my_background': background,
   'member_count': 3,
   'members': [
     for (final m
@@ -177,10 +179,36 @@ class FakeChatApi extends ChatApi {
     return ChatRoomBatch(rooms: roomList, hasMore: false);
   }
 
+  /// Số lượt đọc chi tiết phòng.
+  int roomCalls = 0;
+
   @override
   Future<ChatRoom> room(String id) async {
+    roomCalls++;
     if (roomError != null) throw roomError!;
     return theRoom;
+  }
+
+  /// Mã nền của từng lượt `PATCH /me {background}`.
+  final backgrounds = <String?>[];
+
+  /// Có thì lượt đổi nền chờ tới khi hoàn tất (kiểm lạc quan).
+  Completer<void>? backgroundGate;
+
+  /// Lượt đổi nền kế tiếp ném lỗi này (rồi xoá).
+  AppException? failBackground;
+
+  @override
+  Future<String?> setBackground(String id, String? code) async {
+    backgrounds.add(code);
+    final gate = backgroundGate;
+    if (gate != null) await gate.future;
+    final fail = failBackground;
+    if (fail != null) {
+      failBackground = null;
+      throw fail;
+    }
+    return code;
   }
 
   @override

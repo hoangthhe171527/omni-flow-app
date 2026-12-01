@@ -290,6 +290,18 @@ abstract final class OmniColors {
     darkBackground,
   );
 
+  /// Nền chat khác Mặc định (artifact "Nền chat", duyệt 01/12/2026): bong
+  /// bóng nhận Sáng = [card] + viền 0,5 màu này (mực 10 %) để tách khỏi nền
+  /// màu; Tối giữ [darkMuted], không viền.
+  static const threadBubbleEdge = Color(0x1A0B1A33);
+
+  /// Viên nền đặc 90–94 % sau mốc giờ / tên / "đã xem" khi nền là hoạ tiết
+  /// (đo ≥ 4,5:1 với [threadPillForeground] trên nét đậm nhất).
+  static const threadPill = Color(0xE6FFFFFF);
+  static const darkThreadPill = Color(0xF01C1C1E);
+  static const threadPillForeground = secondaryForeground;
+  static const darkThreadPillForeground = Color(0xFFAEAEB2);
+
   static const darkForeground = Color(0xFFFFFFFF);
   static const darkMutedForeground = Color(0xFF98989F);
 
