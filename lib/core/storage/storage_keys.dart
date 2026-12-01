@@ -25,6 +25,11 @@ abstract final class StorageKeys {
   /// xoá khi đăng xuất: khoá đã gắn người dùng, người khác không thừa hưởng.
   static const lastApp = 'omni.apps.last_app';
 
+  /// Tiền tố; khoá thật là `<tiền tố>.<id người dùng>.<id công ty>`. "Gần
+  /// đây" của ngăn chức năng / sheet Chọn ứng dụng (01/12/2026): tối đa 5 màn
+  /// mở cuối, lưu tại máy. Không xoá khi đăng xuất (đã gắn người dùng).
+  static const recentScreens = 'omni.apps.recent';
+
   /// Tiền tố; khoá thật là `<tiền tố>.<id công việc>`. Hàng chờ tick việc con
   /// chưa được server xác nhận của MỘT công việc — xem `SubtaskOutbox`.
   static const subtaskOutbox = 'omni.tasks.subtask_outbox';

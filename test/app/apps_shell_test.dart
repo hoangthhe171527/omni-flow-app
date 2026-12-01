@@ -255,7 +255,7 @@ void main() {
       }
       // Thanh dưới tự chọn cũ ("Tất cả") không dùng khi khung bật.
       expect(_tab('Tất cả'), findsNothing);
-      expect(find.byKey(const ValueKey('app-switch-button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('app-drawer-button')), findsOneWidget);
 
       // Mục thứ 3 là màn con (branch bản sao) — vẫn nằm trong khung.
       await tester.tap(_tab('Nhà cung cấp'));
@@ -271,8 +271,13 @@ void main() {
       await settle(tester);
       expect(find.text('page Kiểm kê'), findsOneWidget);
 
-      // Nút ô lưới về màn Chọn ứng dụng.
-      await tester.tap(find.byKey(const ValueKey('app-switch-button')));
+      // Nút ứng dụng mở ngăn; "Đổi ứng dụng" → "Tất cả ứng dụng" về màn Chọn
+      // ứng dụng đầy đủ.
+      await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('app-drawer-switch')));
+      await settle(tester);
+      await tester.tap(find.byKey(const ValueKey('app-drawer-all-apps')));
       await settle(tester);
       expect(find.byKey(const ValueKey('app-tile-home')), findsOneWidget);
     });
@@ -288,8 +293,12 @@ void main() {
         expect(find.text('page Hàng sắp về'), findsOneWidget);
         expect(find.byKey(const ValueKey('app-tile-home')), findsNothing);
 
-        // Chủ động bấm nút lưới: hiện lưới, không tự nhảy lại.
-        await tester.tap(find.byKey(const ValueKey('app-switch-button')));
+        // Chủ động mở màn Ứng dụng từ ngăn: hiện lưới, không tự nhảy lại.
+        await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
+        await settle(tester);
+        await tester.tap(find.byKey(const ValueKey('app-drawer-switch')));
+        await settle(tester);
+        await tester.tap(find.byKey(const ValueKey('app-drawer-all-apps')));
         await settle(tester);
         expect(find.byKey(const ValueKey('app-tile-home')), findsOneWidget);
       },
@@ -318,14 +327,19 @@ void main() {
       expect(prefs.getString('omni.apps.last_app.u1.t1'), 'stock');
     });
 
-    testWidgets('một ô: vào thẳng ô đó, không có nút ô lưới', (tester) async {
+    testWidgets('một ô: vào thẳng ô đó; ngăn chỉ có chức năng, không lưới', (
+      tester,
+    ) async {
       final c = containerFor(session(permissions: {'inventory.read'}));
       addTearDown(c.dispose);
 
       expect(await boot(tester, c), '/inventory/lots');
       expect(find.text('page Hàng sắp về'), findsOneWidget);
       expect(_tab('Thêm'), findsOneWidget);
-      expect(find.byKey(const ValueKey('app-switch-button')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
+      await settle(tester);
+      expect(find.byKey(const ValueKey('app-drawer')), findsOneWidget);
+      expect(find.byKey(const ValueKey('app-drawer-switch')), findsNothing);
     });
 
     testWidgets('cờ tắt: như cũ — vào tab đầu, có "Tất cả"', (tester) async {
@@ -334,7 +348,7 @@ void main() {
 
       expect(await boot(tester, c), '/home');
       expect(_tab('Tất cả'), findsOneWidget);
-      expect(find.byKey(const ValueKey('app-switch-button')), findsNothing);
+      expect(find.byKey(const ValueKey('app-drawer-button')), findsNothing);
     });
 
     testWidgets('API thiếu capability apps.manifest: như cũ', (tester) async {
