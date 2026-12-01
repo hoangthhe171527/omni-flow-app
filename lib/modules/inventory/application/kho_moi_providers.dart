@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/formatters.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/kho_moi_api.dart';
+import '../domain/inventory_format.dart';
+import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import 'inventory_providers.dart';
 
@@ -15,6 +18,7 @@ abstract final class KhoMoiKeys {
   static const read = 'kho.read';
   static const adjust = 'kho.adjust';
   static const cost = 'kho.cost';
+  static const close = 'kho.close';
 }
 
 /// Dùng Kho mới: API có capability `kho`, công ty bật cờ `kho_moi` VÀ người
@@ -41,13 +45,19 @@ class KhoMoiPerms {
     this.read = false,
     this.adjust = false,
     this.cost = false,
+    this.close = false,
   });
 
   final bool read;
 
   /// Kiểm kê (`kho.adjust`).
   final bool adjust;
+
+  /// Thấy tiền vốn, ¥, tỉ lệ, khoản chi (`kho.cost`).
   final bool cost;
+
+  /// Chốt giá vốn lô (`kho.close` — API đòi thêm `kho.cost`).
+  final bool close;
 }
 
 final khoMoiPermsProvider = Provider<KhoMoiPerms>((ref) {
@@ -57,6 +67,7 @@ final khoMoiPermsProvider = Provider<KhoMoiPerms>((ref) {
     read: true,
     adjust: p.can(KhoMoiKeys.adjust),
     cost: p.can(KhoMoiKeys.cost),
+    close: p.can(KhoMoiKeys.close),
   );
 });
 
@@ -239,3 +250,54 @@ class KhoMoiUnitsReader {
 final khoMoiUnitsReaderProvider = Provider<KhoMoiUnitsReader>(
   (ref) => KhoMoiUnitsReader(ref.watch(khoMoiApiProvider)),
 );
+
+// ---------------- lô hàng (câu 25) ----------------
+
+/// Hôm nay theo giờ Việt Nam, `YYYY-MM-DD` (test ghi đè để cố định ngày).
+final khoTodayProvider = Provider<String>(
+  (ref) => InventoryFormat.isoDay(VnTime.now()),
+);
+
+final khoLotsProvider = FutureProvider.autoDispose<List<KhoLot>>((ref) async {
+  watchInventoryUnits(ref);
+  if (!ref.watch(khoMoiPermsProvider).read) return const [];
+  return ref.watch(khoMoiApiProvider).lots();
+});
+
+final khoLotProvider = FutureProvider.autoDispose.family<KhoLot, String>((
+  ref,
+  id,
+) async {
+  watchInventoryUnits(ref);
+  return ref.watch(khoMoiApiProvider).lot(id);
+});
+
+/// Lượt ghi của màn lô (Kho mới): app chỉ chốt giá vốn — nhập / sửa lô làm
+/// trên web (câu 24).
+class KhoLotActions {
+  const KhoLotActions(this._api);
+  final KhoMoiApi _api;
+
+  Future<KhoLot> close(String id, {required double rate, String? reason}) =>
+      _api.closeLot(id, rate: rate, overrideReason: reason);
+}
+
+final khoLotActionsProvider = Provider<KhoLotActions>(
+  (ref) => KhoLotActions(ref.watch(khoMoiApiProvider)),
+);
+
+// ---------------- hàng đã giao ----------------
+
+/// Hàng đã giao trong [days] ngày gần nhất (web `OutPage`: 30 · 90 · 365).
+final khoOutProvider = FutureProvider.autoDispose.family<KhoOut, int>((
+  ref,
+  days,
+) async {
+  watchInventoryUnits(ref);
+  final today =
+      DateTime.tryParse(ref.watch(khoTodayProvider)) ?? DateTime.now();
+  final from = InventoryFormat.isoDay(
+    DateTime(today.year, today.month, today.day - days),
+  );
+  return ref.watch(khoMoiApiProvider).out(from: from);
+});

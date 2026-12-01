@@ -13,6 +13,35 @@ abstract final class KhoUi {
 
   static String units(int n) => '${InventoryFormat.number(n)} cây';
 
+  /// Tiền Yên đủ số: `560.000 ¥`.
+  static String yen(num? n) =>
+      n == null ? '—' : '${InventoryFormat.number(n)} ¥';
+
+  /// Tỉ lệ ₫/¥ luôn hai số lẻ (câu 20): `190,00`, `206,67`.
+  static String rate(num? n) {
+    if (n == null || !n.isFinite) return '—';
+    final s = n.toStringAsFixed(2).split('.');
+    return '${InventoryFormat.number(int.parse(s[0]))},${s[1]}';
+  }
+
+  /// Còn trả NCC của một lô (quyết định #10): `378.000 ¥` · `Trả trước
+  /// 50.000 ¥` · `Đã trả đủ`; null khi không có quyền giá vốn.
+  static String? due(num? due) {
+    if (due == null) return null;
+    if (due > 0) return yen(due);
+    if (due < 0) return 'Trả trước ${yen(-due)}';
+    return 'Đã trả đủ';
+  }
+
+  /// Màu của [due]: trả trước xanh lá (tiền đã ra trước), đã trả đủ xám, còn
+  /// nợ mực.
+  static Color? dueColor(BuildContext context, num? due) {
+    if (due == null || due > 0) return null;
+    return due < 0
+        ? OmniColors.successTextOf(context)
+        : Theme.of(context).colorScheme.onSurfaceVariant;
+  }
+
   static String pieces(int n) => '${InventoryFormat.number(n)} chiếc';
 
   /// `2026-11-25` → `25/11`.

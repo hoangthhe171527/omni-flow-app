@@ -1,0 +1,540 @@
+import 'package:flutter/foundation.dart';
+
+import '../../../core/utils/json.dart';
+
+/// Lô hàng của Kho mới trên app (rà soát Kho/NK/Bán hàng 01/12/2026, câu 25 —
+/// artifact `nhap-khau.html` › App): đọc `GET /kho/lots`, `/kho/lots/{id}`
+/// như web `src/modules/kho` (`khoLotSchema`, `lot-money.ts`).
+///
+/// Thiếu `kho.cost` thì API bỏ giá Yên, tỉ lệ, khoản chi và tổng tiền của lô
+/// (`KhoPresenter::lot`) — mọi trường tiền ở đây nullable, màn không vỡ.
+
+/// Chặng của lô — trạng thái duy nhất (quyết định #11). Nhãn khớp web
+/// `kho.json lots.stage / stageShort`.
+enum KhoLotStage {
+  ordered('ordered', 'Đặt hàng', 'Đã đặt hàng'),
+  departed('departed', 'Xuất cảng', 'Đã xuất cảng'),
+  onBoard('on_board', 'Trên tàu', 'Đang trên tàu'),
+  atPort('at_port', 'Về cảng', 'Đã về cảng'),
+  clearing('clearing', 'Thông quan', 'Đang thông quan'),
+  received('received', 'Về kho', 'Đã về kho');
+
+  const KhoLotStage(this.wire, this.short, this.label);
+  final String wire;
+  final String short;
+  final String label;
+
+  static KhoLotStage? parse(Object? raw) =>
+      values.where((s) => s.wire == raw).firstOrNull;
+}
+
+/// Trạng thái một cây trong lô.
+enum KhoLotItemStatus {
+  pending('Chờ về'),
+  received('Đã nhận'),
+  missing('Báo thiếu');
+
+  const KhoLotItemStatus(this.label);
+  final String label;
+
+  static KhoLotItemStatus parse(Object? raw) => switch (raw) {
+    'received' => received,
+    'missing' => missing,
+    _ => pending,
+  };
+}
+
+/// Một cây trong danh sách của lô (`items[]`).
+@immutable
+class KhoLotItem {
+  const KhoLotItem({
+    required this.iid,
+    this.brand = '',
+    this.model = '',
+    this.serial = '',
+    this.yen,
+    this.rt,
+    this.status = KhoLotItemStatus.pending,
+    this.unitId,
+    this.presale = false,
+    this.preOrderId,
+    this.prePrice,
+    this.hasPre = false,
+    this.extra = false,
+  });
+
+  factory KhoLotItem.fromJson(Map<String, dynamic> j) {
+    final pre = j['pre'] is Map ? j.child('pre') : null;
+    return KhoLotItem(
+      iid: j.strOr('iid', ''),
+      brand: j.strOr('brand', ''),
+      model: j.strOr('model', ''),
+      serial: j.strOr('serial', ''),
+      yen: j.dbl('yen'),
+      rt: j.dbl('rt'),
+      status: KhoLotItemStatus.parse(j['status']),
+      unitId: j.str('unit_id'),
+      presale: j.flag('presale'),
+      preOrderId: pre?.str('order_id'),
+      prePrice: pre?.dbl('price'),
+      hasPre: pre != null,
+      extra: j.flag('extra'),
+    );
+  }
+
+  final String iid;
+  final String brand;
+  final String model;
+  final String serial;
+
+  /// Giá Yên — vắng khi thiếu `kho.cost`.
+  final double? yen;
+  final double? rt;
+  final KhoLotItemStatus status;
+
+  /// Cây đã vào Tồn kho (chỉ khi đã nhận).
+  final String? unitId;
+
+  /// Cờ mở bán trước riêng cây (lô "Chọn cây", `presale = 2`).
+  final bool presale;
+  final String? preOrderId;
+  final double? prePrice;
+
+  /// Có khách đặt trước. `pre` bị API bỏ khi thiếu `kho.cost`.
+  final bool hasPre;
+  final bool extra;
+
+  String get name => [brand, model].where((s) => s.isNotEmpty).join(' ');
+}
+
+/// Hàng mới đi chung lô (`news[]`).
+@immutable
+class KhoLotNews {
+  const KhoLotNews({
+    required this.nid,
+    this.brand = '',
+    this.model = '',
+    this.color = '',
+    this.qty = 0,
+    this.receivedQty = 0,
+    this.yen,
+  });
+
+  factory KhoLotNews.fromJson(Map<String, dynamic> j) => KhoLotNews(
+    nid: j.strOr('nid', ''),
+    brand: j.strOr('brand', ''),
+    model: j.strOr('model', ''),
+    color: j.strOr('color', ''),
+    qty: j.intOr('qty'),
+    receivedQty: j.intOr('received_qty'),
+    yen: j.dbl('yen'),
+  );
+
+  final String nid;
+  final String brand;
+  final String model;
+  final String color;
+  final int qty;
+  final int receivedQty;
+  final double? yen;
+
+  String get name => model.isNotEmpty ? model : brand;
+}
+
+/// Trạng thái khoản chi của lô.
+enum KhoCostStatus {
+  planned('Dự kiến'),
+  unpaid('Chưa trả'),
+  paid('Đã trả');
+
+  const KhoCostStatus(this.label);
+  final String label;
+
+  static KhoCostStatus parse(Object? raw) => switch (raw) {
+    'paid' => paid,
+    'unpaid' => unpaid,
+    _ => planned,
+  };
+}
+
+/// Một khoản chi của lô (`costs[]`, chỉ khi có `kho.cost`).
+@immutable
+class KhoLotCost {
+  const KhoLotCost({
+    required this.cid,
+    this.name = '',
+    this.jpy = 0,
+    this.vnd = 0,
+    this.date,
+    this.status = KhoCostStatus.planned,
+    this.refund = false,
+    this.dueDate,
+    this.perUnit = false,
+    this.note,
+  });
+
+  factory KhoLotCost.fromJson(Map<String, dynamic> j) => KhoLotCost(
+    cid: j.strOr('cid', ''),
+    name: j.strOr('name', ''),
+    jpy: j.dbl('jpy') ?? 0,
+    vnd: j.dbl('vnd') ?? 0,
+    date: j.str('date'),
+    status: KhoCostStatus.parse(j['status']),
+    refund: j.flag('refund'),
+    dueDate: j.str('due_date'),
+    perUnit: j.str('alloc') == 'per_unit',
+    note: j.str('note'),
+  );
+
+  final String cid;
+  final String name;
+  final double jpy;
+  final double vnd;
+  final String? date;
+  final KhoCostStatus status;
+  final bool refund;
+
+  /// Hạn trả của khoản chưa trả (đợt thanh toán NCC).
+  final String? dueDate;
+
+  /// Chia đều theo cây (không theo ¥).
+  final bool perUnit;
+  final String? note;
+
+  bool get open => status != KhoCostStatus.paid;
+}
+
+/// Tổng của lô (`totals`). Trường tiền null khi thiếu `kho.cost`.
+@immutable
+class KhoLotTotals {
+  const KhoLotTotals({
+    this.units = 0,
+    this.received = 0,
+    this.missing = 0,
+    this.newsQty = 0,
+    this.pre = 0,
+    this.plannedCosts = 0,
+    this.presaleOpen = 0,
+    this.goodsYen,
+    this.paidYen,
+    this.dueYen,
+    this.costBasisVnd,
+    this.vatDeductibleVnd,
+    this.vatIntoCost = false,
+    this.suggestedRate,
+    this.perUnitVnd,
+    this.plannedVnd,
+    this.nextDue,
+  });
+
+  factory KhoLotTotals.fromJson(Map<String, dynamic> j) => KhoLotTotals(
+    units: j.intOr('units'),
+    received: j.intOr('received'),
+    missing: j.intOr('missing'),
+    newsQty: j.intOr('news_qty'),
+    pre: j.intOr('pre'),
+    plannedCosts: j.intOr('planned_costs'),
+    presaleOpen: j.intOr('presale_open'),
+    goodsYen: j.dbl('goods_yen'),
+    paidYen: j.dbl('paid_yen'),
+    dueYen: j.dbl('due_yen'),
+    costBasisVnd: j.dbl('cost_basis_vnd'),
+    vatDeductibleVnd: j.dbl('vat_deductible_vnd'),
+    vatIntoCost: j.flag('vat_into_cost'),
+    suggestedRate: j.dbl('suggested_rate'),
+    perUnitVnd: j.dbl('per_unit_vnd'),
+    plannedVnd: j.dbl('planned_vnd'),
+    nextDue: j.str('next_due'),
+  );
+
+  final int units;
+  final int received;
+  final int missing;
+  final int newsQty;
+  final int pre;
+
+  /// Số khoản chi Dự kiến / chưa trả (chặn chốt — API #173).
+  final int plannedCosts;
+
+  /// Cây chưa về, chưa có khách, đang mở bán trước.
+  final int presaleOpen;
+  final double? goodsYen;
+  final double? paidYen;
+
+  /// Còn trả NCC (¥): > 0 còn nợ, < 0 trả trước, 0 đã trả đủ (#10).
+  final double? dueYen;
+  final double? costBasisVnd;
+  final double? vatDeductibleVnd;
+  final bool vatIntoCost;
+  final double? suggestedRate;
+  final double? perUnitVnd;
+  final double? plannedVnd;
+  final String? nextDue;
+}
+
+/// Một lô (`GET /kho/lots`, `/kho/lots/{id}`).
+@immutable
+class KhoLot {
+  const KhoLot({
+    required this.id,
+    this.code = '',
+    this.supplierName,
+    this.invoice,
+    this.status = 'ordered',
+    this.stageWire,
+    this.orderedAt,
+    this.eta,
+    this.etd,
+    this.ata,
+    this.receivedAt,
+    this.rate,
+    this.appliedRate,
+    this.closed = false,
+    this.closedRate,
+    this.inco,
+    this.incoPlace,
+    this.vatIntoCost,
+    this.presale = 0,
+    this.closeOverride,
+    this.container,
+    this.seal,
+    this.items = const [],
+    this.news = const [],
+    this.costs,
+    this.totals = const KhoLotTotals(),
+  });
+
+  factory KhoLot.fromJson(Map<String, dynamic> j) {
+    final ship = j.child('ship');
+    final ovr = j['close_override'] is Map ? j.child('close_override') : null;
+    return KhoLot(
+      id: j.strOr('id', ''),
+      code: j.strOr('code', ''),
+      supplierName: j.str('supplier_name'),
+      invoice: j.str('invoice'),
+      status: j.strOr('status', 'ordered'),
+      stageWire: j.str('stage'),
+      orderedAt: j.str('ordered_at'),
+      eta: j.str('eta'),
+      etd: ship.str('etd'),
+      ata: ship.str('ata'),
+      receivedAt: j.str('received_at'),
+      rate: j.dbl('rate'),
+      appliedRate: j.dbl('applied_rate'),
+      closed: j.flag('closed'),
+      closedRate: j.dbl('closed_rate'),
+      inco: j.str('inco'),
+      incoPlace: j.str('inco_place'),
+      vatIntoCost: j['vat_into_cost'] is bool
+          ? j['vat_into_cost'] as bool
+          : null,
+      presale: j.intOr('presale'),
+      closeOverride: ovr?.str('reason'),
+      container: j.str('container'),
+      seal: j.str('seal'),
+      items: j.mapList('items').map(KhoLotItem.fromJson).toList(),
+      news: j.mapList('news').map(KhoLotNews.fromJson).toList(),
+      costs: j['costs'] is List
+          ? j.mapList('costs').map(KhoLotCost.fromJson).toList()
+          : null,
+      totals: KhoLotTotals.fromJson(j.child('totals')),
+    );
+  }
+
+  final String id;
+  final String code;
+  final String? supplierName;
+  final String? invoice;
+
+  /// `ordered` · `in_transit` · `received`.
+  final String status;
+  final String? stageWire;
+  final String? orderedAt;
+  final String? eta;
+  final String? etd;
+  final String? ata;
+  final String? receivedAt;
+
+  /// Tỉ lệ tạm (₫/¥) — vắng khi thiếu `kho.cost`.
+  final double? rate;
+  final double? appliedRate;
+  final bool closed;
+  final double? closedRate;
+  final String? inco;
+  final String? incoPlace;
+
+  /// VAT NK không được khấu trừ → vào giá vốn; null = theo công ty.
+  final bool? vatIntoCost;
+
+  /// Mở bán trước: 0 không mở, 1 cả lô, 2 chọn cây.
+  final int presale;
+
+  /// Lý do chốt khi còn nợ (nếu lô đã chốt ghi đè).
+  final String? closeOverride;
+  final String? container;
+  final String? seal;
+  final List<KhoLotItem> items;
+  final List<KhoLotNews> news;
+
+  /// null = thiếu `kho.cost` (API bỏ khoản chi).
+  final List<KhoLotCost>? costs;
+  final KhoLotTotals totals;
+
+  /// Chặng: API trả `stage`; bản cũ chưa có thì suy từ trạng thái (web
+  /// `lotStage`).
+  KhoLotStage get stage {
+    if (status == 'received') return KhoLotStage.received;
+    return KhoLotStage.parse(stageWire) ??
+        (status == 'in_transit' ? KhoLotStage.onBoard : KhoLotStage.ordered);
+  }
+
+  bool get arrived => stage == KhoLotStage.received;
+
+  /// Về kho, chưa chốt giá vốn.
+  bool get waitingClose => arrived && !closed;
+
+  /// Số ngày trễ so với ETA (lô chưa về, ETA đã qua); 0 = không trễ.
+  int lateDays(String today) {
+    final e = eta;
+    if (arrived || e == null || e.length < 10 || today.length < 10) return 0;
+    final a = DateTime.tryParse(e.substring(0, 10));
+    final b = DateTime.tryParse(today.substring(0, 10));
+    if (a == null || b == null) return 0;
+    final d = b.difference(a).inDays;
+    return d > 0 ? d : 0;
+  }
+
+  /// Tỉ lệ đang dùng: chốt nếu đã chốt, không thì tạm.
+  double? get rateInUse =>
+      closed && closedRate != null ? closedRate : (appliedRate ?? rate);
+
+  /// Còn chặn chốt giá vốn: còn nợ NCC hoặc còn khoản chưa trả (API #173).
+  bool get closeBlocked => (totals.dueYen ?? 0) > 0 || totals.plannedCosts > 0;
+
+  /// Khoản chưa trả — mục "Còn chặn chốt" (hạn trả gần nhất lên đầu).
+  List<KhoLotCost> get openCosts {
+    final list = [
+      for (final c in costs ?? const <KhoLotCost>[])
+        if (c.open && !c.refund) c,
+    ];
+    list.sort((a, b) => (a.dueDate ?? '9999').compareTo(b.dueDate ?? '9999'));
+    return list;
+  }
+
+  /// Hạn trả gần nhất của tiền hàng ¥ chưa trả (web `nextGoodsDue`).
+  String? get nextGoodsDue {
+    final due = [
+      for (final c in costs ?? const <KhoLotCost>[])
+        if (c.open && c.jpy > 0 && c.dueDate != null) c.dueDate!,
+    ]..sort();
+    return due.firstOrNull;
+  }
+
+  /// Hàng mới đã nhận (chiếc).
+  int get newsReceived => news.fold(0, (s, n) => s + n.receivedQty);
+
+  /// Cây đang mở bán trước, chưa có khách (lô chưa về).
+  List<KhoLotItem> get presaleItems => arrived
+      ? const []
+      : [
+          for (final i in items)
+            if (!i.hasPre && (presale == 1 || (presale == 2 && i.presale))) i,
+        ];
+}
+
+/// Một dòng của phiếu xuất kho XK (màn Hàng đã giao — web `/kho/out`).
+@immutable
+class KhoOutRow {
+  const KhoOutRow({
+    required this.key,
+    required this.name,
+    this.serial,
+    this.unitId,
+    this.qty = 1,
+    this.date = '',
+    this.docCode = '',
+    this.price,
+    this.cost,
+    this.returned = false,
+  });
+
+  final String key;
+  final String name;
+  final String? serial;
+  final String? unitId;
+  final int qty;
+  final String date;
+  final String docCode;
+  final double? price;
+  final double? cost;
+
+  /// Khách đã trả lại (phiếu TH còn hiệu lực) — không tính lãi.
+  final bool returned;
+
+  /// Mỗi dòng cây + dòng hàng mới của một phiếu XK (`with_returned=1`).
+  static List<KhoOutRow> ofDoc(Map<String, dynamic> d) {
+    final id = d.strOr('id', '');
+    final date = d.strOr('date', '');
+    final code = d.strOr('code', '');
+    return [
+      for (final l in d.mapList('lines'))
+        KhoOutRow(
+          key: '$id:${l.strOr('unit_id', '')}',
+          name: l.strOr('name', ''),
+          serial: l.str('serial'),
+          unitId: l.str('unit_id'),
+          date: date,
+          docCode: code,
+          price: l.dbl('price'),
+          cost: l.dbl('cost'),
+          returned: l.flag('returned'),
+        ),
+      for (final (i, l) in d.mapList('qty_lines').indexed)
+        KhoOutRow(
+          key: '$id:q$i',
+          name: l.strOr('name', ''),
+          qty: l.intOr('qty'),
+          date: date,
+          docCode: code,
+          // Đơn giá × số lượng (như web `OutPage`).
+          price: l.dbl('price') == null
+              ? null
+              : l.dbl('price')! * l.intOr('qty'),
+          cost: l.dbl('cost') == null ? null : l.dbl('cost')! * l.intOr('qty'),
+        ),
+    ];
+  }
+}
+
+/// `GET /kho/docs/summary?type=XK`: gộp ở server trên mọi phiếu trong kỳ (trừ
+/// cây đã trả). Tiền vắng khi thiếu `kho.cost`.
+@immutable
+class KhoOutSummary {
+  const KhoOutSummary({
+    this.orders = 0,
+    this.units = 0,
+    this.qty = 0,
+    this.price,
+    this.cost,
+    this.profit,
+  });
+
+  factory KhoOutSummary.fromJson(Map<String, dynamic> j) => KhoOutSummary(
+    orders: j.intOr('orders'),
+    units: j.intOr('units'),
+    qty: j.intOr('qty'),
+    price: j.dbl('price'),
+    cost: j.dbl('cost'),
+    profit: j.dbl('profit'),
+  );
+
+  final int orders;
+  final int units;
+  final int qty;
+  final double? price;
+  final double? cost;
+  final double? profit;
+}
+
+/// Hàng đã giao trong kỳ: dòng phiếu XK (tối đa 100 phiếu mới nhất) + tổng.
+typedef KhoOut = ({List<KhoOutRow> rows, int docTotal, KhoOutSummary summary});

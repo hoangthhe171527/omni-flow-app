@@ -141,6 +141,21 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.clipboardCheck,
     capabilities: [_kho],
   ),
+  // Lô hàng (câu 25) + Hàng đã giao (web `/kho/out`) của Kho mới.
+  '_kho_lots': AppItemSpec(
+    'kho.lots',
+    label: 'Lô hàng',
+    icon: LucideIcons.truck,
+    selectedIcon: LucideIcons.truck,
+    capabilities: [_kho],
+  ),
+  '_kho_out': AppItemSpec(
+    'kho.out',
+    label: 'Hàng đã giao',
+    icon: LucideIcons.clipboardCheck,
+    selectedIcon: LucideIcons.clipboardCheck,
+    capabilities: [_kho],
+  ),
   // Nhập khẩu (docs/nhap-khau NK-2b): app có Theo dõi lô; Quy trình, Hải quan
   // mở trên web tới khi có màn app.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
@@ -195,6 +210,8 @@ const appItemSpecs = <String, AppItemSpec>{
 /// màn hình. Test `tab_labels_test.dart` ghim mọi nhãn tab ≤ [maxTabLabelLength].
 const tabLabels = <String, String>{
   'inventory.lots': 'Sắp về',
+  'kho.lots': 'Lô hàng',
+  'kho.out': 'Đã giao',
   'import.track': 'Theo dõi',
   'inventory.suppliers': 'NCC',
   'inventory.catalog': 'Danh mục',
@@ -223,14 +240,17 @@ const maxTabLabelLength = 9;
 /// Kho mới (rà soát Kho/NK/Bán hàng 01/12/2026, câu 1 — artifact `kho.html`
 /// › App): công ty bật `kho_moi` (+ capability `kho`, quyền `kho.read`) thì
 /// mục Kho cũ đổi sang màn `/kho/*` TẠI CHỖ, để thanh tab ra đúng artifact:
-/// Lô hàng · Tồn kho · Kiểm kê · Đã giao. "Đang giữ" thành phân đoạn Đã giữ
+/// Lô hàng · Tồn kho · Kiểm kê · Đã giao. Hàng sắp về thành Lô hàng
+/// (`/kho/lots`, câu 25), Hàng đã giao đọc phiếu xuất XK (web `/kho/out`). "Đang giữ" thành phân đoạn Đã giữ
 /// trong Tồn kho, Kiểm kê lên chỗ của nó; Kiểm kê cũ bỏ (`null`). Tra cứu kho
 /// của Bán hàng cũng mở Tồn kho mới (như web `/sales/stock`).
 const khoMoiItemSwap = <String, String?>{
+  'inventory_lots': '_kho_lots',
   'inventory_stock': '_kho_stock',
   'sales_stock': '_kho_sales_stock',
   'inventory_reservations': '_kho_counts',
   'inventory_counts': null,
+  'inventory_delivered': '_kho_out',
 };
 
 /// Nhãn của một mục trên thanh tab / thanh bên.

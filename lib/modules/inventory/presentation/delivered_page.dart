@@ -8,9 +8,11 @@ import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
+import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart';
 import '../routes.dart';
+import 'kho_out_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/unit_sheet.dart';
 
@@ -33,6 +35,9 @@ class _DeliveredPageState extends ConsumerState<DeliveredPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Công ty bật Kho mới: Hàng đã giao đọc phiếu xuất XK `/kho/docs` (web
+    // `/kho/out`) thay `/inventory/units?place=delivered`.
+    if (ref.watch(khoMoiOnProvider)) return const KhoOutPage();
     final perms = ref.watch(inventoryPermsProvider);
     final subPage = !ShellTabRoutes.reachable(
       context,

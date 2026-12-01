@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
+import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 
 final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
@@ -85,6 +86,70 @@ class KhoMoiApi {
       query: {'q': _q(q), 'kind_id': kindId},
     );
     return res.list.map(KhoItem.fromJson).toList();
+  }
+
+  // ---------------- lô hàng (câu 25) ----------------
+
+  /// Mọi lô (web `khoApi.lots({})`); màn tự chia theo chặng.
+  Future<List<KhoLot>> lots() async {
+    final res = await _api.get('/kho/lots');
+    return res.list.map(KhoLot.fromJson).toList();
+  }
+
+  Future<KhoLot> lot(String id) async =>
+      KhoLot.fromJson((await _api.get('/kho/lots/${_e(id)}')).object);
+
+  /// Chốt giá vốn (`kho.close` + `kho.cost`). Lô còn nợ NCC / khoản Dự kiến
+  /// cần [overrideReason] — thiếu thì API trả 422 trường `override_reason`.
+  Future<KhoLot> closeLot(
+    String id, {
+    required double rate,
+    String? overrideReason,
+  }) async {
+    final reason = overrideReason?.trim();
+    final d = (await _api.post(
+      '/kho/lots/${_e(id)}/close',
+      body: {
+        'rate': rate,
+        if (reason != null && reason.isNotEmpty) 'override_reason': reason,
+      },
+    )).object;
+    return KhoLot.fromJson(d.child('lot'));
+  }
+
+  // ---------------- hàng đã giao (web `/kho/out`) ----------------
+
+  /// Phiếu xuất XK đã ghi sổ từ ngày [from] (100 phiếu mới nhất, trần
+  /// `per_page` của API) + ô tổng gộp ở server (trừ cây khách đã trả).
+  Future<KhoOut> out({required String from}) async {
+    final res = await _api.get(
+      '/kho/docs',
+      query: {
+        'type': 'XK',
+        'status': 'posted',
+        'from': from,
+        'page': 1,
+        'per_page': maxPerPage,
+        'with_returned': 1,
+      },
+    );
+    final meta = res.raw['meta'] is Map
+        ? (res.raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final sum = await _api.get(
+      '/kho/docs/summary',
+      query: {
+        'type': 'XK',
+        'status': 'posted',
+        'from': from,
+        'exclude_returned': 1,
+      },
+    );
+    return (
+      rows: [for (final d in res.list) ...KhoOutRow.ofDoc(d)],
+      docTotal: meta.intOr('total', res.list.length),
+      summary: KhoOutSummary.fromJson(sum.object),
+    );
   }
 
   // ---------------- kiểm kê ----------------

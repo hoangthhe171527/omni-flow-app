@@ -112,10 +112,13 @@ class NkLot {
     this.bl,
     this.port,
     this.container,
+    this.seal,
     this.forwarderId,
     this.receivedAt,
     this.units = 0,
     this.proc = const NkProc(),
+    this.dueYen,
+    this.rate,
   });
 
   factory NkLot.fromJson(Map<String, dynamic> j) {
@@ -137,12 +140,15 @@ class NkLot {
       bl: ship.str('bl'),
       port: ship.str('port'),
       container: j.str('container'),
+      seal: j.str('seal'),
       forwarderId: ship.str('forwarder_id'),
       receivedAt: _day(j.str('received_at')),
       units: totals.intOr('units'),
       proc: j['proc'] is Map
           ? NkProc.fromJson(Map<String, dynamic>.from(j['proc'] as Map))
           : const NkProc(),
+      dueYen: totals.dbl('due_yen'),
+      rate: j.dbl('applied_rate') ?? j.dbl('rate'),
     );
   }
 
@@ -159,10 +165,18 @@ class NkLot {
   final String? bl;
   final String? port;
   final String? container;
+  final String? seal;
   final String? forwarderId;
   final String? receivedAt;
   final int units;
   final NkProc proc;
+
+  /// Còn trả NCC (¥): > 0 còn nợ, < 0 trả trước (quyết định #10). Null khi
+  /// thiếu `kho.cost` (API bỏ tiền của lô).
+  final double? dueYen;
+
+  /// Tỉ lệ tạm ₫/¥ của lô — null khi thiếu `kho.cost`.
+  final double? rate;
 
   /// Trễ hẹn: chưa về kho và ETA đã qua (giống web `isLate`).
   bool lateOn(String today) =>

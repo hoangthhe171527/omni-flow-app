@@ -148,7 +148,18 @@ class KhoUnitPage extends ConsumerWidget {
               chevron: false,
             ),
           if (u.lotText != null)
-            OmniGroupRow(title: 'Lô', value: u.lotText, chevron: false),
+            OmniGroupRow(
+              key: const ValueKey('kho-unit-lot'),
+              title: 'Lô',
+              value: u.lotText,
+              // Cây nhập theo lô: mở chi tiết lô Kho mới (câu 25).
+              onTap: u.lotId == null || router == null
+                  ? null
+                  : () => router.pushNamed(
+                      InventoryRoutes.khoLot,
+                      pathParameters: {'lotId': u.lotId!},
+                    ),
+            ),
           OmniGroupRow(
             title: 'Nhập kho',
             value: u.days == null ? received : '$received · ${u.days} ngày',

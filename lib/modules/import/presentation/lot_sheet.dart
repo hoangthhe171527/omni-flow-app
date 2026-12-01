@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../inventory/routes.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
@@ -18,8 +20,12 @@ Future<NkLot?> showNkLotSheet(BuildContext context, NkLot lot) =>
       builder: (_) => NkLotSheet(lot: lot),
     );
 
-/// Khay lô: chặng, ETD / ETA / ATA, tàu, vận đơn, cảng, container, đại lý;
-/// việc theo quy trình nhóm theo bước. Thay đổi gom lại, "Lưu" gửi một lần.
+/// Khay lô: trả trước / còn trả NCC + tỉ lệ tạm (chỉ khi có `kho.cost` —
+/// API bỏ tiền khi thiếu), lối "Mở lô" sang chi tiết lô Kho mới; hành trình
+/// (chặng, ETD / ETA / ATA, tàu, vận đơn, cảng, container · seal, đại lý) —
+/// ô trống ghi "Thêm" màu hành động; việc theo quy trình nhóm theo bước.
+/// Thay đổi gom lại, "Lưu" gửi một lần (artifact `nhap-khau.html` › App ›
+/// Khay lô theo dõi, rà soát 01/12/2026).
 ///
 /// Việc tự đánh dấu (API `proc.items[].auto`, vd ETD, B/L) là ô xám có dấu,
 /// không bấm được, đọc "tự động từ dữ liệu lô" (chốt NK-2b 30/11/2026).
@@ -120,6 +126,64 @@ class _NkLotSheetState extends ConsumerState<NkLotSheet> {
     _set(key, t.isEmpty ? null : t, original);
   }
 
+  /// "Container · seal": một dòng, chọn sửa ô nào.
+  Future<void> _editContainer() async {
+    final key = await showOmniSheet<String>(
+      context: context,
+      builder: (sheet) => OmniSheetBody(
+        header: const OmniSheetHeader(title: 'Container · seal'),
+        children: [
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-sheet-pick-container'),
+                title: 'Container',
+                value: _val('container', _lot.container) ?? 'Thêm',
+                onTap: () => Navigator.of(sheet).pop('container'),
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-sheet-pick-seal'),
+                title: 'Seal',
+                value: _val('seal', _lot.seal) ?? 'Thêm',
+                onTap: () => Navigator.of(sheet).pop('seal'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (key == null || !mounted) return;
+    await _editText(
+      key,
+      key == 'seal' ? 'Seal' : 'Container',
+      key == 'seal' ? _lot.seal : _lot.container,
+      maxLength: 40,
+    );
+  }
+
+  /// Mở chi tiết lô Kho mới (cây, chi phí) — đóng khay trước; còn thay đổi
+  /// chưa lưu thì hỏi bỏ như kéo đóng.
+  Future<void> _openLot() async {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    if (_dirty) {
+      final ok = await showOmniConfirm(
+        context: context,
+        title: 'Bỏ thay đổi của lô ${_lot.code}?',
+        message: 'Thay đổi chưa lưu sẽ mất.',
+        confirmLabel: 'Bỏ thay đổi',
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    _guard.currentState?.release();
+    Navigator.of(context).pop();
+    router.pushNamed(
+      InventoryRoutes.khoLot,
+      pathParameters: {'lotId': _lot.id},
+    );
+  }
+
   Future<void> _pickForwarder(List<NkForwarder> all) async {
     final current = _val('forwarder_id', _lot.forwarderId);
     const none = '';
@@ -200,8 +264,6 @@ class _NkLotSheetState extends ConsumerState<NkLotSheet> {
     final w = perms.write && !_saving;
     final l = _lot;
     final received = l.stage == NkStage.received;
-    String show(String? v) => v ?? 'Chưa có';
-    String day(String? v) => v == null ? 'Chưa có' : NkFormat.date(v);
     final fwdId = _val('forwarder_id', l.forwarderId);
     final fwdName = fwdId == null
         ? null
@@ -223,7 +285,7 @@ class _NkLotSheetState extends ConsumerState<NkLotSheet> {
           title: 'Lô ${l.code}',
           subtitle: [
             ?l.supplierName,
-            if (l.units > 0) '${NkFormat.number(l.units)} món',
+            if (l.units > 0) '${NkFormat.number(l.units)} cây',
           ].join(' · '),
         ),
         footer: perms.write
@@ -235,27 +297,79 @@ class _NkLotSheetState extends ConsumerState<NkLotSheet> {
             : null,
         children: [
           OmniGroupSection(
+            key: const ValueKey('nk-sheet-money'),
+            children: [
+              if (l.dueYen case final due?)
+                OmniGroupRow(
+                  key: const ValueKey('nk-sheet-due'),
+                  title: due < 0 ? 'Trả trước NCC' : 'Còn trả NCC',
+                  chevron: false,
+                  trailing: Text(
+                    due == 0 ? 'Đã trả đủ' : '${NkFormat.number(due.abs())} ¥',
+                    style: OmniType.bodyStrong.copyWith(
+                      color: due < 0
+                          ? OmniColors.successTextOf(context)
+                          : due == 0
+                          ? Theme.of(context).colorScheme.onSurfaceVariant
+                          : Theme.of(context).colorScheme.onSurface,
+                      fontFeatures: OmniType.tabular,
+                    ),
+                  ),
+                ),
+              if (l.rate case final r?)
+                OmniGroupRow(
+                  key: const ValueKey('nk-sheet-rate'),
+                  title: 'Tỉ lệ tạm',
+                  chevron: false,
+                  trailing: Text(
+                    NkFormat.rate(r),
+                    style: OmniType.bodyStrong.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontFeatures: OmniType.tabular,
+                    ),
+                  ),
+                ),
+              OmniGroupRow(
+                key: const ValueKey('nk-sheet-open-lot'),
+                title: 'Mở lô',
+                value: 'Cây, chi phí',
+                onTap: _saving ? null : _openLot,
+              ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.sheetGap),
+          OmniGroupSection(
+            title: 'Hành trình',
             children: [
               OmniGroupRow(
                 key: const ValueKey('nk-sheet-stage'),
-                title: 'Đang ở bước',
+                title: 'Chặng',
                 value: _stage.label,
                 onTap: w && !received ? _pickStage : null,
                 chevron: w && !received,
               ),
-              _dateRow('etd', 'Ngày xuất cảng (ETD)', l.etd, w, day),
-              _dateRow('eta', 'Dự kiến về (ETA)', l.eta, w, day),
-              _dateRow('ata', 'Về cảng thực tế (ATA)', l.ata, w, day),
-              _textRow('vessel', 'Tàu, chuyến', l.vessel, w, show, max: 120),
-              _textRow('bl', 'Vận đơn (B/L)', l.bl, w, show),
-              _textRow('port', 'Cảng đến', l.port, w, show, max: 80),
-              _textRow('container', 'Container', l.container, w, show, max: 40),
-              OmniGroupRow(
-                key: const ValueKey('nk-sheet-forwarder'),
+              _dateRow('etd', 'ETD', 'Ngày xuất cảng (ETD)', l.etd, w),
+              _dateRow('eta', 'ETA', 'Dự kiến về (ETA)', l.eta, w),
+              _dateRow('ata', 'ATA', 'Về cảng thực tế (ATA)', l.ata, w),
+              _textRow('vessel', 'Tàu, chuyến', l.vessel, w, max: 120),
+              _textRow('bl', 'Vận đơn (B/L)', l.bl, w),
+              _textRow('port', 'Cảng đến', l.port, w, max: 80),
+              _valueRow(
+                key: 'container',
+                title: 'Container · seal',
+                value: [
+                  ?_val('container', l.container),
+                  ?_val('seal', l.seal),
+                ].join(' · '),
+                w: w,
+                onTap: _editContainer,
+              ),
+              _valueRow(
+                key: 'forwarder',
                 title: 'Đại lý hải quan',
-                value: fwdName ?? 'Chưa chọn',
-                onTap: w ? () => _pickForwarder(fwds) : null,
-                chevron: w,
+                value: fwdName ?? '',
+                w: w,
+                onTap: () => _pickForwarder(fwds),
               ),
             ],
           ),
@@ -328,33 +442,63 @@ class _NkLotSheetState extends ConsumerState<NkLotSheet> {
     ];
   }
 
+  /// Dòng hành trình: có giá trị → chữ xám + ›; trống → "Thêm" màu hành
+  /// động (sửa được) hoặc "Chưa có" (chỉ xem).
+  Widget _valueRow({
+    required String key,
+    required String title,
+    required String value,
+    required bool w,
+    required VoidCallback onTap,
+  }) {
+    final empty = value.isEmpty;
+    return OmniGroupRow(
+      key: ValueKey('nk-sheet-$key'),
+      title: title,
+      value: empty ? (w ? null : 'Chưa có') : value,
+      trailing: empty && w
+          ? Text(
+              'Thêm',
+              style: OmniType.body.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          : null,
+      onTap: w ? onTap : null,
+      chevron: w && !empty,
+    );
+  }
+
   Widget _dateRow(
     String key,
+    String title,
     String label,
     String? original,
     bool w,
-    String Function(String?) day,
-  ) => OmniGroupRow(
-    key: ValueKey('nk-sheet-$key'),
-    title: label,
-    value: day(_val(key, original)),
-    onTap: w ? () => _pickDate(key, label, original) : null,
-    chevron: w,
-  );
+  ) {
+    final v = _val(key, original);
+    return _valueRow(
+      key: key,
+      title: title,
+      value: v == null ? '' : NkFormat.date(v),
+      w: w,
+      onTap: () => _pickDate(key, label, original),
+    );
+  }
 
   Widget _textRow(
     String key,
-    String label,
+    String title,
     String? original,
-    bool w,
-    String Function(String?) show, {
+    bool w, {
     int max = 60,
-  }) => OmniGroupRow(
-    key: ValueKey('nk-sheet-$key'),
-    title: label,
-    value: show(_val(key, original)),
-    onTap: w ? () => _editText(key, label, original, maxLength: max) : null,
-    chevron: w,
+  }) => _valueRow(
+    key: key,
+    title: title,
+    value: _val(key, original) ?? '',
+    w: w,
+    onTap: () => _editText(key, title, original, maxLength: max),
   );
 }
 

@@ -101,8 +101,11 @@ final _lots = [
     supplierName: 'Tokyo Gakki',
     eta: '2026-12-06',
     vessel: 'WAN HAI 316',
+    container: 'TGHU 812 004 1',
     units: 54,
     proc: _proc,
+    dueYen: -50000,
+    rate: 186,
   ),
   const NkLot(
     id: 'l66',
@@ -274,6 +277,50 @@ void main() {
       expect(find.text('Đã lưu lô EP 64'), findsOneWidget);
     });
 
+    testWidgets('trả trước + tỉ lệ tạm, ô trống "Thêm", Mở lô (artifact)', (
+      t,
+    ) async {
+      await openLot(t);
+      expect(find.text('Tokyo Gakki · 54 cây'), findsOneWidget);
+      expect(find.text('Trả trước NCC'), findsOneWidget);
+      expect(find.text('50.000 ¥'), findsOneWidget);
+      expect(find.text('186,00'), findsOneWidget);
+      expect(find.text('Cây, chi phí'), findsOneWidget);
+      // ETD, ATA, B/L, cảng trống, đại lý chưa chọn → "Thêm" màu hành động.
+      expect(find.text('Thêm'), findsNWidgets(5));
+      expect(find.text('Chưa có'), findsNothing);
+      expect(find.text('TGHU 812 004 1'), findsOneWidget);
+    });
+
+    testWidgets('Container · seal: chọn ô, sửa seal → Lưu gửi seal', (t) async {
+      final api = await openLot(t);
+      await t.tap(find.byKey(const ValueKey('nk-sheet-container')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('nk-sheet-pick-seal')));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('nk-sheet-input-seal')),
+        'SL-778',
+      );
+      await t.pump();
+      await t.tap(find.text('Xong'));
+      await t.pumpAndSettle();
+      expect(find.text('TGHU 812 004 1 · SL-778'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('nk-sheet-save')));
+      await t.pumpAndSettle();
+      expect(api.ships.single.$2, {'seal': 'SL-778'});
+    });
+
+    testWidgets('thiếu kho.cost: không có dòng tiền', (t) async {
+      await pump(t);
+      await t.tap(find.text('EP 63B'));
+      await t.pumpAndSettle();
+      expect(find.text('Còn trả NCC'), findsNothing);
+      expect(find.text('Trả trước NCC'), findsNothing);
+      expect(find.text('Tỉ lệ tạm'), findsNothing);
+      expect(find.text('Mở lô'), findsOneWidget);
+    });
+
     testWidgets('đại lý ngừng dùng không hiện để chọn', (t) async {
       final api = await openLot(t);
       await t.tap(find.byKey(const ValueKey('nk-sheet-forwarder')));
@@ -303,6 +350,9 @@ void main() {
         perms: const NkPerms(read: true, write: false),
       );
       expect(find.byKey(const ValueKey('nk-sheet-save')), findsNothing);
+      // Ô trống chỉ xem: "Chưa có" xám, không có "Thêm".
+      expect(find.text('Thêm'), findsNothing);
+      expect(find.text('Chưa có'), findsWidgets);
       await t.tap(find.text('Sale Contract'));
       await t.pumpAndSettle();
       expect(find.text('2/3'), findsOneWidget);

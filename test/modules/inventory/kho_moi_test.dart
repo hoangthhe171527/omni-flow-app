@@ -163,19 +163,30 @@ void main() {
       );
     }
 
-    test('thanh tab như artifact: Sắp về · Tồn kho · Kiểm kê · Đã giao', () {
+    test('thanh tab như artifact: Lô hàng · Tồn kho · Kiểm kê · Đã giao', () {
       final app = layout({
         'inventory.read',
         'kho.read',
       }, khoMoi: true).apps.single;
       expect(app.tabs.map((i) => i.key), [
-        'inventory_lots',
+        '_kho_lots',
         '_kho_stock',
         '_kho_counts',
-        'inventory_delivered',
+        '_kho_out',
       ]);
-      expect(app.tabs[1].entry.routeName, 'kho.stock');
-      expect(app.tabs[2].entry.routeName, 'kho.counts');
+      expect(app.tabs.map((i) => i.entry.routeName), [
+        'kho.lots',
+        'kho.stock',
+        'kho.counts',
+        'kho.out',
+      ]);
+      // Câu 25: tab "Sắp về" đổi tên "Lô hàng".
+      expect(app.tabs.map((i) => tabLabelOf(i.entry)), [
+        'Lô hàng',
+        'Tồn kho',
+        'Kiểm kê',
+        'Đã giao',
+      ]);
       // Không còn Đang giữ / Kiểm kê cũ, khoá web `kho_*` không thành mục.
       final keys = app.all.map((i) => i.key);
       expect(keys, isNot(contains('inventory_reservations')));
