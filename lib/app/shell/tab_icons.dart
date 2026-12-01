@@ -34,6 +34,8 @@ const tabIcons = <String, IconData>{
   // Kho mới (cờ `kho_moi`): thay màn cũ tại chỗ — xem [tabIconAliases].
   'kho.stock': OmniFillIcons.package,
   'kho.counts': OmniFillIcons.clipboardText,
+  'kho.lots': OmniFillIcons.truck,
+  'kho.out': OmniFillIcons.checkCircle,
   // Công việc
   'plans.teams': OmniFillIcons.kanban,
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
@@ -66,6 +68,8 @@ const tabIcons = <String, IconData>{
 const tabIconAliases = <String, String>{
   'kho.stock': 'inventory.stock',
   'kho.counts': 'inventory.counts',
+  'kho.lots': 'inventory.lots',
+  'kho.out': 'inventory.delivered',
 };
 
 /// Bản nét của [tabIcons], cùng khoá.
@@ -91,6 +95,8 @@ const tabIconsLine = <String, IconData>{
   'inventory.counts': OmniLineIcons.clipboardText,
   'kho.stock': OmniLineIcons.package,
   'kho.counts': OmniLineIcons.clipboardText,
+  'kho.lots': OmniLineIcons.truck,
+  'kho.out': OmniLineIcons.checkCircle,
   // Công việc
   'plans.teams': OmniLineIcons.kanban,
   'plans.timeline': OmniLineIcons.chartBarHorizontal,

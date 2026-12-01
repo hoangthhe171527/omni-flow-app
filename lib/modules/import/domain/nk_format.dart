@@ -9,6 +9,12 @@ abstract final class NkFormat {
 
   static String number(num n) => _number.format(n.round());
 
+  /// Tỉ lệ ₫/¥ hai số lẻ (quyết định #20): `186,00`.
+  static String rate(num n) {
+    final p = n.toStringAsFixed(2).split('.');
+    return '${number(int.parse(p[0]))},${p[1]}';
+  }
+
   static DateTime? parse(String? ymd) => ymd == null
       ? null
       : DateTime.tryParse(ymd.length >= 10 ? ymd.substring(0, 10) : ymd);

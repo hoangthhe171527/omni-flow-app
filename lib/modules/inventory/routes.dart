@@ -47,4 +47,19 @@ abstract final class InventoryRoutes {
 
   static const khoCount = 'kho.count';
   static const khoCountPath = '/kho/counts/:countId';
+
+  // Lô hàng (Nhập khẩu trên app — câu 25): thay Hàng sắp về khi bật Kho mới.
+  static const khoLots = 'kho.lots';
+  static const khoLotsPath = '/kho/lots';
+
+  static const khoLot = 'kho.lot';
+  static const khoLotPath = '/kho/lots/:lotId';
+
+  /// Trang con của mục lục lô: `info` · `units` · `news` · `costs` · `presale`.
+  static const khoLotPart = 'kho.lot.part';
+  static const khoLotPartPath = '/kho/lots/:lotId/:part';
+
+  /// Hàng đã giao (phiếu xuất XK — web `/kho/out`).
+  static const khoOut = 'kho.out';
+  static const khoOutPath = '/kho/out';
 }

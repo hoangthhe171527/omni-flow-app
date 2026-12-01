@@ -9,6 +9,9 @@ import 'presentation/catalog_page.dart';
 import 'presentation/counts_page.dart';
 import 'presentation/delivered_page.dart';
 import 'presentation/kho_counts_page.dart';
+import 'presentation/kho_lot_page.dart';
+import 'presentation/kho_lots_page.dart';
+import 'presentation/kho_out_page.dart';
 import 'presentation/kho_stock_page.dart';
 import 'presentation/kho_unit_page.dart';
 import 'presentation/lot_detail_page.dart';
@@ -147,6 +150,35 @@ class InventoryModule extends OmniModule {
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, state) =>
           KhoCountPage(countId: state.pathParameters['countId']!),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoLotsPath,
+      name: InventoryRoutes.khoLots,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoLotsPage(),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoLotPath,
+      name: InventoryRoutes.khoLot,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) => KhoLotPage(lotId: state.pathParameters['lotId']!),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoLotPartPath,
+      name: InventoryRoutes.khoLotPart,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) => KhoLotPartPage(
+        lotId: state.pathParameters['lotId']!,
+        part: KhoLotPart.parse(state.pathParameters['part']),
+      ),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoOutPath,
+      name: InventoryRoutes.khoOut,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoOutPage(),
     ),
   ];
 

@@ -7,10 +7,12 @@ import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
+import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart';
 import '../domain/inventory_permissions.dart';
 import '../routes.dart';
+import 'kho_lots_page.dart';
 import 'widgets/create_lot_sheet.dart';
 import 'widgets/inventory_intro.dart';
 import 'widgets/inventory_ui.dart';
@@ -37,12 +39,17 @@ class _LotsPageState extends ConsumerState<LotsPage> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) maybeShowInventoryIntro(context, ref);
+      if (mounted && !ref.read(khoMoiOnProvider)) {
+        maybeShowInventoryIntro(context, ref);
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    // Công ty bật Kho mới: route Hàng sắp về cũ (menu cũ, link) mở Lô hàng
+    // `/kho/lots` (câu 25) — lô `/inventory/*` không còn là sổ thật.
+    if (ref.watch(khoMoiOnProvider)) return const KhoLotsPage();
     final perms = ref.watch(inventoryPermsProvider);
     final lots = ref.watch(lotsProvider);
     final bottom = OmniFabLayer.listBottom(context, hasFab: perms.write);
