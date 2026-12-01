@@ -1,0 +1,560 @@
+import 'package:flutter/foundation.dart';
+
+import '../../../core/utils/json.dart';
+
+/// Kho mới trên app (rà soát Kho/NK/Bán hàng 01/12/2026, câu 1): đọc `/kho/*`
+/// như web khi công ty bật cờ `kho_moi`. Hợp đồng: web
+/// `src/core/api/contracts/kho.ts`, API `modules/Kho` (`KhoPresenter`).
+///
+/// Trường tiền (`cost`, `avg_cost`, `value`) VẮNG khi người gọi thiếu
+/// `kho.cost` — nên đều nullable.
+
+/// Loại hàng (`GET /kho/meta` → `kinds`).
+@immutable
+class KhoKind {
+  const KhoKind({
+    required this.id,
+    required this.name,
+    this.parentId,
+    this.byQty = false,
+  });
+
+  factory KhoKind.fromJson(Map<String, dynamic> j) => KhoKind(
+    id: j.strOr('id', ''),
+    name: j.strOr('name', ''),
+    parentId: j.str('parent_id'),
+    byQty: j.str('tracking') == 'qty',
+  );
+
+  final String id;
+  final String name;
+  final String? parentId;
+
+  /// Hàng theo số lượng (Hàng mới), không theo từng cây.
+  final bool byQty;
+}
+
+/// Kho (`GET /kho/meta` → `warehouses`).
+@immutable
+class KhoWarehouse {
+  const KhoWarehouse({
+    required this.id,
+    required this.name,
+    this.isDefault = false,
+  });
+
+  factory KhoWarehouse.fromJson(Map<String, dynamic> j) => KhoWarehouse(
+    id: j.strOr('id', ''),
+    name: j.strOr('name', ''),
+    isDefault: j.flag('is_default'),
+  );
+
+  final String id;
+  final String name;
+  final bool isDefault;
+}
+
+/// `GET /kho/meta`: kho, loại hàng, quyền của người gọi.
+@immutable
+class KhoMeta {
+  const KhoMeta({
+    this.kinds = const [],
+    this.warehouses = const [],
+    this.multiWarehouse = false,
+    this.canCost = false,
+    this.canAdjust = false,
+    this.docTypes = const {},
+  });
+
+  factory KhoMeta.fromJson(Map<String, dynamic> j) {
+    final can = j.child('can');
+    return KhoMeta(
+      kinds: j.mapList('kinds').map(KhoKind.fromJson).toList(),
+      warehouses: j.mapList('warehouses').map(KhoWarehouse.fromJson).toList(),
+      multiWarehouse: j.flag('multi_warehouse'),
+      canCost: can.flag('cost'),
+      canAdjust: can.flag('adjust'),
+      docTypes: {
+        for (final t in j.mapList('doc_types'))
+          t.strOr('type', ''): t.strOr('label', t.strOr('type', '')),
+      }..remove(''),
+    );
+  }
+
+  /// Tên loại chứng từ (`NL` → "Nhập lẻ"…) cho thẻ kho.
+  final Map<String, String> docTypes;
+
+  final List<KhoKind> kinds;
+  final List<KhoWarehouse> warehouses;
+  final bool multiWarehouse;
+  final bool canCost;
+
+  /// Kiểm kê, điều chỉnh (`kho.adjust`).
+  final bool canAdjust;
+
+  String? kindName(String? id) =>
+      kinds.where((k) => k.id == id).firstOrNull?.name;
+
+  String? warehouseName(String? id) =>
+      warehouses.where((w) => w.id == id).firstOrNull?.name;
+}
+
+/// Tình trạng tân trang của cây (việc mới nhất bên Công việc) — nhãn khớp web
+/// `WorkBadge` / `kho.json work.*`.
+enum KhoWork {
+  none('Chưa tạo'),
+  todo('Chờ làm'),
+  doing('Đang làm'),
+  done('Sẵn sàng'),
+  issue('Lỗi');
+
+  const KhoWork(this.label);
+  final String label;
+
+  /// `work` của dòng Tồn kho (`{state, issue}`) hoặc của chi tiết cây.
+  static KhoWork of(Map<String, dynamic>? w) {
+    if (w == null || w.isEmpty) return none;
+    if (w['issue'] == true || (w['issue'] != null && w['issue'] is! bool)) {
+      return issue;
+    }
+    return switch (w.str('state')) {
+      'done' => done,
+      'doing' => doing,
+      _ => todo,
+    };
+  }
+}
+
+/// Trạng thái bán của cây (`sale`).
+enum KhoSale {
+  available('Còn bán'),
+  reserved('Đã giữ'),
+  delivered('Đã giao'),
+  writtenOff('Đã xuất huỷ');
+
+  const KhoSale(this.label);
+  final String label;
+
+  static KhoSale parse(Object? raw) => switch (raw) {
+    'reserved' => reserved,
+    'delivered' => delivered,
+    'written_off' => writtenOff,
+    _ => available,
+  };
+}
+
+/// Một cây đàn (`GET /kho/units`, `/kho/units/{id}`).
+@immutable
+class KhoUnit {
+  const KhoUnit({
+    required this.id,
+    this.serial = '',
+    this.kindId = '',
+    this.brand = '',
+    this.model = '',
+    this.color,
+    this.size,
+    this.pedal,
+    this.source = '',
+    this.lotId,
+    this.lotText,
+    this.receivedAt,
+    this.warehouseId,
+    this.sale = KhoSale.available,
+    this.retailOnly = false,
+    this.cost,
+    this.costFinal = true,
+    this.ws,
+    this.rt,
+    this.floor,
+    this.orderId,
+    this.customerId,
+    this.days,
+    this.returnedAt,
+    this.agedDays = 90,
+    this.work = KhoWork.none,
+  });
+
+  factory KhoUnit.fromJson(Map<String, dynamic> j) => KhoUnit(
+    id: j.strOr('id', ''),
+    serial: j.strOr('serial', ''),
+    kindId: j.strOr('kind_id', ''),
+    brand: j.strOr('brand', ''),
+    model: j.strOr('model', ''),
+    color: j.str('color'),
+    size: j.str('size'),
+    pedal: j.str('pedal'),
+    source: j.strOr('source', ''),
+    lotId: j.str('lot_id'),
+    lotText: j.str('lot_text'),
+    receivedAt: j.str('received_at'),
+    warehouseId: j.str('warehouse_id'),
+    sale: KhoSale.parse(j['sale']),
+    retailOnly: j.flag('retail_only'),
+    cost: j.dbl('cost'),
+    costFinal: j.flag('cost_final', fallback: true),
+    ws: j.dbl('ws'),
+    rt: j.dbl('rt'),
+    floor: j.dbl('floor'),
+    orderId: j.str('order_id'),
+    customerId: j.str('customer_id'),
+    days: j['days'] is num ? (j['days'] as num).toInt() : null,
+    returnedAt: j.str('returned_at'),
+    agedDays: j.intOr('aged_days', 90),
+    // Dòng danh sách: `work` là một việc; chi tiết cây: danh sách việc.
+    work: j['work'] is Map
+        ? KhoWork.of(j.child('work'))
+        : KhoWork.of(j.mapList('work').firstOrNull),
+  );
+
+  final String id;
+  final String serial;
+  final String kindId;
+  final String brand;
+  final String model;
+  final String? color;
+  final String? size;
+  final String? pedal;
+
+  /// `import` · `domestic` · `buyback` · `manual` · `return`.
+  final String source;
+  final String? lotId;
+
+  /// Mã lô / chứng từ nguồn để hiện (vd "EP 63", "NL-0004").
+  final String? lotText;
+  final String? receivedAt;
+  final String? warehouseId;
+  final KhoSale sale;
+  final bool retailOnly;
+  final double? cost;
+
+  /// Lô chưa chốt giá vốn: giá vốn là "tạm tính".
+  final bool costFinal;
+  final double? ws;
+  final double? rt;
+  final double? floor;
+  final String? orderId;
+  final String? customerId;
+
+  /// Ngày tồn (server tính; cây khách trả tính từ ngày trả — câu 2).
+  final int? days;
+  final String? returnedAt;
+
+  /// Ngưỡng tồn lâu hiệu lực của loại (riêng → loại cha → 90 — câu 5, 23).
+  final int agedDays;
+  final KhoWork work;
+
+  String get name => [brand, model].where((s) => s.isNotEmpty).join(' ');
+
+  bool get aged => days != null && days! > agedDays;
+
+  /// Cây khách trả: ngày tồn tính từ ngày trả.
+  bool get returned => returnedAt != null;
+}
+
+/// Một việc tân trang của cây (`GET /kho/units/{id}` → `work[]`).
+@immutable
+class KhoUnitTask {
+  const KhoUnitTask({
+    required this.taskId,
+    required this.title,
+    this.state = KhoWork.todo,
+    this.done = 0,
+    this.total = 0,
+    this.projectName,
+  });
+
+  factory KhoUnitTask.fromJson(Map<String, dynamic> j) => KhoUnitTask(
+    taskId: j.strOr('task_id', ''),
+    title: j.strOr('title', ''),
+    state: KhoWork.of(j),
+    done: j.intOr('done'),
+    total: j.intOr('total'),
+    projectName: j.str('project_name'),
+  );
+
+  final String taskId;
+  final String title;
+  final KhoWork state;
+  final int done;
+  final int total;
+  final String? projectName;
+}
+
+/// Một dòng thẻ kho (sổ chuyển động, `ledger[]`).
+@immutable
+class KhoLedgerRow {
+  const KhoLedgerRow({
+    required this.id,
+    this.date = '',
+    this.docCode = '',
+    this.docType = '',
+    this.qtyIn = 0,
+    this.qtyOut = 0,
+    this.warehouseId,
+    this.reversal = false,
+  });
+
+  factory KhoLedgerRow.fromJson(Map<String, dynamic> j) => KhoLedgerRow(
+    id: j.strOr('id', ''),
+    date: j.strOr('date', ''),
+    docCode: j.strOr('doc_code', ''),
+    docType: j.strOr('doc_type', ''),
+    qtyIn: j.intOr('qty_in'),
+    qtyOut: j.intOr('qty_out'),
+    warehouseId: j.str('warehouse_id'),
+    reversal: j.str('reversal_of') != null,
+  );
+
+  final String id;
+  final String date;
+  final String docCode;
+  final String docType;
+  final int qtyIn;
+  final int qtyOut;
+  final String? warehouseId;
+
+  /// Dòng đảo (huỷ phiếu).
+  final bool reversal;
+
+  int get delta => qtyIn - qtyOut;
+}
+
+/// Chi tiết cây: cây + thẻ kho + việc tân trang.
+@immutable
+class KhoUnitDetail {
+  const KhoUnitDetail({
+    required this.unit,
+    this.ledger = const [],
+    this.tasks = const [],
+  });
+
+  factory KhoUnitDetail.fromJson(Map<String, dynamic> j) => KhoUnitDetail(
+    unit: KhoUnit.fromJson(j),
+    ledger: j.mapList('ledger').map(KhoLedgerRow.fromJson).toList(),
+    tasks: j.mapList('work').map(KhoUnitTask.fromJson).toList(),
+  );
+
+  final KhoUnit unit;
+  final List<KhoLedgerRow> ledger;
+  final List<KhoUnitTask> tasks;
+}
+
+/// Phân đoạn Tồn kho app (artifact `kho.html` › App › Tồn kho).
+enum KhoStockTab {
+  available('available', 'Còn bán'),
+  reserved('reserved', 'Đã giữ'),
+  items('items', 'Hàng mới');
+
+  const KhoStockTab(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// `GET /kho/units/summary`: số trên phân đoạn + ô tổng.
+@immutable
+class KhoUnitSummary {
+  const KhoUnitSummary({
+    this.available = 0,
+    this.reserved = 0,
+    this.aged = 0,
+    this.costAvailable,
+    this.costReserved,
+    this.itemModels = 0,
+    this.itemQty = 0,
+    this.itemHeld = 0,
+    this.itemAvailable = 0,
+    this.itemValue,
+  });
+
+  factory KhoUnitSummary.fromJson(Map<String, dynamic> j) {
+    final tabs = j.child('tabs');
+    final cost = j['cost'] is Map ? j.child('cost') : null;
+    final items = j.child('items');
+    return KhoUnitSummary(
+      available: tabs.intOr('available'),
+      reserved: tabs.intOr('reserved'),
+      aged: tabs.intOr('aged'),
+      costAvailable: cost?.dbl('available'),
+      costReserved: cost?.dbl('reserved'),
+      itemModels: items.intOr('models'),
+      itemQty: items.intOr('qty'),
+      itemHeld: items.intOr('held'),
+      itemAvailable: items.intOr('available'),
+      itemValue: items.dbl('value'),
+    );
+  }
+
+  final int available;
+  final int reserved;
+
+  /// Cây còn trong kho quá ngưỡng tồn lâu của loại.
+  final int aged;
+
+  /// Vốn — null khi thiếu `kho.cost`.
+  final double? costAvailable;
+  final double? costReserved;
+  final int itemModels;
+  final int itemQty;
+  final int itemHeld;
+  final int itemAvailable;
+  final double? itemValue;
+}
+
+/// Một mã Hàng mới (`GET /kho/items`).
+@immutable
+class KhoItem {
+  const KhoItem({
+    required this.id,
+    this.code = '',
+    this.kindId = '',
+    this.brand = '',
+    this.model = '',
+    this.color = '',
+    this.ws,
+    this.rt,
+    this.qty = 0,
+    this.held = 0,
+    this.available = 0,
+    this.incoming = 0,
+    this.value,
+  });
+
+  factory KhoItem.fromJson(Map<String, dynamic> j) => KhoItem(
+    id: j.strOr('id', ''),
+    code: j.strOr('code', ''),
+    kindId: j.strOr('kind_id', ''),
+    brand: j.strOr('brand', ''),
+    model: j.strOr('model', ''),
+    color: j.strOr('color', ''),
+    ws: j.dbl('ws'),
+    rt: j.dbl('rt'),
+    qty: j.intOr('qty'),
+    held: j.intOr('held'),
+    available: j.intOr('available'),
+    incoming: j.intOr('incoming'),
+    value: j.dbl('value'),
+  );
+
+  final String id;
+  final String code;
+  final String kindId;
+  final String brand;
+  final String model;
+  final String color;
+  final double? ws;
+  final double? rt;
+  final int qty;
+
+  /// Đã giữ cho đơn (câu 3: giữ ngay khi tạo đơn).
+  final int held;
+
+  /// Còn bán = tồn − đã giữ.
+  final int available;
+  final int incoming;
+  final double? value;
+
+  /// Tên dòng: model (artifact "Ghế piano BC-1", "YAMAHA P-145").
+  String get name => model.isNotEmpty ? model : code;
+
+  bool get soldOut => available <= 0;
+}
+
+/// Kết quả từng cây trong phiếu kiểm (`lines[].r`).
+enum KhoCountMark { pending, seen, missing }
+
+/// Một cây trong phiếu kiểm kê.
+@immutable
+class KhoCountLine {
+  const KhoCountLine({
+    required this.unitId,
+    this.name = '',
+    this.serial = '',
+    this.mark = KhoCountMark.pending,
+  });
+
+  factory KhoCountLine.fromJson(Map<String, dynamic> j) => KhoCountLine(
+    unitId: j.strOr('unit_id', ''),
+    name: j.strOr('name', ''),
+    serial: j.strOr('serial', ''),
+    mark: switch (j['r']) {
+      'ok' => KhoCountMark.seen,
+      'miss' => KhoCountMark.missing,
+      _ => KhoCountMark.pending,
+    },
+  );
+
+  final String unitId;
+  final String name;
+  final String serial;
+  final KhoCountMark mark;
+}
+
+/// Một mã hàng mới trong phiếu kiểm: số theo sổ ([book]) và số đếm ([counted]).
+@immutable
+class KhoCountQty {
+  const KhoCountQty({
+    required this.itemId,
+    this.name = '',
+    this.book = 0,
+    this.counted,
+  });
+
+  factory KhoCountQty.fromJson(Map<String, dynamic> j) => KhoCountQty(
+    itemId: j.strOr('item_id', ''),
+    name: j.strOr('name', ''),
+    book: j.intOr('sys'),
+    counted: j['cnt'] is num ? (j['cnt'] as num).toInt() : null,
+  );
+
+  final String itemId;
+  final String name;
+  final int book;
+  final int? counted;
+
+  int? get diff => counted == null ? null : counted! - book;
+}
+
+/// Phiếu kiểm kê `KK` (`/kho/docs?type=KK`, `/kho/counts/*`).
+@immutable
+class KhoCount {
+  const KhoCount({
+    required this.id,
+    this.code = '',
+    this.date = '',
+    this.status = '',
+    this.warehouseId,
+    this.lines = const [],
+    this.qtyLines = const [],
+  });
+
+  factory KhoCount.fromJson(Map<String, dynamic> j) => KhoCount(
+    id: j.strOr('id', ''),
+    code: j.strOr('code', ''),
+    date: j.strOr('date', ''),
+    status: j.strOr('status', ''),
+    warehouseId: j.str('warehouse_id'),
+    lines: j.mapList('lines').map(KhoCountLine.fromJson).toList(),
+    qtyLines: j.mapList('qty_lines').map(KhoCountQty.fromJson).toList(),
+  );
+
+  final String id;
+  final String code;
+  final String date;
+
+  /// `counting` (đang kiểm) · `posted` (đã hoàn tất) · `cancelled`.
+  final String status;
+  final String? warehouseId;
+  final List<KhoCountLine> lines;
+  final List<KhoCountQty> qtyLines;
+
+  bool get counting => status == 'counting';
+
+  int count(KhoCountMark m) => lines.where((l) => l.mark == m).length;
+}
+
+/// `POST /kho/counts/{id}/scan`.
+enum KhoScanResult { found, notInList, unknown }
+
+/// Kết quả quét: tên cây (khi thấy) và kho đang giữ cây (khi không thuộc phiếu).
+typedef KhoScan = ({KhoScanResult result, String? name, String? warehouseId});

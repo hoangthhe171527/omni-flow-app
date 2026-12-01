@@ -32,4 +32,19 @@ abstract final class InventoryRoutes {
 
   static const delivered = 'inventory.delivered';
   static const deliveredPath = '/inventory/delivered';
+
+  // Kho mới (`/kho/*`, cờ `kho_moi` — rà soát Kho/NK/Bán hàng 01/12/2026).
+  // Khung ứng dụng thay Tồn kho / Đang giữ / Kiểm kê cũ bằng các màn này khi
+  // công ty bật Kho mới (`app_shell_layout.dart` `khoMoiItemSwap`).
+  static const khoStock = 'kho.stock';
+  static const khoStockPath = '/kho/stock';
+
+  static const khoUnit = 'kho.unit';
+  static const khoUnitPath = '/kho/units/:unitId';
+
+  static const khoCounts = 'kho.counts';
+  static const khoCountsPath = '/kho/counts';
+
+  static const khoCount = 'kho.count';
+  static const khoCountPath = '/kho/counts/:countId';
 }

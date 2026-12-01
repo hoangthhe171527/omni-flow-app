@@ -28,7 +28,13 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   Future<void> _create() async {
     final units = await pickOrderUnits(context);
     if (units == null || units.isEmpty || !mounted) return;
-    final ok = await openSellSheet(context, units: units, title: 'Tạo đơn');
+    final ok = await openSellSheet(
+      context,
+      units: units,
+      title: 'Tạo đơn',
+      // Kho mới: tạo đơn qua `/orders/from-units` như web, không giữ hàng rời.
+      khoMoi: ref.read(khoMoiOnProvider),
+    );
     if (ok) bumpOrders(ref);
   }
 

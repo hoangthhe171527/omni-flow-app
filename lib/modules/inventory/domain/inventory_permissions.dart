@@ -64,6 +64,11 @@ abstract final class InventoryPermissions {
 
 /// Quyền Kho của người đang đăng nhập — cùng cách tính với web
 /// (`useInventoryPerms`). Thiếu capability → mọi quyền false.
+/// Quyền đọc Kho mới (`/kho/*`) — route của các màn Kho mới đòi quyền này.
+abstract final class KhoMoiReadAccess {
+  static const read = 'kho.read';
+}
+
 @immutable
 class InventoryPerms {
   const InventoryPerms({

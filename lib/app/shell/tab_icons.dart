@@ -31,6 +31,9 @@ const tabIcons = <String, IconData>{
   'inventory.catalog': OmniFillIcons.shapes,
   'inventory.delivered': OmniFillIcons.checkCircle,
   'inventory.counts': OmniFillIcons.clipboardText,
+  // Kho mới (cờ `kho_moi`): thay màn cũ tại chỗ — xem [tabIconAliases].
+  'kho.stock': OmniFillIcons.package,
+  'kho.counts': OmniFillIcons.clipboardText,
   // Công việc
   'plans.teams': OmniFillIcons.kanban,
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
@@ -58,6 +61,13 @@ const tabIcons = <String, IconData>{
   'kpi.my': OmniFillIcons.target,
 };
 
+/// Màn Kho mới thay màn Kho cũ ở CÙNG chỗ trên thanh khi công ty bật
+/// `kho_moi` (không bao giờ cùng lên một thanh) nên dùng lại icon của màn cũ.
+const tabIconAliases = <String, String>{
+  'kho.stock': 'inventory.stock',
+  'kho.counts': 'inventory.counts',
+};
+
 /// Bản nét của [tabIcons], cùng khoá.
 const tabIconsLine = <String, IconData>{
   // Bàn làm việc
@@ -79,6 +89,8 @@ const tabIconsLine = <String, IconData>{
   'inventory.catalog': OmniLineIcons.shapes,
   'inventory.delivered': OmniLineIcons.checkCircle,
   'inventory.counts': OmniLineIcons.clipboardText,
+  'kho.stock': OmniLineIcons.package,
+  'kho.counts': OmniLineIcons.clipboardText,
   // Công việc
   'plans.teams': OmniLineIcons.kanban,
   'plans.timeline': OmniLineIcons.chartBarHorizontal,
