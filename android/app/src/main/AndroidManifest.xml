@@ -6,8 +6,16 @@
          as DioExceptionType.connectionError, which the app reports as
          "Không có kết nối mạng." Login was simply the first request to hit it. -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Hộp thư: ghi âm tin nhắn thoại (gói record; xin quyền lúc chạy). -->
+    <!-- Hộp thư: ghi âm tin nhắn thoại (gói record; xin quyền lúc chạy).
+         Nhắn tin: gọi thoại 1-1 (flutter_webrtc) — hỏi lúc bấm gọi / nhận. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- Gọi thoại: chuyển loa trong / loa ngoài / tai nghe (AudioManager). -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <!-- Gọi thoại qua tai nghe Bluetooth: Android 12+ cần BLUETOOTH_CONNECT
+         (hỏi lúc chạy, thiếu thì âm vẫn ra loa trong); 11 trở xuống BLUETOOTH. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Required on Android 9 and older; Android 10+ uses MediaStore. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/realtime/realtime_client.dart';
 import '../../../security/session/session_controller.dart';
+import '../domain/chat_call.dart';
+import '../domain/call_ports.dart';
 
 /// Một sự kiện Nhắn tin đã bỏ tiền tố `chat.`: `message.created`,
 /// `message.updated`, `room.updated`, `read.updated`, `room.bumped`,
@@ -149,6 +151,26 @@ class ChatRealtimeHub {
   bool whisper(String roomId, String event, Map<String, dynamic> data) =>
       _client?.whisper('chat.room.$roomId', event, data) ?? false;
 
+  /// Trạng thái cuộc gọi (`chat.call.updated` trên `user.{id}`, hợp đồng gọi
+  /// thoại §Sự kiện realtime).
+  Stream<ChatCall> get calls => events
+      .where((e) => e.name == 'call.updated')
+      .map((e) => ChatCall.tryParse(e.data['call']))
+      .where((c) => c != null)
+      .cast<ChatCall>();
+
+  /// Socket nối lại: cuộc gọi đọc lại `/chat/calls/active`.
+  Stream<void> get reconnects =>
+      events.where((e) => e.name == ChatEvent.reconnected);
+
+  /// Kênh báo hiệu WebRTC của một cuộc (`private-chat.call.{id}`, whisper
+  /// `offer/answer/ice/restart`). Whisper gửi khi kênh chưa ký xong được giữ
+  /// lại và gửi lại theo nhịp ngắn (ICE chỉ đi một lần).
+  CallSignal joinCall(
+    String callId,
+    void Function(String name, Map<String, dynamic> data) onSignal,
+  ) => _CallChannel(_client, callId, onSignal);
+
   void dispose() {
     _disposed = true;
     _poll?.cancel();
@@ -168,3 +190,64 @@ final chatRealtimeHubProvider = Provider<ChatRealtimeHub>((ref) {
   ref.onDispose(hub.dispose);
   return hub;
 });
+
+class _CallChannel implements CallSignal {
+  _CallChannel(this._client, String callId, this._onSignal)
+    : _name = 'chat.call.$callId' {
+    _off = _client?.subscribePrivate(_name, (e) {
+      if (!e.event.startsWith('client-')) return;
+      _onSignal(e.event.substring(7), e.data);
+    });
+  }
+
+  static const _retry = Duration(milliseconds: 250);
+
+  /// Quá lâu chưa ký được kênh (mất mạng): bỏ hàng đợi — offer tự gửi lại,
+  /// cuộc tự kết thúc sau 15 s kết nối lại.
+  static const _maxTries = 40;
+
+  final RealtimeClient? _client;
+  final String _name;
+  final void Function(String name, Map<String, dynamic> data) _onSignal;
+  void Function()? _off;
+  final _queue = <(String, Map<String, dynamic>)>[];
+  Timer? _timer;
+  int _tries = 0;
+  bool _left = false;
+
+  @override
+  void send(String name, Map<String, dynamic> data) {
+    if (_left) return;
+    _queue.add((name, data));
+    _flush();
+  }
+
+  void _flush() {
+    final c = _client;
+    if (_left || c == null) return;
+    while (_queue.isNotEmpty) {
+      final (name, data) = _queue.first;
+      if (!c.whisper(_name, name, data)) break;
+      _queue.removeAt(0);
+    }
+    if (_queue.isEmpty) {
+      _tries = 0;
+      return;
+    }
+    if (_timer?.isActive ?? false) return;
+    if (++_tries > _maxTries) {
+      _queue.clear();
+      _tries = 0;
+      return;
+    }
+    _timer = Timer(_retry, _flush);
+  }
+
+  @override
+  void leave() {
+    _left = true;
+    _timer?.cancel();
+    _queue.clear();
+    _off?.call();
+  }
+}
