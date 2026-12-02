@@ -7,6 +7,7 @@ import '../core/network/dio_provider.dart';
 import '../core/realtime/realtime_client.dart';
 import '../core/storage/storage_keys.dart';
 import '../core/storage/token_store.dart';
+import '../modules/chat/application/call/call_providers.dart';
 import '../modules/hr/data/punch_sensors.dart';
 import 'demo_backend.dart';
 import 'demo_seed.dart';
@@ -33,6 +34,7 @@ DemoRoutes buildDemoRoutes() {
   registerKpiDemo(routes);
   registerImportDemo(routes);
   registerChatDemo(routes);
+  registerChatCallDemo(routes);
   // work trước crm: `/system-options/task-labels` (work) phải khớp trước
   // `/system-options/{id}` (crm).
   registerWorkDemo(routes);
@@ -59,6 +61,11 @@ Future<List<Override>> demoOverrides(SharedPreferences preferences) async {
     realtimeConfigProvider.overrideWithValue(const RealtimeConfig.disabled()),
     // Web không có WiFi/GPS: demo giả như đang bắt WiFi xưởng.
     punchSensorsProvider.overrideWithValue(const DemoPunchSensors()),
+    // Gọi thoại: máy chủ, micro, WebRTC, báo hiệu đều giả (không socket).
+    chatCallAudioProvider.overrideWithValue(const DemoCallAudio()),
+    chatCallSignalProvider.overrideWithValue(demoCallSignal),
+    chatCallRemoteProvider.overrideWith((_) => demoCallEvents.stream),
+    chatCallRingerProvider.overrideWithValue(const DemoCallRinger()),
   ];
 }
 

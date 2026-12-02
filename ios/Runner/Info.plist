@@ -48,7 +48,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Viomni dùng vị trí để xác nhận bạn chấm công tại xưởng.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Viomni cần micro để ghi âm tin nhắn thoại gửi cho khách.</string>
+	<string>Viomni cần micro để gọi thoại với đồng nghiệp và ghi âm tin nhắn thoại gửi cho khách.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Chọn ảnh từ thư viện để gửi cho khách trong hộp thư.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
@@ -76,6 +76,7 @@
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>remote-notification</string>
 	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>

@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../../core/utils/formatters.dart';
+import 'call_log.dart';
 import 'chat_models.dart';
 
 /// Chữ của Nhắn tin — một chỗ, để dòng danh sách, đầu màn và bong bóng nói
@@ -25,6 +26,11 @@ abstract final class ChatFormat {
   static String preview(ChatRoom room, String? myId) {
     final last = room.lastMessage;
     if (last == null) return '';
+    // Nhật ký cuộc gọi: chữ theo vai, không "Bạn:" (người gọi "Không trả
+    // lời", người nhận "Cuộc gọi nhỡ").
+    if (last.kind == 'call' && !last.recalled) {
+      return callLogView(last.call, myId).preview;
+    }
     final text = last.recalled ? 'Tin nhắn đã được thu hồi' : last.preview;
     if (last.kind == 'system') return text;
     if (myId != null && last.senderId == myId) return 'Bạn: $text';
@@ -62,7 +68,10 @@ abstract final class ChatFormat {
   static ChatMessage? statusMessage(List<ChatMessage> messages, String myId) {
     for (var i = messages.length - 1; i >= 0; i--) {
       final m = messages[i];
-      if (m.isSystem || m.recalled || m.sendState == ChatSendState.failed) {
+      if (m.isSystem ||
+          m.isCall ||
+          m.recalled ||
+          m.sendState == ChatSendState.failed) {
         continue;
       }
       return m.senderId == myId ? m : null;
@@ -90,6 +99,7 @@ abstract final class ChatFormat {
   static String messagePreview(ChatMessage m) {
     if (m.recalled) return 'Tin nhắn đã được thu hồi';
     if (m.kind == 'sticker' || m.sticker != null) return 'Nhãn dán';
+    if (m.isCall) return 'Cuộc gọi thoại';
     if (m.body.isNotEmpty) return m.body;
     final media = m.attachments.where((a) => a.isMedia).length;
     if (media > 1) return 'Album · $media ảnh';

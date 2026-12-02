@@ -121,6 +121,9 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
   /// push; giữ socket sống chỉ tốn pin và dữ liệu.
   void _onLongBackground() {
     if (!ref.read(sessionProvider).isAuthenticated) return;
+    // Đang gọi thoại (khoá màn khi đang nói): socket còn chở báo hiệu
+    // WebRTC + trạng thái cuộc gọi — không tạm ngắt.
+    if (ref.read(chatCallInProgressProvider)) return;
     unawaited(ref.read(realtimeClientProvider).pause());
   }
 
@@ -224,7 +227,11 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
                   child: RecentSearchScope(
                     store: ref.watch(_recentSearchStoreProvider),
                     child: LaunchSplash(
-                      child: child ?? const SizedBox.shrink(),
+                      // Gọi thoại: màn gọi + thanh xanh "Chạm để quay lại"
+                      // nằm trên router — đổi màn không ngắt cuộc gọi.
+                      child: ChatCallHost(
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),

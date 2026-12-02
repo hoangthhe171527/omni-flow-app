@@ -1,5 +1,6 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
+import 'chat_call.dart';
 
 /// Khoá kỹ thuật của **Nhắn tin** (chat nội bộ, docs/chat-noi-bo/01-api.md).
 abstract final class ChatPermissions {
@@ -120,6 +121,7 @@ class ChatLastMessage {
     required this.preview,
     required this.recalled,
     this.at,
+    this.call,
   });
 
   factory ChatLastMessage.fromJson(Map<String, dynamic> json) =>
@@ -131,6 +133,7 @@ class ChatLastMessage {
         preview: json.strOr('preview', ''),
         recalled: json.flag('recalled'),
         at: DateUtilsX.parse(json['at']),
+        call: ChatCallLog.fromJson(json['call']),
       );
 
   final String id;
@@ -140,6 +143,10 @@ class ChatLastMessage {
   final String preview;
   final bool recalled;
   final DateTime? at;
+
+  /// Tin cuối là nhật ký cuộc gọi (`kind=call`, Bổ sung 1 của hợp đồng gọi
+  /// thoại): client tự soạn chữ xem trước theo vai.
+  final ChatCallLog? call;
 }
 
 class ChatMember {
@@ -528,6 +535,7 @@ class ChatMessage {
     this.sendState = ChatSendState.sent,
     this.sendError,
     this.snippet,
+    this.call,
   });
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -563,6 +571,7 @@ class ChatMessage {
       editedAt: DateUtilsX.parse(json['edited_at']),
       recalled: json.flag('recalled'),
       snippet: json.str('snippet'),
+      call: ChatCallLog.fromJson(json['call']),
     );
   }
 
@@ -573,7 +582,7 @@ class ChatMessage {
   final String senderName;
   final String? senderAvatar;
 
-  /// `text` | `file` | `sticker` | `system`.
+  /// `text` | `file` | `sticker` | `system` | `call`.
   final String kind;
   final String body;
   final List<ChatAttachment> attachments;
@@ -602,6 +611,13 @@ class ChatMessage {
   final String? snippet;
 
   bool get isSystem => kind == 'system';
+
+  /// Nhật ký cuộc gọi thoại (`kind=call`, `call: {id, status, duration_s,
+  /// caller_id, end_reason}`) — vẽ thành dòng nhật ký, không bong bóng.
+  bool get isCall => kind == 'call';
+
+  /// `call` của tin nhật ký cuộc gọi; null với tin khác.
+  final ChatCallLog? call;
 
   /// Tin nhãn dán còn hiện ảnh (chưa thu hồi).
   bool get isSticker => sticker != null && !recalled;
@@ -665,6 +681,7 @@ class ChatMessage {
     recalled: recalled,
     sendState: sendState ?? this.sendState,
     sendError: sendError,
+    call: call,
   );
 }
 
