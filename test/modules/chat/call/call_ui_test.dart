@@ -109,6 +109,7 @@ void main() {
         chatCallRingerProvider.overrideWithValue(FakeRinger()),
         chatCallDeviceIdProvider.overrideWithValue(myDevice),
         chatCallRemoteProvider.overrideWithValue(remote.stream),
+        chatSystemCallUiProvider.overrideWithValue(const NoSystemCallUi()),
       ],
     );
     containers.add(container);

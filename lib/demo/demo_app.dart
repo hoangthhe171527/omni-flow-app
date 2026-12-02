@@ -8,6 +8,7 @@ import '../core/realtime/realtime_client.dart';
 import '../core/storage/storage_keys.dart';
 import '../core/storage/token_store.dart';
 import '../modules/chat/application/call/call_providers.dart';
+import '../modules/chat/domain/call_ports.dart';
 import '../modules/hr/data/punch_sensors.dart';
 import 'demo_backend.dart';
 import 'demo_seed.dart';
@@ -66,6 +67,8 @@ Future<List<Override>> demoOverrides(SharedPreferences preferences) async {
     chatCallSignalProvider.overrideWithValue(demoCallSignal),
     chatCallRemoteProvider.overrideWith((_) => demoCallEvents.stream),
     chatCallRingerProvider.overrideWithValue(const DemoCallRinger()),
+    // Web / demo không có màn gọi hệ thống (CallKit).
+    chatSystemCallUiProvider.overrideWithValue(const NoSystemCallUi()),
   ];
 }
 

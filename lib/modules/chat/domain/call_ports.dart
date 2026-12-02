@@ -3,7 +3,7 @@
 /// gọi plugin thật. Bản thật: `data/webrtc_call_audio.dart`.
 ///
 /// Đợt 3 (đổ chuông khi app tắt: PushKit/CallKit, FCM ưu tiên cao +
-/// full-screen intent) nối vào [CallIncomingBridge]; Đợt 2 không làm.
+/// full-screen intent): [SystemCallUi] + [CallIncomingBridge].
 library;
 
 import 'chat_call.dart';
@@ -81,22 +81,151 @@ abstract interface class CallRinger {
   void stop();
 }
 
-/// Chỗ nối Đợt 3: cuộc gọi đến khi app tắt / khoá màn (CallKit, Android
-/// full-screen intent). Đợt 2 dùng [NoCallIncomingBridge].
+/// Màn hệ thống (CallKit iOS / màn toàn màn hình Android) cho cuộc đến khi app
+/// ở nền, khoá màn hoặc đã tắt — gọi thoại Đợt 3. Bộ điều phối
+/// (`SystemCallCoordinator`) cài interface này; [ChatCallController] chỉ báo
+/// cho nó biết cuộc đang ở đâu.
 abstract interface class CallIncomingBridge {
-  /// Một cuộc đến đã hiện ở màn trong app: hệ thống tự vẽ thì đóng lại.
-  void shownInApp(ChatCall call);
+  /// Cuộc đến vừa hiện ở màn trong app. `true` = màn hệ thống đang đổ chuông
+  /// đúng cuộc này (chuông hệ thống, tôn trọng Im lặng / Không làm phiền) →
+  /// controller KHÔNG phát "ting" trong app — một cuộc, một tiếng chuông.
+  bool shownInApp(ChatCall call);
 
-  /// Cuộc đã kết thúc / được nhận ở đâu đó: dọn màn hệ thống (nếu có).
+  /// Cuộc rời pha đổ chuông trên máy này (nhận / từ chối trong app, máy khác
+  /// đã nhận): tắt màn đổ chuông hệ thống nếu còn. Cuộc đã Nhận TỪ màn hệ
+  /// thống thì giữ (CallKit giữ phiên âm thanh) tới [ended].
   void dismiss(String callId);
+
+  /// Âm thanh đã thông (WebRTC `connected`): CallKit bắt đầu đếm giờ.
+  void connected(String callId);
+
+  /// Cuộc kết thúc (mọi kết cục): đóng mọi thứ hệ thống còn giữ.
+  void ended(String callId);
 }
 
 class NoCallIncomingBridge implements CallIncomingBridge {
   const NoCallIncomingBridge();
 
   @override
-  void shownInApp(ChatCall call) {}
+  bool shownInApp(ChatCall call) => false;
 
   @override
   void dismiss(String callId) {}
+
+  @override
+  void connected(String callId) {}
+
+  @override
+  void ended(String callId) {}
+}
+
+/// Cuộc đến để màn hệ thống vẽ. [id] = id cuộc (UUID v7 — CallKit đòi UUID).
+class SystemIncomingCall {
+  const SystemIncomingCall({
+    required this.id,
+    required this.callerName,
+    required this.ringFor,
+    this.roomId = '',
+    this.callerId = '',
+    this.callerAvatar,
+    this.tenantId = '',
+  });
+
+  final String id;
+  final String callerName;
+  final String? callerAvatar;
+  final String roomId;
+  final String callerId;
+  final String tenantId;
+
+  /// Còn đổ chuông bao lâu (tới `expires_at` của máy chủ).
+  final Duration ringFor;
+}
+
+/// Sự kiện từ màn hệ thống. [callId] = id cuộc.
+sealed class SystemCallEvent {
+  const SystemCallEvent(this.callId);
+  final String callId;
+}
+
+/// Màn hệ thống vừa hiện cuộc đến (iOS: ngay khi PushKit báo CallKit).
+class SystemCallShown extends SystemCallEvent {
+  const SystemCallShown(super.callId);
+}
+
+class SystemCallAccepted extends SystemCallEvent {
+  const SystemCallAccepted(super.callId);
+}
+
+class SystemCallDeclined extends SystemCallEvent {
+  const SystemCallDeclined(super.callId);
+}
+
+/// Bấm kết thúc trên màn hệ thống (cuộc đang nói).
+class SystemCallEnded extends SystemCallEvent {
+  const SystemCallEnded(super.callId);
+}
+
+class SystemCallTimedOut extends SystemCallEvent {
+  const SystemCallTimedOut(super.callId);
+}
+
+class SystemCallMuted extends SystemCallEvent {
+  const SystemCallMuted(super.callId, this.muted);
+  final bool muted;
+}
+
+/// iOS: token PushKit VoIP đổi → đăng ký lại push.
+class SystemVoipTokenChanged extends SystemCallEvent {
+  const SystemVoipTokenChanged() : super('');
+}
+
+/// Một cuộc màn hệ thống đang giữ (đọc lúc mở app — bấm Nhận có thể xảy ra
+/// TRƯỚC khi Flutter sẵn sàng nghe sự kiện).
+class SystemActiveCall {
+  const SystemActiveCall(this.callId, {this.accepted = false});
+  final String callId;
+  final bool accepted;
+}
+
+/// Bọc plugin màn gọi hệ thống (`flutter_callkit_incoming`). Bản thật:
+/// `data/callkit_system_call_ui.dart`; bài kiểm dùng bản giả.
+abstract interface class SystemCallUi {
+  Stream<SystemCallEvent> get events;
+
+  Future<void> showIncoming(SystemIncomingCall call);
+
+  /// Đóng màn / kết thúc cuộc ở phía hệ thống. Plugin có thể bắn lại
+  /// [SystemCallDeclined] / [SystemCallEnded] cho chính lệnh này.
+  Future<void> end(String callId);
+
+  Future<void> connected(String callId);
+
+  Future<List<SystemActiveCall>> activeCalls();
+
+  /// iOS: token PushKit VoIP (hex). Android / chưa có: null hoặc rỗng.
+  Future<String?> voipToken();
+}
+
+/// Không có màn hệ thống (web, bản demo, bài kiểm).
+class NoSystemCallUi implements SystemCallUi {
+  const NoSystemCallUi();
+
+  @override
+  Stream<SystemCallEvent> get events => const Stream.empty();
+
+  @override
+  Future<void> showIncoming(SystemIncomingCall call) async {}
+
+  @override
+  Future<void> end(String callId) async {}
+
+  @override
+  Future<void> connected(String callId) async {}
+
+  @override
+  Future<List<SystemActiveCall>> activeCalls() async => const [];
+
+  @override
+  Future<String?> voipToken() async => null;
 }

@@ -84,6 +84,10 @@ dependencies:
   # Nhắn tin: gọi thoại 1-1 (WebRTC, âm thanh P2P / TURN). Ghim cứng: plugin
   # đụng micro + phiên âm thanh của máy, lên bản phải thử hai máy thật.
   flutter_webrtc: 1.6.3
+  # Gọi thoại Đợt 3: đổ chuông khi app tắt / khoá màn (iOS CallKit + PushKit,
+  # Android full-screen intent + ConnectionService). Ghim cứng: plugin đụng
+  # phiên âm thanh + màn hệ thống, lên bản phải thử hai máy thật.
+  flutter_callkit_incoming: 3.1.6
   lucide_icons_flutter: ^4.0.3
   # Dán ảnh vào ô soạn (Nhắn tin, Hộp thư): đọc ảnh trong bộ nhớ tạm. Android
   # cần <provider> FileProvider trong AndroidManifest (xem chú thích ở đó).
