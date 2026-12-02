@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/utils/save_image_to_gallery.dart';
 import '../platform/omni_motion_scope.dart';
+import '../theme/omni_theme.dart';
 import '../tokens/tokens.dart';
 import 'omni_feedback.dart';
 import 'omni_glass.dart';
@@ -137,8 +138,16 @@ class _OmniImageViewerState extends State<OmniImageViewer> {
     }
   }
 
+  /// Trình xem là màn TỐI cố định (nền đen): mọi nút trên thanh trên / dưới
+  /// dùng theme Tối — ✕, bộ đếm, Lưu, "Đi tới tin nhắn" luôn chữ trắng trên
+  /// kính tối, kể cả khi app đang ở chế độ Sáng.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Theme(
+    data: OmniTheme.dark(Theme.of(context).platform),
+    child: Builder(builder: _body),
+  );
+
+  Widget _body(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final image = widget.images[_index];
     final count = widget.images.length;
