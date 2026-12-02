@@ -235,7 +235,9 @@ class KhoAgeBar extends StatelessWidget {
               height: 8,
               child: total == 0
                   ? ColoredBox(color: OmniColors.trackOf(context))
+                  // Kéo giãn: ô màu không con chỉ có kích thước khi bị ép.
                   : Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         for (final (i, n) in bars.indexed)
                           if (n > 0)

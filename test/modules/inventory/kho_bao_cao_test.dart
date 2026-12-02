@@ -169,6 +169,14 @@ void main() {
       expect(find.text('265.500.000 ₫'), findsOneWidget);
       expect(find.text('4 cây'), findsOneWidget);
       expect(find.text('trên 180 · 1'), findsOneWidget);
+      // Bốn đoạn thanh tuổi thấy được (cao 8, rộng theo số cây).
+      final segs = find.descendant(
+        of: find.byType(KhoAgeBar),
+        matching: find.byType(ColoredBox),
+      );
+      expect(segs, findsNWidgets(4));
+      expect(t.getSize(segs.first).height, 8);
+      expect(t.getSize(segs.at(1)).width, greaterThan(t.getSize(segs.first).width));
       expect(find.text('PIANO UPRIGHT CŨ · QUÁ 90 NGÀY'), findsOneWidget);
       expect(find.text('PIANO GRAND CŨ · QUÁ 180 NGÀY'), findsOneWidget);
       expect(
