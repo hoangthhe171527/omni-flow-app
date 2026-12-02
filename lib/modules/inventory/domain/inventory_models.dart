@@ -711,11 +711,18 @@ class InventoryCustomer {
     required this.id,
     required this.name,
     this.phone = '',
+    this.priceTier,
   });
 
   final String id;
   final String name;
   final String phone;
+
+  /// Loại giá của khách (`price_tier`, Đợt 5 câu 39): `dealer` (Đại lý → giá
+  /// sỉ) · `retail` · `ctv`; null = chưa đặt (giá lẻ).
+  final String? priceTier;
+
+  bool get isDealer => priceTier == 'dealer';
 }
 
 /// Đơn còn mở của một khách (cho "Thêm vào đơn đang mở").

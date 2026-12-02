@@ -7,6 +7,7 @@ import '../../security/guard/access_requirement.dart';
 import '../inventory/inventory.dart';
 import 'presentation/order_units_page.dart';
 import 'presentation/orders_page.dart';
+import 'presentation/preorders_page.dart';
 import 'routes.dart';
 
 export 'routes.dart';
@@ -46,6 +47,14 @@ class OrdersModule extends OmniModule {
       access: const AccessRequirement.all(InventoryPermissions.readOnly),
       builder: (_, state) =>
           OrderUnitsPage(orderId: state.pathParameters['orderId']!),
+    ),
+    // Đơn đặt trước: chỉ vào khung qua bản khai báo (`sales_preorders`).
+    ModuleRoute(
+      path: OrdersRoutes.preordersPath,
+      name: OrdersRoutes.preorders,
+      rootNavigator: true,
+      access: const AccessRequirement.all(['orders.read']),
+      builder: (_, _) => const PreordersPage(),
     ),
   ];
 

@@ -11,4 +11,8 @@ abstract final class OrdersRoutes {
 
   static const detail = 'inventory.order';
   static const detailPath = '/inventory/orders/:orderId';
+
+  // Đơn đặt trước (Đợt 5, câu 36 + 40): Bán hàng › Thêm.
+  static const preorders = 'orders.preorders';
+  static const preordersPath = '/orders/preorders';
 }

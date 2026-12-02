@@ -74,6 +74,14 @@ const appItemSpecs = <String, AppItemSpec>{
   'opportunities': AppItemSpec('opportunities.pipeline'),
   // Đơn hàng theo cây (TNP_DON_HANG_THEO_CAY §6): danh sách, tạo đơn, ghi thu.
   'orders': AppItemSpec('inventory.orders'),
+  // Đơn đặt trước (rà soát Kho/NK/Bán hàng Đợt 5, câu 36 + 40): đơn còn hàng
+  // chưa về, gom theo lô — Bán hàng › Thêm.
+  'sales_preorders': AppItemSpec(
+    'orders.preorders',
+    label: 'Đơn đặt trước',
+    icon: LucideIcons.calendarClock,
+    selectedIcon: LucideIcons.calendarClock,
+  ),
   'sales_stock': AppItemSpec(
     'inventory.stock',
     capabilities: [_inventory],
@@ -118,7 +126,8 @@ const appItemSpecs = <String, AppItemSpec>{
     capabilities: [_inventory, 'inventory.counts'],
   ),
   // Kho mới — chỉ vào khung qua [khoMoiItemSwap] (khoá `_kho_*` không có
-  // trong bản khai báo; khoá `kho_*` của bản khai báo là màn web, app bỏ qua).
+  // trong bản khai báo; khoá `kho_*` của bản khai báo là màn web, app bỏ qua —
+  // trừ `kho_aged`).
   '_kho_stock': AppItemSpec(
     'kho.stock',
     label: 'Tồn kho',
@@ -154,6 +163,16 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Hàng đã giao',
     icon: LucideIcons.clipboardCheck,
     selectedIcon: LucideIcons.clipboardCheck,
+    capabilities: [_kho],
+  ),
+  // Báo cáo Kho trên app (Đợt 5, câu 40): chỉ Tồn lâu — Thẻ kho nằm trong chi
+  // tiết cây, NXT + Luồng hàng chỉ web. Chỉ hiện khi bật Kho mới
+  // ([khoMoiOnlyItems]).
+  'kho_aged': AppItemSpec(
+    'kho.aged',
+    label: 'Tồn lâu',
+    icon: LucideIcons.hourglass,
+    selectedIcon: LucideIcons.hourglass,
     capabilities: [_kho],
   ),
   // Nhập khẩu (docs/nhap-khau NK-2b): app có Theo dõi lô; Quy trình, Hải quan
@@ -212,6 +231,7 @@ const tabLabels = <String, String>{
   'inventory.lots': 'Sắp về',
   'kho.lots': 'Lô hàng',
   'kho.out': 'Đã giao',
+  'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
   'inventory.suppliers': 'NCC',
   'inventory.catalog': 'Danh mục',
@@ -252,6 +272,10 @@ const khoMoiItemSwap = <String, String?>{
   'inventory_counts': null,
   'inventory_delivered': '_kho_out',
 };
+
+/// Khoá bản khai báo chỉ có màn app khi Kho mới bật (báo cáo `/kho/reports/*`
+/// đòi cờ `kho_moi`); cờ tắt thì bỏ qua như khoá web.
+const khoMoiOnlyItems = {'kho_aged'};
 
 /// Nhãn của một mục trên thanh tab / thanh bên.
 String tabLabelOf(ModuleNavEntry entry) =>
@@ -474,6 +498,7 @@ AppShellLayout buildAppShellLayout({
   final khoOn = khoMoi && itemFor('_kho_stock') != null;
 
   ShellItem? resolve(String k) {
+    if (khoMoiOnlyItems.contains(k) && !khoOn) return null;
     if (!khoOn || !khoMoiItemSwap.containsKey(k)) return itemFor(k);
     final to = khoMoiItemSwap[k];
     return to == null ? null : itemFor(to);
