@@ -194,8 +194,21 @@ final chatRealtimeHubProvider = Provider<ChatRealtimeHub>((ref) {
 class _CallChannel implements CallSignal {
   _CallChannel(this._client, String callId, this._onSignal)
     : _name = 'chat.call.$callId' {
-    _off = _client?.subscribePrivate(_name, (e) {
+    final c = _client;
+    debugPrint(
+      '[call] vào kênh $_name: socket=${c?.status.value.name ?? 'none'} '
+      'paused=${c?.isPaused ?? false}',
+    );
+    // Cuộc gọi CẦN socket, kể cả khi app ở nền: bấm Nhận trên CallKit lúc
+    // khoá màn KHÔNG đưa app về `resumed`, mà socket có thể đang tạm ngắt
+    // (vỏ app `pause()` sau 60 s ở nền — hẹn giờ ấy còn bắn ngay khi push VoIP
+    // đánh thức app iOS đã treo). Kênh xin ký lúc tạm ngắt thì không bao giờ
+    // được ký → offer không tới, answer không đi (lỗi prod 02/12).
+    // `connect()` bỏ tạm ngắt; là no-op khi socket đang sống.
+    if (c != null && c.isPaused) unawaited(c.connect());
+    _off = c?.subscribePrivate(_name, (e) {
       if (!e.event.startsWith('client-')) return;
+      debugPrint('[call] nhận ${e.event} từ ${e.data['from_device']}');
       _onSignal(e.event.substring(7), e.data);
     });
   }
@@ -228,6 +241,7 @@ class _CallChannel implements CallSignal {
     while (_queue.isNotEmpty) {
       final (name, data) = _queue.first;
       if (!c.whisper(_name, name, data)) break;
+      if (name != 'ice') debugPrint('[call] gửi $name trên $_name');
       _queue.removeAt(0);
     }
     if (_queue.isEmpty) {
@@ -236,6 +250,10 @@ class _CallChannel implements CallSignal {
     }
     if (_timer?.isActive ?? false) return;
     if (++_tries > _maxTries) {
+      debugPrint(
+        '[call] bỏ ${_queue.length} whisper: $_name chưa ký được '
+        '(socket=${c.status.value.name} paused=${c.isPaused})',
+      );
       _queue.clear();
       _tries = 0;
       return;
