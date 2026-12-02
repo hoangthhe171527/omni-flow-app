@@ -351,9 +351,9 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     try {
       if (image) {
         final picked = await ImagePicker().pickMultiImage(
-          imageQuality: 85,
-          maxWidth: 2048,
-          maxHeight: 2048,
+          imageQuality: kChatImageQuality,
+          maxWidth: kChatImageMaxDimension.toDouble(),
+          maxHeight: kChatImageMaxDimension.toDouble(),
           limit: 10,
         );
         return [
