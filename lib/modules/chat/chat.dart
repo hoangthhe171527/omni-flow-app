@@ -29,5 +29,16 @@ export 'routes.dart';
 // Gọi thoại 1-1: vỏ app gắn màn gọi + thanh xanh trên mọi màn; giữ socket
 // sống ở nền khi đang có cuộc gọi.
 export 'application/call/call_providers.dart'
-    show chatCallInProgressProvider, chatCallEnabledProvider;
+    show
+        chatCallInProgressProvider,
+        chatCallEnabledProvider,
+        // Đợt 3: màn gọi hệ thống (CallKit / Android), token VoIP cho đăng ký
+        // push, push gọi thoại ở tiền cảnh, "Gọi lại" từ push cuộc gọi nhỡ.
+        chatSystemCallProvider,
+        chatVoipTokenProvider,
+        chatVoipTokenChangesProvider,
+        chatCallForegroundPushProvider,
+        chatCallBackProvider;
+// Đợt 3: push gọi thoại khi app ở nền / đã tắt (isolate nền của FCM).
+export 'data/call_background.dart' show handleChatCallPushInBackground;
 export 'presentation/call/call_host.dart' show ChatCallHost;

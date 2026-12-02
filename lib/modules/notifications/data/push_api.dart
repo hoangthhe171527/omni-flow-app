@@ -17,8 +17,17 @@ class PushApi {
   /// đã gặp chín lần, nên nó là tham số bắt buộc chứ không phải tuỳ chọn.
   final InstallationId _installationId;
 
-  Future<void> register(String token, String platform, {String? deviceName}) {
+  /// [voipToken]: iOS — token PushKit VoIP (hex) cho đổ chuông khi app tắt
+  /// (gọi thoại Đợt 3). null / rỗng → KHÔNG gửi khoá (máy chủ giữ nguyên;
+  /// gửi rỗng nghĩa là tắt VoIP máy này).
+  Future<void> register(
+    String token,
+    String platform, {
+    String? deviceName,
+    String? voipToken,
+  }) {
     final normalizedDeviceName = deviceName?.trim();
+    final voip = voipToken?.trim();
     return _client.post(
       '/devices/push-tokens',
       body: {
@@ -30,6 +39,7 @@ class PushApi {
         'device_id': _installationId.value,
         if (normalizedDeviceName != null && normalizedDeviceName.isNotEmpty)
           'device_name': normalizedDeviceName,
+        if (voip != null && voip.isNotEmpty) 'voip_token': voip,
       },
     );
   }

@@ -35,6 +35,46 @@ void main() {
     expect(i.messageId, isNull);
   });
 
+  group('push "Cuộc gọi nhỡ" (gọi thoại Đợt 3)', () {
+    const missed = <String, dynamic>{
+      'type': 'chat_message',
+      'room_id': 'r1',
+      'seq': '20',
+      'message_id': 'm20',
+      'category': 'CHAT_CALL_MISSED',
+      'call_id': 'c1',
+      'caller_id': 'u-lan',
+    };
+
+    test('chạm thân thông báo → mở phòng, không gọi', () {
+      final i = PushIntent.fromData(missed)!;
+      expect(i.target, PushTarget.chatRoom);
+      expect(i.id, 'r1');
+      expect(i.chat!.missedCall, isTrue);
+      expect(i.chat!.callId, 'c1');
+      expect(i.chat!.callerId, 'u-lan');
+      expect(i.callBack, isFalse);
+    });
+
+    test('nút "Gọi lại" → mở phòng VÀ gọi lại', () {
+      final i = PushIntent.fromData(missed, action: chatCallBackAction)!;
+      expect(i.callBack, isTrue);
+      expect(i.id, 'r1');
+    });
+
+    test('nút "Gọi lại" trên push tin thường → không gọi', () {
+      final i = PushIntent.fromData(data, action: chatCallBackAction)!;
+      expect(i.callBack, isFalse);
+    });
+
+    test('push đổ chuông (data-only) không thành "Tin nhắn mới"', () {
+      expect(
+        PushIntent.fromData({'type': 'chat.call.incoming', 'call_id': 'c1'}),
+        isNull,
+      );
+    });
+  });
+
   test('push 1-1 một tin, không nhắc: giá trị mặc định', () {
     final c = ChatPush.fromData({
       'type': 'chat_message',

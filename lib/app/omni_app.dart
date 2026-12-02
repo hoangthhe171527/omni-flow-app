@@ -75,6 +75,10 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
       onResumed: _onResumed,
     );
     WidgetsBinding.instance.addObserver(this);
+    // Gọi thoại Đợt 3: nghe màn gọi hệ thống (CallKit / Android) NGAY lúc
+    // mở app — iOS đánh thức app ở nền bằng push VoIP, người dùng bấm Nhận
+    // trên màn khoá trước khi đăng nhập kịp khôi phục.
+    ref.read(chatSystemCallProvider);
     final push = ref.read(pushNotificationsProvider);
     _unregisterPreLogout = ref
         .read(sessionPreLogoutProvider)
@@ -262,6 +266,8 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
             if (intent.seq != null) 's': '${intent.seq}',
           },
         );
+        // "Gọi lại" trên push "Cuộc gọi nhỡ": mở phòng rồi gọi luôn.
+        if (intent.callBack) ref.read(chatCallBackProvider)(intent.id);
         return;
       }
       final route = switch (intent.target) {

@@ -71,6 +71,7 @@ class FakeCallApi extends ChatCallApi {
 
   final log = <String>[];
   ChatCall? activeCall;
+  Object? activeError;
   Object? startError;
   Object? acceptError;
   ChatCall Function(String roomId)? onStart;
@@ -86,6 +87,8 @@ class FakeCallApi extends ChatCallApi {
   @override
   Future<ChatCall?> active() async {
     log.add('active');
+    final err = activeError;
+    if (err != null) throw err;
     return activeCall;
   }
 
@@ -290,4 +293,33 @@ class FakeRinger implements CallRinger {
 
   @override
   void stop() => log.add('stop');
+}
+
+/// Màn gọi hệ thống giả (CallKit / Android) — gọi thoại Đợt 3.
+class FakeSystemCallUi implements SystemCallUi {
+  final _events = StreamController<SystemCallEvent>.broadcast();
+  final shown = <SystemIncomingCall>[];
+  final ended = <String>[];
+  final connectedIds = <String>[];
+  List<SystemActiveCall> active = const [];
+
+  void emit(SystemCallEvent e) => _events.add(e);
+
+  @override
+  Stream<SystemCallEvent> get events => _events.stream;
+
+  @override
+  Future<void> showIncoming(SystemIncomingCall call) async => shown.add(call);
+
+  @override
+  Future<void> end(String callId) async => ended.add(callId);
+
+  @override
+  Future<void> connected(String callId) async => connectedIds.add(callId);
+
+  @override
+  Future<List<SystemActiveCall>> activeCalls() async => active;
+
+  @override
+  Future<String?> voipToken() async => null;
 }

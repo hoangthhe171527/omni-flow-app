@@ -49,6 +49,25 @@ void main() {
     });
   });
 
+  test('iOS gửi voip_token cùng lần đăng ký (gọi thoại Đợt 3)', () async {
+    await api.register('ios-token', 'ios', voipToken: ' abcd1234 ');
+
+    expect(adapter.singleRequest.data, {
+      'token': 'ios-token',
+      'platform': 'ios',
+      'device_id': deviceId,
+      'voip_token': 'abcd1234',
+    });
+  });
+
+  test(
+    'chưa có token VoIP / Android: KHÔNG gửi khoá (rỗng = tắt VoIP)',
+    () async {
+      await api.register('ios-token', 'ios', voipToken: '');
+      expect(adapter.singleRequest.data, isNot(contains('voip_token')));
+    },
+  );
+
   test('unregister keeps the existing token-only DELETE contract', () async {
     await api.unregister('expired-token');
 

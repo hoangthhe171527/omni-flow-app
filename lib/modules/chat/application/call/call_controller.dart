@@ -107,11 +107,74 @@ class ChatCallController extends StateNotifier<CallView> {
   /// cảnh, socket nối lại.
   Future<void> restore() async {
     try {
-      final active = await _api.active();
-      if (active != null && !_disposed) dispatch(CallRestore(active));
+      await checkActive();
     } on Object {
       // Gợi ý: lỗi mạng thì lượt sau (về tiền cảnh / nối lại) thử lại.
     }
+  }
+
+  /// Như [restore] nhưng trả cuộc máy chủ đang giữ (null = không có) và NÉM
+  /// khi lỗi mạng — màn hệ thống cần phân biệt "cuộc đã hết" với "chưa hỏi
+  /// được" (lỗi mạng thì để chuông hệ thống tự hết giờ, không tắt oan).
+  Future<ChatCall?> checkActive() async {
+    final active = await _api.active();
+    if (active != null && !_disposed) dispatch(CallRestore(active));
+    return active;
+  }
+
+  // ---------- màn hệ thống (gọi thoại Đợt 3) ----------
+
+  bool _incomingFor(String callId) {
+    final s = call;
+    return s.call?.id == callId &&
+        (s.phase == CallPhase.incoming ||
+            (s.phase == CallPhase.micBlocked && s.micFor == MicFor.accept));
+  }
+
+  /// Bấm Nhận ở màn hệ thống (CallKit / Android). Chưa biết cuộc (app vừa mở
+  /// từ trạng thái tắt, socket chưa nối) → hỏi `/active` trước. Trả `false`
+  /// khi không còn gì để nhận (đã huỷ / hết giờ) → màn hệ thống phải đóng.
+  /// 409 `answered_elsewhere` đi đường [accept] cũ: kết thúc "Đang nói ở máy
+  /// khác".
+  Future<bool> acceptFromSystem(String callId) async {
+    if (call.call?.id != callId) {
+      try {
+        await checkActive();
+      } on Object {
+        return false;
+      }
+    }
+    if (_incomingFor(callId)) {
+      await accept();
+      return true;
+    }
+    // Đã nhận ở chính máy này (mở lại app giữa cuộc) → đang dựng lại âm thanh.
+    return call.call?.id == callId && callNeedsMedia(call.phase);
+  }
+
+  /// Bấm Từ chối ở màn hệ thống.
+  void rejectFromSystem(String callId) {
+    if (_incomingFor(callId)) {
+      hangup();
+    } else {
+      unawaited(_quiet(_api.reject(callId)));
+    }
+  }
+
+  /// Bấm kết thúc ở màn hệ thống (cuộc đang nói).
+  void hangupFromSystem(String callId) {
+    if (call.call?.id == callId) hangup();
+  }
+
+  /// Tắt / bật tiếng từ màn hệ thống.
+  void setMutedFromSystem(String callId, bool muted) {
+    if (call.call?.id == callId && state.muted != muted) toggleMute();
+  }
+
+  /// Màn hệ thống đổ chuông [callId] → tắt "ting" trong app (socket đưa
+  /// cuộc tới trước push).
+  void silenceRingerFor(String callId) {
+    if (_incomingFor(callId)) _ringer.stop();
   }
 
   /// Gọi người kia trong phòng 1-1. Xin micro TRƯỚC khi gọi (bị chặn → không
@@ -268,10 +331,22 @@ class ChatCallController extends StateNotifier<CallView> {
         next.call != null) {
       final c = next.call!;
       unawaited(_quiet(_api.ringing(c.id, deviceId)));
-      _bridge.shownInApp(c);
-      _ringer.start(CallRing.incoming);
+      // Màn hệ thống đang đổ chuông cuộc này: chuông của nó là đủ.
+      if (!_bridge.shownInApp(c)) _ringer.start(CallRing.incoming);
     }
-    if (wasIncoming && !isIncoming) _ringer.stop();
+    if (wasIncoming && !isIncoming) {
+      _ringer.stop();
+      final left = prev.call;
+      if (left != null && next.phase != CallPhase.ended) {
+        _bridge.dismiss(left.id);
+      }
+    }
+    if (next.phase == CallPhase.active &&
+        prev.phase != CallPhase.active &&
+        prev.phase != CallPhase.reconnecting &&
+        next.call != null) {
+      _bridge.connected(next.call!.id);
+    }
 
     // Chuông chờ phía người gọi khi máy bên kia đã đổ chuông.
     if (next.phase == CallPhase.ringing && prev.phase != CallPhase.ringing) {
@@ -319,7 +394,7 @@ class ChatCallController extends StateNotifier<CallView> {
     if (next.phase == CallPhase.ended && prev.phase != CallPhase.ended) {
       unawaited(_releaseMic());
       _ringer.stop();
-      if (c != null) _bridge.dismiss(c.id);
+      if (c != null) _bridge.ended(c.id);
       if (c != null && _mineCallId == c.id) _mineCallId = null;
       _closeTimer?.cancel();
       _closeTimer = Timer(endedClose, () => dispatch(const CallClose()));
@@ -455,6 +530,7 @@ class ChatCallController extends StateNotifier<CallView> {
         unawaited(_quiet(_api.cancel(id)));
       }
     }
+    if (id != null) _bridge.ended(id);
     _teardownMedia();
     _ringer.stop();
     _closeTimer?.cancel();

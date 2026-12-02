@@ -11,7 +11,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../security/session/session.dart';
 import '../../chat/chat.dart'
-    show chatListVisibleProvider, openChatRoomProvider;
+    show
+        chatCallForegroundPushProvider,
+        chatListVisibleProvider,
+        chatVoipTokenChangesProvider,
+        chatVoipTokenProvider,
+        handleChatCallPushInBackground,
+        openChatRoomProvider;
 import '../../inbox/application/inbox_providers.dart';
 import 'notifications_providers.dart';
 import '../data/push_api.dart';
@@ -58,6 +64,12 @@ const _androidChannel = AndroidNotificationChannel(
   enableVibration: true,
   audioAttributesUsage: AudioAttributesUsage.notificationEvent,
 );
+
+/// Push "Cuộc gọi nhỡ" (gọi thoại Đợt 3, `SendChatPush` thêm `category`):
+/// iOS khai `UNNotificationCategory` này (máy chủ gửi `aps.category`) để nhấn
+/// giữ có nút "Gọi lại"; Android thêm nút vào thông báo app tự vẽ.
+const chatCallMissedCategory = 'CHAT_CALL_MISSED';
+const chatCallBackAction = 'CHAT_CALL_BACK';
 
 bool _pushRuntimeInitialized = false;
 
@@ -167,9 +179,13 @@ class PushIntent {
     this.messageId,
     this.seq,
     this.chat,
+    this.callBack = false,
   });
 
   final PushTarget target;
+
+  /// Bấm "Gọi lại" trên push "Cuộc gọi nhỡ": mở phòng VÀ gọi lại.
+  final bool callBack;
 
   /// Tin cần cuộn tới (dòng chuông `CHAT_MENTION`), kèm [seq] để nạp tin cũ.
   final String? messageId;
@@ -181,7 +197,9 @@ class PushIntent {
   /// Id of the thing to open — a conversation or a task, per [target].
   final String id;
 
-  static PushIntent? fromData(Map<String, dynamic> data) {
+  /// [action]: nút đã bấm trên thông báo (`actionIdentifier` iOS /
+  /// `actionId` Android); null = chạm vào thân thông báo.
+  static PushIntent? fromData(Map<String, dynamic> data, {String? action}) {
     final target = switch (data['type']) {
       'inbox_message' => PushTarget.conversation,
       // Nhắn tin nội bộ (01-api §6.1): push gộp theo phòng, mở đúng phòng
@@ -246,7 +264,12 @@ class PushIntent {
       final chat = ChatPush.fromData(data);
       return chat == null
           ? null
-          : PushIntent(target: target, id: chat.roomId, chat: chat);
+          : PushIntent(
+              target: target,
+              id: chat.roomId,
+              chat: chat,
+              callBack: action == chatCallBackAction && chat.missedCall,
+            );
     }
     return id.isEmpty ? null : PushIntent(target: target, id: id);
   }
@@ -337,6 +360,9 @@ class ChatPush {
     this.mention = false,
     this.isGroup = false,
     this.collapseKey,
+    this.category,
+    this.callId,
+    this.callerId,
   });
 
   static ChatPush? fromData(Map<String, dynamic> data) {
@@ -357,6 +383,9 @@ class ChatPush {
       mention: str('mention') == '1',
       isGroup: str('is_group') == '1',
       collapseKey: str('collapse_key'),
+      category: str('category'),
+      callId: str('call_id'),
+      callerId: str('caller_id'),
     );
   }
 
@@ -375,6 +404,13 @@ class ChatPush {
 
   /// Khoá gộp theo phòng (`chat-<sha1(room_id)>`): push sau thay push trước.
   final String? collapseKey;
+
+  /// `CHAT_CALL_MISSED` cho push "Cuộc gọi nhỡ" (kèm [callId], [callerId]).
+  final String? category;
+  final String? callId;
+  final String? callerId;
+
+  bool get missedCall => category == chatCallMissedCategory;
 }
 
 /// Push Nhắn tin tới khi app ở tiền cảnh mà người dùng đang mở đúng phòng đó
@@ -394,6 +430,13 @@ bool shouldSuppressForegroundPush(
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
+  // Gọi thoại Đợt 3 (Android, FCM data-only ưu tiên cao): đổ chuông toàn màn
+  // hình / tắt chuông. Chỉ vẽ màn hệ thống, không gọi mạng.
+  try {
+    await handleChatCallPushInBackground(message.data);
+  } catch (error) {
+    if (kDebugMode) debugPrint('Call push ignored: $error');
+  }
 }
 
 class PushNotifications {
@@ -405,6 +448,7 @@ class PushNotifications {
   StreamSubscription<String>? _tokenRefresh;
   StreamSubscription<RemoteMessage>? _foregroundMessages;
   StreamSubscription<RemoteMessage>? _openedMessages;
+  StreamSubscription<void>? _voipChanges;
   Timer? _startupRetry;
   Timer? _registrationRetry;
 
@@ -452,6 +496,11 @@ class PushNotifications {
       _openedMessages = FirebaseMessaging.onMessageOpenedApp.listen(
         _openFromNotificationTap,
       );
+      // iOS: token PushKit VoIP tới / đổi sau lần đăng ký đầu → gửi lại.
+      _voipChanges = _ref.read(chatVoipTokenChangesProvider).listen((_) {
+        final token = _token;
+        if (_started && token != null) unawaited(_register(token));
+      });
 
       final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true,
@@ -604,15 +653,32 @@ class PushNotifications {
     // Icon nhỏ một màu (drawable/ic_stat_viomni), cùng icon với thông báo FCM
     // khai trong AndroidManifest. Icon app nhiều màu ở đây sẽ thành ô vuông trắng.
     const android = AndroidInitializationSettings('ic_stat_viomni');
-    const ios = DarwinInitializationSettings(
+    final ios = DarwinInitializationSettings(
       requestAlertPermission: false,
       requestBadgePermission: false,
       requestSoundPermission: false,
+      // Push "Cuộc gọi nhỡ": máy chủ gửi `aps.category`; nhấn giữ có
+      // "Gọi lại" (mở app — cần micro + màn gọi).
+      notificationCategories: [
+        DarwinNotificationCategory(
+          chatCallMissedCategory,
+          actions: [
+            DarwinNotificationAction.plain(
+              chatCallBackAction,
+              'Gọi lại',
+              options: {DarwinNotificationActionOption.foreground},
+            ),
+          ],
+        ),
+      ],
     );
     await _local.initialize(
-      const InitializationSettings(android: android, iOS: ios),
+      InitializationSettings(android: android, iOS: ios),
       onDidReceiveNotificationResponse: (response) =>
-          _openFromLocalNotificationPayload(response.payload),
+          _openFromLocalNotificationPayload(
+            response.payload,
+            action: response.actionId,
+          ),
     );
     await _local
         .resolvePlatformSpecificImplementation<
@@ -628,6 +694,7 @@ class PushNotifications {
     if (launchDetails?.didNotificationLaunchApp ?? false) {
       _openFromLocalNotificationPayload(
         launchDetails?.notificationResponse?.payload,
+        action: launchDetails?.notificationResponse?.actionId,
       );
     }
   }
@@ -641,7 +708,15 @@ class PushNotifications {
     final generation = _lifecycleGeneration;
     final registeringToken = token;
     try {
-      await _ref.read(pushApiProvider).register(registeringToken, platform);
+      // iOS: token PushKit VoIP đi cùng lần đăng ký (gọi thoại Đợt 3). Chưa
+      // có token → không gửi khoá (máy chủ giữ nguyên), không gửi rỗng (rỗng
+      // = tắt VoIP máy này). Android: không gửi.
+      final voipToken = platform == 'ios'
+          ? await _ref.read(chatVoipTokenProvider)()
+          : null;
+      await _ref
+          .read(pushApiProvider)
+          .register(registeringToken, platform, voipToken: voipToken);
       if (!_isActive(generation)) {
         await _unregisterSafely(
           registeringToken,
@@ -733,6 +808,8 @@ class PushNotifications {
   Future<void> _showForeground(RemoteMessage message) async {
     final platform = _runtimePushPlatform;
     if (platform == null) return;
+    // Gọi thoại (FCM data-only): màn đến trong app lo; không "Tin nhắn mới".
+    if (_ref.read(chatCallForegroundPushProvider)(message.data)) return;
     final intent = PushIntent.fromData(message.data);
     if (shouldSuppressForegroundPush(
       intent,
@@ -829,6 +906,16 @@ class PushNotifications {
                       category: AndroidNotificationCategory.message,
                       fullScreenIntent: false,
                       styleInformation: messagingStyle,
+                      actions: (intent?.chat?.missedCall ?? false)
+                          ? const [
+                              AndroidNotificationAction(
+                                chatCallBackAction,
+                                'Gọi lại',
+                                showsUserInterface: true,
+                                cancelNotification: true,
+                              ),
+                            ]
+                          : null,
                     ))
             : null,
         iOS: platform == 'ios'
@@ -863,12 +950,15 @@ class PushNotifications {
     return message.messageId?.hashCode ?? DateTime.now().microsecondsSinceEpoch;
   }
 
-  void _openFromLocalNotificationPayload(String? payload) {
+  void _openFromLocalNotificationPayload(String? payload, {String? action}) {
     if (payload == null) return;
     try {
       final decoded = jsonDecode(payload);
       if (decoded is! Map) return;
-      final intent = PushIntent.fromData(decoded.cast<String, dynamic>());
+      final intent = PushIntent.fromData(
+        decoded.cast<String, dynamic>(),
+        action: action,
+      );
       if (intent != null) {
         _ref.read(pushIntentProvider.notifier).state = intent;
       }
@@ -880,7 +970,12 @@ class PushNotifications {
   }
 
   void _openFromNotificationTap(RemoteMessage message) {
-    final intent = PushIntent.fromData(message.data);
+    // iOS: nút "Gọi lại" của category CHAT_CALL_MISSED tới đây kèm
+    // `actionIdentifier` (Firebase chuyển nguyên phản hồi thông báo).
+    final intent = PushIntent.fromData(
+      message.data,
+      action: message.actionIdentifier,
+    );
     if (intent != null) _ref.read(pushIntentProvider.notifier).state = intent;
   }
 
@@ -891,12 +986,15 @@ class PushNotifications {
     final tokenRefresh = _tokenRefresh;
     final foregroundMessages = _foregroundMessages;
     final openedMessages = _openedMessages;
+    final voipChanges = _voipChanges;
+    _voipChanges = null;
     _tokenRefresh = null;
     _foregroundMessages = null;
     _openedMessages = null;
     await _cancelSubscription(tokenRefresh, 'token refresh');
     await _cancelSubscription(foregroundMessages, 'foreground messages');
     await _cancelSubscription(openedMessages, 'notification taps');
+    await _cancelSubscription(voipChanges, 'voip token');
   }
 
   Future<void> _cancelSubscription(

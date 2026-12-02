@@ -1,19 +1,23 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/device/installation_id.dart';
 import '../../../../security/session/session_controller.dart';
+import '../../data/callkit_system_call_ui.dart';
 import '../../data/chat_call_api.dart';
 import '../../data/webrtc_call_audio.dart';
 import '../../domain/call_machine.dart';
 import '../../domain/call_ports.dart';
 import '../../domain/chat_call.dart';
+import '../../domain/chat_call_push.dart';
 import '../chat_providers.dart';
 import '../chat_realtime.dart';
 import '../chat_sounds.dart';
 import 'call_controller.dart';
+import 'system_call_coordinator.dart';
 
 /// Cờ công ty `chat_call` (mặc định tắt, Cài đặt → Ứng dụng và tính năng) +
 /// dùng được Nhắn tin (`chat.use`). Tắt → không có nút gọi, không nghe cuộc
@@ -43,10 +47,71 @@ final chatCallRingerProvider = Provider<CallRinger>((ref) {
   return ringer;
 });
 
-/// Chỗ nối Đợt 3 (CallKit / full-screen intent). Đợt 2: không làm gì.
-final chatCallIncomingBridgeProvider = Provider<CallIncomingBridge>(
-  (ref) => const NoCallIncomingBridge(),
+/// Màn gọi hệ thống (CallKit / Android toàn màn hình). Bài kiểm / bản demo
+/// ghi đè bằng [NoSystemCallUi] hoặc bản giả.
+final chatSystemCallUiProvider = Provider<SystemCallUi>(
+  (ref) => const CallKitSystemCallUi(),
 );
+
+/// Bộ điều phối màn hệ thống ↔ controller (gọi thoại Đợt 3). Sống suốt
+/// phiên app: vỏ app đọc nó lúc khởi động để nghe sự kiện CallKit SỚM (bấm
+/// Nhận trên màn khoá khi app vừa được đánh thức).
+final Provider<SystemCallCoordinator> chatSystemCallProvider =
+    Provider<SystemCallCoordinator>((ref) {
+      final coordinator = SystemCallCoordinator(
+        ui: ref.watch(chatSystemCallUiProvider),
+        controller: () => ref.read(chatCallEnabledProvider)
+            ? ref.read(chatCallProvider.notifier)
+            : null,
+        inForeground: () =>
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+      );
+      coordinator.start();
+      // Đọc controller NGOÀI lượt dựng provider (controller cũng đọc bridge).
+      ref.listen<bool>(chatCallEnabledProvider, (_, on) {
+        if (on) Future.microtask(coordinator.ready);
+      }, fireImmediately: true);
+      ref.onDispose(coordinator.dispose);
+      return coordinator;
+    });
+
+/// Chỗ nối Đợt 3 cho controller: chính bộ điều phối.
+final Provider<CallIncomingBridge> chatCallIncomingBridgeProvider =
+    Provider<CallIncomingBridge>((ref) => ref.watch(chatSystemCallProvider));
+
+/// iOS: token PushKit VoIP (hex) để gửi cùng đăng ký push; null khi chưa có
+/// / Android.
+final chatVoipTokenProvider = Provider<Future<String?> Function()>((ref) {
+  final ui = ref.watch(chatSystemCallUiProvider);
+  return () => ui.voipToken().catchError((Object _) => null);
+});
+
+/// Token VoIP đổi → đăng ký push lại.
+final chatVoipTokenChangesProvider = Provider<Stream<void>>(
+  (ref) => ref.watch(chatSystemCallProvider).voipTokenChanges,
+);
+
+/// Push FCM gọi thoại tới khi app ở tiền cảnh: không vẽ thông báo, chỉ báo
+/// bộ điều phối. Trả `true` khi đó là push gọi thoại (đã xử lý).
+final chatCallForegroundPushProvider =
+    Provider<bool Function(Map<String, dynamic> data)>((ref) {
+      return (data) {
+        if (!ChatCallPush.isCallType(data)) return false;
+        final push = ChatCallPush.tryParse(data);
+        if (push != null && ref.read(chatCallEnabledProvider)) {
+          ref.read(chatSystemCallProvider).onForegroundPush(push);
+        }
+        return true;
+      };
+    });
+
+/// "Gọi lại" từ push "Cuộc gọi nhỡ": gọi lại người kia trong phòng 1-1.
+final chatCallBackProvider = Provider<void Function(String roomId)>((ref) {
+  return (roomId) {
+    if (roomId.isEmpty || !ref.read(chatCallEnabledProvider)) return;
+    unawaited(ref.read(chatCallProvider.notifier).dial(roomId, null));
+  };
+});
 
 /// Kênh báo hiệu của một cuộc. Mặc định: whisper trên socket Reverb.
 final chatCallSignalProvider = Provider<CallSignalJoin>(
@@ -59,25 +124,24 @@ final chatCallRemoteProvider = Provider<Stream<ChatCall>>(
   (ref) => ref.watch(chatRealtimeHubProvider).calls,
 );
 
-final chatCallProvider = StateNotifierProvider<ChatCallController, CallView>((
-  ref,
-) {
-  final enabled = ref.watch(chatCallEnabledProvider);
-  final me = ref.watch(chatMeProvider).id;
-  final hub = ref.watch(chatRealtimeHubProvider);
-  return ChatCallController(
-    api: ref.watch(chatCallApiProvider),
-    audio: ref.watch(chatCallAudioProvider),
-    meId: me ?? '',
-    deviceId: ref.watch(chatCallDeviceIdProvider),
-    remote: ref.watch(chatCallRemoteProvider),
-    resync: hub.reconnects,
-    joinSignal: ref.watch(chatCallSignalProvider),
-    ringer: ref.watch(chatCallRingerProvider),
-    bridge: ref.watch(chatCallIncomingBridgeProvider),
-    enabled: enabled && me != null,
-  );
-});
+final StateNotifierProvider<ChatCallController, CallView> chatCallProvider =
+    StateNotifierProvider<ChatCallController, CallView>((ref) {
+      final enabled = ref.watch(chatCallEnabledProvider);
+      final me = ref.watch(chatMeProvider).id;
+      final hub = ref.watch(chatRealtimeHubProvider);
+      return ChatCallController(
+        api: ref.watch(chatCallApiProvider),
+        audio: ref.watch(chatCallAudioProvider),
+        meId: me ?? '',
+        deviceId: ref.watch(chatCallDeviceIdProvider),
+        remote: ref.watch(chatCallRemoteProvider),
+        resync: hub.reconnects,
+        joinSignal: ref.watch(chatCallSignalProvider),
+        ringer: ref.watch(chatCallRingerProvider),
+        bridge: ref.watch(chatCallIncomingBridgeProvider),
+        enabled: enabled && me != null,
+      );
+    });
 
 /// Đang có cuộc gọi trên máy này (đang gọi / đổ chuông / đang nói): vỏ app
 /// giữ socket sống khi ở nền (không tạm ngắt sau 60 s).
