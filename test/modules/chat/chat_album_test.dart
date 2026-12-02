@@ -124,6 +124,55 @@ void main() {
       expect(find.byKey(const Key('chat-album-more')), findsNothing);
     });
 
+    testWidgets(
+      'bo góc: 18 mọi góc; khối cuối cụm → góc đuôi 6 (đi: dưới-phải, '
+      'đến: dưới-trái)',
+      (t) async {
+        BorderRadius radius() =>
+            t
+                    .widget<ClipRRect>(find.byKey(const Key('chat-album')))
+                    .borderRadius
+                as BorderRadius;
+        const r18 = Radius.circular(18);
+        const r6 = Radius.circular(6);
+        for (final (outbound, tail, expected) in [
+          (true, false, BorderRadius.all(r18)),
+          (false, false, BorderRadius.all(r18)),
+          (
+            true,
+            true,
+            const BorderRadius.only(
+              topLeft: r18,
+              topRight: r18,
+              bottomLeft: r18,
+              bottomRight: r6,
+            ),
+          ),
+          (
+            false,
+            true,
+            const BorderRadius.only(
+              topLeft: r18,
+              topRight: r18,
+              bottomLeft: r6,
+              bottomRight: r18,
+            ),
+          ),
+        ]) {
+          await t.pumpWidget(
+            _app(
+              ChatAlbum(
+                media: [for (var i = 0; i < 9; i++) _img(i)],
+                outbound: outbound,
+                tail: tail,
+              ),
+            ),
+          );
+          expect(radius(), expected, reason: 'outbound=$outbound tail=$tail');
+        }
+      },
+    );
+
     testWidgets('video có huy hiệu ▶', (t) async {
       await t.pumpWidget(
         _app(
