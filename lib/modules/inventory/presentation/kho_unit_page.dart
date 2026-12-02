@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
+import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../orders/routes.dart';
 import '../../tasks/domain/task_permissions.dart';
@@ -17,12 +18,15 @@ import '../domain/kho_report_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
+import 'widgets/money_keypad_sheet.dart';
 import 'widgets/sell_sheet.dart';
 
 /// Chi tiết cây Kho mới — màn đẩy `/kho/units/:unitId` (artifact `kho.html` ›
 /// App › Chi tiết cây): giá lẻ là số chính, giá sỉ + giá vốn ("tạm tính" khi
 /// lô chưa chốt); Thông tin; Tân trang đọc từ Công việc; Thẻ kho từ sổ chuyển
-/// động; "Bán / Đặt trước" ghim đáy.
+/// động; "Bán / Đặt trước" ghim đáy. "…" (treo C): Chuyển kho (`kho.write`,
+/// công ty nhiều kho) · Điều chỉnh (`kho.adjust`) — hai việc có API sẵn;
+/// "Sửa" cây làm trên web (chưa có màn sửa trên app).
 class KhoUnitPage extends ConsumerWidget {
   const KhoUnitPage({super.key, required this.unitId});
   final String unitId;
@@ -35,6 +39,7 @@ class KhoUnitPage extends ConsumerWidget {
     final u = d?.unit;
     final canSell = ref.watch(inventoryPermsProvider).sell;
     final sellable = u != null && u.sale == KhoSale.available && canSell;
+    final more = u == null ? null : _UnitMore(context, ref, u, meta);
 
     final dock = sellable
         ? OmniBottomDock(
@@ -74,6 +79,26 @@ class KhoUnitPage extends ConsumerWidget {
             : [?meta.kindName(u.kindId), u.sale.label].join(' · '),
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.stock),
+        actions: [
+          if (more != null && more.any)
+            Builder(
+              builder: (btn) => IconButton(
+                key: const ValueKey('kho-unit-more'),
+                tooltip: 'Thêm',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                onPressed: () => more.open(btn),
+                icon: Icon(
+                  LucideIcons.ellipsis,
+                  size: OmniIconSize.md,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -196,7 +221,15 @@ class KhoUnitPage extends ConsumerWidget {
               OmniMoneyRow(
                 key: ValueKey('kho-unit-task-${t.taskId}'),
                 title: t.title,
-                subtitle: t.projectName == null ? null : Text(t.projectName!),
+                // "Đội đàn cơ · hạn 05/12" (artifact Kho › App › Chi tiết cây).
+                subtitle: switch ([
+                  ?t.projectName,
+                  if (t.dueDate != null && t.state != KhoWork.done)
+                    'hạn ${KhoUi.dayMonth(t.dueDate)}',
+                ].join(' · ')) {
+                  '' => null,
+                  final s => Text(s),
+                },
                 status: OmniStatusLabel(
                   label: t.state.label,
                   tone: KhoUi.workTone(t.state),
@@ -291,6 +324,154 @@ class KhoUnitPage extends ConsumerWidget {
               OrdersRoutes.detail,
               pathParameters: {'orderId': orderId},
             ),
+    );
+  }
+}
+
+/// Menu "…" của chi tiết cây (artifact Kho › App › Chi tiết cây): Chuyển kho
+/// và Điều chỉnh — chọn trong danh sách, xác nhận, rồi ghi; lỗi hiện câu
+/// của server. Chỉ cây đang trong kho (chưa giao / xuất huỷ).
+class _UnitMore {
+  _UnitMore(this.context, this.ref, this.u, this.meta);
+
+  final BuildContext context;
+  final WidgetRef ref;
+  final KhoUnit u;
+  final KhoMeta meta;
+
+  static const _reasons = [
+    ('damaged', 'Hỏng'),
+    ('lost', 'Mất'),
+    ('liquidated', 'Thanh lý'),
+    ('internal', 'Dùng nội bộ'),
+  ];
+
+  bool get _inStock =>
+      u.warehouseId != null &&
+      u.sale != KhoSale.delivered &&
+      u.sale != KhoSale.writtenOff;
+
+  bool get canTransfer =>
+      _inStock && meta.canWrite && meta.warehouses.length > 1;
+
+  /// Cây đang giữ cho đơn không xuất điều chỉnh được (gỡ khỏi đơn trước).
+  bool get canAdjust =>
+      _inStock && meta.canAdjust && u.sale == KhoSale.available;
+
+  bool get any => canTransfer || canAdjust;
+
+  Future<void> open(BuildContext btn) async {
+    final box = btn.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final pick = await showOmniAnchoredMenu<String>(
+      context: context,
+      anchor: anchor,
+      menuKey: const ValueKey('kho-unit-more-menu'),
+      semanticsLabel: 'Thêm',
+      builder: (menu) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (canTransfer)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-unit-transfer'),
+              icon: LucideIcons.arrowLeftRight,
+              label: 'Chuyển kho',
+              onTap: () => Navigator.of(menu).pop('transfer'),
+            ),
+          if (canAdjust)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-unit-adjust'),
+              icon: LucideIcons.slidersHorizontal,
+              label: 'Điều chỉnh',
+              onTap: () => Navigator.of(menu).pop('adjust'),
+            ),
+        ],
+      ),
+    );
+    if (!context.mounted) return;
+    switch (pick) {
+      case 'transfer':
+        await _transfer();
+      case 'adjust':
+        await _adjust();
+    }
+  }
+
+  Future<void> _write(Future<void> Function() call, String done) async {
+    try {
+      await call();
+      bumpInventory(ref);
+      if (context.mounted) InvUi.toast(context, done);
+    } catch (e) {
+      if (context.mounted) InvUi.toast(context, InvUi.error(e));
+    }
+  }
+
+  Future<void> _transfer() async {
+    final to = await showInvOptions<String>(
+      context: context,
+      title: 'Chuyển sang kho',
+      options: [
+        for (final w in meta.warehouses)
+          if (w.id != u.warehouseId) (w.id, w.name),
+      ],
+    );
+    final id = to?.value;
+    if (id == null || !context.mounted) return;
+    final name = meta.warehouseName(id) ?? 'kho khác';
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Chuyển ${u.name} sang $name?',
+      message: [
+        if (meta.warehouseName(u.warehouseId) case final from?) 'Từ $from.',
+        'Ghi phiếu chuyển kho hôm nay.',
+      ].join(' '),
+      confirmLabel: 'Chuyển kho',
+    );
+    if (!ok || !context.mounted) return;
+    await _write(
+      () => ref.read(khoMoiApiProvider).transferUnits([u.id], id),
+      'Đã chuyển ${u.name} sang $name.',
+    );
+  }
+
+  Future<void> _adjust() async {
+    final r = await showInvOptions<String>(
+      context: context,
+      title: 'Điều chỉnh · lý do',
+      options: _reasons,
+    );
+    final reason = r?.value;
+    if (reason == null || !context.mounted) return;
+    final label = _reasons.firstWhere((x) => x.$1 == reason).$2;
+    int? amount;
+    if (reason == 'liquidated') {
+      amount = await showMoneyKeypad(
+        context: context,
+        title: 'Tiền thanh lý',
+        subtitle: u.name,
+      );
+      if (amount == null || !context.mounted) return;
+    }
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Xuất ${u.name} khỏi kho?',
+      message: [
+        'Lý do: $label'
+            '${amount != null && amount > 0 ? ' · thu ${KhoUi.vnd(amount)}' : ''}.',
+        'Cây thành Đã xuất huỷ; huỷ phiếu làm trên web.',
+      ].join(' '),
+      confirmLabel: 'Điều chỉnh',
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    await _write(
+      () => ref
+          .read(khoMoiApiProvider)
+          .adjustUnits([u.id], reason, amount: amount),
+      'Đã điều chỉnh ${u.name} · $label.',
     );
   }
 }

@@ -116,6 +116,34 @@ class KhoMoiApi {
     );
   }
 
+  // ---------------- chuyển kho / điều chỉnh một cây (treo C) ----------------
+
+  /// Chuyển cây sang kho khác (`POST /kho/transfers`, quyền `kho.write`).
+  /// 422 mang câu của server (cây không trong kho, cùng kho…).
+  Future<void> transferUnits(List<String> unitIds, String toWarehouseId) =>
+      _api.post(
+        '/kho/transfers',
+        body: {'to_warehouse_id': toWarehouseId, 'unit_ids': unitIds},
+      );
+
+  /// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`, `kho.adjust`):
+  /// lý do `damaged` · `lost` · `liquidated` (+ [amount] thu thanh lý) ·
+  /// `internal`.
+  Future<void> adjustUnits(
+    List<String> unitIds,
+    String reason, {
+    int? amount,
+    String? note,
+  }) => _api.post(
+    '/kho/adjustments',
+    body: {
+      'reason': reason,
+      'unit_ids': unitIds,
+      if (reason == 'liquidated' && amount != null) 'amount': amount,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    },
+  );
+
   // ---------------- lô hàng (câu 25) ----------------
 
   /// Mọi lô (web `khoApi.lots({})`); màn tự chia theo chặng.

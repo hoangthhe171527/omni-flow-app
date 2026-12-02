@@ -63,6 +63,7 @@ class KhoMeta {
     this.multiWarehouse = false,
     this.canCost = false,
     this.canAdjust = false,
+    this.canWrite = false,
     this.docTypes = const {},
   });
 
@@ -74,6 +75,7 @@ class KhoMeta {
       multiWarehouse: j.flag('multi_warehouse'),
       canCost: can.flag('cost'),
       canAdjust: can.flag('adjust'),
+      canWrite: can.flag('write'),
       docTypes: {
         for (final t in j.mapList('doc_types'))
           t.strOr('type', ''): t.strOr('label', t.strOr('type', '')),
@@ -91,6 +93,9 @@ class KhoMeta {
 
   /// Kiểm kê, điều chỉnh (`kho.adjust`).
   final bool canAdjust;
+
+  /// Nhập, chuyển kho (`kho.write`).
+  final bool canWrite;
 
   String? kindName(String? id) =>
       kinds.where((k) => k.id == id).firstOrNull?.name;
@@ -262,6 +267,7 @@ class KhoUnitTask {
     this.done = 0,
     this.total = 0,
     this.projectName,
+    this.dueDate,
   });
 
   factory KhoUnitTask.fromJson(Map<String, dynamic> j) => KhoUnitTask(
@@ -271,6 +277,7 @@ class KhoUnitTask {
     done: j.intOr('done'),
     total: j.intOr('total'),
     projectName: j.str('project_name'),
+    dueDate: j.str('due_date'),
   );
 
   final String taskId;
@@ -279,6 +286,9 @@ class KhoUnitTask {
   final int done;
   final int total;
   final String? projectName;
+
+  /// Hạn tân trang (`due_date` của việc, ISO) — API #194.
+  final String? dueDate;
 }
 
 /// Một dòng thẻ kho (sổ chuyển động, `ledger[]`).
