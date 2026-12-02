@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/chat/data/chat_api.dart';
+import 'package:omni_app/modules/chat/domain/chat_media.dart';
 import 'package:omni_app/modules/chat/domain/chat_models.dart';
 
 const me = 'u-me';
@@ -512,6 +513,60 @@ class FakeChatApi extends ChatApi {
       messages: page,
       hasMore: more,
       nextBeforeSeq: more ? page.last.seq : null,
+    );
+  }
+
+  // ---- Ảnh, tệp, liên kết (`/media`) ----
+  /// JSON phần tử theo loại (như API); chưa đặt = trống.
+  final mediaJson = <ChatMediaKind, List<Map<String, dynamic>>>{};
+
+  /// Số TIN mỗi trang (API đếm theo tin).
+  int mediaPageSize = 60;
+
+  /// (loại, before, q, limit) của từng lượt.
+  final mediaCalls = <(ChatMediaKind, int?, String?, int)>[];
+
+  /// Ném ở mọi lượt `/media` (tới khi xoá).
+  AppException? mediaError;
+
+  @override
+  Future<ChatMediaBatch> media(
+    String id, {
+    required ChatMediaKind kind,
+    int? before,
+    String? q,
+    int limit = 60,
+  }) async {
+    mediaCalls.add((kind, before, q, limit));
+    final e = mediaError;
+    if (e != null) throw e;
+    final needle = (q ?? '').toLowerCase();
+    final rows =
+        (mediaJson[kind] ?? const [])
+            .where((j) => before == null || (j['seq'] as int) < before)
+            .where((j) {
+              if (needle.isEmpty || kind == ChatMediaKind.image) return true;
+              final a = j['attachment'] as Map?;
+              final l = j['link'] as Map?;
+              return '${a?['name'] ?? l?['url']}'.toLowerCase().contains(
+                needle,
+              );
+            })
+            .toList()
+          ..sort((a, b) => (b['seq'] as int).compareTo(a['seq'] as int));
+    final seqs = <int>[];
+    for (final r in rows) {
+      final s = r['seq'] as int;
+      if (!seqs.contains(s)) seqs.add(s);
+    }
+    final n = limit < mediaPageSize ? limit : mediaPageSize;
+    final take = seqs.take(n).toSet();
+    return ChatMediaBatch(
+      items: [
+        for (final r in rows)
+          if (take.contains(r['seq'])) ChatMediaItem.fromJson(r),
+      ],
+      nextBefore: seqs.length > n ? seqs[n - 1] : null,
     );
   }
 

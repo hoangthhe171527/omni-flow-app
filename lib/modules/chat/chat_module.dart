@@ -5,9 +5,11 @@ import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'application/chat_providers.dart';
+import 'domain/chat_media.dart';
 import 'domain/chat_models.dart';
 import 'presentation/chat_info_page.dart';
 import 'presentation/chat_list_page.dart';
+import 'presentation/chat_media_page.dart';
 import 'presentation/chat_room_page.dart';
 import 'routes.dart';
 
@@ -55,6 +57,15 @@ class ChatModule extends OmniModule {
       name: ChatRoutes.info,
       rootNavigator: true,
       builder: (_, state) => ChatInfoPage(roomId: state.pathParameters['id']!),
+    ),
+    ModuleRoute(
+      path: ChatRoutes.mediaPath,
+      name: ChatRoutes.media,
+      rootNavigator: true,
+      builder: (_, state) => ChatMediaPage(
+        roomId: state.pathParameters['id']!,
+        initialKind: ChatMediaKind.of(state.uri.queryParameters['k']),
+      ),
     ),
   ];
 

@@ -34,10 +34,15 @@ class OmniViewerImage {
 /// Mở khung xem ảnh toàn màn ngay trên màn đang đứng (rà soát 23/11/2026): vuốt ngang đổi
 /// ảnh, chụm hai ngón phóng to, Lưu ảnh vào thư viện máy. Đóng là về đúng chỗ cũ — không
 /// mở trình duyệt. Dựng từ khung xem ảnh của Hộp thư (`message_images.dart`).
-Future<void> openOmniImageViewer(
+///
+/// [actionLabel] (vd "Đi tới tin nhắn"): nút rộng ở đáy cạnh Lưu; chạm thì
+/// trình xem đóng và trả về ảnh đang xem (Future), chỗ gọi tự làm tiếp.
+Future<OmniViewerImage?> openOmniImageViewer(
   BuildContext context, {
   required List<OmniViewerImage> images,
   int initialIndex = 0,
+  String? actionLabel,
+  IconData? actionIcon,
 }) {
   final usable = images.where((i) => i.url.isNotEmpty).toList();
   if (usable.isEmpty) return Future.value();
@@ -48,14 +53,19 @@ Future<void> openOmniImageViewer(
       ? 0
       : usable.indexOf(picked).clamp(0, usable.length - 1);
   return Navigator.of(context).push(
-    PageRouteBuilder<void>(
+    PageRouteBuilder<OmniViewerImage>(
       opaque: true,
       barrierColor: Colors.black,
       transitionDuration: OmniDuration.base,
       reverseTransitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (_, animation, _) => FadeTransition(
         opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-        child: OmniImageViewer(images: usable, initialIndex: start),
+        child: OmniImageViewer(
+          images: usable,
+          initialIndex: start,
+          actionLabel: actionLabel,
+          actionIcon: actionIcon,
+        ),
       ),
     ),
   );
@@ -66,10 +76,16 @@ class OmniImageViewer extends StatefulWidget {
     super.key,
     required this.images,
     this.initialIndex = 0,
+    this.actionLabel,
+    this.actionIcon,
   });
 
   final List<OmniViewerImage> images;
   final int initialIndex;
+
+  /// Nút rộng ở đáy (cạnh Lưu): đóng trình xem, trả ảnh đang xem.
+  final String? actionLabel;
+  final IconData? actionIcon;
 
   @override
   State<OmniImageViewer> createState() => _OmniImageViewerState();
@@ -263,29 +279,81 @@ class _OmniImageViewerState extends State<OmniImageViewer> {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    Center(
-                      child: OmniGlass(
-                        blur: false,
-                        radius: 22,
-                        child: TextButton.icon(
-                          onPressed: _saving ? null : _save,
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(0, 44),
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            foregroundColor: scheme.onSurface,
+                    if (widget.actionLabel case final label?)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OmniGlass(
+                              blur: false,
+                              radius: 14,
+                              child: TextButton.icon(
+                                key: const Key('omni-image-viewer-action'),
+                                onPressed: () =>
+                                    Navigator.of(context).pop(image),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(50),
+                                  foregroundColor: scheme.onSurface,
+                                ),
+                                icon: Icon(
+                                  widget.actionIcon ??
+                                      LucideIcons.messageSquare,
+                                  size: 18,
+                                ),
+                                label: Text(label),
+                              ),
+                            ),
                           ),
-                          icon: _saving
-                              ? const SizedBox.square(
-                                  dimension: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(LucideIcons.download, size: 18),
-                          label: const Text('Lưu ảnh'),
+                          const SizedBox(width: OmniSpacing.md),
+                          OmniGlass(
+                            blur: false,
+                            radius: 14,
+                            child: IconButton(
+                              key: const Key('omni-image-viewer-save'),
+                              tooltip: 'Lưu ảnh',
+                              onPressed: _saving ? null : _save,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 50,
+                                height: 50,
+                              ),
+                              color: scheme.onSurface,
+                              icon: _saving
+                                  ? const SizedBox.square(
+                                      dimension: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(LucideIcons.download, size: 20),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Center(
+                        child: OmniGlass(
+                          blur: false,
+                          radius: 22,
+                          child: TextButton.icon(
+                            onPressed: _saving ? null : _save,
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                              ),
+                              foregroundColor: scheme.onSurface,
+                            ),
+                            icon: _saving
+                                ? const SizedBox.square(
+                                    dimension: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(LucideIcons.download, size: 18),
+                            label: const Text('Lưu ảnh'),
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),

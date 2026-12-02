@@ -22,6 +22,7 @@ import '../application/chat_search_controller.dart';
 import '../application/chat_sounds.dart';
 import '../application/chat_thread_controller.dart';
 import '../domain/chat_format.dart';
+import '../domain/chat_media.dart';
 import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_disabled_view.dart';
@@ -600,13 +601,36 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     );
     if (!mounted) return;
     _setVisible(true);
-    if (result == ChatRoutes.searchResult) _openSearch();
+    switch (result) {
+      case ChatRoutes.searchResult:
+        _openSearch();
+      // "Ảnh, tệp, liên kết" → Đi tới tin nhắn.
+      case ChatJumpTo(:final messageId, :final seq):
+        await focusOn(messageId, seq);
+      // Trạng thái trống "Gửi ảnh" / "Gửi tệp": chọn rồi gửi ngay.
+      case ChatComposeRequest(:final image):
+        final files = await _pick(image);
+        if (!mounted || files.isEmpty) return;
+        _thread.send(files: files);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
   }
 
-  /// Cuộn tới tin [id] (nạp tin cũ tới [seq] nếu chưa có) và viền một nhịp.
+  /// Cuộn tới tin [id] và viền một nhịp. Chưa có trong luồng: gần khúc đang
+  /// xem thì tải lùi tới [seq], xa thì nhảy một lượt bằng `around_seq`.
   @visibleForTesting
   Future<void> focusOn(String id, int? seq) async {
-    if (seq != null && seq > 0) await _thread.ensureLoaded(seq);
+    if (seq != null && seq > 0) {
+      final t = ref.read(chatThreadProvider(widget.roomId));
+      if (!t.messages.any((m) => m.id == id)) {
+        final first = t.firstSeq;
+        if (!t.hasNewer && seq < first && first - seq <= 120) {
+          await _thread.ensureLoaded(seq);
+        } else {
+          await _thread.loadAround(seq);
+        }
+      }
+    }
     if (!mounted) return;
     setState(() => _highlight = id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
