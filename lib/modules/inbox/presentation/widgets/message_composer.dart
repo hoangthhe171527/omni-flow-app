@@ -14,6 +14,7 @@ import '../../data/inbox_api.dart';
 import '../../domain/message.dart';
 import '../../domain/outbound_capabilities.dart';
 import '../../domain/pending_attachment.dart';
+import 'attachment_picking.dart' show inboxImagePickOptions;
 import 'composer_snack_bar.dart';
 import 'voice_record_bar.dart';
 
@@ -302,11 +303,15 @@ class _MessageComposerState extends State<MessageComposer>
       );
       return;
     }
+    final options = inboxImagePickOptions(widget.capabilities);
     try {
       final image = await omniSavePastedImage(
         await read(),
         source: widget.clipboard,
         mimeType: mimeType,
+        // Đúng tham số trình chọn ảnh của kênh (Zalo OA chặt hơn).
+        maxDimension: options.maxDimension.round(),
+        quality: options.quality,
         maxBytes: InboxApi.maxUploadBytes,
       );
       if (!mounted || !_canPasteImage) return;

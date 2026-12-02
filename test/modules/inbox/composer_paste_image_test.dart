@@ -72,6 +72,37 @@ void main() {
     expect(sent.path, '/tmp/dan-anh-1.png');
     expect(sent.kind, PendingKind.image);
     expect(sent.size, 24);
+    // Nén như trình chọn ảnh (inboxImagePickOptions mặc định).
+    expect(clipboard.shrinkCalls.single.maxDimension, 2048);
+    expect(clipboard.shrinkCalls.single.quality, 85);
+  });
+
+  testWidgets('kênh ảnh ≤ 1MB (Zalo OA) → nén 1600 / 75 như trình chọn', (
+    tester,
+  ) async {
+    final clipboard = FakeClipboardImage(bytes: fakePng());
+    await pump(
+      tester,
+      clipboard,
+      capabilities: OutboundCapabilities(
+        canSend: true,
+        text: OutboundMode.native,
+        image: OutboundMode.native,
+        file: OutboundMode.none,
+        audio: OutboundMode.none,
+        video: OutboundMode.none,
+        imageConstraints: const FileConstraints(
+          nativeExtensions: ['jpg', 'png'],
+          nativeMaxBytes: 1024 * 1024,
+        ),
+      ),
+    );
+    await longPressInput(tester);
+    await tester.tap(find.text('Dán ảnh'));
+    await tester.pumpAndSettle();
+
+    expect(clipboard.shrinkCalls.single.maxDimension, 1600);
+    expect(clipboard.shrinkCalls.single.quality, 75);
   });
 
   testWidgets('bộ nhớ tạm không có ảnh → không có "Dán ảnh"', (tester) async {

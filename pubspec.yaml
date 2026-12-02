@@ -85,6 +85,9 @@ dependencies:
   # Dán ảnh vào ô soạn (Nhắn tin, Hộp thư): đọc ảnh trong bộ nhớ tạm. Android
   # cần <provider> FileProvider trong AndroidManifest (xem chú thích ở đó).
   pasteboard: ^0.6.2
+  # Nén ảnh dán (thu nhỏ 2048 + JPEG như image_picker) — Dart thuần, chạy
+  # trong isolate (compute); image_picker chỉ nén ảnh nó tự chọn.
+  image: ^4.13.1
 
 dev_dependencies:
   flutter_test:

@@ -76,25 +76,38 @@ String? omniPastedImageExtension(Uint8List bytes, {String? mimeType}) {
   };
 }
 
-/// Kiểm [bytes] rồi ghi ra tệp tạm. Ném [OmniPasteImageError] khi không có
-/// ảnh, ảnh vượt [maxBytes], sai định dạng hoặc ghi tệp lỗi.
+/// Kiểm [bytes], thu nhỏ + nén JPEG như trình chọn ảnh ([maxDimension],
+/// [quality] — truyền ĐÚNG tham số trình chọn của ô soạn đó; ảnh động giữ
+/// nguyên), rồi ghi ra tệp tạm. Ném [OmniPasteImageError] khi không có ảnh,
+/// sai định dạng, ảnh (sau nén) vượt [maxBytes] hoặc ghi tệp lỗi.
 Future<OmniPastedImage> omniSavePastedImage(
   Uint8List? bytes, {
   required ClipboardImageSource source,
+  required int maxDimension,
+  required int quality,
   String? mimeType,
   int maxBytes = omniPasteImageMaxBytes,
 }) async {
   if (bytes == null || bytes.isEmpty) {
     throw const OmniPasteImageError('Bộ nhớ tạm không có ảnh.');
   }
+  var ext = omniPastedImageExtension(bytes, mimeType: mimeType);
+  if (ext == null) {
+    throw const OmniPasteImageError('Định dạng ảnh này không gửi được.');
+  }
+  final shrunk = await source.shrink(
+    bytes,
+    maxDimension: maxDimension,
+    quality: quality,
+  );
+  if (shrunk != null) {
+    bytes = shrunk.bytes;
+    ext = shrunk.extension;
+  }
   if (bytes.length > maxBytes) {
     throw OmniPasteImageError(
       'Ảnh vượt ${(maxBytes / (1024 * 1024)).round()}MB, không gửi được.',
     );
-  }
-  final ext = omniPastedImageExtension(bytes, mimeType: mimeType);
-  if (ext == null) {
-    throw const OmniPasteImageError('Định dạng ảnh này không gửi được.');
   }
   final String path;
   try {

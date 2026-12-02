@@ -11,6 +11,11 @@ import '../../domain/chat_format.dart';
 import '../../domain/chat_models.dart';
 import 'chat_emoji_panel.dart';
 
+/// Nén ảnh của Nhắn tin: cạnh dài ≤ 2048px, JPEG 85. Trình chọn ảnh
+/// (`ChatRoomPage`) và ảnh dán / bàn phím chèn dùng CHUNG hai số này.
+const kChatImageMaxDimension = 2048;
+const kChatImageQuality = 85;
+
 /// Một lượt gửi từ ô soạn.
 class ChatCompose {
   const ChatCompose({
@@ -365,6 +370,8 @@ class ChatComposerState extends State<ChatComposer>
       final image = await omniSavePastedImage(
         await read(),
         source: widget.clipboard,
+        maxDimension: kChatImageMaxDimension,
+        quality: kChatImageQuality,
         mimeType: mimeType,
       );
       if (!mounted || !_canPasteImage || _files.length >= 10) return;

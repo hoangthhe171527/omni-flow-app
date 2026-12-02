@@ -7,6 +7,51 @@ import '../support/fake_clipboard_image.dart';
 
 /// Dán ảnh vào ô soạn — phần dùng chung (menu ngữ cảnh, kiểm byte, tệp tạm).
 void main() {
+  Future<OmniPastedImage> save(
+    Uint8List? bytes, {
+    required FakeClipboardImage source,
+    int maxBytes = omniPasteImageMaxBytes,
+  }) => omniSavePastedImage(
+    bytes,
+    source: source,
+    maxDimension: 2048,
+    quality: 85,
+    maxBytes: maxBytes,
+  );
+
+  group('omniSavePastedImage — nén như trình chọn ảnh', () {
+    test('truyền đúng tham số nén; có bản nén thì ghi bản nén .jpg', () async {
+      final source = FakeClipboardImage()
+        ..shrunk = (
+          bytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 1]),
+          extension: 'jpg',
+        );
+      final image = await omniSavePastedImage(
+        fakePng(100),
+        source: source,
+        maxDimension: 1600,
+        quality: 75,
+      );
+      expect(source.shrinkCalls.single, (
+        length: 108,
+        maxDimension: 1600,
+        quality: 75,
+      ));
+      expect(image.path, '/tmp/dan-anh-1.jpg');
+      expect(image.size, 4);
+    });
+
+    test('ảnh gốc vượt trần nhưng bản nén dưới trần → nhận', () async {
+      final source = FakeClipboardImage()
+        ..shrunk = (
+          bytes: Uint8List.fromList([0xFF, 0xD8, 0xFF, 1]),
+          extension: 'jpg',
+        );
+      final image = await save(fakePng(2048), source: source, maxBytes: 1024);
+      expect(image.size, 4);
+    });
+  });
+
   group('omniPastedImageExtension', () {
     test('nhận theo byte đầu', () {
       expect(omniPastedImageExtension(fakePng()), 'png');
@@ -37,7 +82,7 @@ void main() {
   group('omniSavePastedImage', () {
     test('ảnh hợp lệ → tệp tạm', () async {
       final source = FakeClipboardImage();
-      final image = await omniSavePastedImage(fakePng(), source: source);
+      final image = await save(fakePng(), source: source);
       expect(image.path, '/tmp/dan-anh-1.png');
       expect(image.name, 'dan-anh-1.png');
       expect(image.size, 24);
@@ -46,7 +91,7 @@ void main() {
     test('bytes null → báo không có ảnh, không ghi tệp', () async {
       final source = FakeClipboardImage();
       await expectLater(
-        omniSavePastedImage(null, source: source),
+        save(null, source: source),
         throwsA(
           isA<OmniPasteImageError>().having(
             (e) => e.message,
@@ -61,11 +106,7 @@ void main() {
     test('ảnh quá lớn → báo vượt trần, không ghi tệp', () async {
       final source = FakeClipboardImage();
       await expectLater(
-        omniSavePastedImage(
-          fakePng(2 * 1024 * 1024),
-          source: source,
-          maxBytes: 1024 * 1024,
-        ),
+        save(fakePng(2 * 1024 * 1024), source: source, maxBytes: 1024 * 1024),
         throwsA(
           isA<OmniPasteImageError>().having(
             (e) => e.message,
@@ -80,7 +121,7 @@ void main() {
     test('sai định dạng → báo, không ghi tệp', () async {
       final source = FakeClipboardImage();
       await expectLater(
-        omniSavePastedImage(Uint8List.fromList([1, 2, 3]), source: source),
+        save(Uint8List.fromList([1, 2, 3]), source: source),
         throwsA(isA<OmniPasteImageError>()),
       );
       expect(source.written, isEmpty);

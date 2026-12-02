@@ -20,6 +20,24 @@ class FakeClipboardImage implements ClipboardImageSource {
   @override
   Future<Uint8List?> readImage() async => bytes;
 
+  /// Kết quả [shrink] trả (null = giữ nguyên) và các lượt gọi đã ghi.
+  ShrunkImage? shrunk;
+  final shrinkCalls = <({int length, int maxDimension, int quality})>[];
+
+  @override
+  Future<ShrunkImage?> shrink(
+    Uint8List bytes, {
+    required int maxDimension,
+    required int quality,
+  }) async {
+    shrinkCalls.add((
+      length: bytes.length,
+      maxDimension: maxDimension,
+      quality: quality,
+    ));
+    return shrunk;
+  }
+
   @override
   Future<String> writeTemp(Uint8List bytes, String extension) async {
     final path = '/tmp/dan-anh-${written.length + 1}.$extension';

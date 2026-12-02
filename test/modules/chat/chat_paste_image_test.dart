@@ -44,6 +44,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('dan-anh-1.png'), findsOneWidget);
+    // Nén cùng tham số với trình chọn ảnh của Nhắn tin.
+    expect(clipboard.shrinkCalls.single.maxDimension, kChatImageMaxDimension);
+    expect(clipboard.shrinkCalls.single.quality, kChatImageQuality);
     await tester.tap(find.byKey(const Key('chat-send')));
     await tester.pump();
     expect(sent.single.files.single.path, '/tmp/dan-anh-1.png');
