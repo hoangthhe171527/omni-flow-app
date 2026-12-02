@@ -569,6 +569,21 @@ class RealtimeClient {
   /// Nối lại sau [pause]; các kênh được đăng ký lại khi bắt tay xong.
   Future<void> resume() => connect();
 
+  /// Bỏ socket hiện tại (có thể đã chết lặng: iOS treo app ở nền, NAT bỏ
+  /// kết nối mà không có `onDone`) và mở socket mới, GIỮ listener/kênh — như
+  /// [pause] rồi [resume]. Dùng khi một kênh cần gấp (báo hiệu cuộc gọi) mà
+  /// không thấy được ký sau vài giây dù trạng thái vẫn `connected`.
+  Future<void> reconnect() async {
+    if (!_config.isEnabled || _closedDeliberately) return;
+    await pause();
+    await connect();
+  }
+
+  /// Kênh private [name] đã được máy chủ xác nhận ký
+  /// (`pusher_internal:subscription_succeeded`) trên socket hiện tại.
+  bool isSubscribedPrivate(String name) =>
+      _subscribed.contains(PusherProtocol.privateChannel(name));
+
   bool get isPaused => _paused;
 
   /// Drops the connection and every subscription.

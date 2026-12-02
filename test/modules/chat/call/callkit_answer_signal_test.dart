@@ -57,7 +57,7 @@ void main() {
     'data': '{}',
   });
 
-  Future<void> setUpApp() async {
+  Future<void> setUpApp({bool paused = true}) async {
     sockets = [];
     client = RealtimeClient(
       config: config,
@@ -79,8 +79,10 @@ void main() {
     expect(client.isConnected, isTrue);
 
     // Ở nền > 60 s: vỏ app tạm ngắt socket (chưa có cuộc gọi nào).
-    await client.pause();
-    expect(client.isPaused, isTrue);
+    if (paused) {
+      await client.pause();
+      expect(client.isPaused, isTrue);
+    }
 
     api = FakeCallApi();
     ui = FakeSystemCallUi();
@@ -157,6 +159,51 @@ void main() {
     await tearDownApp();
   });
 
+  test('socket báo connected nhưng CHẾT LẶNG (iOS treo app < 60 s): kênh '
+      'cuộc gọi không được ký trong 3 s → ép nối lại socket mới, ký lại, nhận '
+      'offer và gửi answer', () async {
+    await setUpApp(paused: false);
+    final dead = sockets.single;
+    api.activeCall = callOf(caller: peerId, callee: meId, rang: true);
+
+    ui.emit(const SystemCallAccepted('c1'));
+    await settle();
+    expect(controller.call.phase, CallPhase.connecting);
+    // Socket cũ nhận lệnh ký kênh nhưng không bao giờ trả lời.
+    expect(
+      dead.sent.where((f) => f.contains('pusher:subscribe')).join(),
+      contains('private-chat.call.c1'),
+    );
+    expect(sockets, hasLength(1));
+
+    await Future<void>.delayed(const Duration(milliseconds: 3300));
+    await settle();
+    expect(sockets, hasLength(2), reason: 'quá 3 s chưa ký → nối lại');
+    expect(dead.closed, isTrue);
+
+    final live = sockets.last;
+    await handshake(live);
+    expect(
+      live.sent.where((f) => f.contains('pusher:subscribe')).join(),
+      contains('private-chat.call.c1'),
+    );
+    subscribed(live, 'private-chat.call.c1');
+    await settle();
+    live.emit({
+      'event': 'client-offer',
+      'channel': 'private-chat.call.c1',
+      'data': jsonEncode({'sdp': 'sdp-web', 'from_device': 'web-admin'}),
+    });
+    await settle();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(live.sent.where((f) => f.contains('"client-answer"')), hasLength(1));
+
+    // Đã ký: không nối lại thêm.
+    await Future<void>.delayed(const Duration(milliseconds: 3300));
+    expect(sockets, hasLength(2));
+    await tearDownApp();
+  });
+
   test('cuộc đến qua socket khi đang tạm ngắt: kênh báo hiệu vẫn nối '
       'lại khi bắt đầu đường âm thanh', () async {
     await setUpApp();
@@ -181,6 +228,7 @@ class _FakeSocket implements WebSocketChannel {
   late final _sink = _FakeSink(_incoming);
 
   List<String> get sent => _sink.sent;
+  bool get closed => _sink.closed;
 
   void emit(Map<String, dynamic> frame) {
     if (!_incoming.isClosed) _incoming.add(jsonEncode(frame));
@@ -201,12 +249,14 @@ class _FakeSink implements WebSocketSink {
 
   final StreamController<dynamic> _incoming;
   final List<String> sent = [];
+  bool closed = false;
 
   @override
   void add(dynamic data) => sent.add(data as String);
 
   @override
   Future<void> close([int? closeCode, String? closeReason]) async {
+    closed = true;
     if (!_incoming.isClosed) await _incoming.close();
   }
 

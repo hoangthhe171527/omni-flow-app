@@ -211,6 +211,40 @@ class _CallChannel implements CallSignal {
       debugPrint('[call] nhận ${e.event} từ ${e.data['from_device']}');
       _onSignal(e.event.substring(7), e.data);
     });
+    if (c != null) _guard = Timer(subscribeDeadline, _checkSubscribed);
+  }
+
+  /// Hạn để kênh được ký. Quá hạn mà socket vẫn "connected" thì socket đã
+  /// chết lặng (app ở nền < 60 s rồi iOS treo: không `onDone`, watchdog 90 s
+  /// quá chậm) → ép nối lại socket mới, kênh tự ký lại khi bắt tay xong.
+  static const subscribeDeadline = Duration(seconds: 3);
+
+  /// Số lần ép nối lại tối đa cho một cuộc (mất mạng thật thì thôi, cuộc tự
+  /// kết thúc theo luật kết nối lại).
+  static const maxForcedReconnects = 3;
+
+  Timer? _guard;
+  int _forced = 0;
+
+  void _checkSubscribed() {
+    _guard = null;
+    final c = _client;
+    if (_left || c == null || c.isSubscribedPrivate(_name)) {
+      if (c != null && !_left) debugPrint('[call] đã ký $_name');
+      return;
+    }
+    if (_forced >= maxForcedReconnects) {
+      debugPrint('[call] $_name vẫn chưa ký sau $_forced lần nối lại');
+      return;
+    }
+    _forced++;
+    debugPrint(
+      '[call] $_name chưa ký sau ${subscribeDeadline.inSeconds} s '
+      '(socket=${c.status.value.name} paused=${c.isPaused}) → ép nối lại '
+      'socket (lần $_forced)',
+    );
+    unawaited(c.reconnect());
+    _guard = Timer(subscribeDeadline, _checkSubscribed);
   }
 
   static const _retry = Duration(milliseconds: 250);
@@ -264,6 +298,7 @@ class _CallChannel implements CallSignal {
   @override
   void leave() {
     _left = true;
+    _guard?.cancel();
     _timer?.cancel();
     _queue.clear();
     _off?.call();
