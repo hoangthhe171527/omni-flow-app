@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_envelope.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/inventory.dart';
+import '../domain/order_lines.dart';
 import '../domain/order_list.dart';
 import '../domain/order_units.dart';
 import '../domain/preorders.dart';
@@ -73,7 +74,27 @@ class OrdersApi {
           pending.any((p) => p.kind != OrderPendingKind.pick) ||
           lines.any((l) => holdKinds.contains(l.child('item_ref').str('kind'))),
       pending: pending,
+      lines: o.mapList('lines').map(OrderLine.fromJson).toList(),
     );
+  }
+
+  /// Tách đơn (`POST /orders/{id}/split`, treo D #44–#45): [lines] từ
+  /// [OrderSplitPlan.body]; [holdUntil] = hạn giữ của đơn mới (chưa cọc mà
+  /// giữ hàng). Trả id đơn mới (`data.created.id`). 422 mang câu của server
+  /// (đơn đã giao / huỷ, số lượng sai, đơn gốc còn ít hơn số đã thu).
+  Future<String> split(
+    String orderId, {
+    required List<Map<String, Object>> lines,
+    DateTime? holdUntil,
+  }) async {
+    final res = await _api.post(
+      '/orders/${_e(orderId)}/split',
+      body: {
+        'lines': lines,
+        if (holdUntil != null) 'hold_until': InventoryFormat.isoDay(holdUntil),
+      },
+    );
+    return res.object.child('created').strOr('id', '');
   }
 
   /// Đơn đặt trước (`GET /sales/preorders`, Đợt 5 câu 36): đơn còn hàng chưa

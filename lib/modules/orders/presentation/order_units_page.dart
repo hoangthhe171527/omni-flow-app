@@ -14,12 +14,16 @@ import '../../tasks/domain/progress_level.dart';
 import '../../tasks/routes.dart';
 import '../../inventory/inventory.dart';
 import '../application/orders_providers.dart';
+import '../domain/order_lines.dart';
 import '../domain/order_list.dart';
+import '../domain/order_slip.dart';
 import '../domain/order_units.dart';
 import '../routes.dart';
+import 'print/order_print_page.dart';
 import 'widgets/cancel_order_sheet.dart';
 import 'widgets/order_ui.dart';
 import 'widgets/record_payment_sheet.dart';
+import 'widgets/split_order_sheet.dart';
 
 /// Chi tiết đơn theo cây (TNP_DON_HANG_THEO_CAY §6; artifact Bán hàng Đợt 2 ›
 /// App › Chi tiết đơn): dòng trạng thái (bước đơn một trục + chip thu + hẹn
@@ -27,7 +31,9 @@ import 'widgets/record_payment_sheet.dart';
 /// Đơn (Hẹn giao, Giữ đến, Sale, Khách · SĐT), "Huỷ đơn" đỏ cuối màn; nút
 /// đáy theo bước: Chốt đơn (Mới) → Đã giao (Đã chốt, xác nhận xuất kho). Mở
 /// lại đơn đã giao ở ⋯. Dòng chờ (đặt trước theo lô, chưa chọn cây) ở nhóm
-/// "Chờ hàng", vuốt "Gỡ" như dòng cây (treo C, 02/12/2026).
+/// "Chờ hàng", vuốt "Gỡ" như dòng cây (treo C, 02/12/2026). "…" (treo D):
+/// Tách đơn (ghi đơn, đơn còn mở) · In / chia sẻ (mọi người xem đơn, mọi
+/// trạng thái) · Mở lại / Huỷ đơn ở nhóm cuối.
 class OrderUnitsPage extends ConsumerWidget {
   const OrderUnitsPage({super.key, required this.orderId});
   final String orderId;
@@ -56,10 +62,10 @@ class OrderUnitsPage extends ConsumerWidget {
       _ => _content(context, ref, data, canWrite: canWrite),
     };
 
-    final actions = data == null || !canWrite
+    final actions = data == null
         ? null
-        : _OrderActions(context, ref, orderId, data);
-    final dock = actions?.dock();
+        : _OrderActions(context, ref, orderId, data, canWrite: canWrite);
+    final dock = canWrite ? actions?.dock() : null;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -74,7 +80,7 @@ class OrderUnitsPage extends ConsumerWidget {
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.go(OrdersRoutes.listPath),
         actions: [
-          if (actions != null && actions.hasMore)
+          if (actions != null)
             Builder(
               builder: (btn) => IconButton(
                 key: const ValueKey('order-more'),
@@ -133,7 +139,9 @@ class OrderUnitsPage extends ConsumerWidget {
     // vượt…) bằng câu của nó.
     final canRemove =
         canPay && d.status.open && ref.watch(inventoryPermsProvider).reserve;
-    final actions = canWrite ? _OrderActions(context, ref, orderId, d) : null;
+    final actions = canWrite
+        ? _OrderActions(context, ref, orderId, d, canWrite: true)
+        : null;
     Future<void> remove(OrderUnit u) async {
       final done = await confirmRemoveFromOrder(
         context,
@@ -386,14 +394,63 @@ Future<bool> _confirmRemovePending(
 /// dòng "Huỷ đơn". Mọi lỗi (sai thứ tự, cây chưa giữ / chưa về → 422) hiện
 /// câu của server.
 class _OrderActions {
-  _OrderActions(this.context, this.ref, this.orderId, this.d);
+  _OrderActions(
+    this.context,
+    this.ref,
+    this.orderId,
+    this.d, {
+    required this.canWrite,
+  });
 
   final BuildContext context;
   final WidgetRef ref;
   final String orderId;
   final OrderUnits d;
 
-  bool get hasMore => d.status.open || d.status.shipped;
+  /// Quyền ghi đơn (`orders.write`): đổi bước, tách, huỷ. In thì ai đọc
+  /// được đơn cũng in được.
+  final bool canWrite;
+
+  /// Tách đơn (#44): đơn còn mở, có `lines[]` và còn gì để chia.
+  bool get canSplit =>
+      canWrite && d.status.open && OrderSplitPlan.possible(d.lines);
+
+  /// Khay Tách đơn → đơn mới mở THAY màn này (‹ về danh sách); toast ở lại
+  /// với nút "Đơn gốc".
+  Future<void> split() async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final router = GoRouter.maybeOf(context);
+    final id = await openSplitOrderSheet(context, orderId: orderId, order: d);
+    if (id == null || !context.mounted) return;
+    if (router != null && id.isNotEmpty) {
+      router.pushReplacementNamed(
+        OrdersRoutes.detail,
+        pathParameters: {'orderId': id},
+      );
+    }
+    showOmniToast(
+      null,
+      'Đã tách thành đơn mới',
+      messenger: messenger,
+      actionLabel: router == null ? null : 'Đơn gốc',
+      onAction: router == null
+          ? null
+          : () => router.pushNamed(
+              OrdersRoutes.detail,
+              pathParameters: {'orderId': orderId},
+            ),
+    );
+  }
+
+  /// In / chia sẻ (#47): phiếu A5 dựng từ đơn đang xem.
+  Future<void> printSlip() => openOrderPrint(
+    context,
+    OrderSlip.of(
+      d,
+      company: ref.read(sessionProvider).tenant?.name ?? '',
+      date: ref.read(inventoryTodayProvider),
+    ),
+  );
 
   Future<bool> _run(Future<void> Function() write, String done) async {
     try {
@@ -552,19 +609,35 @@ class _OrderActions {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (d.status.shipped)
+          if (canSplit)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('order-split'),
+              icon: LucideIcons.split,
+              label: 'Tách đơn',
+              onTap: () => Navigator.of(menu).pop('split'),
+            ),
+          OmniAnchoredMenuItem(
+            key: const ValueKey('order-print'),
+            icon: LucideIcons.printer,
+            label: 'In / chia sẻ',
+            onTap: () => Navigator.of(menu).pop('print'),
+          ),
+          // Nhóm cuối: đổi bước ngược / huỷ, tách khỏi việc thường.
+          if (canWrite && d.status.shipped)
             OmniAnchoredMenuItem(
               key: const ValueKey('order-reopen'),
               icon: LucideIcons.rotateCcw,
               label: 'Mở lại đơn',
+              divider: true,
               onTap: () => Navigator.of(menu).pop('reopen'),
             ),
-          if (d.status.open)
+          if (canWrite && d.status.open)
             OmniAnchoredMenuItem(
               key: const ValueKey('order-more-cancel'),
-              icon: LucideIcons.x,
+              icon: LucideIcons.circleX,
               label: 'Huỷ đơn',
               destructive: true,
+              divider: true,
               onTap: () => Navigator.of(menu).pop('cancel'),
             ),
         ],
@@ -572,6 +645,10 @@ class _OrderActions {
     );
     if (!context.mounted) return;
     switch (pick) {
+      case 'split':
+        await split();
+      case 'print':
+        await printSlip();
       case 'reopen':
         await reopen();
       case 'cancel':

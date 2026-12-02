@@ -271,13 +271,18 @@ void main() {
       expect(api.updates.single, {'status': 'processing'});
     });
 
-    testWidgets('không quyền ghi đơn: không nút đáy, không ⋯, không huỷ', (
+    testWidgets('không quyền ghi đơn: không nút đáy, ⋯ chỉ In, không huỷ', (
       t,
     ) async {
       await pumpDetail(t, _order(), perms: const {'orders.read.all'});
       expect(find.byKey(const ValueKey('order-dock')), findsNothing);
-      expect(find.byKey(const ValueKey('order-more')), findsNothing);
       expect(find.byKey(const ValueKey('order-cancel')), findsNothing);
+      // In / chia sẻ (treo D): ai đọc được đơn cũng in được.
+      await t.tap(find.byKey(const ValueKey('order-more')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('order-print')), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-split')), findsNothing);
+      expect(find.byKey(const ValueKey('order-more-cancel')), findsNothing);
     });
 
     testWidgets('huỷ đơn chưa thu: hỏi một bước, không gửi settlement', (

@@ -16,6 +16,7 @@ import '../domain/inventory_format.dart';
 import '../domain/kho_moi_adapters.dart';
 import '../domain/kho_report_models.dart';
 import '../routes.dart';
+import 'kho_unit_edit_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
@@ -24,9 +25,9 @@ import 'widgets/sell_sheet.dart';
 /// Chi tiết cây Kho mới — màn đẩy `/kho/units/:unitId` (artifact `kho.html` ›
 /// App › Chi tiết cây): giá lẻ là số chính, giá sỉ + giá vốn ("tạm tính" khi
 /// lô chưa chốt); Thông tin; Tân trang đọc từ Công việc; Thẻ kho từ sổ chuyển
-/// động; "Bán / Đặt trước" ghim đáy. "…" (treo C): Chuyển kho (`kho.write`,
-/// công ty nhiều kho) · Điều chỉnh (`kho.adjust`) — hai việc có API sẵn;
-/// "Sửa" cây làm trên web (chưa có màn sửa trên app).
+/// động; "Bán / Đặt trước" ghim đáy. "…": Sửa thông tin (`kho.adjust`, mọi
+/// trạng thái cây — treo D #50) · Chuyển kho (`kho.write`, công ty nhiều
+/// kho) · Điều chỉnh (`kho.adjust`, cây còn bán) — treo C.
 class KhoUnitPage extends ConsumerWidget {
   const KhoUnitPage({super.key, required this.unitId});
   final String unitId;
@@ -358,7 +359,11 @@ class _UnitMore {
   bool get canAdjust =>
       _inStock && meta.canAdjust && u.sale == KhoSale.available;
 
-  bool get any => canTransfer || canAdjust;
+  /// Sửa thông tin (treo D #50): quyền điều chỉnh kho, mọi trạng thái cây
+  /// (cây đã giao khoá hãng / model / serial trong form).
+  bool get canEdit => meta.canAdjust;
+
+  bool get any => canEdit || canTransfer || canAdjust;
 
   Future<void> open(BuildContext btn) async {
     final box = btn.findRenderObject() as RenderBox?;
@@ -373,6 +378,13 @@ class _UnitMore {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (canEdit)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-unit-edit'),
+              icon: LucideIcons.pencil,
+              label: 'Sửa thông tin',
+              onTap: () => Navigator.of(menu).pop('edit'),
+            ),
           if (canTransfer)
             OmniAnchoredMenuItem(
               key: const ValueKey('kho-unit-transfer'),
@@ -392,6 +404,10 @@ class _UnitMore {
     );
     if (!context.mounted) return;
     switch (pick) {
+      case 'edit':
+        if (await openKhoUnitEdit(context, u) && context.mounted) {
+          InvUi.toast(context, 'Đã lưu ${u.name}.');
+        }
       case 'transfer':
         await _transfer();
       case 'adjust':
@@ -432,7 +448,7 @@ class _UnitMore {
     );
     if (!ok || !context.mounted) return;
     await _write(
-      () => ref.read(khoMoiApiProvider).transferUnits([u.id], id),
+      () => transferKhoUnits(ref, [u.id], id),
       'Đã chuyển ${u.name} sang $name.',
     );
   }
@@ -468,9 +484,7 @@ class _UnitMore {
     );
     if (!ok || !context.mounted) return;
     await _write(
-      () => ref
-          .read(khoMoiApiProvider)
-          .adjustUnits([u.id], reason, amount: amount),
+      () => adjustKhoUnits(ref, [u.id], reason, amount: amount),
       'Đã điều chỉnh ${u.name} · $label.',
     );
   }
