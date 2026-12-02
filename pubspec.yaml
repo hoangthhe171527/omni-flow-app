@@ -95,6 +95,11 @@ dependencies:
   # Nén ảnh dán (thu nhỏ 2048 + JPEG như image_picker) — Dart thuần, chạy
   # trong isolate (compute); image_picker chỉ nén ảnh nó tự chọn.
   image: ^4.13.1
+  # Đơn hàng › In / chia sẻ (treo D #47): dựng phiếu A5 bằng `pdf` (Dart
+  # thuần, font Be Vietnam Pro nhúng từ assets — không tải font lúc chạy),
+  # chia sẻ qua khay hệ thống / in AirPrint · Android bằng `printing`.
+  pdf: ^3.11.3
+  printing: ^5.14.2
 
 dev_dependencies:
   flutter_test:

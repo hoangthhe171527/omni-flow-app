@@ -197,6 +197,35 @@ final khoUnitProvider = FutureProvider.autoDispose
       return ref.watch(khoMoiApiProvider).unit(id);
     });
 
+// ---------------- ghi một cây (treo C + D) ----------------
+
+/// Chuyển cây sang kho khác (`POST /kho/transfers`).
+Future<void> transferKhoUnits(
+  WidgetRef ref,
+  List<String> unitIds,
+  String toWarehouseId,
+) => ref.read(khoMoiApiProvider).transferUnits(unitIds, toWarehouseId);
+
+/// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`).
+Future<void> adjustKhoUnits(
+  WidgetRef ref,
+  List<String> unitIds,
+  String reason, {
+  int? amount,
+}) => ref.read(khoMoiApiProvider).adjustUnits(unitIds, reason, amount: amount);
+
+/// Sửa thông tin cây (`PUT /kho/units/{id}`, treo D #50) rồi báo Kho đọc
+/// lại. [changes] chỉ gồm trường đổi.
+Future<KhoUnit> updateKhoUnit(
+  WidgetRef ref,
+  String unitId,
+  Map<String, Object?> changes,
+) async {
+  final u = await ref.read(khoMoiApiProvider).updateUnit(unitId, changes);
+  bumpInventory(ref);
+  return u;
+}
+
 // ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
 
 final khoAgedProvider = FutureProvider.autoDispose<KhoAged>((ref) async {

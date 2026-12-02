@@ -144,6 +144,18 @@ class KhoMoiApi {
     },
   );
 
+  // ---------------- sửa thông tin một cây (treo D #50–#52) ----------------
+
+  /// Sửa cây (`PUT /kho/units/{id}`, quyền `kho.adjust`): [changes] chỉ gồm
+  /// trường đổi (`brand`, `model`, `serial`, `color`, `size`, `pedal`, `rt`,
+  /// `ws`, `retail_only`, `note`, `cost` + `cost_note` — giá vốn cần
+  /// `kho.cost`). 422 theo trường: serial trùng, cây đã giao đổi hãng / model
+  /// / serial (`kho.unit_identity_locked`), giá vốn theo lô (`cost`).
+  Future<KhoUnit> updateUnit(String id, Map<String, Object?> changes) async =>
+      KhoUnit.fromJson(
+        (await _api.put('/kho/units/${_e(id)}', body: changes)).object,
+      );
+
   // ---------------- lô hàng (câu 25) ----------------
 
   /// Mọi lô (web `khoApi.lots({})`); màn tự chia theo chặng.

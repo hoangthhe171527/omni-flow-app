@@ -88,6 +88,16 @@ void main() {
     });
   });
 
+  testWidgets('… Sửa thông tin (treo D) mở màn sửa', (t) async {
+    await pump(t);
+    await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('kho-unit-edit')));
+    await t.pumpAndSettle();
+    expect(find.text('Sửa thông tin'), findsOneWidget);
+    expect(find.byKey(const ValueKey('kho-edit-save')), findsOneWidget);
+  });
+
   testWidgets('thiếu kho.write: … chỉ còn Điều chỉnh', (t) async {
     await pump(t, write: false);
     await t.tap(find.byKey(const ValueKey('kho-unit-more')));

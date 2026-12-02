@@ -213,6 +213,22 @@ Future<double?> removeOrderPendingLine(
   return after;
 }
 
+/// Tách đơn rồi báo đơn + Kho đọc lại (cây / phần giữ đổi đơn). Trả id
+/// đơn mới.
+Future<String> splitOrder(
+  WidgetRef ref,
+  String orderId, {
+  required List<Map<String, Object>> lines,
+  DateTime? holdUntil,
+}) async {
+  final id = await ref
+      .read(ordersApiProvider)
+      .split(orderId, lines: lines, holdUntil: holdUntil);
+  bumpOrders(ref);
+  ref.read(inventoryRevisionProvider.notifier).state++;
+  return id;
+}
+
 /// Ghi một đợt thu cho đơn rồi báo danh sách / chi tiết đơn đọc lại.
 Future<void> recordOrderPayment(
   WidgetRef ref,

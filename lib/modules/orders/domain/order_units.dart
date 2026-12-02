@@ -1,6 +1,7 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import 'order_list.dart';
+import 'order_lines.dart';
 
 /// Trạng thái một cây trong đơn — server tính (`GET /orders/{id}/units`,
 /// TNP_DON_HANG_THEO_CAY §3), app chỉ gom và hiện. Thứ tự = thứ tự nhóm.
@@ -211,6 +212,7 @@ class OrderUnits {
     this.hasDeposit = false,
     this.holdsStock = false,
     this.pending = const [],
+    this.lines = const [],
   });
 
   final String code;
@@ -254,6 +256,10 @@ class OrderUnits {
 
   /// Dòng chưa có cây (`pending_lines`).
   final List<OrderPendingLine> pending;
+
+  /// Mọi dòng đơn, gọn (`lines[]`, treo D #46): khay Tách đơn, phiếu in.
+  /// API cũ không gửi → rỗng (ẩn Tách đơn; phiếu in dựng từ cây + dòng chờ).
+  final List<OrderLine> lines;
 
   /// Chưa cọc mà giữ hàng: "Giữ đến" bắt buộc, không gỡ được (API 422).
   bool get holdRequired => holdsStock && !hasDeposit;

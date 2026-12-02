@@ -178,6 +178,7 @@ class KhoUnit {
     this.returnedAt,
     this.agedDays = 90,
     this.work = KhoWork.none,
+    this.note,
   });
 
   factory KhoUnit.fromJson(Map<String, dynamic> j) => KhoUnit(
@@ -210,6 +211,7 @@ class KhoUnit {
     work: j['work'] is Map
         ? KhoWork.of(j.child('work'))
         : KhoWork.of(j.mapList('work').firstOrNull),
+    note: j.str('note'),
   );
 
   final String id;
@@ -248,6 +250,16 @@ class KhoUnit {
   /// Ngưỡng tồn lâu hiệu lực của loại (riêng → loại cha → 90 — câu 5, 23).
   final int agedDays;
   final KhoWork work;
+
+  /// Ghi chú cây (form Sửa thông tin, treo D #50).
+  final String? note;
+
+  /// Cây đã giao: hãng, model, serial khoá (API 422
+  /// `kho.unit_identity_locked`, treo D #52).
+  bool get identityLocked => sale == KhoSale.delivered;
+
+  /// Giá vốn tính theo lô chưa chốt: không sửa tay (API `kho.cost_from_lot`).
+  bool get costFromLot => lotId != null && !costFinal;
 
   String get name => [brand, model].where((s) => s.isNotEmpty).join(' ');
 
