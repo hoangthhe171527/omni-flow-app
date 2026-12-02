@@ -27,7 +27,7 @@ class InboxSearchRow extends ConsumerWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(inboxFilterProvider.select((f) => f.activeCount));
+    final count = ref.watch(inboxFilterProvider.select((f) => f.menuCount));
 
     // Nút lọc nằm trong viên thuốc của ô (thanh tìm chung 01/12/2026).
     return _SearchField(
@@ -119,24 +119,57 @@ class _InboxFilterMenuHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(inboxFilterProvider.select((f) => f.activeCount));
+    final count = ref.watch(inboxFilterProvider.select((f) => f.menuCount));
     // "Đặt lại" luôn ở chỗ cũ, mờ khi chưa bật bộ lọc nào.
     return OmniFilterHeader(
       resetKey: const Key('inbox-filter-clear'),
       onReset: count > 0
-          ? ref.read(inboxFilterProvider.notifier).clearFilters
+          ? ref.read(inboxFilterProvider.notifier).clearMenuFilters
           : null,
     );
   }
 }
 
-/// Các lựa chọn "Hiển thị" của Hộp thư theo quyền xem người phụ trách.
+/// Viên lọc nhanh của Hộp thư theo quyền xem người phụ trách: "Tất cả ·
+/// Chưa đọc · Của tôi" (Của tôi = giao cho tôi, `assignee` = tôi). "Chưa gán"
+/// ở trong nút phễu.
 List<(InboxQuickFilter, String)> inboxQuickSegments(bool showsAssignee) => [
   (InboxQuickFilter.all, 'Tất cả'),
   (InboxQuickFilter.unread, 'Chưa đọc'),
   if (showsAssignee) (InboxQuickFilter.mine, 'Của tôi'),
-  if (showsAssignee) (InboxQuickFilter.unassigned, 'Chưa gán'),
 ];
+
+/// Hàng viên lọc nhanh dưới ô tìm Hộp thư (duyệt 02/12/2026). Chỉ "Chưa đọc"
+/// có số (facet `unread`). Đang lọc bằng mục trong phễu (Khẩn, Chưa gán…) thì
+/// không viên nào sáng.
+class InboxQuickPills extends ConsumerWidget implements PreferredSizeWidget {
+  const InboxQuickPills({super.key});
+
+  @override
+  Size get preferredSize => const Size.fromHeight(OmniPillFilter.height);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final quick = ref.watch(inboxFilterProvider.select((f) => f.quick));
+    final access = ref.watch(inboxAccessProvider);
+    final unread = ref.watch(inboxFacetsProvider).valueOrNull?.unread ?? 0;
+    final items = inboxQuickSegments(access.showsAssigneeFilter);
+    return OmniPillFilter(
+      key: const Key('inbox-quick-pills'),
+      items: [
+        for (final (f, label) in items)
+          OmniPillFilterItem(
+            label,
+            count: f == InboxQuickFilter.unread ? unread : null,
+            key: ValueKey('inbox-pill-${f.name}'),
+          ),
+      ],
+      index: items.indexWhere((e) => e.$1 == quick),
+      onChanged: (i) =>
+          ref.read(inboxFilterProvider.notifier).setQuick(items[i].$1),
+    );
+  }
+}
 
 class _PanelBody extends ConsumerWidget {
   const _PanelBody();
@@ -148,8 +181,6 @@ class _PanelBody extends ConsumerWidget {
     final facets = ref.watch(inboxFacetsProvider).valueOrNull;
     final access = ref.watch(inboxAccessProvider);
 
-    final segments = inboxQuickSegments(access.showsAssigneeFilter);
-
     final hasChannelList = facets != null && facets.channels.isNotEmpty;
     final channels = [
       for (final channel in inboxChannelOrder)
@@ -159,6 +190,14 @@ class _PanelBody extends ConsumerWidget {
           channel,
     ];
 
+    // Nhãn theo facet (nhiều hội thoại nhất trước), giữ nhãn đang chọn.
+    final labelCounts = [...?facets?.labels.entries]
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final labels = [for (final e in labelCounts.take(12)) e.key];
+    if (filter.label != null && !labels.contains(filter.label)) {
+      labels.add(filter.label!);
+    }
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -166,15 +205,6 @@ class _PanelBody extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _FilterSection(
-            key: const Key('inbox-filter-section-scope'),
-            label: 'Hiển thị',
-            child: _QuickFilterGrid(
-              items: segments,
-              selected: filter.quick,
-              onPick: controller.setQuick,
-            ),
-          ),
           if (channels.isNotEmpty) ...[
             _FilterSection(
               key: const Key('inbox-filter-section-channel'),
@@ -194,12 +224,41 @@ class _PanelBody extends ConsumerWidget {
               ),
             ),
           ],
+          if (labels.isNotEmpty)
+            _FilterSection(
+              key: const Key('inbox-filter-section-label'),
+              label: 'Nhãn',
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final label in labels)
+                    _ChoiceChip(
+                      label: label,
+                      selected: filter.label == label,
+                      onTap: () => controller.setLabel(
+                        filter.label == label ? null : label,
+                      ),
+                    ),
+                ],
+              ),
+            ),
           _FilterSection(
             key: const Key('inbox-filter-section-state'),
             label: 'Tình trạng',
             child: Wrap(
               spacing: 8,
               children: [
+                if (access.showsAssigneeFilter)
+                  _ChoiceChip(
+                    key: const ValueKey('inbox-filter-quick-unassigned'),
+                    label: InboxQuickFilter.unassigned.label,
+                    selected: filter.quick == InboxQuickFilter.unassigned,
+                    onTap: () => controller.setQuick(
+                      filter.quick == InboxQuickFilter.unassigned
+                          ? InboxQuickFilter.all
+                          : InboxQuickFilter.unassigned,
+                    ),
+                  ),
                 _ChoiceChip(
                   label: 'Khẩn',
                   selected: filter.quick == InboxQuickFilter.urgent,
@@ -260,40 +319,12 @@ class _FilterSection extends StatelessWidget {
   );
 }
 
-/// "Hiển thị" (chọn một): hàng chip chọn, không còn lưới radio nền xanh.
-class _QuickFilterGrid extends StatelessWidget {
-  const _QuickFilterGrid({
-    required this.items,
-    required this.selected,
-    required this.onPick,
-  });
-
-  final List<(InboxQuickFilter, String)> items;
-  final InboxQuickFilter selected;
-  final ValueChanged<InboxQuickFilter> onPick;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    children: [
-      for (final (filter, label) in items)
-        KeyedSubtree(
-          key: ValueKey('inbox-filter-quick-${filter.name}'),
-          child: _ChoiceChip(
-            label: label,
-            selected: filter == selected,
-            onTap: () => onPick(filter),
-          ),
-        ),
-    ],
-  );
-}
-
 /// Chip lựa chọn: viên mực đặc [OmniFilterPill] (duyệt 26/11/2026) — chọn =
 /// nền mực chữ trắng (tối: nền trắng chữ đen), chưa chọn = nền xám nhạt. Viên
 /// tự có vùng chạm 44.
 class _ChoiceChip extends StatelessWidget {
   const _ChoiceChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

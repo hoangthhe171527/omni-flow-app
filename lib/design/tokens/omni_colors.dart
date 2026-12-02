@@ -206,6 +206,12 @@ abstract final class OmniColors {
   static Color successTextOf(BuildContext context) =>
       _byBrightness(context, successText, successTextDark);
 
+  /// Nền đỏ nhạt (huy hiệu số "Chưa đọc" trong viên lọc). Tối: đỏ trầm để
+  /// chữ [dangerTextDark] trên nó vẫn đọc được.
+  static const darkDangerSoft = Color(0xFF3A1A18);
+  static Color dangerSoftOf(BuildContext context) =>
+      _byBrightness(context, dangerSoft, darkDangerSoft);
+
   /// DẤU cảnh báo (vạch, icon, thanh độ mạnh) — token `warning-mark`.
   /// [warning] #F59E0B chỉ 2,15:1 trên trắng; bản này ≥ 3:1 trên thẻ và nền.
   static const warningMark = Color(0xFFC27803);

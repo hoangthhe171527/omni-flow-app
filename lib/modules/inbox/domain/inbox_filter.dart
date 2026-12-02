@@ -71,6 +71,22 @@ class InboxFilter {
       (connectionId == null ? 0 : 1) +
       (label == null ? 0 : 1);
 
+  /// Lọc nhanh nằm ngoài dạng VIÊN dưới ô tìm (duyệt 02/12/2026); các lựa
+  /// chọn còn lại của [quick] nằm trong nút phễu.
+  static const pillQuick = [
+    InboxQuickFilter.all,
+    InboxQuickFilter.unread,
+    InboxQuickFilter.mine,
+  ];
+
+  /// Số trên nút phễu: chỉ những gì nằm TRONG menu (kênh, tài khoản, nhãn,
+  /// Chưa gán / Khẩn / Đã lưu trữ / Đã chặn) — viên ngoài đã tự hiện trạng thái.
+  int get menuCount =>
+      (pillQuick.contains(quick) ? 0 : 1) +
+      (channel == null ? 0 : 1) +
+      (connectionId == null ? 0 : 1) +
+      (label == null ? 0 : 1);
+
   /// Translated into the query the API understands. `mine` needs the caller's
   /// user id, which the filter itself doesn't know.
   Map<String, dynamic> toQuery({required String? currentUserId}) {

@@ -273,6 +273,9 @@ class _InboxPageState extends ConsumerState<InboxPage>
             filtersOpen: _filtersOpen,
             onOpenFilters: _openFilters,
           ),
+          // Tất cả · Chưa đọc · Của tôi ra ngoài dạng viên (duyệt 02/12/2026);
+          // phễu giữ kênh / nhãn / tình trạng.
+          filters: const InboxQuickPills(),
         ),
         body: OmniTopBarOverlap.wrap(
           child: Builder(
@@ -443,6 +446,25 @@ class _InboxPageState extends ConsumerState<InboxPage>
 
   Widget _empty() {
     final filter = ref.read(inboxFilterProvider);
+    // Chỉ viên lọc nhanh đang bật: câu ngắn + "Xem tất cả" về viên đầu.
+    if (filter.quick != InboxQuickFilter.all &&
+        InboxFilter.pillQuick.contains(filter.quick) &&
+        filter.menuCount == 0 &&
+        filter.search.isEmpty) {
+      final unread = filter.quick == InboxQuickFilter.unread;
+      return Center(
+        child: OmniPillFilterEmpty(
+          key: const Key('inbox-pill-empty'),
+          icon: unread ? LucideIcons.checkCheck : LucideIcons.userCheck,
+          title: unread
+              ? 'Không có hội thoại chưa đọc'
+              : 'Chưa có hội thoại giao cho bạn',
+          onShowAll: () => ref
+              .read(inboxFilterProvider.notifier)
+              .setQuick(InboxQuickFilter.all),
+        ),
+      );
+    }
     final filtered =
         filter.quick != InboxQuickFilter.all ||
         filter.search.isNotEmpty ||

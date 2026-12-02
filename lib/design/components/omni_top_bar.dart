@@ -78,6 +78,7 @@ class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
   const OmniTopBar({
     super.key,
     this.bottom,
+    this.filters,
     this.semanticsTitle,
     this.allowBack = false,
     this.onBack,
@@ -94,6 +95,11 @@ class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
 
   /// Ô tìm, bộ lọc, nút riêng của màn. Cần biết chiều cao để Scaffold chừa chỗ.
   final PreferredSizeWidget? bottom;
+
+  /// Hàng lọc dạng viên ([OmniPillFilter]) ngay dưới ô tìm, dính cùng thanh
+  /// khi cuộn. Tràn sát mép màn (tự đệm 16 bên trong) để cuộn ngang khi chữ
+  /// lớn. Đang tìm trên màn có lớp tìm thì mờ đi cùng tiêu đề.
+  final PreferredSizeWidget? filters;
 
   /// Tên màn — hiện thành tiêu đề lớn và là `header` cho trình đọc màn hình.
   final String? semanticsTitle;
@@ -133,7 +139,8 @@ class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
     _topPad +
         _rowHeight +
         _bottomPad +
-        (bottom == null ? 0 : bottom!.preferredSize.height + _bottomPad),
+        (bottom == null ? 0 : bottom!.preferredSize.height + _bottomPad) +
+        (filters?.preferredSize.height ?? 0),
   );
 
   @override
@@ -308,6 +315,7 @@ class _OmniTopBarState extends State<OmniTopBar>
         (widget.allowBack && (ModalRoute.of(context)?.canPop ?? false));
     final title = widget.semanticsTitle;
     final bottom = widget.bottom;
+    final filters = widget.filters;
     final leading = subPage || showBack
         ? null
         : OmniTopBarLeading.maybeOf(context);
@@ -595,19 +603,47 @@ class _OmniTopBarState extends State<OmniTopBar>
           child: Padding(
             key: _barKey,
             padding: EdgeInsets.fromLTRB(
-              16,
+              0,
               MediaQuery.paddingOf(context).top + OmniTopBar._topPad,
-              16,
+              0,
               OmniTopBar._bottomPad,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                titleRow,
-                if (searchStrip != null) ...[
-                  const SizedBox(height: OmniTopBar._bottomPad),
-                  searchStrip,
-                ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      titleRow,
+                      if (searchStrip != null) ...[
+                        const SizedBox(height: OmniTopBar._bottomPad),
+                        searchStrip,
+                      ],
+                    ],
+                  ),
+                ),
+                if (filters != null)
+                  SizedBox(
+                    width: double.infinity,
+                    height: filters.preferredSize.height,
+                    child: !slide
+                        ? filters
+                        : AnimatedBuilder(
+                            animation: _search,
+                            child: filters,
+                            builder: (context, child) {
+                              final t = OmniSearchMotion.title.transform(
+                                _search.value,
+                              );
+                              return IgnorePointer(
+                                ignoring: _active,
+                                child: Opacity(opacity: 1 - t, child: child),
+                              );
+                            },
+                          ),
+                  ),
               ],
             ),
           ),
