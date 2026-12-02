@@ -346,3 +346,84 @@ class SellItem {
     'price': ?price,
   };
 }
+
+/// Một dòng "Còn mở bán trước" chọn được trong tấm Bán / Đặt trước (treo C,
+/// như web #190): cây của một lô chưa về gom theo model ([iids] — mỗi cây
+/// một `lot_lines[]` `{lot_id, iid}`), hoặc hàng mới chờ lô ([nid] — một
+/// dòng `{lot_id, nid, qty}`). [open] = số còn đặt được.
+@immutable
+class PresaleLine {
+  const PresaleLine({
+    required this.lotId,
+    required this.label,
+    this.lotCode = '',
+    this.eta,
+    this.iids = const [],
+    this.nid,
+    this.openQty = 0,
+    this.ws,
+    this.rt,
+  });
+
+  final String lotId;
+  final String lotCode;
+
+  /// Y-m-d dự kiến về.
+  final String? eta;
+
+  /// Model (cây) hoặc tên hàng mới.
+  final String label;
+  final List<String> iids;
+  final String? nid;
+  final int openQty;
+
+  /// Giá sỉ / lẻ của lô (đơn giá theo loại khách).
+  final double? ws;
+  final double? rt;
+
+  bool get isItem => nid != null;
+
+  int get open => isItem ? openQty : iids.length;
+
+  /// Giá theo loại khách: Đại lý → sỉ (thiếu sỉ thì lẻ), còn lại → lẻ.
+  double? priceFor({required bool dealer}) => dealer ? (ws ?? rt) : rt;
+
+  /// `lot_lines[]` cho [qty] cây / chiếc với đơn giá [price] (null = API lấy
+  /// theo loại khách).
+  List<Map<String, Object?>> toPayload(int qty, {num? price}) => isItem
+      ? [
+          {'lot_id': lotId, 'nid': nid, 'qty': qty, 'unit_price': ?price},
+        ]
+      : [
+          for (final iid in iids.take(qty))
+            {'lot_id': lotId, 'iid': iid, 'unit_price': ?price},
+        ];
+}
+
+/// Cảnh báo giá sau khi tạo đơn từ cây (`price_warnings[]`, câu 39 + 41):
+/// dưới giá sàn của mẫu, hoặc dưới giá vốn (chỉ người có quyền giá vốn).
+/// Không chặn.
+@immutable
+class PriceWarning {
+  const PriceWarning({
+    required this.name,
+    required this.unitPrice,
+    this.floorPrice,
+    this.belowFloor = false,
+    this.belowCost = false,
+  });
+
+  factory PriceWarning.fromJson(Map<String, dynamic> j) => PriceWarning(
+    name: j.strOr('name', ''),
+    unitPrice: j.dbl('unit_price') ?? 0,
+    floorPrice: j.dbl('floor_price'),
+    belowFloor: j.flag('below_floor'),
+    belowCost: j.flag('below_cost'),
+  );
+
+  final String name;
+  final double unitPrice;
+  final double? floorPrice;
+  final bool belowFloor;
+  final bool belowCost;
+}

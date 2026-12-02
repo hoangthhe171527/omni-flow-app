@@ -19,7 +19,8 @@ export 'application/inventory_providers.dart'
         inventoryTodayProvider,
         watchInventoryUnits;
 export 'domain/inventory_format.dart' show InventoryFormat;
-export 'domain/inventory_models.dart' show MoneyAccount, UnitCondition;
+export 'domain/inventory_models.dart'
+    show MoneyAccount, UnitCondition, PresaleLine;
 export 'presentation/widgets/inventory_ui.dart'
     show InvSkeleton, InvUi, showInvOptions;
 // Đơn đặt trước (Bán hàng, Đợt 5): chặng lô + chữ số Kho.
