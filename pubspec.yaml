@@ -82,6 +82,9 @@ dependencies:
   # lặng là không kêu, không ngắt nhạc), lên bản phải thử máy thật.
   audioplayers: 6.8.1
   lucide_icons_flutter: ^4.0.3
+  # Dán ảnh vào ô soạn (Nhắn tin, Hộp thư): đọc ảnh trong bộ nhớ tạm. Android
+  # cần <provider> FileProvider trong AndroidManifest (xem chú thích ở đó).
+  pasteboard: ^0.6.2
 
 dev_dependencies:
   flutter_test:

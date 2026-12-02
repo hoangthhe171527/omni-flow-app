@@ -51,6 +51,7 @@ class MessageComposer extends StatefulWidget {
     this.onChanged,
     this.onTyping,
     this.onTypingStop,
+    this.clipboard = ClipboardImageSource.platform,
   });
 
   final Future<void> Function(
@@ -117,6 +118,9 @@ class MessageComposer extends StatefulWidget {
 
   /// Ô vừa trống (xoá hết / đã gửi).
   final VoidCallback? onTypingStop;
+
+  /// Bộ nhớ tạm cho "Dán ảnh" (test thay bằng bản giả).
+  final ClipboardImageSource clipboard;
 
   @override
   State<MessageComposer> createState() => _MessageComposerState();
@@ -273,6 +277,50 @@ class _MessageComposerState extends State<MessageComposer>
     final pick = widget.onPickFiles;
     if (pick == null || _full) return;
     await _accept(await pick(_remaining));
+  }
+
+  /// Dán / bàn phím chèn ảnh: chỉ khi kênh gửi được ảnh (như mục Ảnh của ⊕).
+  bool get _canPasteImage => widget.enabled && _showImages;
+
+  Future<void> _pasteImage() => _acceptPasted(widget.clipboard.readImage);
+
+  void _keyboardImage(KeyboardInsertedContent content) => unawaited(
+    _acceptPasted(() async => content.data, mimeType: content.mimeType),
+  );
+
+  /// Ảnh dán → tệp tạm → cùng đường [_accept] với ảnh chọn từ thư viện (trần
+  /// 10 tệp, cảnh báo theo kênh). Lỗi đọc / vượt 25MB / sai định dạng → toast.
+  Future<void> _acceptPasted(
+    Future<Uint8List?> Function() read, {
+    String? mimeType,
+  }) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (_full) {
+      _notify(
+        messenger,
+        'Mỗi tin tối đa ${InboxApi.maxAttachmentsPerMessage} tệp.',
+      );
+      return;
+    }
+    try {
+      final image = await omniSavePastedImage(
+        await read(),
+        source: widget.clipboard,
+        mimeType: mimeType,
+        maxBytes: InboxApi.maxUploadBytes,
+      );
+      if (!mounted || !_canPasteImage) return;
+      await _accept([
+        PendingAttachment(
+          path: image.path,
+          name: image.name,
+          kind: PendingKind.image,
+          size: image.size,
+        ),
+      ]);
+    } on OmniPasteImageError catch (e) {
+      _notify(messenger, e.message);
+    }
   }
 
   /// Nhận tệp vừa chọn: bỏ tệp quá 25MB, cắt theo trần 10, hỏi trước khi thêm
@@ -754,6 +802,16 @@ class _MessageComposerState extends State<MessageComposer>
                                     minLines: 1,
                                     maxLines: null,
                                     onTap: _closeEmoji,
+                                    contextMenuBuilder: omniPasteImageMenu(
+                                      enabled: _canPasteImage,
+                                      source: widget.clipboard,
+                                      onPaste: () => unawaited(_pasteImage()),
+                                    ),
+                                    contentInsertionConfiguration:
+                                        omniKeyboardImageInsertion(
+                                          enabled: _canPasteImage,
+                                          onContent: _keyboardImage,
+                                        ),
                                     textCapitalization:
                                         TextCapitalization.sentences,
                                     style: OmniType.input.copyWith(

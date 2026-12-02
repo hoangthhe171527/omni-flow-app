@@ -60,6 +60,19 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Gói pasteboard (dán ảnh vào ô soạn). App chỉ ĐỌC ảnh — không cần
+             FileProvider; khai báo để Pasteboard.writeImage (ghi ảnh vào bộ nhớ
+             tạm, ghi ở cacheDir) không văng "Couldn't find meta-data for
+             provider". Chỉ chia sẻ thư mục cache, không xuất ra ngoài. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.provider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/provider_paths" />
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -50,6 +52,7 @@ class ChatComposer extends StatefulWidget {
     this.myId,
     this.onSendSticker,
     this.onTypingStop,
+    this.clipboard = ClipboardImageSource.platform,
   });
 
   final ValueChanged<ChatCompose> onSend;
@@ -73,6 +76,9 @@ class ChatComposer extends StatefulWidget {
 
   /// Ô vừa trống (xoá hết / đã gửi) → `typing-stop`.
   final VoidCallback? onTypingStop;
+
+  /// Bộ nhớ tạm cho "Dán ảnh" (test thay bằng bản giả).
+  final ClipboardImageSource clipboard;
 
   @override
   State<ChatComposer> createState() => ChatComposerState();
@@ -335,6 +341,43 @@ class ChatComposerState extends State<ChatComposer>
     setState(() => _files.addAll(files.take(10 - _files.length)));
   }
 
+  /// Dán / bàn phím chèn ảnh: chỉ khi soạn tin mới (sửa tin không kèm tệp).
+  bool get _canPasteImage => widget.editing == null;
+
+  Future<void> _pasteImage() => _acceptPasted(widget.clipboard.readImage);
+
+  void _keyboardImage(KeyboardInsertedContent content) => unawaited(
+    _acceptPasted(() async => content.data, mimeType: content.mimeType),
+  );
+
+  /// Ảnh dán → tệp tạm → khay chờ gửi như ảnh chọn từ thư viện. Lỗi (không có
+  /// ảnh, vượt 25MB, sai định dạng) → toast, không thêm gì.
+  Future<void> _acceptPasted(
+    Future<Uint8List?> Function() read, {
+    String? mimeType,
+  }) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (_files.length >= 10) {
+      showOmniToast(null, 'Mỗi tin tối đa 10 tệp.', messenger: messenger);
+      return;
+    }
+    try {
+      final image = await omniSavePastedImage(
+        await read(),
+        source: widget.clipboard,
+        mimeType: mimeType,
+      );
+      if (!mounted || !_canPasteImage || _files.length >= 10) return;
+      setState(
+        () => _files.add(
+          ChatLocalFile(path: image.path, name: image.name, image: true),
+        ),
+      );
+    } on OmniPasteImageError catch (e) {
+      showOmniToast(null, e.message, messenger: messenger);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -475,6 +518,15 @@ class ChatComposerState extends State<ChatComposer>
     maxLength: 4000,
     onChanged: _changed,
     onTap: _closePanel,
+    contextMenuBuilder: omniPasteImageMenu(
+      enabled: _canPasteImage,
+      source: widget.clipboard,
+      onPaste: () => unawaited(_pasteImage()),
+    ),
+    contentInsertionConfiguration: omniKeyboardImageInsertion(
+      enabled: _canPasteImage,
+      onContent: _keyboardImage,
+    ),
     textCapitalization: TextCapitalization.sentences,
     style: OmniChatType.message.copyWith(color: scheme.onSurface),
     decoration: InputDecoration(

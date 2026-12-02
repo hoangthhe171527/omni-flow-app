@@ -26,6 +26,7 @@ export 'omni_inputs.dart';
 export 'omni_motion_widgets.dart';
 export 'omni_orbit.dart';
 export 'omni_page_layers.dart';
+export 'omni_paste_image.dart';
 export 'omni_status_chip.dart';
 export 'omni_summary.dart';
 export 'omni_swipe_actions.dart';
