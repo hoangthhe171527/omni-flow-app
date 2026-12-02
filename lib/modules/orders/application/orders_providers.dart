@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_envelope.dart';
 import '../../inventory/inventory.dart';
+import '../data/company_profile_api.dart';
 import '../data/orders_api.dart';
+import '../domain/company_profile.dart';
 import '../domain/order_list.dart';
 import '../domain/order_units.dart';
 import '../domain/preorders.dart';
 
+export '../data/company_profile_api.dart'
+    show CompanyProfileApi, companyProfileApiProvider;
 export '../data/orders_api.dart' show OrdersApi, ordersApiProvider;
 
 // ---------------------------------------------------------------- đơn theo cây
@@ -249,3 +253,23 @@ Future<void> recordOrderPayment(
       );
   bumpOrders(ref);
 }
+
+// ---------------------------------------------------------------- phiếu in
+
+/// Đầu phiếu in (treo D #49): thông tin công ty + logo đã tải. Không bao giờ
+/// lỗi — API cũ (404), mất mạng hay logo hỏng đều rơi về [CompanyBrand.none]
+/// / không logo, phiếu in tên công ty + ô chữ cái như trước.
+final companyBrandProvider = FutureProvider.autoDispose<CompanyBrand>((
+  ref,
+) async {
+  final api = ref.watch(companyProfileApiProvider);
+  final CompanyProfile profile;
+  try {
+    profile = await api.profile();
+  } catch (_) {
+    return CompanyBrand.none;
+  }
+  final url = profile.logoUrl;
+  final logo = url == null ? null : await api.logo(url);
+  return CompanyBrand(profile: profile, logo: logo);
+});

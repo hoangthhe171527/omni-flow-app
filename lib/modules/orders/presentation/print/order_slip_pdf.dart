@@ -39,13 +39,23 @@ abstract final class _Paper {
   static final brand = PdfColor.fromHex('#1D5FD1');
 }
 
-/// Dựng PHIẾU ĐƠN HÀNG khổ A5 dọc (treo D #47–#48). Hàm thuần: không gọi
-/// plugin in — màn xem trước / chia sẻ / in dùng byte trả về.
+/// Dựng PHIẾU ĐƠN HÀNG khổ A5 dọc (treo D #47–#49). Hàm thuần: không gọi
+/// plugin in — màn xem trước / chia sẻ / in dùng byte trả về. Logo hỏng (định
+/// dạng lạ, byte cụt) không làm hỏng phiếu: dựng lại bằng ô chữ cái.
 Future<Uint8List> buildOrderSlipPdf(
   OrderSlip slip, {
   required OrderSlipFonts fonts,
   bool compress = true,
-}) {
+}) async {
+  if (slip.logo == null) return _build(slip, fonts, compress);
+  try {
+    return await _build(slip, fonts, compress);
+  } catch (_) {
+    return _build(slip.withoutLogo(), fonts, compress);
+  }
+}
+
+Future<Uint8List> _build(OrderSlip slip, OrderSlipFonts fonts, bool compress) {
   final doc = pw.Document(
     compress: compress,
     title: 'Phiếu đơn hàng ${slip.code}',
@@ -96,32 +106,28 @@ pw.Widget _header(OrderSlip s) => pw.Container(
       pw.Expanded(
         child: pw.Row(
           children: [
-            pw.Container(
-              width: 24,
-              height: 24,
-              alignment: pw.Alignment.center,
-              decoration: pw.BoxDecoration(
-                color: _Paper.brand,
-                borderRadius: pw.BorderRadius.circular(5),
-              ),
-              child: pw.Text(
-                s.initial,
-                style: pw.TextStyle(
-                  color: PdfColors.white,
-                  fontWeight: pw.FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ),
+            _logo(s),
             pw.SizedBox(width: 7),
             pw.Expanded(
-              child: pw.Text(
-                s.company.toUpperCase(),
-                style: pw.TextStyle(
-                  fontWeight: pw.FontWeight.bold,
-                  fontSize: 10,
-                  color: _Paper.ink,
-                ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    s.company.toUpperCase(),
+                    style: pw.TextStyle(
+                      fontWeight: pw.FontWeight.bold,
+                      fontSize: 10,
+                      color: _Paper.ink,
+                    ),
+                  ),
+                  if (s.companyLine case final line?) ...[
+                    pw.SizedBox(height: 1.5),
+                    pw.Text(
+                      line,
+                      style: pw.TextStyle(fontSize: 7, color: _Paper.muted),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],
@@ -164,6 +170,38 @@ pw.Widget _header(OrderSlip s) => pw.Container(
     ],
   ),
 );
+
+/// Logo công ty (cao 28 pt, rộng tới 64 pt — logo ngang không bị bóp); chưa
+/// có hoặc không đọc được ảnh thì ô chữ cái màu thương hiệu.
+pw.Widget _logo(OrderSlip s) {
+  if (s.logo case final bytes?) {
+    try {
+      return pw.ConstrainedBox(
+        constraints: const pw.BoxConstraints(maxWidth: 64, maxHeight: 28),
+        child: pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain),
+      );
+    } catch (_) {
+      // Định dạng lạ (SVG…): rơi về chữ cái.
+    }
+  }
+  return pw.Container(
+    width: 24,
+    height: 24,
+    alignment: pw.Alignment.center,
+    decoration: pw.BoxDecoration(
+      color: _Paper.brand,
+      borderRadius: pw.BorderRadius.circular(5),
+    ),
+    child: pw.Text(
+      s.initial,
+      style: pw.TextStyle(
+        color: PdfColors.white,
+        fontWeight: pw.FontWeight.bold,
+        fontSize: 12,
+      ),
+    ),
+  );
+}
 
 pw.Widget _customer(OrderSlip s) {
   pw.Widget label(String t) => pw.Padding(

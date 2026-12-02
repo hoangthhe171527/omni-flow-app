@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import '../../inventory/inventory.dart';
+import 'company_profile.dart';
 import 'order_lines.dart';
 import 'order_units.dart';
 
@@ -19,8 +22,8 @@ class OrderSlipLine {
 }
 
 /// Nội dung PHIẾU ĐƠN HÀNG (treo D #47–#49, mẫu theo web
-/// `voucher-print-sheet.tsx`, sửa dòng thật): đầu phiếu tên công ty + ô chữ
-/// cái (chưa có logo), mã đơn, ngày in · bước đơn, khách + SĐT, từng dòng có
+/// `voucher-print-sheet.tsx`, sửa dòng thật): đầu phiếu logo (chưa có thì ô
+/// chữ cái) + tên công ty + dòng địa chỉ · SĐT · MST (#49), mã đơn, ngày in · bước đơn, khách + SĐT, từng dòng có
 /// serial, tổng, đã thu, còn phải thu, ba chữ ký. Mọi chữ đã định dạng sẵn ở
 /// đây — lớp PDF chỉ xếp chỗ.
 class OrderSlip {
@@ -34,6 +37,8 @@ class OrderSlip {
     required this.total,
     required this.paid,
     this.customerPhone,
+    this.companyLine,
+    this.logo,
   });
 
   /// Dựng phiếu từ chi tiết đơn. Có `lines[]` (API treo D) thì in từng dòng
@@ -94,6 +99,12 @@ class OrderSlip {
   }
 
   final String company;
+
+  /// Dòng phụ dưới tên: `địa chỉ · SĐT … · MST …` (null = chưa nhập trên web).
+  final String? companyLine;
+
+  /// Byte ảnh logo công ty (null = in ô chữ cái [initial]).
+  final Uint8List? logo;
   final String code;
   final DateTime date;
 
@@ -110,7 +121,40 @@ class OrderSlip {
   /// Có cột Thành tiền: mọi dòng có giá.
   bool get priced => lines.isNotEmpty && lines.every((l) => l.amount != null);
 
-  /// Ô chữ cái đầu phiếu (tới khi có logo công ty — #49).
+  /// Gắn thông tin công ty (`/tenant/profile`) vào phiếu: tên trên hồ sơ
+  /// thắng tên phiên; thiếu hồ sơ thì giữ nguyên.
+  OrderSlip branded(CompanyBrand brand) {
+    final p = brand.profile;
+    return OrderSlip(
+      company: p?.name ?? company,
+      code: code,
+      date: date,
+      stage: stage,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      lines: lines,
+      total: total,
+      paid: paid,
+      companyLine: p?.slipLine,
+      logo: brand.logo,
+    );
+  }
+
+  /// Bản không logo — ảnh hỏng không dựng được PDF thì in lại bằng chữ cái.
+  OrderSlip withoutLogo() => OrderSlip(
+    company: company,
+    code: code,
+    date: date,
+    stage: stage,
+    customerName: customerName,
+    customerPhone: customerPhone,
+    lines: lines,
+    total: total,
+    paid: paid,
+    companyLine: companyLine,
+  );
+
+  /// Ô chữ cái đầu phiếu khi công ty chưa có logo (#49).
   String get initial {
     final t = company.trim();
     return t.isEmpty ? 'V' : t.substring(0, 1).toUpperCase();

@@ -1,12 +1,15 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 
 import '../../../../design/components/components.dart';
 import '../../../inventory/inventory.dart';
+import '../../application/orders_providers.dart';
+import '../../domain/company_profile.dart';
 import '../../domain/order_slip.dart';
 import 'order_slip_pdf.dart';
 
@@ -19,22 +22,41 @@ Future<void> openOrderPrint(BuildContext context, OrderSlip slip) =>
 /// In / chia sẻ đơn (treo D #47–#48, artifact › App › In / chia sẻ): xem
 /// trước phiếu A5 trên nền giấy trắng (cả Sáng / Tối); khay đáy hai nút ngang
 /// cỡ — "Chia sẻ PDF" (khay chia sẻ của máy: Zalo, Messenger…) và "In"
-/// (AirPrint / dịch vụ in Android).
-class OrderPrintPage extends StatefulWidget {
+/// (AirPrint / dịch vụ in Android). Đầu phiếu: logo + địa chỉ · SĐT công ty
+/// (#49) — chưa có / API cũ thì tên công ty + ô chữ cái.
+class OrderPrintPage extends ConsumerStatefulWidget {
   const OrderPrintPage({super.key, required this.slip});
 
   final OrderSlip slip;
 
   @override
-  State<OrderPrintPage> createState() => _OrderPrintPageState();
+  ConsumerState<OrderPrintPage> createState() => _OrderPrintPageState();
 }
 
-class _OrderPrintPageState extends State<OrderPrintPage> {
+class _OrderPrintPageState extends ConsumerState<OrderPrintPage> {
   late final Future<Uint8List> _pdf = _build();
   bool _busy = false;
 
-  Future<Uint8List> _build() async =>
-      buildOrderSlipPdf(widget.slip, fonts: await OrderSlipFonts.load());
+  /// Thông tin công ty chậm quá thì in luôn bằng tên + chữ cái.
+  static const _brandWait = Duration(seconds: 10);
+
+  Future<CompanyBrand> _brand() async {
+    final keep = ref.listenManual(companyBrandProvider, (_, _) {});
+    try {
+      return await ref
+          .read(companyBrandProvider.future)
+          .timeout(_brandWait, onTimeout: () => CompanyBrand.none);
+    } catch (_) {
+      return CompanyBrand.none;
+    } finally {
+      keep.close();
+    }
+  }
+
+  Future<Uint8List> _build() async {
+    final (brand, fonts) = await (_brand(), OrderSlipFonts.load()).wait;
+    return buildOrderSlipPdf(widget.slip.branded(brand), fonts: fonts);
+  }
 
   Future<void> _run(Future<void> Function(Uint8List bytes) action) async {
     if (_busy) return;
