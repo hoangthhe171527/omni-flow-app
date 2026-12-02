@@ -22,6 +22,7 @@ const tabIcons = <String, IconData>{
   'customers.list': OmniFillIcons.userCircle,
   'opportunities.pipeline': OmniFillIcons.trendUp,
   'inventory.orders': OmniFillIcons.receipt,
+  'orders.preorders': OmniFillIcons.calendarCheck,
   // Kho
   'inventory.stock': OmniFillIcons.package,
   'inventory.lots': OmniFillIcons.truck,
@@ -36,6 +37,7 @@ const tabIcons = <String, IconData>{
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.lots': OmniFillIcons.truck,
   'kho.out': OmniFillIcons.checkCircle,
+  'kho.aged': OmniFillIcons.hourglass,
   // Công việc
   'plans.teams': OmniFillIcons.kanban,
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
@@ -84,6 +86,7 @@ const tabIconsLine = <String, IconData>{
   'customers.list': OmniLineIcons.userCircle,
   'opportunities.pipeline': OmniLineIcons.trendUp,
   'inventory.orders': OmniLineIcons.receipt,
+  'orders.preorders': OmniLineIcons.calendarCheck,
   // Kho
   'inventory.stock': OmniLineIcons.package,
   'inventory.lots': OmniLineIcons.truck,
@@ -97,6 +100,7 @@ const tabIconsLine = <String, IconData>{
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.lots': OmniLineIcons.truck,
   'kho.out': OmniLineIcons.checkCircle,
+  'kho.aged': OmniLineIcons.hourglass,
   // Công việc
   'plans.teams': OmniLineIcons.kanban,
   'plans.timeline': OmniLineIcons.chartBarHorizontal,
@@ -165,6 +169,7 @@ abstract final class OmniFillIcons {
   static const bellRinging = IconData(0xe5e8, fontFamily: _font);
   static const bookmarkSimple = IconData(0xe0ea, fontFamily: _font);
   static const calendar = IconData(0xe108, fontFamily: _font);
+  static const calendarCheck = IconData(0xe712, fontFamily: _font);
   static const chartBar = IconData(0xe150, fontFamily: _font);
   static const chartBarHorizontal = IconData(0xe152, fontFamily: _font);
   static const chartPieSlice = IconData(0xe15a, fontFamily: _font);
@@ -178,6 +183,7 @@ abstract final class OmniFillIcons {
   static const dotsThreeCircle = IconData(0xe200, fontFamily: _font);
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);
+  static const hourglass = IconData(0xe2b2, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
   static const money = IconData(0xe588, fontFamily: _font);
@@ -213,6 +219,7 @@ abstract final class OmniLineIcons {
   static const bellRinging = IconData(0xe5e8, fontFamily: _font);
   static const bookmarkSimple = IconData(0xe0ea, fontFamily: _font);
   static const calendar = IconData(0xe108, fontFamily: _font);
+  static const calendarCheck = IconData(0xe712, fontFamily: _font);
   static const chartBar = IconData(0xe150, fontFamily: _font);
   static const chartBarHorizontal = IconData(0xe152, fontFamily: _font);
   static const chartPieSlice = IconData(0xe15a, fontFamily: _font);
@@ -225,6 +232,7 @@ abstract final class OmniLineIcons {
   static const dotsThreeCircle = IconData(0xe200, fontFamily: _font);
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);
+  static const hourglass = IconData(0xe2b2, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
   static const money = IconData(0xe588, fontFamily: _font);

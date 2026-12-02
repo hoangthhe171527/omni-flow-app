@@ -6,6 +6,7 @@ import '../../inventory/inventory.dart';
 import '../data/orders_api.dart';
 import '../domain/order_list.dart';
 import '../domain/order_units.dart';
+import '../domain/preorders.dart';
 
 export '../data/orders_api.dart' show OrdersApi, ordersApiProvider;
 
@@ -162,6 +163,14 @@ final ordersDueProvider = FutureProvider.autoDispose<OrdersDue>((ref) async {
   ref.watch(orderRevisionProvider);
   ref.watch(inventoryRevisionProvider);
   return ref.watch(ordersApiProvider).ordersDue();
+});
+
+/// Đơn đặt trước (Bán hàng › Thêm, Đợt 5 câu 36): đọc lại khi đơn hoặc Kho
+/// đổi (ghi cọc, huỷ đơn, nhận lô).
+final preordersProvider = FutureProvider.autoDispose<Preorders>((ref) async {
+  ref.watch(orderRevisionProvider);
+  ref.watch(inventoryRevisionProvider);
+  return ref.watch(ordersApiProvider).preorders();
 });
 
 /// Sửa đơn (`PUT /orders/{id}`: trạng thái, huỷ + tiền đã thu, hẹn giao) rồi

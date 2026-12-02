@@ -22,6 +22,9 @@ export 'domain/inventory_format.dart' show InventoryFormat;
 export 'domain/inventory_models.dart' show MoneyAccount, UnitCondition;
 export 'presentation/widgets/inventory_ui.dart'
     show InvSkeleton, InvUi, showInvOptions;
+// Đơn đặt trước (Bán hàng, Đợt 5): chặng lô + chữ số Kho.
+export 'domain/kho_lot_models.dart' show KhoLotStage;
+export 'presentation/widgets/kho_moi_ui.dart' show KhoUi;
 export 'presentation/widgets/money_keypad_sheet.dart' show showMoneyKeypad;
 export 'presentation/widgets/pick_order_units_sheet.dart' show pickOrderUnits;
 export 'presentation/widgets/remove_from_order.dart'

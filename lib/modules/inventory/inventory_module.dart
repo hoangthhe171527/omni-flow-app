@@ -8,6 +8,7 @@ import 'domain/inventory_permissions.dart';
 import 'presentation/catalog_page.dart';
 import 'presentation/counts_page.dart';
 import 'presentation/delivered_page.dart';
+import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_counts_page.dart';
 import 'presentation/kho_lot_page.dart';
 import 'presentation/kho_lots_page.dart';
@@ -136,6 +137,23 @@ class InventoryModule extends OmniModule {
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, state) =>
           KhoUnitPage(unitId: state.pathParameters['unitId']!),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoUnitCardPath,
+      name: InventoryRoutes.khoUnitCard,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) =>
+          KhoUnitCardPage(unitId: state.pathParameters['unitId']!),
+    ),
+    // Tồn lâu (Đợt 5, câu 33 + 40): mở từ ô Tồn lâu của Tồn kho, hoặc Kho ›
+    // Thêm › Báo cáo (`kho_aged`).
+    ModuleRoute(
+      path: InventoryRoutes.khoAgedPath,
+      name: InventoryRoutes.khoAged,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoAgedPage(),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoCountsPath,
