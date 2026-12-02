@@ -133,7 +133,8 @@ class KhoAgedPage extends ConsumerWidget {
             return OmniMoneyRow(
               key: ValueKey('kho-aged-unit-${u.id}'),
               title: u.name,
-              amount: KhoUi.vnd(u.rt),
+              // Có kho.cost: giá vốn (khớp tổng "Vốn nằm quá ngưỡng"); thiếu quyền: giá lẻ.
+              amount: KhoUi.vnd(cost ? u.cost : u.rt),
               subtitle: _subtitle(context, u),
               status: OmniStatusLabel(
                 label: u.work.label,
