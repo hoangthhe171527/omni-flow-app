@@ -180,6 +180,9 @@ void main() {
         t.getSize(segs.at(1)).width,
         greaterThan(t.getSize(segs.first).width),
       );
+      // Dòng cây hiện giá vốn (khớp tổng vốn), không hiện giá lẻ.
+      expect(find.text('20.000.000 ₫'), findsOneWidget);
+      expect(find.text('52.000.000 ₫'), findsNothing);
       expect(find.text('PIANO UPRIGHT CŨ · QUÁ 90 NGÀY'), findsOneWidget);
       expect(find.text('PIANO GRAND CŨ · QUÁ 180 NGÀY'), findsOneWidget);
       expect(
@@ -195,6 +198,8 @@ void main() {
       expect(find.text('Cây quá ngưỡng'), findsOneWidget);
       expect(find.text('Vốn nằm quá ngưỡng'), findsNothing);
       expect(find.text('265.500.000 ₫'), findsNothing);
+      // Thiếu quyền giá vốn: dòng cây hiện giá lẻ.
+      expect(find.text('52.000.000 ₫'), findsOneWidget);
     });
 
     testWidgets('không cây quá ngưỡng: trạng thái trống', (t) async {
@@ -245,6 +250,7 @@ void main() {
 final _agedUnits = [
   {
     'id': 'g3',
+    'cost': 150000000,
     'serial': '2840117',
     'kind_id': 'k-gr',
     'brand': 'YAMAHA',
@@ -259,6 +265,7 @@ final _agedUnits = [
   },
   {
     'id': 'u2h',
+    'cost': 20000000,
     'serial': '4410238',
     'kind_id': 'k-up',
     'brand': 'YAMAHA',
