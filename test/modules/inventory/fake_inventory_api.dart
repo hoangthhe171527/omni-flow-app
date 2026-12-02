@@ -281,6 +281,7 @@ class FakeInventoryApi extends InventoryApi {
     String? depositAccountId,
     String? deliverOn,
     String? note,
+    String? holdUntil,
   }) async {
     sells.add({
       'customer_id': customerId,
@@ -294,6 +295,7 @@ class FakeInventoryApi extends InventoryApi {
       'deposit_account_id': ?depositAccountId,
       'deliver_on': ?deliverOn,
       'note': ?note,
+      'hold_until': ?holdUntil,
     });
     return (id: 'o1', code: 'DH-1043');
   }

@@ -59,6 +59,13 @@ abstract final class InventoryRoutes {
   static const khoLotPart = 'kho.lot.part';
   static const khoLotPartPath = '/kho/lots/:lotId/:part';
 
+  // Báo cáo trên app (Đợt 5, câu 40): Tồn lâu + Thẻ kho đủ của một cây.
+  static const khoAged = 'kho.aged';
+  static const khoAgedPath = '/kho/aged';
+
+  static const khoUnitCard = 'kho.unit.card';
+  static const khoUnitCardPath = '/kho/units/:unitId/card';
+
   /// Hàng đã giao (phiếu xuất XK — web `/kho/out`).
   static const khoOut = 'kho.out';
   static const khoOutPath = '/kho/out';

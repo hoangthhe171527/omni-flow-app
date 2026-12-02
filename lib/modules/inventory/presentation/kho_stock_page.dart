@@ -317,6 +317,9 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           label: 'Tồn lâu',
           warning: (s?.aged ?? 0) > 0,
           flex: 10,
+          // Đợt 5 (câu 40, artifact `a-aged`): ô Tồn lâu mở màn Tồn lâu.
+          onTap: () =>
+              GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoAged),
         ),
       ],
     );

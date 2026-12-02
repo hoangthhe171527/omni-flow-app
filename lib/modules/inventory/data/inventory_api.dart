@@ -782,6 +782,7 @@ class InventoryApi {
     String? depositAccountId,
     String? deliverOn,
     String? note,
+    String? holdUntil,
   }) async {
     final res = await _api.post(
       '/orders/from-units',
@@ -800,6 +801,9 @@ class InventoryApi {
           'deposit_account_id': ?depositAccountId,
         },
         'deliver_on': ?deliverOn,
+        // Giữ hàng đến (Đợt 5, câu 37): đơn mới chưa cọc. Thiếu → API đặt
+        // hôm nay + 7.
+        'hold_until': ?holdUntil,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       },
     );
@@ -862,7 +866,12 @@ class InventoryApi {
     return [
       for (final row in res.list)
         if (Customer.fromJson(row) case final c)
-          InventoryCustomer(id: c.id, name: c.name, phone: c.phone),
+          InventoryCustomer(
+            id: c.id,
+            name: c.name,
+            phone: c.phone,
+            priceTier: row.str('price_tier'),
+          ),
     ];
   }
 

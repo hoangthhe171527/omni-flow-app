@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
+import '../domain/kho_report_models.dart';
 
 final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
   return KhoMoiApi(ref.watch(apiClientProvider));
@@ -86,6 +87,33 @@ class KhoMoiApi {
       query: {'q': _q(q), 'kind_id': kindId},
     );
     return res.list.map(KhoItem.fromJson).toList();
+  }
+
+  // ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
+
+  /// Tồn lâu tới hôm nay (`GET /kho/reports/aged`, mọi kho, mọi loại).
+  Future<KhoAged> aged() async =>
+      KhoAged.fromJson((await _api.get('/kho/reports/aged')).object);
+
+  /// Thẻ kho của một cây từ [from] (Y-m-d) tới hôm nay, mọi kho (chuyển kho
+  /// thành một dòng xám).
+  Future<KhoCard> unitCard(String unitId, {required String from}) async =>
+      KhoCard.fromJson(
+        (await _api.get(
+          '/kho/reports/card',
+          query: {'unit_id': unitId, 'from': from},
+        )).object,
+      );
+
+  /// Mã + khách của đơn đang giữ cây (`GET /orders/{id}`) cho dòng "Giữ cho
+  /// DH-…" của thẻ kho.
+  Future<KhoHoldOrder> holdOrder(String orderId) async {
+    final o = (await _api.get('/orders/${_e(orderId)}')).object;
+    return (
+      id: orderId,
+      code: o.str('code') ?? '',
+      customerName: o.str('customer_name'),
+    );
   }
 
   // ---------------- lô hàng (câu 25) ----------------

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
@@ -12,6 +13,7 @@ import '../application/inventory_providers.dart';
 import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_moi_adapters.dart';
+import '../domain/kho_report_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
@@ -173,18 +175,7 @@ class KhoUnitPage extends ConsumerWidget {
             ),
           if (meta.warehouseName(u.warehouseId) case final wh?)
             OmniGroupRow(title: 'Kho', value: wh, chevron: false),
-          if (u.orderId case final orderId?)
-            OmniGroupRow(
-              key: const ValueKey('kho-unit-order'),
-              title: 'Đơn đang giữ',
-              value: 'Mở đơn',
-              onTap: router == null
-                  ? null
-                  : () => router.pushNamed(
-                      OrdersRoutes.detail,
-                      pathParameters: {'orderId': orderId},
-                    ),
-            ),
+          // Đơn đang giữ: dòng "Giữ cho DH-…" đầu Thẻ kho (artifact `a-card`).
         ],
       ),
       OmniGroupSection(
@@ -216,11 +207,35 @@ class KhoUnitPage extends ConsumerWidget {
               ),
         ],
       ),
-      if (d.ledger.isNotEmpty)
-        OmniGroupSection(
-          title: 'Thẻ kho',
-          dividerIndent: 16,
-          children: [
+      ?_stockCard(context, ref, d, meta),
+    ];
+  }
+
+  /// Thẻ kho (Đợt 5, câu 34 + 40, artifact `a-card`): dòng giữ hàng "Giữ cho
+  /// DH-…" đầu thẻ, rồi các dòng sổ mới nhất trước, tên dòng nói việc gì
+  /// ("Nhận lô EP 63", "Chuyển sang Showroom"). Đọc `/kho/reports/card`;
+  /// đang tải hoặc API cũ thì vẽ sổ kèm chi tiết cây như trước.
+  Widget? _stockCard(
+    BuildContext context,
+    WidgetRef ref,
+    KhoUnitDetail d,
+    KhoMeta meta,
+  ) {
+    final u = d.unit;
+    final router = GoRouter.maybeOf(context);
+    final cost = ref.watch(khoMoiPermsProvider).cost;
+    final card = ref.watch(khoUnitCardProvider(u.id)).valueOrNull;
+    final rows = card?.rows.reversed.toList();
+    final Widget? hold = switch (u.orderId) {
+      final orderId? => _holdRow(ref, orderId, router),
+      null => null,
+    };
+    final List<Widget> lines = rows != null
+        ? [
+            for (final r in rows.take(_cardPreview))
+              KhoCardLine(row: r, meta: meta, cost: cost),
+          ]
+        : [
             for (final r in d.ledger.reversed)
               OmniMoneyRow(
                 key: ValueKey('kho-unit-ledger-${r.id}'),
@@ -239,8 +254,191 @@ class KhoUnitPage extends ConsumerWidget {
                   ].join(' · '),
                 ),
               ),
+          ];
+    if (hold == null && lines.isEmpty) return null;
+    return OmniGroupSection(
+      key: const ValueKey('kho-unit-card'),
+      title: 'Thẻ kho',
+      dividerIndent: 16,
+      trailingTitle: rows != null && rows.length > _cardPreview
+          ? TextButton(
+              key: const ValueKey('kho-unit-card-all'),
+              onPressed: () => router?.pushNamed(
+                InventoryRoutes.khoUnitCard,
+                pathParameters: {'unitId': u.id},
+              ),
+              child: const Text('Xem đủ'),
+            )
+          : null,
+      children: [?hold, ...lines],
+    );
+  }
+
+  /// Số dòng sổ hiện trong chi tiết cây; nhiều hơn thì "Xem đủ".
+  static const _cardPreview = 5;
+
+  Widget _holdRow(WidgetRef ref, String orderId, GoRouter? router) {
+    final o = ref.watch(khoHoldOrderProvider(orderId)).valueOrNull;
+    final code = o?.code ?? '';
+    return OmniGroupRow(
+      key: const ValueKey('kho-unit-order'),
+      title: code.isEmpty ? 'Giữ cho đơn' : 'Giữ cho $code',
+      subtitle: o?.customerName,
+      value: 'Mở đơn',
+      onTap: router == null
+          ? null
+          : () => router.pushNamed(
+              OrdersRoutes.detail,
+              pathParameters: {'orderId': orderId},
+            ),
+    );
+  }
+}
+
+/// Một dòng thẻ kho trên app: tên nói việc gì, số lượng ±, dòng phụ ngày ·
+/// mã phiếu · diễn giải (khách / NCC / kho). Chuyển kho (xem mọi kho) là một
+/// dòng xám "Chuyển sang `<kho>`", ghi tồn sau phiếu. Chốt giá vốn ghi giá mới
+/// và giá trước (chỉ khi có `kho.cost`).
+class KhoCardLine extends StatelessWidget {
+  const KhoCardLine({
+    super.key,
+    required this.row,
+    required this.meta,
+    required this.cost,
+  });
+
+  final KhoCardRow row;
+  final KhoMeta meta;
+  final bool cost;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = row;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final date = InventoryFormat.dmy(r.date);
+    if (r.kind == KhoCardKind.transfer) {
+      final to = r.toWarehouseIds.map(meta.warehouseName).nonNulls.firstOrNull;
+      final from = r.fromWarehouseIds
+          .map(meta.warehouseName)
+          .nonNulls
+          .firstOrNull;
+      return OmniMoneyRow(
+        title: to == null ? r.docLabel : 'Chuyển sang $to',
+        amount: 'tồn ${r.balanceQty}',
+        amountColor: muted,
+        subtitle: Text(
+          [
+            date,
+            if (r.docCode.isNotEmpty) r.docCode,
+            if (from != null) 'từ $from',
+          ].join(' · '),
+        ),
+      );
+    }
+    final n = r.note;
+    final suffix = switch (r.kind) {
+      KhoCardKind.revalue when n.lotCode != null => 'lô ${n.lotCode}',
+      KhoCardKind.inbound when n.lotCode != null => n.lotCode,
+      _ => n.orderCode,
+    };
+    final title = [if (r.reversal) 'Huỷ', r.docLabel, ?suffix].join(' ');
+    final revalue = r.kind == KhoCardKind.revalue;
+    final newCost = cost && revalue ? r.balanceValue : null;
+    final before = newCost != null && r.value != null
+        ? newCost - r.value!
+        : null;
+    final who =
+        n.customerName ?? n.supplierName ?? meta.warehouseName(r.warehouseId);
+    return OmniMoneyRow(
+      title: title,
+      amount: r.delta != 0
+          ? (r.delta > 0 ? '+${r.delta}' : '${r.delta}')
+          : (newCost == null ? null : KhoUi.vnd(newCost)),
+      amountColor: r.reversal ? muted : null,
+      subtitle: Text(
+        [
+          date,
+          if (before != null)
+            'trước ${KhoUi.vnd(before)}'
+          else if (r.docCode.isNotEmpty)
+            r.docCode,
+          ?who,
+        ].join(' · '),
+      ),
+    );
+  }
+}
+
+/// Thẻ kho đủ của một cây — màn đẩy từ "Xem đủ" trong chi tiết cây.
+class KhoUnitCardPage extends ConsumerWidget {
+  const KhoUnitCardPage({super.key, required this.unitId});
+  final String unitId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final res = ref.watch(khoUnitCardProvider(unitId));
+    final unit = ref.watch(khoUnitProvider(unitId)).valueOrNull?.unit;
+    final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
+    final cost = ref.watch(khoMoiPermsProvider).cost;
+    final card = res.valueOrNull;
+    final rows = card?.rows.reversed.toList();
+    final List<Widget> slivers = switch (res) {
+      AsyncValue(:final error?) when card == null => [
+        SliverToBoxAdapter(
+          child: OmniErrorView(
+            error: error,
+            onRetry: () => ref.invalidate(khoUnitCardProvider(unitId)),
+          ),
+        ),
+      ],
+      _ when rows == null => [
+        const SliverToBoxAdapter(child: InvSkeleton(count: 5, height: 64)),
+      ],
+      _ when rows.isEmpty => [
+        const SliverToBoxAdapter(
+          child: OmniEmptyState(
+            compact: true,
+            icon: LucideIcons.fileText,
+            title: 'Chưa có dòng nào',
+          ),
+        ),
+      ],
+      _ => [
+        OmniSliverGroup(
+          key: const ValueKey('kho-card-rows'),
+          title: 'Tồn ${card!.closingQty}',
+          dividerIndent: 16,
+          itemCount: rows.length,
+          itemBuilder: (context, i) =>
+              KhoCardLine(row: rows[i], meta: meta, cost: cost),
+        ),
+      ],
+    };
+    return Scaffold(
+      appBar: OmniAppBar(
+        title: 'Thẻ kho',
+        subtitle: unit?.name,
+        fallbackBack: () => GoRouter.maybeOf(
+          context,
+        )?.goNamed(InventoryRoutes.khoUnit, pathParameters: {'unitId': unitId}),
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => ref.refresh(khoUnitCardProvider(unitId).future),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                8,
+                16,
+                ShellBarInset.coveredBottom(context) + 24,
+              ),
+              sliver: SliverMainAxisGroup(slivers: slivers),
+            ),
           ],
         ),
-    ];
+      ),
+    );
   }
 }

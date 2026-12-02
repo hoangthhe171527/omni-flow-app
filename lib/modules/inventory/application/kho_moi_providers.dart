@@ -7,6 +7,7 @@ import '../data/kho_moi_api.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
+import '../domain/kho_report_models.dart';
 import 'inventory_providers.dart';
 
 export '../data/kho_moi_api.dart' show KhoMoiApi, khoMoiApiProvider;
@@ -194,6 +195,34 @@ final khoUnitProvider = FutureProvider.autoDispose
     .family<KhoUnitDetail, String>((ref, id) async {
       watchInventoryUnits(ref);
       return ref.watch(khoMoiApiProvider).unit(id);
+    });
+
+// ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
+
+final khoAgedProvider = FutureProvider.autoDispose<KhoAged>((ref) async {
+  watchInventoryUnits(ref);
+  if (!ref.watch(khoMoiPermsProvider).read) return const KhoAged();
+  return ref.watch(khoMoiApiProvider).aged();
+});
+
+/// Thẻ kho của cây trong chi tiết cây: cả đời cây (từ 2000), mọi kho.
+final khoUnitCardProvider = FutureProvider.autoDispose.family<KhoCard, String>((
+  ref,
+  id,
+) async {
+  watchInventoryUnits(ref);
+  return ref.watch(khoMoiApiProvider).unitCard(id, from: '2000-01-01');
+});
+
+/// Đơn đang giữ cây (mã + khách); null khi không đọc được đơn (thiếu
+/// `orders.read`, đơn đã xoá) — dòng vẫn hiện "Giữ cho đơn".
+final khoHoldOrderProvider = FutureProvider.autoDispose
+    .family<KhoHoldOrder?, String>((ref, orderId) async {
+      try {
+        return await ref.watch(khoMoiApiProvider).holdOrder(orderId);
+      } catch (_) {
+        return null;
+      }
     });
 
 final khoCountsProvider = FutureProvider.autoDispose<List<KhoCount>>((

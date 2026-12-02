@@ -6,6 +6,7 @@ import '../../../core/utils/json.dart';
 import '../../inventory/inventory.dart';
 import '../domain/order_list.dart';
 import '../domain/order_units.dart';
+import '../domain/preorders.dart';
 
 final ordersApiProvider = Provider<OrdersApi>((ref) {
   return OrdersApi(ref.watch(apiClientProvider));
@@ -49,6 +50,11 @@ class OrdersApi {
       },
     );
   }
+
+  /// Đơn đặt trước (`GET /sales/preorders`, Đợt 5 câu 36): đơn còn hàng chưa
+  /// về, gom theo lô + lô còn mở bán trước.
+  Future<Preorders> preorders() async =>
+      Preorders.fromJson((await _api.get('/sales/preorders')).object);
 
   static DateTime? _ymd(Object? raw) =>
       raw is String && raw.isNotEmpty ? DateTime.tryParse(raw) : null;

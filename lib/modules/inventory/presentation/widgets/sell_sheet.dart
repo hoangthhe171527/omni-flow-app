@@ -124,6 +124,12 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   DateTime? _deliverOn;
   String _note = '';
 
+  // ---- Đợt 5 (câu 37): đơn mới chưa cọc bắt buộc "Giữ đến" ----
+  DateTime? _holdUntil;
+
+  /// Đã bấm tạo khi còn thiếu "Giữ đến": dòng đỏ.
+  bool _tried = false;
+
   static const _methods = [
     ('cash', 'Tiền mặt'),
     ('transfer', 'Chuyển khoản'),
@@ -168,6 +174,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
             'id': _customer!.id,
             'name': _customer!.name,
             'phone': _customer!.phone,
+            'tier': _customer!.priceTier,
           },
     'creating': _creating,
     'name': _name.text,
@@ -186,6 +193,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     'method': _method,
     'deliverOn': _deliverOn?.toIso8601String(),
     'note': _note,
+    'holdUntil': _holdUntil?.toIso8601String(),
   };
 
   static Map<String, Object?> _productJson(InvProduct p) => {
@@ -224,6 +232,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
               id: '${customer['id']}',
               name: '${customer['name']}',
               phone: customer['phone'] as String? ?? '',
+              priceTier: customer['tier'] as String?,
             )
           : null;
       _creating = d['creating'] == true;
@@ -249,7 +258,27 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       _method = d['method'] as String? ?? _method;
       _deliverOn = DateTime.tryParse('${d['deliverOn']}');
       _note = d['note'] as String? ?? '';
+      _holdUntil = DateTime.tryParse('${d['holdUntil']}');
     });
+  }
+
+  /// Chọn / bỏ khách. Kho mới (Đợt 5, câu 39): giá điền theo loại khách —
+  /// Đại lý → giá sỉ (thiếu sỉ thì lẻ), còn lại → giá lẻ; vẫn sửa tay được.
+  /// App luôn gửi giá đã điền nên phải tự chọn bậc ở đây (API chỉ tự lấy
+  /// giá sỉ khi giá bỏ trống).
+  void _setCustomer(InventoryCustomer? c) {
+    _customer = c;
+    if (c == null || !widget.khoMoi) return;
+    final k = c.isDealer ? PriceTierKey.wholesale : PriceTierKey.retail;
+    _tier = k;
+    for (final u in widget.units) {
+      final p = u.tierPrice(k) ?? u.listPrice;
+      if (p != null) _prices[u.id] = p.round();
+    }
+    for (final i in _items) {
+      final p = i.product.priceOf(k) ?? i.product.priceOf(PriceTierKey.retail);
+      if (p != null) i.price = p.round();
+    }
   }
 
   String _summary() {
@@ -415,6 +444,17 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     if (d != null && mounted) setState(() => _deliverOn = d);
   }
 
+  Future<void> _pickHoldUntil() async {
+    final d = await pickOmniDate(
+      context: context,
+      initialDate: _holdUntil ?? _today.add(const Duration(days: 7)),
+      firstDate: _today,
+      lastDate: _today.add(const Duration(days: 365)),
+      helpText: 'Giữ đến',
+    );
+    if (d != null && mounted) setState(() => _holdUntil = d);
+  }
+
   Future<void> _editNote() async {
     final v = await showOmniPrompt(
       context: context,
@@ -465,7 +505,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       }
       final c = await _api.createCustomer(name: name, phone: _phone.text);
       setState(() {
-        _customer = c;
+        _setCustomer(c);
         _creating = false;
         _dup = null;
       });
@@ -490,7 +530,17 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     }
   }
 
-  Future<void> _save(SellKind kind, List<OpenOrder> open) async {
+  Future<void> _save(
+    SellKind kind,
+    List<OpenOrder> open, {
+    bool needHold = false,
+  }) async {
+    // Chưa cọc mà chưa có "Giữ đến": mở chọn ngày ngay, chọn xong thì tạo.
+    if (needHold && _holdUntil == null) {
+      setState(() => _tried = true);
+      await _pickHoldUntil();
+      if (_holdUntil == null || !mounted) return;
+    }
     final units = _chosen;
     final ids = [for (final u in units) u.id];
     final prices = {for (final u in units) u.id: _prices[u.id] ?? 0};
@@ -549,6 +599,9 @@ class _SellSheetState extends ConsumerState<SellSheet> {
               ? InventoryFormat.isoDay(_deliverOn!)
               : null,
           note: full ? _note : null,
+          holdUntil: needHold && _holdUntil != null
+              ? InventoryFormat.isoDay(_holdUntil!)
+              : null,
         );
         final what = n > 0 ? '$n cây' : '${items.length} dòng';
         msg = appendTo != null
@@ -609,6 +662,10 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final hasGoods = units.isNotEmpty || items.any((i) => i.qty > 0);
     // Cọc không vượt tổng đơn (như web `badDeposit`).
     final badDeposit = khoFull && _deposit > total;
+    // Đợt 5 (câu 37): đơn mới chưa cọc giữ hàng tới ngày bắt buộc chọn; có
+    // cọc thì giữ tới khi giao (không gửi).
+    final needHold = khoFull && _deposit <= 0 && hasGoods;
+    final missingHold = needHold && _holdUntil == null;
     final ready =
         !_saving &&
         (_retail || _customer != null) &&
@@ -622,7 +679,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
     final main = FilledButton(
       key: const ValueKey('inv-sell-save'),
-      onPressed: ready ? () => _save(kind, open) : null,
+      onPressed: ready ? () => _save(kind, open, needHold: needHold) : null,
       // Nút mang số tiền ("<Việc> · <số tiền>"); để bán lẻ không có tiền.
       child: Text(!_retail && total > 0 ? '$label · ${_vnd(total)}' : label),
     );
@@ -779,8 +836,21 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           ),
         OmniGroupSection(
           key: const ValueKey('inv-sell-deliver-group'),
-          title: 'Giao',
+          title: needHold ? 'Giữ và giao' : 'Giao',
           children: [
+            if (needHold)
+              OmniGroupRow(
+                key: const ValueKey('inv-sell-hold-until'),
+                title: 'Giữ đến',
+                subtitle: _tried && missingHold
+                    ? 'Chưa cọc: chọn ngày giữ hàng'
+                    : null,
+                destructive: _tried && missingHold,
+                value: _holdUntil == null
+                    ? 'Chọn'
+                    : InventoryFormat.dmy(InventoryFormat.isoDay(_holdUntil!)),
+                onTap: _pickHoldUntil,
+              ),
             OmniGroupRow(
               key: const ValueKey('inv-sell-deliver-on'),
               title: 'Hẹn giao',
@@ -923,7 +993,11 @@ class _SellSheetState extends ConsumerState<SellSheet> {
               key: const ValueKey('inv-sell-customer'),
               icon: LucideIcons.user,
               title: c.name,
-              subtitle: c.phone.isEmpty ? 'chưa có SĐT' : c.phone,
+              subtitle: [
+                c.phone.isEmpty ? 'chưa có SĐT' : c.phone,
+                // Giá đã điền theo loại khách (câu 39).
+                if (widget.khoMoi && c.isDealer) 'Đại lý · giá sỉ',
+              ].join(' · '),
               value: 'Đổi',
               chevron: false,
               onTap: () => setState(() {
@@ -967,7 +1041,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
                 icon: LucideIcons.user,
                 title: 'Chọn khách này',
                 onTap: () => setState(() {
-                  _customer = dup;
+                  _setCustomer(dup);
                   _creating = false;
                   _dup = null;
                 }),
@@ -1019,7 +1093,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
                   title: c.name,
                   subtitle: c.phone.isEmpty ? null : c.phone,
                   chevron: false,
-                  onTap: () => setState(() => _customer = c),
+                  onTap: () => setState(() => _setCustomer(c)),
                 ),
               if (value.isEmpty && q.isEmpty)
                 const OmniGroupRow(title: 'Không có khách khớp'),
