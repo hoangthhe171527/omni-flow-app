@@ -176,7 +176,10 @@ void main() {
       );
       expect(segs, findsNWidgets(4));
       expect(t.getSize(segs.first).height, 8);
-      expect(t.getSize(segs.at(1)).width, greaterThan(t.getSize(segs.first).width));
+      expect(
+        t.getSize(segs.at(1)).width,
+        greaterThan(t.getSize(segs.first).width),
+      );
       expect(find.text('PIANO UPRIGHT CŨ · QUÁ 90 NGÀY'), findsOneWidget);
       expect(find.text('PIANO GRAND CŨ · QUÁ 180 NGÀY'), findsOneWidget);
       expect(
