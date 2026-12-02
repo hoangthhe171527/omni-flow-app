@@ -11,10 +11,12 @@ import '../application/chat_rooms_controller.dart';
 import '../application/chat_thread_controller.dart';
 import '../domain/chat_backgrounds.dart';
 import '../domain/chat_format.dart';
+import '../domain/chat_media.dart';
 import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_background_page.dart';
 import 'chat_list_page.dart' show ChatRoomAvatar;
+import 'chat_media_page.dart';
 import 'chat_new_sheet.dart';
 
 /// Thông tin nhóm / người (màn đẩy từ ⓘ): avatar 72 + tên + "Nhóm · 6
@@ -178,6 +180,16 @@ class ChatInfoPage extends ConsumerWidget {
                       ),
                     ],
                   ),
+                // Ảnh và video / Tệp / Liên kết gần nhất (nhóm rỗng ẩn).
+                ChatInfoMedia(
+                  roomId: roomId,
+                  onOpenAll: (kind) => _openMedia(context, roomId, kind),
+                  onGoTo: (i) => chatBackToRoom(
+                    context,
+                    roomId,
+                    ChatJumpTo(i.messageId, i.seq),
+                  ),
+                ),
                 if (!room.left) ...[
                   const SizedBox(height: 20),
                   OmniGroupSection(
@@ -272,6 +284,22 @@ class ChatInfoPage extends ConsumerWidget {
             ),
     );
   }
+}
+
+/// "Xem tất cả" → màn Ảnh, tệp, liên kết ở mục [kind]; kết quả (đi tới tin,
+/// gửi ảnh / tệp, về luồng) chuyển tiếp về cuộc trò chuyện.
+Future<void> _openMedia(
+  BuildContext context,
+  String roomId,
+  ChatMediaKind kind,
+) async {
+  final result = await context.pushNamed<Object>(
+    ChatRoutes.media,
+    pathParameters: {'id': roomId},
+    queryParameters: {'k': kind.key},
+  );
+  if (result == null || !context.mounted) return;
+  chatBackToRoom(context, roomId, result);
 }
 
 /// Ảnh nhóm (quản trị): chạm avatar → Đổi ảnh nhóm · Xoá ảnh (đỏ, hỏi lại).

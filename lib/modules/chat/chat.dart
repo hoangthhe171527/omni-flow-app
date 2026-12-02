@@ -26,3 +26,8 @@ export 'application/chat_presence.dart' show chatPresenceProvider;
 export 'presentation/widgets/chat_emoji_panel.dart' show ChatEmojiPanel;
 export 'presentation/widgets/chat_entry_button.dart';
 export 'routes.dart';
+// Gọi thoại 1-1: vỏ app gắn màn gọi + thanh xanh trên mọi màn; giữ socket
+// sống ở nền khi đang có cuộc gọi.
+export 'application/call/call_providers.dart'
+    show chatCallInProgressProvider, chatCallEnabledProvider;
+export 'presentation/call/call_host.dart' show ChatCallHost;

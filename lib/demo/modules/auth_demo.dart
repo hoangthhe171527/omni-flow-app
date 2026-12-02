@@ -237,6 +237,8 @@ void registerAuthDemo(DemoRoutes r) {
         'nhap_khau': true,
         // `?chat=tat` trên đường dẫn = cờ tắt (chụp màn "Nhắn tin chưa bật").
         'chat': Uri.base.queryParameters['chat'] != 'tat',
+        // Gọi thoại 1-1 (`?goi=tat` = cờ tắt, không có nút gọi).
+        'chat_call': Uri.base.queryParameters['goi'] != 'tat',
         // `?shell=1` = bật khung ứng dụng (Bàn làm việc + màn Ứng dụng) để
         // chụp lối vào Nhắn tin; mặc định demo vẫn là khung cũ.
         'app_shell': _demoShell,

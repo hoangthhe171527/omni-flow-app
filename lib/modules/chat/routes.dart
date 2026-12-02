@@ -14,6 +14,14 @@ abstract final class ChatRoutes {
   static const info = 'chat.info';
   static const infoPath = '/chat/rooms/:id/info';
 
+  /// Thông tin → "Ảnh, tệp, liên kết" (`?k=image|file|link`). Kết quả `pop`
+  /// về Thông tin: `ChatJumpTo` (đi tới tin) / `ChatComposeRequest`.
+  static const media = 'chat.media';
+  static const mediaPath = '/chat/rooms/:id/media';
+
+  /// Kết quả `pop` "Về cuộc trò chuyện" (không làm gì thêm ở luồng).
+  static const roomResult = 'room';
+
   /// Thông tin → "Tìm tin": kết quả `pop` về cuộc trò chuyện (mở chế độ
   /// tìm), hoặc `?find=1` khi Thông tin là màn gốc.
   static const searchResult = 'search';

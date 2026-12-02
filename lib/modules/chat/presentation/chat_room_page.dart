@@ -16,18 +16,23 @@ import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/platform/omni_platform.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../core/utils/text_search.dart';
+import '../application/call/call_providers.dart';
 import '../application/chat_presence.dart';
 import '../application/chat_providers.dart';
 import '../application/chat_search_controller.dart';
 import '../application/chat_sounds.dart';
 import '../application/chat_thread_controller.dart';
+import '../domain/call_machine.dart';
+import '../domain/chat_call.dart';
 import '../domain/chat_format.dart';
+import '../domain/chat_media.dart';
 import '../domain/chat_models.dart';
 import '../routes.dart';
 import 'chat_disabled_view.dart';
 import 'chat_list_page.dart' show ChatRoomAvatar;
 import 'widgets/chat_backdrop.dart';
 import 'widgets/chat_bubble.dart';
+import 'widgets/chat_call_log.dart';
 import 'widgets/chat_composer.dart';
 import 'widgets/chat_emoji_panel.dart';
 import 'widgets/chat_search_ui.dart';
@@ -591,6 +596,29 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     );
   }
 
+  /// Gọi thoại người kia (phòng 1-1, cờ `chat_call` bật, chưa rời phòng).
+  /// Null = không có nút / dòng nhật ký không "Gọi lại". Đang trong cuộc gọi
+  /// → chạm = về màn gọi.
+  VoidCallback? _callAction(ChatRoom? room) {
+    if (room == null || room.isGroup || room.left) return null;
+    if (!ref.read(chatCallEnabledProvider)) return null;
+    final peer = room.peer;
+    if (peer == null) return null;
+    return () {
+      final call = ref.read(chatCallProvider.notifier);
+      if (callBusy(call.call)) {
+        call.expand();
+        return;
+      }
+      unawaited(
+        call.dial(
+          room.id,
+          ChatCallParty(id: peer.id, name: peer.name, avatar: peer.avatar),
+        ),
+      );
+    };
+  }
+
   Future<void> _openInfo() async {
     _setVisible(false);
     // Thông tin trả `ChatInfoResult.search` khi người dùng chọn "Tìm tin".
@@ -600,13 +628,36 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     );
     if (!mounted) return;
     _setVisible(true);
-    if (result == ChatRoutes.searchResult) _openSearch();
+    switch (result) {
+      case ChatRoutes.searchResult:
+        _openSearch();
+      // "Ảnh, tệp, liên kết" → Đi tới tin nhắn.
+      case ChatJumpTo(:final messageId, :final seq):
+        await focusOn(messageId, seq);
+      // Trạng thái trống "Gửi ảnh" / "Gửi tệp": chọn rồi gửi ngay.
+      case ChatComposeRequest(:final image):
+        final files = await _pick(image);
+        if (!mounted || files.isEmpty) return;
+        _thread.send(files: files);
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
   }
 
-  /// Cuộn tới tin [id] (nạp tin cũ tới [seq] nếu chưa có) và viền một nhịp.
+  /// Cuộn tới tin [id] và viền một nhịp. Chưa có trong luồng: gần khúc đang
+  /// xem thì tải lùi tới [seq], xa thì nhảy một lượt bằng `around_seq`.
   @visibleForTesting
   Future<void> focusOn(String id, int? seq) async {
-    if (seq != null && seq > 0) await _thread.ensureLoaded(seq);
+    if (seq != null && seq > 0) {
+      final t = ref.read(chatThreadProvider(widget.roomId));
+      if (!t.messages.any((m) => m.id == id)) {
+        final first = t.firstSeq;
+        if (!t.hasNewer && seq < first && first - seq <= 120) {
+          await _thread.ensureLoaded(seq);
+        } else {
+          await _thread.loadAround(seq);
+        }
+      }
+    }
     if (!mounted) return;
     setState(() => _highlight = id);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -710,6 +761,10 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
             );
     }
     final hasResults = _searching && search.results.isNotEmpty;
+    // Cờ `chat_call` đổi → nút gọi + "Gọi lại" của nhật ký vẽ lại.
+    final callOn = ref.watch(chatCallEnabledProvider);
+    final inCall =
+        callOn && ref.watch(chatCallProvider.select((v) => callBusy(v.state)));
 
     return PopScope(
       canPop: !_searching,
@@ -735,6 +790,8 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
                 myId: me.id,
                 onInfo: room == null ? null : _openInfo,
                 onPullDown: room == null ? null : _openSearch,
+                onCall: _callAction(room),
+                inCall: inCall,
               ),
         body: Column(
           children: [
@@ -992,9 +1049,21 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
         items.add(ChatSystemLine(text: m.body));
         continue;
       }
+      if (m.isCall) {
+        items.add(
+          ChatCallLogLine(
+            key: ValueKey('call:${m.key}'),
+            message: m,
+            myId: myId,
+            onCallBack: _callAction(room),
+          ),
+        );
+        continue;
+      }
       bool sameCluster(ChatMessage? a, ChatMessage b) =>
           a != null &&
           !a.isSystem &&
+          !a.isCall &&
           a.senderId == b.senderId &&
           a.createdAt != null &&
           b.createdAt != null &&
@@ -1143,9 +1212,17 @@ class _RoomHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onInfo,
     this.myId,
     this.onPullDown,
+    this.onCall,
+    this.inCall = false,
   });
 
   final String? myId;
+
+  /// Gọi thoại (chỉ phòng 1-1, cờ `chat_call` bật). Null = không có nút.
+  final VoidCallback? onCall;
+
+  /// Đang trong một cuộc gọi: nút gọi mờ, chạm = về màn gọi.
+  final bool inCall;
 
   /// Kéo nhẹ đầu màn xuống → mở ô tìm trong hội thoại.
   final VoidCallback? onPullDown;
@@ -1164,6 +1241,8 @@ class _RoomHeader extends StatelessWidget implements PreferredSizeWidget {
     final scheme = Theme.of(context).colorScheme;
     final r = room;
     var pulled = 0.0;
+    // Có nút gọi: hai ô bên rộng bằng nhau (96) để tên vẫn ở giữa.
+    final side = onCall != null && onInfo != null ? 96.0 : 52.0;
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onVerticalDragStart: onPullDown == null ? null : (_) => pulled = 0,
@@ -1193,21 +1272,27 @@ class _RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 52,
-                      child: OmniTopBarAction(
-                        icon: isApple(context)
-                            ? LucideIcons.chevronLeft
-                            : LucideIcons.arrowLeft,
-                        tooltip: 'Quay lại',
-                        color: scheme.primary,
-                        onPressed: () {
-                          final nav = Navigator.of(context);
-                          if (nav.canPop()) {
-                            nav.maybePop();
-                          } else {
-                            context.goNamed(ChatRoutes.list);
-                          }
-                        },
+                      width: side,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(
+                          width: 52,
+                          child: OmniTopBarAction(
+                            icon: isApple(context)
+                                ? LucideIcons.chevronLeft
+                                : LucideIcons.arrowLeft,
+                            tooltip: 'Quay lại',
+                            color: scheme.primary,
+                            onPressed: () {
+                              final nav = Navigator.of(context);
+                              if (nav.canPop()) {
+                                nav.maybePop();
+                              } else {
+                                context.goNamed(ChatRoutes.list);
+                              }
+                            },
+                          ),
+                        ),
                       ),
                     ),
                     Expanded(
@@ -1256,16 +1341,39 @@ class _RoomHeader extends StatelessWidget implements PreferredSizeWidget {
                             ),
                     ),
                     SizedBox(
-                      width: 52,
+                      width: side,
                       child: onInfo == null
                           ? null
-                          : OmniTopBarAction(
-                              icon: LucideIcons.info,
-                              tooltip: r?.isGroup ?? false
-                                  ? 'Thông tin nhóm'
-                                  : 'Thông tin',
-                              color: scheme.primary,
-                              onPressed: onInfo!,
+                          : Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                if (onCall != null)
+                                  SizedBox(
+                                    width: 44,
+                                    child: OmniTopBarAction(
+                                      key: const Key('chat-room-call'),
+                                      icon: LucideIcons.phone,
+                                      tooltip: inCall
+                                          ? 'Đang trong cuộc gọi'
+                                          : 'Gọi thoại',
+                                      color: inCall
+                                          ? scheme.onSurfaceVariant
+                                          : scheme.primary,
+                                      onPressed: onCall!,
+                                    ),
+                                  ),
+                                SizedBox(
+                                  width: 52,
+                                  child: OmniTopBarAction(
+                                    icon: LucideIcons.info,
+                                    tooltip: r?.isGroup ?? false
+                                        ? 'Thông tin nhóm'
+                                        : 'Thông tin',
+                                    color: scheme.primary,
+                                    onPressed: onInfo!,
+                                  ),
+                                ),
+                              ],
                             ),
                     ),
                   ],

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_envelope.dart';
+import '../domain/chat_media.dart';
 import '../domain/chat_models.dart';
 
 final chatApiProvider = Provider<ChatApi>((ref) {
@@ -116,6 +117,32 @@ class ChatApi {
       messages: res.list.map(ChatMessage.fromJson).toList(),
       hasMore: meta['has_more'] == true,
       nextBeforeSeq: next is num ? next.toInt() : int.tryParse('${next ?? ''}'),
+    );
+  }
+
+  /// Ảnh và video / Tệp / Liên kết của phòng (`GET /rooms/{id}/media`), mới
+  /// nhất trước; trang sau gửi `before = meta.next_before`. [q] tìm theo tên
+  /// tệp (file) / địa chỉ (link), bỏ qua với image. Không thành viên → 404.
+  Future<ChatMediaBatch> media(
+    String id, {
+    required ChatMediaKind kind,
+    int? before,
+    String? q,
+    int limit = 60,
+  }) async {
+    final res = await _api.get(
+      '/chat/rooms/${_e(id)}/media',
+      query: {
+        'kind': kind.key,
+        'before': ?before,
+        if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+        'limit': limit,
+      },
+    );
+    final next = _meta(res)['next_before'];
+    return ChatMediaBatch(
+      items: res.list.map(ChatMediaItem.fromJson).toList(),
+      nextBefore: next is num ? next.toInt() : int.tryParse('${next ?? ''}'),
     );
   }
 

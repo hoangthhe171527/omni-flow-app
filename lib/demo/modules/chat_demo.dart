@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import '../../core/utils/text_search.dart';
+import '../../modules/chat/domain/call_ports.dart';
+import '../../modules/chat/domain/chat_call.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
 
@@ -153,6 +157,113 @@ void _seed() {
     pinnedAt: demoAgo(days: 2),
   );
   _rooms.add(xuong);
+  // Tin cũ có tệp / liên kết / video (màn "Ảnh, tệp, liên kết", 02/12/2026):
+  // trải qua ba tháng, có tệp và ảnh đã hết hạn trên máy chủ.
+  const day = 60 * 24;
+  Map<String, dynamic> file(
+    String id,
+    String name,
+    String mime,
+    int size, {
+    bool expired = false,
+    String thumb = '',
+    int? duration,
+  }) => {
+    'id': id,
+    'name': name,
+    'url': 'https://example.com/files/$name',
+    'thumb_url': thumb,
+    'type': mime.startsWith('image/') ? 'image' : 'file',
+    'mime': mime,
+    'size': size,
+    'expired': expired,
+    'duration_s': ?duration,
+  };
+  _msg(
+    xuong,
+    _hung,
+    'Thư mục ảnh cũ https://drive.google.com/drive/folders/1aB',
+    minutesAgo: 49 * day,
+  );
+  _msg(
+    xuong,
+    _lan,
+    '',
+    minutesAgo: 48 * day,
+    kind: 'file',
+    attachments: [
+      file(
+        'att-nk',
+        'Hop-dong-nhap-khau-NK-2610-02.pdf',
+        'application/pdf',
+        3984588,
+        expired: true,
+      ),
+      file(
+        'att-old-img',
+        'phim-cu.jpg',
+        'image/jpeg',
+        210000,
+        expired: true,
+        thumb: 'icons/Icon-192.png',
+      ),
+    ],
+  );
+  _msg(
+    xuong,
+    _tuan,
+    'Ảnh kiểm kê Kho B tháng trước',
+    minutesAgo: 20 * day,
+    kind: 'file',
+    attachments: [
+      file('att-zip', 'Anh-kiem-ke-Kho-B.zip', 'application/zip', 50960793),
+    ],
+  );
+  _msg(
+    xuong,
+    _ha,
+    'Mã vận đơn https://ghn.vn/tra-cuu?ma=GHN58K',
+    minutesAgo: 5 * day,
+  );
+  _msg(
+    xuong,
+    _binh,
+    'Video thử tiếng cây U1',
+    minutesAgo: 3 * day,
+    kind: 'file',
+    attachments: [
+      file(
+        'att-vid',
+        'thu-tieng-U1.mp4',
+        'video/mp4',
+        18874368,
+        thumb: 'icons/Icon-maskable-512.png',
+        duration: 42,
+      ),
+    ],
+  );
+  _msg(
+    xuong,
+    _lan,
+    'Báo giá + danh sách kiểm kê, bảng tính '
+    'https://docs.google.com/spreadsheets/d/1xK9/edit',
+    minutesAgo: day,
+    kind: 'file',
+    attachments: [
+      file(
+        'att-bg',
+        'Bao-gia-thay-bua-Kawai-KU5-sau-tan-trang.pdf',
+        'application/pdf',
+        2516582,
+      ),
+      file(
+        'att-xlsx',
+        'Danh-sach-kiem-ke-12.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        839680,
+      ),
+    ],
+  );
   _msg(
     xuong,
     demoMeId,
@@ -249,13 +360,14 @@ void _seed() {
     minutesAgo: 1,
     mentions: [demoMeId],
   );
+  // +6: sáu tin cũ có tệp / liên kết ở đầu nhóm.
   xuong.reads.addAll({
-    demoMeId: 7,
-    _lan: 7,
-    _tuan: 7,
-    _ha: 7,
-    _hung: 8,
-    _binh: 3,
+    demoMeId: 13,
+    _lan: 13,
+    _tuan: 13,
+    _ha: 13,
+    _hung: 14,
+    _binh: 9,
   });
 
   // 2. 1-1 với Lan — ghim, đã đọc hết, tin cuối của tôi.
@@ -346,6 +458,20 @@ void _seed() {
   );
   binh.reads.addAll({demoMeId: 1, _binh: 1});
 
+  // 6b. Quốc Anh — nhật ký cuộc gọi thoại (thiết kế "Gọi thoại" mục 3).
+  final quoc = _Room(
+    id: 'chat-room-quoc',
+    type: 'direct',
+    members: [demoMeId, _quoc],
+  );
+  _rooms.add(quoc);
+  _callLog(quoc, demoMeId, ChatCallStatus.ended, minutesAgo: 95, duration: 222);
+  _msg(quoc, _quoc, 'Chị gửi file báo giá rồi nhé', minutesAgo: 90);
+  _callLog(quoc, _quoc, ChatCallStatus.missed, minutesAgo: 16);
+  _callLog(quoc, demoMeId, ChatCallStatus.missed, minutesAgo: 9);
+  _callLog(quoc, _quoc, ChatCallStatus.rejected, minutesAgo: 6);
+  quoc.reads.addAll({demoMeId: 3, _quoc: 5});
+
   // 7. Nhóm đã rời — chỉ đọc tin cũ (mở bằng liên kết).
   final cu = _Room(
     id: 'chat-room-cu',
@@ -421,6 +547,7 @@ Map<String, dynamic> _row(_Room r) {
                             ? (last['attachments'] as List).first['name']
                             : '')),
             'recalled': last['recalled'],
+            'call': last['call'],
             'at': last['created_at'],
           },
     'last_message_at': last?['created_at'],
@@ -784,6 +911,95 @@ void registerChatDemo(DemoRoutes r) {
       },
     });
   });
+  // Ảnh, tệp, liên kết (anh-tep-lien-ket, API #190): mỗi phần tử một tệp hoặc
+  // một liên kết, mới nhất trước; trang đếm theo TIN có mục đó.
+  r.get('/chat/rooms/{id}/media', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final kind = req.q('kind') ?? 'image';
+    final before = int.tryParse(req.q('before') ?? '');
+    final q = (req.q('q') ?? '').trim();
+    final fq = foldDiacritics(q);
+    final limit = req.qInt('limit', 60).clamp(1, 100);
+    final linkRe = RegExp(r'https?://[^\s]+');
+
+    List<Map<String, dynamic>> itemsOf(Map<String, dynamic> m) {
+      final base = {
+        'message_id': m['id'],
+        'seq': m['seq'],
+        'sender': {
+          'id': m['sender_id'],
+          'name': m['sender_name'],
+          'avatar': null,
+        },
+        'created_at': m['created_at'],
+      };
+      if (kind == 'link') {
+        final urls = linkRe.allMatches(m['body'] as String).toList();
+        return [
+          for (var i = 0; i < urls.length; i++)
+            if (q.isEmpty ||
+                urls[i][0]!.toLowerCase().contains(q.toLowerCase()))
+              {
+                'id': '${m['id']}:$i',
+                ...base,
+                'attachment': null,
+                'link': () {
+                  final u = Uri.parse(urls[i][0]!);
+                  return {
+                    'url': urls[i][0],
+                    'host': u.host,
+                    'path': '${u.path}${u.hasQuery ? '?${u.query}' : ''}',
+                    'title': null,
+                  };
+                }(),
+              },
+        ];
+      }
+      return [
+        for (final a in (m['attachments'] as List).cast<Map<String, dynamic>>())
+          if ((a['type'] == 'image' || '${a['mime']}'.startsWith('video/')) ==
+              (kind == 'image'))
+            if (kind == 'image' ||
+                fq.isEmpty ||
+                foldDiacritics('${a['name']}').contains(fq))
+              {
+                'id': '${m['id']}:${a['id']}',
+                ...base,
+                'attachment': {
+                  'id': a['id'],
+                  'name': a['name'],
+                  'mime': a['mime'],
+                  'size': a['size'],
+                  'thumb_url': a['thumb_url'],
+                  'url': a['expired'] == true ? null : a['url'],
+                  'expired': a['expired'] == true,
+                  'expires_at': null,
+                  'duration_s': a['duration_s'],
+                  'width': null,
+                  'height': null,
+                },
+                'link': null,
+              },
+      ];
+    }
+
+    final rows = [
+      for (final m in room.messages.reversed)
+        if (m['kind'] != 'system' &&
+            m['recalled'] != true &&
+            (before == null || (m['seq'] as int) < before))
+          (m, itemsOf(m)),
+    ].where((r) => r.$2.isNotEmpty).toList();
+    final page = rows.take(limit).toList();
+    return DemoResponse(200, {
+      'success': true,
+      'data': [for (final r in page) ...r.$2],
+      'meta': {
+        'next_before': rows.length > page.length ? page.last.$1['seq'] : null,
+      },
+    });
+  });
   r.patch('/chat/messages/{id}', (req) {
     final m = _findMessage(req.params['id']);
     if (m == null) return notFound();
@@ -847,4 +1063,323 @@ void registerChatDemo(DemoRoutes r) {
 
   r.put('/chat/messages/{id}/reactions/{key}', (req) => react(req, true));
   r.delete('/chat/messages/{id}/reactions/{key}', (req) => react(req, false));
+}
+
+// ---------------------------------------------------------------------------
+// Gọi thoại (Đợt 2 app). Bản demo không có socket: "máy chủ" giả phát
+// `chat.call.updated` qua [demoCallEvents]; micro / WebRTC / báo hiệu giả ở
+// [DemoCallAudio] / [demoCallSignal]. Kịch bản theo `?goi=` trên đường dẫn:
+//   (trống)  người kia nghe sau ~3,5 s → Đang nói
+//   khong    đổ chuông mãi tới khi huỷ (chụp "Đổ chuông…")
+//   ban      409 busy → "Máy bận"
+//   den      mở app có cuộc gọi đến từ Quốc Anh
+//   tat      cờ `chat_call` tắt (không có nút gọi)
+// `?mic=tat` = micro bị từ chối (tấm "Cần micro để gọi").
+
+final demoCallEvents = StreamController<ChatCall>.broadcast();
+final _calls = <String, Map<String, dynamic>>{};
+var _incomingServed = false;
+
+String get _goi => Uri.base.queryParameters['goi'] ?? '';
+
+Map<String, dynamic> _party(String id) => {
+  'id': id,
+  'name': _name(id),
+  'avatar': null,
+};
+
+void _callLog(
+  _Room room,
+  String caller,
+  String status, {
+  int minutesAgo = 0,
+  int duration = 0,
+  String? reason,
+}) {
+  final m = _msg(room, caller, '', minutesAgo: minutesAgo, kind: 'call');
+  m['call'] = {
+    'id': _id('call'),
+    'status': status,
+    'duration_s': duration,
+    'caller_id': caller,
+    'end_reason': reason,
+  };
+}
+
+void _emit(Map<String, dynamic> c) {
+  // Sau phản hồi REST, như sự kiện thật tới sau.
+  Timer(const Duration(milliseconds: 30), () {
+    final call = ChatCall.tryParse(c);
+    if (call != null) demoCallEvents.add(call);
+  });
+}
+
+Map<String, dynamic> _newCall(
+  String roomId,
+  String caller,
+  String callee, {
+  String? device,
+}) {
+  final c = <String, dynamic>{
+    'id': _id('call'),
+    'room_id': roomId,
+    'caller_id': caller,
+    'callee_id': callee,
+    'caller': _party(caller),
+    'callee': _party(callee),
+    'status': ChatCallStatus.ringing,
+    'ringing_at': null,
+    'answered_at': null,
+    'ended_at': null,
+    'duration_s': 0,
+    'end_reason': null,
+    'accepted_device_id': null,
+    'caller_device_id': device,
+    'created_at': DateTime.now().toUtc().toIso8601String(),
+  };
+  _calls[c['id'] as String] = c;
+  return c;
+}
+
+void _finish(Map<String, dynamic> c, String status, [String? reason]) {
+  if (ChatCallStatus.isFinal('${c['status']}')) return;
+  final answered = DateTime.tryParse('${c['answered_at'] ?? ''}');
+  c['status'] = status;
+  c['end_reason'] = reason;
+  c['ended_at'] = DateTime.now().toUtc().toIso8601String();
+  c['duration_s'] = answered == null
+      ? 0
+      : DateTime.now().difference(answered).inSeconds;
+  final room = _find('${c['room_id']}');
+  if (room != null) {
+    _callLog(
+      room,
+      '${c['caller_id']}',
+      status,
+      duration: c['duration_s'] as int,
+      reason: reason,
+    );
+  }
+  _emit(c);
+}
+
+void registerChatCallDemo(DemoRoutes r) {
+  r.get(
+    '/chat/calls/ice',
+    (_) => ok({
+      'ice_servers': [
+        {
+          'urls': ['stun:stun.cloudflare.com:3478'],
+        },
+      ],
+      'ttl': 7200,
+    }),
+  );
+  r.get('/chat/calls/active', (_) {
+    _seed();
+    if (_goi == 'den' && !_incomingServed) {
+      _incomingServed = true;
+      return ok(_newCall('chat-room-quoc', _quoc, demoMeId));
+    }
+    for (final c in _calls.values) {
+      if (!ChatCallStatus.isFinal('${c['status']}')) return ok(c);
+    }
+    return ok(null);
+  });
+  r.post('/chat/calls', (req) {
+    final room = _find('${req.json['room_id'] ?? ''}');
+    if (room == null) return notFound();
+    if (room.type != 'direct') {
+      return const DemoResponse(422, {
+        'success': false,
+        'message': 'Chỉ gọi được trong trò chuyện 1-1.',
+        'code': 'not_direct',
+      });
+    }
+    final peer = room.members.firstWhere((m) => m != demoMeId);
+    final c = _newCall(
+      room.id,
+      demoMeId,
+      peer,
+      device: '${req.json['device_id'] ?? ''}',
+    );
+    if (_goi == 'ban') {
+      _finish(c, ChatCallStatus.busy, 'busy');
+      return const DemoResponse(409, {
+        'success': false,
+        'message': 'Người nhận đang bận.',
+        'code': 'busy',
+      });
+    }
+    Timer(const Duration(milliseconds: 1200), () {
+      if (c['status'] != ChatCallStatus.ringing) return;
+      c['ringing_at'] = DateTime.now().toUtc().toIso8601String();
+      _emit(c);
+    });
+    if (_goi != 'khong') {
+      Timer(const Duration(milliseconds: 3500), () {
+        if (c['status'] != ChatCallStatus.ringing) return;
+        c['status'] = ChatCallStatus.active;
+        c['answered_at'] = DateTime.now().toUtc().toIso8601String();
+        c['accepted_device_id'] = 'demo-peer';
+        _emit(c);
+      });
+    }
+    return created(c);
+  });
+  Map<String, dynamic>? call(DemoRequest req) => _calls[req.params['id']];
+  r.post('/chat/calls/{id}/ringing', (req) {
+    final c = call(req);
+    if (c == null) return notFound();
+    c['ringing_at'] ??= DateTime.now().toUtc().toIso8601String();
+    return ok(c);
+  });
+  r.post('/chat/calls/{id}/accept', (req) {
+    final c = call(req);
+    if (c == null) return notFound();
+    c['status'] = ChatCallStatus.active;
+    c['answered_at'] = DateTime.now().toUtc().toIso8601String();
+    c['accepted_device_id'] = '${req.json['device_id'] ?? ''}';
+    _emit(c);
+    return ok(c);
+  });
+  r.post('/chat/calls/{id}/reject', (req) {
+    final c = call(req);
+    if (c == null) return notFound();
+    _finish(c, ChatCallStatus.rejected, 'rejected');
+    return ok(c);
+  });
+  r.post('/chat/calls/{id}/cancel', (req) {
+    final c = call(req);
+    if (c == null) return notFound();
+    _finish(c, ChatCallStatus.cancelled, 'cancelled');
+    return ok(c);
+  });
+  r.post('/chat/calls/{id}/end', (req) {
+    final c = call(req);
+    if (c == null) return notFound();
+    final reason = '${req.json['reason'] ?? 'hangup'}';
+    _finish(
+      c,
+      reason == 'failed' ? ChatCallStatus.failed : ChatCallStatus.ended,
+      reason,
+    );
+    return ok(c);
+  });
+  r.post('/chat/calls/{id}/heartbeat', (_) => noContent);
+}
+
+/// Báo hiệu giả: offer của máy này được "trả lời" sau 0,3 s; cuộc đến thì
+/// "máy kia" gửi offer ngay khi vào kênh.
+CallSignal demoCallSignal(
+  String callId,
+  void Function(String name, Map<String, dynamic> data) onSignal,
+) {
+  final c = _calls[callId];
+  final s = _DemoSignal(onSignal);
+  if (c != null && c['caller_id'] != demoMeId) {
+    Timer(const Duration(milliseconds: 400), () {
+      s.deliver('offer', {'sdp': 'demo-offer', 'from_device': 'demo-peer'});
+    });
+  }
+  return s;
+}
+
+class _DemoSignal implements CallSignal {
+  _DemoSignal(this._onSignal);
+
+  final void Function(String name, Map<String, dynamic> data) _onSignal;
+  bool _left = false;
+
+  void deliver(String name, Map<String, dynamic> data) {
+    if (!_left) _onSignal(name, data);
+  }
+
+  @override
+  void send(String name, Map<String, dynamic> data) {
+    if (name != 'offer' && name != 'restart') return;
+    Timer(const Duration(milliseconds: 300), () {
+      deliver('answer', {'sdp': 'demo-answer', 'from_device': 'demo-peer'});
+    });
+  }
+
+  @override
+  void leave() => _left = true;
+}
+
+/// Micro + WebRTC giả: không chạm plugin; nối "được" ngay khi có mô tả xa.
+class DemoCallAudio implements CallAudio {
+  const DemoCallAudio();
+
+  @override
+  Future<bool> requestMicPermission() async =>
+      Uri.base.queryParameters['mic'] != 'tat';
+
+  @override
+  Future<CallMic> openMic() async => _DemoMic();
+
+  @override
+  CallPeer createPeer(List<ChatIceServer> iceServers) => _DemoPeer();
+
+  @override
+  Future<void> setSpeaker(bool on) async {}
+
+  @override
+  Future<void> openSettings() async {}
+}
+
+class _DemoMic implements CallMic {
+  @override
+  void setEnabled(bool enabled) {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _DemoPeer implements CallPeer {
+  void Function(PeerLinkState)? _link;
+  bool _remote = false;
+
+  @override
+  set onIceCandidate(void Function(Map<String, dynamic>)? cb) {}
+
+  @override
+  set onLinkState(void Function(PeerLinkState)? cb) => _link = cb;
+
+  @override
+  Future<void> addMic(CallMic mic) async {}
+
+  @override
+  Future<String> createOffer({bool iceRestart = false}) async => 'demo-offer';
+
+  @override
+  Future<String> createAnswer() async => 'demo-answer';
+
+  @override
+  Future<void> setRemote(String type, String sdp) async {
+    _remote = true;
+    Timer(const Duration(milliseconds: 300), () {
+      _link?.call(PeerLinkState.connected);
+    });
+  }
+
+  @override
+  bool get hasRemote => _remote;
+
+  @override
+  Future<void> addIceCandidate(Map<String, dynamic> candidate) async {}
+
+  @override
+  Future<void> close() async => _link = null;
+}
+
+/// Bản demo không kêu.
+class DemoCallRinger implements CallRinger {
+  const DemoCallRinger();
+
+  @override
+  void start(CallRing kind) {}
+
+  @override
+  void stop() {}
 }
