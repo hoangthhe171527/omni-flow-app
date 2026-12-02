@@ -59,6 +59,7 @@ class ApiClient {
     required String filePath,
     String? filename,
     Map<String, dynamic> fields = const {},
+    ProgressCallback? onSendProgress,
   }) async {
     Future<FormData> buildForm() async => FormData.fromMap({
       ...fields,
@@ -86,6 +87,7 @@ class ApiClient {
         _url(path),
         data: form,
         options: Options(extra: {'formDataFactory': buildForm}),
+        onSendProgress: onSendProgress,
       ),
     );
   }

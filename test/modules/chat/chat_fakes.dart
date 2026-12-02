@@ -267,6 +267,38 @@ class FakeChatApi extends ChatApi {
     );
   }
 
+  /// Đường dẫn đã tải lên (theo thứ tự gọi).
+  final uploads = <String>[];
+
+  /// Tệp nằm trong đây: lượt tải KẾ TIẾP của nó ném lỗi (rồi bỏ khỏi tập).
+  final failUploadOnce = <String>{};
+
+  /// attachmentIds của lượt gửi cuối.
+  List<String> lastAttachmentIds = const [];
+
+  @override
+  Future<ChatAttachment> upload(
+    String roomId, {
+    required String path,
+    required String name,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    uploads.add(path);
+    onProgress?.call(50, 100);
+    if (failUploadOnce.remove(path)) {
+      throw const NetworkException('Mất mạng.');
+    }
+    onProgress?.call(100, 100);
+    return ChatAttachment(
+      id: 'att-$path',
+      name: name,
+      url: 'https://cdn.test/$name',
+      type: 'image',
+      mime: 'image/jpeg',
+      size: 1,
+    );
+  }
+
   @override
   Future<ChatMessage> send(
     String roomId, {
@@ -279,6 +311,7 @@ class FakeChatApi extends ChatApi {
   }) async {
     sends.add(clientMessageId);
     sentStickers.add(sticker);
+    lastAttachmentIds = attachmentIds;
     final fail = failNextSend;
     if (fail != null) {
       failNextSend = null;

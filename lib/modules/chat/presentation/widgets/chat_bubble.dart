@@ -12,6 +12,7 @@ import '../../domain/chat_emoji.dart';
 import '../../domain/chat_format.dart';
 import '../../domain/chat_models.dart';
 import '../../domain/chat_stickers.dart';
+import 'chat_album.dart';
 import 'chat_backdrop.dart';
 
 /// Dòng trạng thái dưới tin cuối của tôi: "Đã gửi", "Đã xem 10:31", nhóm
@@ -53,6 +54,7 @@ class ChatBubble extends StatefulWidget {
     this.onReply,
     this.onLike,
     this.onRetry,
+    this.onRetryFile,
     this.onDiscard,
     this.onReactions,
   });
@@ -93,6 +95,10 @@ class ChatBubble extends StatefulWidget {
   final VoidCallback? onReply;
   final VoidCallback? onLike;
   final VoidCallback? onRetry;
+
+  /// "Thử lại" trên MỘT ô album lỗi: tải lại đúng tệp đó (cùng
+  /// `client_message_id`). Bỏ trống thì dùng [onRetry].
+  final void Function(ChatAttachment attachment)? onRetryFile;
   final VoidCallback? onDiscard;
   final VoidCallback? onReactions;
 
@@ -303,8 +309,8 @@ class _ChatBubbleState extends State<ChatBubble> {
             bottomLeft: tail,
           );
 
-    final images = m.attachments.where((a) => a.isImage).toList();
-    final files = m.attachments.where((a) => !a.isImage).toList();
+    final media = m.attachments.where((a) => a.isMedia).toList();
+    final files = m.attachments.where((a) => !a.isMedia).toList();
     final hasText = m.body.trim().isNotEmpty || m.recalled;
 
     // Nhãn dán và tin chỉ 1–3 emoji: vẽ to, không bong bóng (thiết kế
@@ -405,9 +411,22 @@ class _ChatBubbleState extends State<ChatBubble> {
           : CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (!m.recalled)
-          for (final a in images)
-            _ImageTile(attachment: a, pending: m.isPending),
+        // Album trên, thẻ tệp dưới, chữ cuối — vẫn MỘT tin (duyệt 02/12/2026).
+        if (!m.recalled && media.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(
+              bottom: files.isEmpty && textBox == null ? 0 : 4,
+            ),
+            child: ChatAlbum(
+              media: media,
+              outbound: out,
+              tail: widget.lastInGroup && files.isEmpty && textBox == null,
+              onOpen: m.isPending ? null : (i) => _openAlbum(context, media, i),
+              onRetry: (a) => widget.onRetryFile != null
+                  ? widget.onRetryFile!(a)
+                  : widget.onRetry?.call(),
+            ),
+          ),
         if (!m.recalled)
           for (final f in files) _FileCard(attachment: f),
         ?textBox,
@@ -415,6 +434,37 @@ class _ChatBubbleState extends State<ChatBubble> {
     );
 
     return _gestures(context, body);
+  }
+
+  /// Mở trình xem đúng ô đã chạm; vuốt qua mọi ảnh của album. Video mở
+  /// ngoài (trình xem chỉ cho ảnh).
+  void _openAlbum(BuildContext context, List<ChatAttachment> media, int i) {
+    final tapped = media[i];
+    if (tapped.isVideo) {
+      if (tapped.url.isNotEmpty) {
+        launchUrl(Uri.parse(tapped.url), mode: LaunchMode.externalApplication);
+      }
+      return;
+    }
+    final images = media.where((a) => a.isImage).toList();
+    // Người gửi là dòng đậm ([OmniViewerImage.title]); dòng phụ chỉ giờ.
+    final caption = m.createdAt == null
+        ? null
+        : ChatFormat.searchStamp(m.createdAt!);
+    openOmniImageViewer(
+      context,
+      images: [
+        for (final a in images)
+          OmniViewerImage(
+            url: a.expired ? '' : a.url,
+            name: a.name,
+            title: m.senderName,
+            caption: caption,
+            thumbUrl: a.thumbUrl.isNotEmpty ? a.thumbUrl : a.url,
+          ),
+      ],
+      initialIndex: images.indexOf(tapped),
+    );
   }
 
   /// Chạm = hiện nút ⋯, nhấn giữ = menu, chạm đúp = 👍; đang gửi thì mờ.
@@ -840,60 +890,6 @@ class _Quote extends StatelessWidget {
             style: OmniChatType.meta.copyWith(color: ink),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ImageTile extends StatelessWidget {
-  const _ImageTile({required this.attachment, required this.pending});
-
-  final ChatAttachment attachment;
-  final bool pending;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final box = ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox(
-        width: 220,
-        height: 160,
-        child: attachment.url.isEmpty
-            ? ColoredBox(
-                color: scheme.surfaceContainerHighest,
-                child: Icon(LucideIcons.image, color: scheme.onSurfaceVariant),
-              )
-            : Image.network(
-                attachment.url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => ColoredBox(
-                  color: scheme.surfaceContainerHighest,
-                  child: Icon(
-                    LucideIcons.imageOff,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Semantics(
-        image: true,
-        label: 'Ảnh: ${attachment.name}',
-        button: !pending,
-        child: GestureDetector(
-          onTap: pending || attachment.url.isEmpty
-              ? null
-              : () => openOmniImageViewer(
-                  context,
-                  images: [
-                    OmniViewerImage(url: attachment.url, name: attachment.name),
-                  ],
-                ),
-          child: box,
-        ),
       ),
     );
   }

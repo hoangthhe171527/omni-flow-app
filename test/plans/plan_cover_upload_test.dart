@@ -56,6 +56,7 @@ class _RecordingClient extends ApiClient {
     required String filePath,
     String? filename,
     Map<String, dynamic> fields = const {},
+    ProgressCallback? onSendProgress,
   }) async {
     uploadPath = path;
     this.field = field;
