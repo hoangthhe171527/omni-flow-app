@@ -153,6 +153,113 @@ void _seed() {
     pinnedAt: demoAgo(days: 2),
   );
   _rooms.add(xuong);
+  // Tin cũ có tệp / liên kết / video (màn "Ảnh, tệp, liên kết", 02/12/2026):
+  // trải qua ba tháng, có tệp và ảnh đã hết hạn trên máy chủ.
+  const day = 60 * 24;
+  Map<String, dynamic> file(
+    String id,
+    String name,
+    String mime,
+    int size, {
+    bool expired = false,
+    String thumb = '',
+    int? duration,
+  }) => {
+    'id': id,
+    'name': name,
+    'url': 'https://example.com/files/$name',
+    'thumb_url': thumb,
+    'type': mime.startsWith('image/') ? 'image' : 'file',
+    'mime': mime,
+    'size': size,
+    'expired': expired,
+    'duration_s': ?duration,
+  };
+  _msg(
+    xuong,
+    _hung,
+    'Thư mục ảnh cũ https://drive.google.com/drive/folders/1aB',
+    minutesAgo: 49 * day,
+  );
+  _msg(
+    xuong,
+    _lan,
+    '',
+    minutesAgo: 48 * day,
+    kind: 'file',
+    attachments: [
+      file(
+        'att-nk',
+        'Hop-dong-nhap-khau-NK-2610-02.pdf',
+        'application/pdf',
+        3984588,
+        expired: true,
+      ),
+      file(
+        'att-old-img',
+        'phim-cu.jpg',
+        'image/jpeg',
+        210000,
+        expired: true,
+        thumb: 'icons/Icon-192.png',
+      ),
+    ],
+  );
+  _msg(
+    xuong,
+    _tuan,
+    'Ảnh kiểm kê Kho B tháng trước',
+    minutesAgo: 20 * day,
+    kind: 'file',
+    attachments: [
+      file('att-zip', 'Anh-kiem-ke-Kho-B.zip', 'application/zip', 50960793),
+    ],
+  );
+  _msg(
+    xuong,
+    _ha,
+    'Mã vận đơn https://ghn.vn/tra-cuu?ma=GHN58K',
+    minutesAgo: 5 * day,
+  );
+  _msg(
+    xuong,
+    _binh,
+    'Video thử tiếng cây U1',
+    minutesAgo: 3 * day,
+    kind: 'file',
+    attachments: [
+      file(
+        'att-vid',
+        'thu-tieng-U1.mp4',
+        'video/mp4',
+        18874368,
+        thumb: 'icons/Icon-maskable-512.png',
+        duration: 42,
+      ),
+    ],
+  );
+  _msg(
+    xuong,
+    _lan,
+    'Báo giá + danh sách kiểm kê, bảng tính '
+    'https://docs.google.com/spreadsheets/d/1xK9/edit',
+    minutesAgo: day,
+    kind: 'file',
+    attachments: [
+      file(
+        'att-bg',
+        'Bao-gia-thay-bua-Kawai-KU5-sau-tan-trang.pdf',
+        'application/pdf',
+        2516582,
+      ),
+      file(
+        'att-xlsx',
+        'Danh-sach-kiem-ke-12.xlsx',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        839680,
+      ),
+    ],
+  );
   _msg(
     xuong,
     demoMeId,
@@ -249,13 +356,14 @@ void _seed() {
     minutesAgo: 1,
     mentions: [demoMeId],
   );
+  // +6: sáu tin cũ có tệp / liên kết ở đầu nhóm.
   xuong.reads.addAll({
-    demoMeId: 7,
-    _lan: 7,
-    _tuan: 7,
-    _ha: 7,
-    _hung: 8,
-    _binh: 3,
+    demoMeId: 13,
+    _lan: 13,
+    _tuan: 13,
+    _ha: 13,
+    _hung: 14,
+    _binh: 9,
   });
 
   // 2. 1-1 với Lan — ghim, đã đọc hết, tin cuối của tôi.
@@ -781,6 +889,95 @@ void registerChatDemo(DemoRoutes r) {
       'meta': {
         'has_more': more,
         'next_before_seq': more ? page.last['seq'] : null,
+      },
+    });
+  });
+  // Ảnh, tệp, liên kết (anh-tep-lien-ket, API #190): mỗi phần tử một tệp hoặc
+  // một liên kết, mới nhất trước; trang đếm theo TIN có mục đó.
+  r.get('/chat/rooms/{id}/media', (req) {
+    final room = _find(req.params['id']);
+    if (room == null) return notFound();
+    final kind = req.q('kind') ?? 'image';
+    final before = int.tryParse(req.q('before') ?? '');
+    final q = (req.q('q') ?? '').trim();
+    final fq = foldDiacritics(q);
+    final limit = req.qInt('limit', 60).clamp(1, 100);
+    final linkRe = RegExp(r'https?://[^\s]+');
+
+    List<Map<String, dynamic>> itemsOf(Map<String, dynamic> m) {
+      final base = {
+        'message_id': m['id'],
+        'seq': m['seq'],
+        'sender': {
+          'id': m['sender_id'],
+          'name': m['sender_name'],
+          'avatar': null,
+        },
+        'created_at': m['created_at'],
+      };
+      if (kind == 'link') {
+        final urls = linkRe.allMatches(m['body'] as String).toList();
+        return [
+          for (var i = 0; i < urls.length; i++)
+            if (q.isEmpty ||
+                urls[i][0]!.toLowerCase().contains(q.toLowerCase()))
+              {
+                'id': '${m['id']}:$i',
+                ...base,
+                'attachment': null,
+                'link': () {
+                  final u = Uri.parse(urls[i][0]!);
+                  return {
+                    'url': urls[i][0],
+                    'host': u.host,
+                    'path': '${u.path}${u.hasQuery ? '?${u.query}' : ''}',
+                    'title': null,
+                  };
+                }(),
+              },
+        ];
+      }
+      return [
+        for (final a in (m['attachments'] as List).cast<Map<String, dynamic>>())
+          if ((a['type'] == 'image' || '${a['mime']}'.startsWith('video/')) ==
+              (kind == 'image'))
+            if (kind == 'image' ||
+                fq.isEmpty ||
+                foldDiacritics('${a['name']}').contains(fq))
+              {
+                'id': '${m['id']}:${a['id']}',
+                ...base,
+                'attachment': {
+                  'id': a['id'],
+                  'name': a['name'],
+                  'mime': a['mime'],
+                  'size': a['size'],
+                  'thumb_url': a['thumb_url'],
+                  'url': a['expired'] == true ? null : a['url'],
+                  'expired': a['expired'] == true,
+                  'expires_at': null,
+                  'duration_s': a['duration_s'],
+                  'width': null,
+                  'height': null,
+                },
+                'link': null,
+              },
+      ];
+    }
+
+    final rows = [
+      for (final m in room.messages.reversed)
+        if (m['kind'] != 'system' &&
+            m['recalled'] != true &&
+            (before == null || (m['seq'] as int) < before))
+          (m, itemsOf(m)),
+    ].where((r) => r.$2.isNotEmpty).toList();
+    final page = rows.take(limit).toList();
+    return DemoResponse(200, {
+      'success': true,
+      'data': [for (final r in page) ...r.$2],
+      'meta': {
+        'next_before': rows.length > page.length ? page.last.$1['seq'] : null,
       },
     });
   });
