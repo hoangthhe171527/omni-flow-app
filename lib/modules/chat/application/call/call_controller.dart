@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/chat_call_api.dart';
@@ -137,6 +138,10 @@ class ChatCallController extends StateNotifier<CallView> {
   /// 409 `answered_elsewhere` đi đường [accept] cũ: kết thúc "Đang nói ở máy
   /// khác".
   Future<bool> acceptFromSystem(String callId) async {
+    _log(
+      'Nhận từ màn hệ thống $callId: device=$deviceId '
+      'pha=${call.phase.name} cuộc=${call.call?.id}',
+    );
     if (call.call?.id != callId) {
       try {
         await checkActive();
@@ -223,10 +228,16 @@ class ChatCallController extends StateNotifier<CallView> {
     if (call.call?.id != c.id) return;
     _mineCallId = c.id;
     dispatch(const CallAccept());
+    _log('gửi accept ${c.id} device=$deviceId');
     try {
       final next = await _api.accept(c.id, deviceId);
+      _log(
+        'accept ${c.id} → ${next.status} '
+        'accepted_device=${next.acceptedDeviceId}',
+      );
       dispatch(CallRemote(next));
     } on Object catch (e) {
+      _log('accept ${c.id} lỗi: ${chatCallErrorOf(e).name}');
       dispatch(CallFail(chatCallErrorOf(e)));
     }
   }
@@ -242,6 +253,7 @@ class ChatCallController extends StateNotifier<CallView> {
           (s.phase == CallPhase.micBlocked && s.micFor == MicFor.accept)) {
         unawaited(_quiet(_api.reject(id)));
       } else if (callNeedsMedia(s.phase)) {
+        _log('end $id (hangup, pha=${s.phase.name})');
         unawaited(_quiet(_api.end(id)));
       }
     }
@@ -387,6 +399,9 @@ class ChatCallController extends StateNotifier<CallView> {
       _reconnectTimer = null;
     }
     if (e is CallNetworkTimeout && c != null) {
+      _log(
+        'end ${c.id} (network: kết nối lại quá ${reconnectLimit.inSeconds} s)',
+      );
       unawaited(_quiet(_api.end(c.id, reason: 'network')));
     }
 
@@ -428,6 +443,10 @@ class ChatCallController extends StateNotifier<CallView> {
     final c = s.call!;
     _mediaFor = c.id;
     final caller = (s.role ?? CallRole.caller) == CallRole.caller;
+    _log(
+      'bắt đầu âm thanh ${c.id}: vai=${caller ? 'caller' : 'callee'} '
+      'device=$deviceId pha=${s.phase.name}',
+    );
     _early.clear();
     _signal = _joinSignal(c.id, (name, data) {
       final session = _session;
@@ -445,6 +464,7 @@ class ChatCallController extends StateNotifier<CallView> {
     final ice = results[0] as List<ChatIceServer>;
     final mic = _mic;
     if (results[1] != true || mic == null) {
+      _log('end ${c.id} (failed: không mở được micro)');
       unawaited(_quiet(_api.end(c.id, reason: 'failed')));
       dispatch(const CallFail(ChatCallError.failed));
       return;
@@ -505,6 +525,9 @@ class ChatCallController extends StateNotifier<CallView> {
     unawaited(_releaseMic());
   }
 
+  /// Log chẩn đoán gọi thoại (Xcode / logcat). Không in token, không in SDP.
+  static void _log(String message) => debugPrint('[call] $message');
+
   static Future<void> _quiet(Future<Object?> f) async {
     try {
       await f;
@@ -523,6 +546,7 @@ class ChatCallController extends StateNotifier<CallView> {
     // Đăng xuất / đổi công ty giữa cuộc: kết thúc cho gọn (không treo người kia).
     if (id != null) {
       if (callNeedsMedia(s.phase)) {
+        _log('end $id (hangup: controller bị huỷ — đăng xuất / đổi công ty)');
         unawaited(_quiet(_api.end(id)));
       } else if ((s.phase == CallPhase.dialing ||
               s.phase == CallPhase.ringing) &&

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../../domain/call_ports.dart';
 import '../../domain/chat_call.dart';
 import '../../domain/chat_call_push.dart';
@@ -149,6 +151,9 @@ class SystemCallCoordinator implements CallIncomingBridge {
     }
     final id = e.callId;
     if (id.isEmpty) return;
+    if (e is! SystemCallMuted) {
+      debugPrint('[call] màn hệ thống: ${e.runtimeType} $id');
+    }
     switch (e) {
       case SystemCallDeclined() || SystemCallEnded():
         if (_selfEnded.remove(id)) return;
@@ -156,6 +161,7 @@ class SystemCallCoordinator implements CallIncomingBridge {
     }
     final controller = _controller();
     if (controller == null) {
+      debugPrint('[call] chưa có controller (chưa đăng nhập xong): giữ lại');
       // Chưa đăng nhập xong: Nhận / Từ chối vẫn phải tới máy chủ.
       if (e is! SystemCallMuted) _pending.add(e);
       return;
@@ -214,6 +220,7 @@ class SystemCallCoordinator implements CallIncomingBridge {
     _ringing.remove(id);
     _accepted.add(id);
     final ok = await controller.acceptFromSystem(id);
+    debugPrint('[call] nhận $id từ màn hệ thống: ok=$ok');
     if (!ok && _accepted.contains(id)) _endQuiet(id);
   }
 
