@@ -512,12 +512,18 @@ class _OrderActions {
     );
   }
 
-  /// Nút chính ghim đáy theo bước: Mới → Chốt đơn; Đã chốt → Đã giao.
+  /// Nút chính ghim đáy theo bước: Mới → Chốt đơn; Đã chốt → Đã giao. Còn
+  /// dòng chờ hàng (câu 38: chưa có cây thì chưa sẵn sàng giao) thì không có
+  /// "Đã giao" — dòng trạng thái ghi "còn N dòng chờ hàng".
   OmniBottomDock? dock() {
     final (String label, Future<void> Function() onTap, String key)? a =
         switch (d.status) {
           OrderStatus.newOrder => ('Chốt đơn', confirm, 'order-confirm'),
-          OrderStatus.processing => ('Đã giao', deliver, 'order-deliver'),
+          OrderStatus.processing when d.pending.isEmpty => (
+            'Đã giao',
+            deliver,
+            'order-deliver',
+          ),
           _ => null,
         };
     if (a == null) return null;
@@ -601,6 +607,16 @@ class _StatusLine extends StatelessWidget {
         if (note != null)
           Text(
             note,
+            style: OmniType.caption.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+        // Câu 38: dòng chưa có cây chặn bước Đã giao (nút đáy ẩn).
+        if (d.status.open && d.pending.isNotEmpty)
+          Text(
+            'còn ${d.pending.length} dòng chờ hàng',
+            key: const ValueKey('order-pending-note'),
             style: OmniType.caption.copyWith(
               color: scheme.onSurfaceVariant,
               fontFeatures: OmniType.tabular,

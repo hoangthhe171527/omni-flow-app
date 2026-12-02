@@ -123,6 +123,9 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('0903 412 778'), findsOneWidget);
+      // Không dòng chờ: có nút Đã giao, không dòng phụ chờ hàng.
+      expect(find.byKey(const ValueKey('order-deliver')), findsOneWidget);
+      expect(find.byKey(const ValueKey('order-pending-note')), findsNothing);
 
       await t.tap(find.byKey(const ValueKey('order-hold-until')));
       await t.pumpAndSettle();
@@ -173,6 +176,15 @@ void main() {
       await t.tap(find.text('Gỡ khỏi đơn'));
       await t.pumpAndSettle();
       expect(api.removed, ['l64:a']);
+    });
+
+    testWidgets('còn dòng chờ: không nút Đã giao, ghi "còn N dòng chờ hàng"', (
+      t,
+    ) async {
+      await pump(t, _order(pending: const [_lotLine]));
+      expect(find.byKey(const ValueKey('order-deliver')), findsNothing);
+      expect(find.byKey(const ValueKey('order-dock')), findsNothing);
+      expect(find.text('còn 1 dòng chờ hàng'), findsOneWidget);
     });
 
     testWidgets('đã thu lớn hơn giá trị sau khi gỡ: báo, không hỏi', (t) async {
