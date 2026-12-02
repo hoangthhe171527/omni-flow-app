@@ -61,6 +61,7 @@ class _OrdersApi extends OrdersApi {
     OrderSettlement? settlement,
     DateTime? deliverOn,
     bool clearDeliverOn = false,
+    DateTime? holdUntil,
   }) async {
     updates.add({
       'order': orderId,

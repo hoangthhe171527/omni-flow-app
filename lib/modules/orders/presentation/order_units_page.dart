@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../core/utils/formatters.dart';
@@ -23,8 +24,10 @@ import 'widgets/record_payment_sheet.dart';
 /// Chi tiết đơn theo cây (TNP_DON_HANG_THEO_CAY §6; artifact Bán hàng Đợt 2 ›
 /// App › Chi tiết đơn): dòng trạng thái (bước đơn một trục + chip thu + hẹn
 /// giao), khối Còn phải thu + vạch cây, cây gom theo trạng thái, sổ thu, nhóm
-/// Đơn (Hẹn giao, Sale), "Huỷ đơn" đỏ cuối màn; nút đáy theo bước: Chốt đơn
-/// (Mới) → Đã giao (Đã chốt, xác nhận xuất kho). Mở lại đơn đã giao ở ⋯.
+/// Đơn (Hẹn giao, Giữ đến, Sale, Khách · SĐT), "Huỷ đơn" đỏ cuối màn; nút
+/// đáy theo bước: Chốt đơn (Mới) → Đã giao (Đã chốt, xác nhận xuất kho). Mở
+/// lại đơn đã giao ở ⋯. Dòng chờ (đặt trước theo lô, chưa chọn cây) ở nhóm
+/// "Chờ hàng", vuốt "Gỡ" như dòng cây (treo C, 02/12/2026).
 class OrderUnitsPage extends ConsumerWidget {
   const OrderUnitsPage({super.key, required this.orderId});
   final String orderId;
@@ -142,6 +145,11 @@ class OrderUnitsPage extends ConsumerWidget {
       if (done) bumpOrders(ref);
     }
 
+    Future<void> removePending(OrderPendingLine l) async {
+      final done = await _confirmRemovePending(context, ref, orderId, d, l);
+      if (done) bumpOrders(ref);
+    }
+
     Future<void> pay() async {
       final ok = await openRecordPaymentSheet(
         context,
@@ -173,6 +181,20 @@ class OrderUnitsPage extends ConsumerWidget {
                 onRemove: canRemove && u.bucket != OrderUnitBucket.delivered
                     ? () => remove(u)
                     : null,
+              ),
+          ],
+        ),
+      // Dòng chưa có cây (câu 38, treo A1): chặn Sẵn sàng giao; vuốt "Gỡ".
+      if (d.pending.isNotEmpty)
+        OmniGroupSection(
+          key: const ValueKey('order-group-pending'),
+          title: 'Chờ hàng',
+          dividerIndent: 16,
+          children: [
+            for (final l in d.pending)
+              _PendingRow(
+                line: l,
+                onRemove: canRemove ? () => removePending(l) : null,
               ),
           ],
         ),
@@ -222,11 +244,24 @@ class OrderUnitsPage extends ConsumerWidget {
                   ? null
                   : actions.pickDeliverOn,
             ),
+          // Giữ đến (Đợt 5 câu 37): đơn còn mở có hạn giữ, hoặc chưa cọc mà
+          // giữ hàng. Chạm để đổi ngày; quá hạn → nhãn đỏ.
+          if (d.status.open && (d.holdUntil != null || d.holdRequired))
+            _holdRow(ref, d, actions),
           OmniGroupRow(
             key: const ValueKey('order-owner'),
             title: 'Sale',
             value: d.ownerName ?? '—',
           ),
+          // Khách · SĐT (artifact Bán hàng › App › Chi tiết đơn): chạm để gọi.
+          if (d.customerPhone case final phone?)
+            OmniGroupRow(
+              key: const ValueKey('order-customer-phone'),
+              title: 'Khách',
+              value: _phoneText(phone),
+              semanticsLabel: 'Khách $phone, gọi',
+              onTap: () => _call(context, phone),
+            ),
           // Tổng đơn chỉ đọc trên app (khối đầu "Tổng đơn"): Tổng = Σ dòng
           // (API #179), sửa giá theo dòng làm trên web.
         ],
@@ -244,6 +279,106 @@ class OrderUnitsPage extends ConsumerWidget {
           ],
         ),
     ];
+  }
+}
+
+/// Dòng "Giữ đến": ngày (quá hạn → nhãn đỏ) + chạm đổi khi ghi được đơn.
+Widget _holdRow(WidgetRef ref, OrderUnits d, _OrderActions? actions) {
+  final today = ref.watch(inventoryTodayProvider);
+  final until = d.holdUntil;
+  final overdue =
+      until != null &&
+      DateTime(
+        until.year,
+        until.month,
+        until.day,
+      ).isBefore(DateTime(today.year, today.month, today.day));
+  return OmniGroupRow(
+    key: const ValueKey('order-hold-until'),
+    title: 'Giữ đến',
+    subtitle: overdue ? OrderUi.dmy(until) : null,
+    value: until == null
+        ? (actions == null ? '—' : 'Chọn')
+        : (overdue ? null : OrderUi.dmy(until)),
+    trailing: overdue
+        ? const OmniStatusLabel(label: 'Quá hạn giữ', tone: OmniTone.danger)
+        : null,
+    onTap: actions?.pickHoldUntil,
+  );
+}
+
+/// SĐT di động 10 số đọc theo nhóm "0903 412 778" (artifact); số khác giữ
+/// nguyên như API trả.
+String _phoneText(String raw) {
+  final d = raw.replaceAll(RegExp(r'\D'), '');
+  if (d.length != 10 || !d.startsWith('0')) return raw;
+  return '${d.substring(0, 4)} ${d.substring(4, 7)} ${d.substring(7)}';
+}
+
+/// Gọi khách bằng ứng dụng điện thoại; không mở được thì báo.
+Future<void> _call(BuildContext context, String phone) async {
+  final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+  var opened = false;
+  try {
+    opened = await launchUrl(Uri(scheme: 'tel', path: digits));
+  } catch (_) {
+    opened = false;
+  }
+  if (!opened && context.mounted) {
+    InvUi.toast(context, 'Không mở được cuộc gọi tới $phone.');
+  }
+}
+
+/// Gỡ một dòng chờ khỏi đơn (treo C, theo mẫu gỡ cây): hộp xác nhận nêu
+/// tiền bị trừ + giá trị đơn mới; đã thu lớn hơn giá trị mới thì báo, không
+/// hỏi (API 422 `payments`). Server chưa có bản xem trước cho dòng chờ nên số
+/// tính từ dòng đơn (như web #190); người không có quyền giá chỉ thấy tên.
+Future<bool> _confirmRemovePending(
+  BuildContext context,
+  WidgetRef ref,
+  String orderId,
+  OrderUnits d,
+  OrderPendingLine l,
+) async {
+  final amount = l.amount;
+  final after = amount == null ? null : d.value - amount;
+  if (after != null && d.paid > after) {
+    InvUi.toast(
+      context,
+      'Đã thu ${OrderUi.vnd(d.paid)} lớn hơn giá trị đơn sau khi gỡ '
+      '(${OrderUi.vnd(after)}) — không gỡ được.',
+    );
+    return false;
+  }
+  final what = l.kind == OrderPendingKind.lotItem && l.qty > 1
+      ? '${l.name} ×${l.qty}'
+      : l.name;
+  final ok = await showOmniConfirm(
+    context: context,
+    title: 'Gỡ $what khỏi đơn?',
+    message: [
+      if (amount != null) 'Trừ ${OrderUi.vnd(amount)}.',
+      if (after != null) 'Giá trị đơn còn ${OrderUi.vnd(after)}.',
+      if (l.kind != OrderPendingKind.pick) 'Hàng trở lại mở bán trước của lô.',
+    ].join('\n'),
+    confirmLabel: 'Gỡ khỏi đơn',
+    destructive: true,
+  );
+  if (!ok || !context.mounted) return false;
+  try {
+    final value = await removeOrderPendingLine(ref, orderId, l.lineId);
+    if (context.mounted) {
+      InvUi.toast(
+        context,
+        value == null
+            ? 'Đã gỡ $what.'
+            : 'Đã gỡ $what · giá trị đơn còn ${OrderUi.vnd(value)}',
+      );
+    }
+    return true;
+  } catch (e) {
+    if (context.mounted) InvUi.toast(context, InvUi.error(e));
+    return false;
   }
 }
 
@@ -356,12 +491,39 @@ class _OrderActions {
     );
   }
 
-  /// Nút chính ghim đáy theo bước: Mới → Chốt đơn; Đã chốt → Đã giao.
+  /// Đổi "Giữ đến" (`PUT hold_until`): từ hôm nay; đơn chưa cọc không gỡ
+  /// được hạn (API 422) nên không có lựa chọn bỏ trống.
+  Future<void> pickHoldUntil() async {
+    final today = ref.read(inventoryTodayProvider);
+    final cur = d.holdUntil;
+    final picked = await pickOmniDate(
+      context: context,
+      initialDate: cur == null || cur.isBefore(today)
+          ? today.add(const Duration(days: 7))
+          : cur,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      helpText: 'Giữ đến',
+    );
+    if (picked == null || !context.mounted) return;
+    await _run(
+      () => updateOrder(ref, orderId, holdUntil: picked),
+      'Đã giữ đến ${OrderUi.dmy(picked)}.',
+    );
+  }
+
+  /// Nút chính ghim đáy theo bước: Mới → Chốt đơn; Đã chốt → Đã giao. Còn
+  /// dòng chờ hàng (câu 38: chưa có cây thì chưa sẵn sàng giao) thì không có
+  /// "Đã giao" — dòng trạng thái ghi "còn N dòng chờ hàng".
   OmniBottomDock? dock() {
     final (String label, Future<void> Function() onTap, String key)? a =
         switch (d.status) {
           OrderStatus.newOrder => ('Chốt đơn', confirm, 'order-confirm'),
-          OrderStatus.processing => ('Đã giao', deliver, 'order-deliver'),
+          OrderStatus.processing when d.pending.isEmpty => (
+            'Đã giao',
+            deliver,
+            'order-deliver',
+          ),
           _ => null,
         };
     if (a == null) return null;
@@ -445,6 +607,16 @@ class _StatusLine extends StatelessWidget {
         if (note != null)
           Text(
             note,
+            style: OmniType.caption.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+        // Câu 38: dòng chưa có cây chặn bước Đã giao (nút đáy ẩn).
+        if (d.status.open && d.pending.isNotEmpty)
+          Text(
+            'còn ${d.pending.length} dòng chờ hàng',
+            key: const ValueKey('order-pending-note'),
             style: OmniType.caption.copyWith(
               color: scheme.onSurfaceVariant,
               fontFeatures: OmniType.tabular,
@@ -636,6 +808,49 @@ class _UnitRow extends StatelessWidget {
             label: 'Gỡ',
             icon: LucideIcons.x,
             // Nền đặc đỏ cả Sáng / Tối: chữ trắng trên đó đủ tương phản.
+            color: OmniColors.dangerSurface,
+            onTap: remove,
+          ),
+        ],
+        child: row,
+      ),
+    );
+  }
+}
+
+/// Một dòng chờ: tên, loại (+ số lượng), thành tiền khi có quyền giá; vuốt
+/// trái → "Gỡ" (cùng việc trong thao tác trợ năng), như [_UnitRow].
+class _PendingRow extends StatelessWidget {
+  const _PendingRow({required this.line, this.onRemove});
+  final OrderPendingLine line;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = line;
+    final row = OmniMoneyRow(
+      key: ValueKey('order-pending-${l.lineId}'),
+      title: l.name.isEmpty ? '—' : l.name,
+      amount: l.amount == null ? null : OrderUi.vnd(l.amount),
+      subtitle: Text(
+        [
+          l.kind.label,
+          if (l.kind == OrderPendingKind.lotItem) '×${l.qty}',
+        ].join(' · '),
+      ),
+    );
+    final remove = onRemove;
+    if (remove == null) return row;
+    return Semantics(
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Gỡ khỏi đơn'): remove,
+      },
+      child: OmniSwipeActions(
+        key: ValueKey('order-pending-swipe-${l.lineId}'),
+        actions: [
+          OmniSwipeAction(
+            label: 'Gỡ',
+            icon: LucideIcons.x,
             color: OmniColors.dangerSurface,
             onTap: remove,
           ),

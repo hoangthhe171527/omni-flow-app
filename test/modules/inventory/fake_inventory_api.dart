@@ -268,14 +268,18 @@ class FakeInventoryApi extends InventoryApi {
     return const [];
   }
 
+  /// `price_warnings` trả về sau lượt bán (câu 39 + 41).
+  List<PriceWarning> sellWarnings = const [];
+
   @override
-  Future<({String id, String code})> sell({
+  Future<({String id, String code, List<PriceWarning> warnings})> sell({
     required String customerId,
     required List<String> unitIds,
     Map<String, num>? prices,
     String? orderId,
     num? deposit,
     List<SellItem> items = const [],
+    List<Map<String, Object?>> lotLines = const [],
     String? depositPaidAt,
     String? depositMethod,
     String? depositAccountId,
@@ -289,6 +293,7 @@ class FakeInventoryApi extends InventoryApi {
       'prices': prices,
       'order_id': orderId,
       if (items.isNotEmpty) 'items': [for (final i in items) i.toPayload()],
+      if (lotLines.isNotEmpty) 'lot_lines': lotLines,
       'deposit': ?deposit,
       'deposit_paid_at': ?depositPaidAt,
       'deposit_method': ?depositMethod,
@@ -297,7 +302,7 @@ class FakeInventoryApi extends InventoryApi {
       'note': ?note,
       'hold_until': ?holdUntil,
     });
-    return (id: 'o1', code: 'DH-1043');
+    return (id: 'o1', code: 'DH-1043', warnings: sellWarnings);
   }
 
   // ---------------- Kho chuẩn hóa Đợt B ----------------

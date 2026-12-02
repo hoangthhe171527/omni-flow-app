@@ -16,7 +16,9 @@ import 'widgets/order_ui.dart';
 /// 02/12/2026 — câu 36, 37, 39, 40): khối "Còn phải thu" (đơn · đã cọc · chờ
 /// về), đơn gom theo lô (lô trễ lên đầu), mỗi dòng khách · giá trị · cây đã
 /// về x/y · cọc, nhãn loại khách; chưa cọc sắp / quá hạn giữ → nhãn đỏ. Cuối
-/// màn: lô còn mở bán trước. Bấm đơn mở đơn, bấm lô mở cây mở bán trước.
+/// màn: lô còn mở bán trước — "Đặt trước" mở tấm Bán / Đặt trước với các
+/// dòng của lô (cây theo model + hàng mới chờ lô, gửi `lot_lines` — treo C,
+/// như web #190); người không giữ hàng được thì bấm lô mở cây mở bán trước.
 class PreordersPage extends ConsumerWidget {
   const PreordersPage({super.key});
 
@@ -67,6 +69,10 @@ class PreordersPage extends ConsumerWidget {
 
   List<Widget> _content(BuildContext context, WidgetRef ref, Preorders p) {
     final router = GoRouter.maybeOf(context);
+    // Đặt trước theo lô: giữ hàng + bán (from-units, như web `inventory.reserve`).
+    final perms = ref.watch(inventoryPermsProvider);
+    final canPre = perms.reserve && perms.sell;
+    final accent = Theme.of(context).colorScheme.primary;
     final today = ref.watch(inventoryTodayProvider);
     final gap = const SliverToBoxAdapter(
       child: SizedBox(height: OmniGroupSection.gap),
@@ -150,16 +156,39 @@ class PreordersPage extends ConsumerWidget {
             final l = p.presale[i];
             return OmniMoneyRow(
               key: ValueKey('preorders-presale-${l.lotId}'),
-              title: '${l.lotCode} · ${l.units} cây chưa có khách',
+              title: _presaleTitle(l),
+              amount: canPre ? 'Đặt trước' : null,
+              amountColor: accent,
               subtitle: Text(
                 [
-                  for (final e in l.models.entries) '${e.key} ×${e.value}',
+                  for (final e in l.entries)
+                    '${e.label} ×${e.isItem ? e.openQty : e.iids.length}',
                 ].join(' · '),
               ),
               subtitleMaxLines: 2,
-              // Cây mở bán trước của lô (Kho mới) — đặt trước theo lô làm ở
-              // Đã chốt trên web (from-units không nhận dòng lô).
-              onTap: router == null || l.lotId.isEmpty
+              semanticsLabel: canPre ? '${_presaleTitle(l)}, đặt trước' : null,
+              onTap: canPre
+                  ? () => openSellSheet(
+                      context,
+                      khoMoi: true,
+                      title: 'Đặt trước',
+                      units: const [],
+                      presale: [
+                        for (final e in l.entries)
+                          PresaleLine(
+                            lotId: l.lotId,
+                            lotCode: l.lotCode,
+                            eta: l.eta,
+                            label: e.label,
+                            iids: e.iids,
+                            nid: e.nid,
+                            openQty: e.openQty,
+                            ws: e.ws,
+                            rt: e.rt,
+                          ),
+                      ],
+                    )
+                  : router == null || l.lotId.isEmpty
                   ? null
                   : () => router.pushNamed(
                       InventoryRoutes.khoLotPart,
@@ -171,6 +200,13 @@ class PreordersPage extends ConsumerWidget {
       ],
     ];
   }
+
+  /// "EP 64 · 7 cây chưa có khách" (+ " · 6 chiếc" hàng mới chờ lô).
+  static String _presaleTitle(PresaleLot l) => [
+    l.lotCode,
+    if (l.units > 0) '${l.units} cây chưa có khách',
+    if (l.items > 0) '${l.items} chiếc chờ lô',
+  ].join(' · ');
 
   /// "EP 62 · trễ 7 ngày" hoặc "EP 64 · đang trên tàu".
   static String _lotTitle(PreorderLot lot, DateTime today) {

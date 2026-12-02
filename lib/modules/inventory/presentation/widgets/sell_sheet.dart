@@ -28,6 +28,10 @@ enum SellKind { hold, order, append }
 /// thêm dòng hàng số lượng khi tạo đơn (`items[]`), giữ hàng có ngày nhận cọc,
 /// nguồn tiền, hạn giữ. [products]: mở từ Danh mục hàng với `units = []` để
 /// bán riêng hàng số lượng.
+///
+/// [presale] (Kho mới, treo C): dòng "Còn mở bán trước" của một lô chưa về —
+/// chọn số cây / chiếc mỗi dòng, gửi `lot_lines`. Đơn tạo xong có giá dưới
+/// sàn (`price_warnings`) thì toast cảnh báo ở lại tới khi bấm.
 Future<bool> openSellSheet(
   BuildContext context, {
   required List<InventoryUnit> units,
@@ -36,8 +40,9 @@ Future<bool> openSellSheet(
   int? pickCount,
   List<InvProduct> products = const [],
   bool khoMoi = false,
+  List<PresaleLine> presale = const [],
 }) async {
-  final message = await showOmniSheet<String>(
+  final done = await showOmniSheet<SellDone>(
     context: context,
     guardInput: true,
     builder: (_) => SellSheet(
@@ -47,11 +52,44 @@ Future<bool> openSellSheet(
       pickCount: pickCount,
       products: products,
       khoMoi: khoMoi,
+      presale: presale,
     ),
   );
-  if (message == null) return false;
-  if (context.mounted) InvUi.toast(context, message);
+  if (done == null) return false;
+  if (context.mounted) {
+    if (done.warning case final w?) {
+      showOmniToast(
+        context,
+        '${done.message} $w',
+        actionLabel: 'Đã hiểu',
+        persist: true,
+      );
+    } else {
+      InvUi.toast(context, done.message);
+    }
+  }
   return true;
+}
+
+/// Kết quả tấm bán: câu báo + cảnh báo giá (dưới sàn / dưới vốn) nếu có.
+class SellDone {
+  const SellDone(this.message, {this.warning});
+  final String message;
+  final String? warning;
+}
+
+/// Câu cảnh báo giá sau khi tạo đơn (câu 39 + 41) — null khi không có dòng
+/// nào dưới sàn / dưới vốn. Tiền đủ số.
+String? priceWarningText(List<PriceWarning> ws, String Function(num?) vnd) {
+  if (ws.isEmpty) return null;
+  final parts = [
+    for (final w in ws)
+      w.belowFloor && w.floorPrice != null
+          ? '${w.name} ${vnd(w.unitPrice)} (sàn ${vnd(w.floorPrice)})'
+          : '${w.name} ${vnd(w.unitPrice)} (dưới giá vốn)',
+  ];
+  final floor = ws.any((w) => w.belowFloor);
+  return '${floor ? 'Dưới giá sàn' : 'Dưới giá vốn'}: ${parts.join('; ')}.';
 }
 
 class SellSheet extends ConsumerStatefulWidget {
@@ -63,9 +101,13 @@ class SellSheet extends ConsumerStatefulWidget {
     this.pickCount,
     this.products = const [],
     this.khoMoi = false,
+    this.presale = const [],
   });
 
   final List<InventoryUnit> units;
+
+  /// Dòng đặt trước theo lô (Kho mới): mỗi dòng chọn số lượng 0…còn mở.
+  final List<PresaleLine> presale;
 
   /// Kho mới (`kho_moi`, rà soát 01/12/2026): giữ hàng luôn gắn một đơn như
   /// web `SellUnitsDialog` — chỉ Tạo đơn (có cọc = Đặt trước) / Thêm vào đơn
@@ -123,6 +165,23 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   String _method = 'transfer';
   DateTime? _deliverOn;
   String _note = '';
+
+  // ---- Treo C: đặt trước theo lô — chỉ số dòng → số lượng / đơn giá ----
+  late final Map<int, int> _lotQty = {
+    // Một dòng duy nhất: chọn sẵn 1.
+    for (var i = 0; i < widget.presale.length; i++)
+      i: widget.presale.length == 1 ? 1 : 0,
+  };
+  late final Map<int, int?> _lotPrice = {
+    for (var i = 0; i < widget.presale.length; i++)
+      i: widget.presale[i].priceFor(dealer: false)?.round(),
+  };
+
+  int get _lotTotal => [
+    for (final e in _lotQty.entries) e.value * (_lotPrice[e.key] ?? 0),
+  ].fold(0, (a, b) => a + b);
+
+  int get _lotCount => _lotQty.values.fold(0, (a, b) => a + b);
 
   // ---- Đợt 5 (câu 37): đơn mới chưa cọc bắt buộc "Giữ đến" ----
   DateTime? _holdUntil;
@@ -194,6 +253,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     'deliverOn': _deliverOn?.toIso8601String(),
     'note': _note,
     'holdUntil': _holdUntil?.toIso8601String(),
+    'lotQty': {for (final e in _lotQty.entries) '${e.key}': e.value},
+    'lotPrice': {for (final e in _lotPrice.entries) '${e.key}': e.value},
   };
 
   static Map<String, Object?> _productJson(InvProduct p) => {
@@ -259,6 +320,22 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       _deliverOn = DateTime.tryParse('${d['deliverOn']}');
       _note = d['note'] as String? ?? '';
       _holdUntil = DateTime.tryParse('${d['holdUntil']}');
+      if (d['lotQty'] case final Map<String, dynamic> q) {
+        for (final e in q.entries) {
+          final i = int.tryParse(e.key);
+          if (i != null && _lotQty.containsKey(i) && e.value is num) {
+            _lotQty[i] = (e.value as num).toInt();
+          }
+        }
+      }
+      if (d['lotPrice'] case final Map<String, dynamic> q) {
+        for (final e in q.entries) {
+          final i = int.tryParse(e.key);
+          if (i != null && _lotPrice.containsKey(i)) {
+            _lotPrice[i] = (e.value as num?)?.round();
+          }
+        }
+      }
     });
   }
 
@@ -279,12 +356,23 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       final p = i.product.priceOf(k) ?? i.product.priceOf(PriceTierKey.retail);
       if (p != null) i.price = p.round();
     }
+    _setLotPrices(dealer: c.isDealer);
+  }
+
+  /// Đơn giá dòng đặt trước theo loại khách (như web: đổi lẻ ↔ sỉ thì giá
+  /// đổi theo).
+  void _setLotPrices({required bool dealer}) {
+    for (var i = 0; i < widget.presale.length; i++) {
+      final p = widget.presale[i].priceFor(dealer: dealer);
+      if (p != null) _lotPrice[i] = p.round();
+    }
   }
 
   String _summary() {
     final total =
         _chosen.fold<int>(0, (s, u) => s + (_prices[u.id] ?? 0)) +
-        _items.fold<int>(0, (s, i) => s + i.qty * (i.price ?? 0));
+        _items.fold<int>(0, (s, i) => s + i.qty * (i.price ?? 0)) +
+        _lotTotal;
     return [
       ?_customer?.name,
       if (total > 0) _vnd(total),
@@ -297,7 +385,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       : widget.units.take(_qty!.clamp(1, widget.units.length)).toList();
 
   /// Chỉ bán hàng số lượng (mở từ Danh mục hàng): không giữ được.
-  bool get _onlyItems => widget.units.isEmpty;
+  bool get _onlyItems => widget.units.isEmpty && widget.presale.isEmpty;
 
   /// Hàng chưa về kho chỉ đặt trước được (API `from-units` đòi `in_stock`).
   bool get _incoming => _chosen.any((u) => u.place != UnitPlace.inStock);
@@ -325,6 +413,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
   /// Dòng hàng số lượng chỉ đi kèm đơn (giữ hàng chỉ giữ cây).
   bool _canItems(SellKind kind) =>
+      widget.presale.isEmpty &&
       (widget.khoMoi || ref.watch(inventoryPermsProvider).stockQty) &&
       !_incoming &&
       !_retail &&
@@ -341,7 +430,19 @@ class _SellSheetState extends ConsumerState<SellSheet> {
         final p = i.product.priceOf(k);
         if (p != null) i.price = p.round();
       }
+      _setLotPrices(dealer: k == PriceTierKey.wholesale);
     });
+  }
+
+  Future<void> _editLotPrice(int i) async {
+    final l = widget.presale[i];
+    final v = await showMoneyKeypad(
+      context: context,
+      title: 'Đơn giá',
+      subtitle: l.label,
+      initial: _lotPrice[i],
+    );
+    if (v != null && mounted) setState(() => _lotPrice[i] = v);
   }
 
   Future<void> _addItem() async {
@@ -521,7 +622,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     try {
       await _api.release([for (final u in widget.units) u.id]);
       bumpInventory(ref);
-      if (mounted) Navigator.of(context).pop('Đã bỏ giữ.');
+      if (mounted) Navigator.of(context).pop(const SellDone('Đã bỏ giữ.'));
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
@@ -553,9 +654,15 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           ]
         : const <SellItem>[];
     final perms = ref.read(inventoryPermsProvider);
+    final lotLines = [
+      for (final e in _lotQty.entries)
+        if (e.value > 0)
+          ...widget.presale[e.key].toPayload(e.value, price: _lotPrice[e.key]),
+    ];
     setState(() => _saving = true);
     try {
       String msg;
+      String? warning;
       if (_retail) {
         await _api.reserve(unitIds: ids, retail: true);
         msg = 'Đã để bán lẻ $n cây.';
@@ -602,14 +709,20 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           holdUntil: needHold && _holdUntil != null
               ? InventoryFormat.isoDay(_holdUntil!)
               : null,
+          lotLines: lotLines,
         );
-        final what = n > 0 ? '$n cây' : '${items.length} dòng';
+        warning = priceWarningText(order.warnings, _vnd);
+        final what = n > 0
+            ? '$n cây'
+            : lotLines.isNotEmpty
+            ? '$_lotCount ${_lotCount == 1 ? 'dòng' : 'món'} đặt trước'
+            : '${items.length} dòng';
         msg = appendTo != null
             ? 'Đã thêm $what vào đơn ${appendTo.code}.'
             : 'Đã tạo đơn ${order.code} cho ${_customer!.name}.';
       }
       bumpInventory(ref);
-      if (mounted) Navigator.of(context).pop(msg);
+      if (mounted) Navigator.of(context).pop(SellDone(msg, warning: warning));
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
@@ -634,7 +747,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final items = canItems ? _items : const <_Item>[];
     final total =
         units.fold<int>(0, (s, u) => s + (_prices[u.id] ?? 0)) +
-        items.fold<int>(0, (s, i) => s + i.qty * (i.price ?? 0));
+        items.fold<int>(0, (s, i) => s + i.qty * (i.price ?? 0)) +
+        _lotTotal;
     final tiers = perms.products
         ? ref.watch(priceTiersProvider).valueOrNull ?? const <PriceTier>[]
         : const <PriceTier>[];
@@ -659,7 +773,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
             SellKind.append => 'Thêm vào đơn',
             SellKind.hold => 'Đặt trước',
           };
-    final hasGoods = units.isNotEmpty || items.any((i) => i.qty > 0);
+    final hasGoods =
+        units.isNotEmpty || items.any((i) => i.qty > 0) || _lotCount > 0;
     // Cọc không vượt tổng đơn (như web `badDeposit`).
     final badDeposit = khoFull && _deposit > total;
     // Đợt 5 (câu 37): đơn mới chưa cọc giữ hàng tới ngày bắt buộc chọn; có
@@ -675,7 +790,12 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final count = [
       if (units.isNotEmpty) '${units.length} cây',
       if (items.isNotEmpty) '${items.length} dòng',
-    ].join(' · ');
+      if (widget.presale.isNotEmpty)
+        {
+          for (final l in widget.presale)
+            if (l.lotCode.isNotEmpty) l.lotCode,
+        }.join(', '),
+    ].where((x) => x.isNotEmpty).join(' · ');
 
     final main = FilledButton(
       key: const ValueKey('inv-sell-save'),
@@ -769,6 +889,35 @@ class _SellSheetState extends ConsumerState<SellSheet> {
             ],
           )
         : null;
+    // Đặt trước theo lô (treo C, như web #190): mỗi dòng lô · dự kiến · còn
+    // mở, số lượng 0…còn mở, đơn giá theo loại khách (chạm để sửa).
+    final Widget? lotGroup = widget.presale.isEmpty
+        ? null
+        : OmniGroupSection(
+            key: const ValueKey('inv-sell-lots'),
+            title: 'Đặt trước theo lô',
+            children: [
+              for (final (i, l) in widget.presale.indexed)
+                OmniGroupRow(
+                  key: ValueKey('inv-sell-lot-$i'),
+                  title: l.label,
+                  subtitle: [
+                    if (l.lotCode.isNotEmpty) l.lotCode,
+                    if (l.eta != null) 'dự kiến ${KhoUi.dayMonth(l.eta)}',
+                    'còn ${l.open}',
+                    _vnd(_lotPrice[i]),
+                  ].join(' · '),
+                  chevron: false,
+                  onTap: () => _editLotPrice(i),
+                  trailing: InvStepper(
+                    value: _lotQty[i] ?? 0,
+                    min: 0,
+                    max: l.open,
+                    onChanged: (v) => setState(() => _lotQty[i] = v),
+                  ),
+                ),
+            ],
+          );
     final Widget? kindSeg = !_retail && kinds.length > 1
         ? OmniSegmented(
             labels: [for (final k in kinds) k.$2],
@@ -786,6 +935,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       ?kindSeg,
       ?tierPills,
       ?priceGroup,
+      ?lotGroup,
       ?itemsGroup,
       if (khoFull) ...[
         OmniGroupSection(
@@ -876,6 +1026,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       draftScope: [
         for (final u in widget.units) u.id,
         for (final p in widget.products) p.id,
+        for (final l in widget.presale) '${l.lotId}:${l.nid ?? l.label}',
       ].join(','),
       listenable: Listenable.merge([_name, _phone]),
       isDirty: _dirty,

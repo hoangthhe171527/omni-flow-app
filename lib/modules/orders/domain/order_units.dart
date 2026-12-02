@@ -134,6 +134,63 @@ class OrderUnit {
   String? get taskId => issue?.taskId ?? work?.taskId;
 }
 
+/// Loại dòng chờ (`pending_lines[].kind`, Đợt 5 câu 38 + treo A1).
+enum OrderPendingKind {
+  /// Cây đặt trước theo lô chưa về.
+  lot('Đặt trước theo lô'),
+
+  /// Hàng mới chờ lô (có số lượng).
+  lotItem('Hàng mới chờ lô'),
+
+  /// Dòng "chưa chọn cây" của hộp Đã chốt — tạo đơn.
+  pick('Chưa chọn cây');
+
+  const OrderPendingKind(this.label);
+  final String label;
+
+  static OrderPendingKind parse(Object? raw) => switch (raw) {
+    'lot' => lot,
+    'lot_item' => lotItem,
+    _ => pick,
+  };
+}
+
+/// Một dòng chưa có cây của đơn (`pending_lines[]`): chặn "Sẵn sàng giao",
+/// gỡ được bằng `DELETE /orders/{id}/lines/{lineId}`.
+class OrderPendingLine {
+  const OrderPendingLine({
+    required this.lineId,
+    required this.name,
+    required this.kind,
+    this.qty = 1,
+    this.amount,
+  });
+
+  /// [amounts]: id dòng → thành tiền, từ `cost.lines` (chỉ người có quyền
+  /// giá đơn); không có thì dòng không ghi tiền.
+  factory OrderPendingLine.fromJson(
+    Map<String, dynamic> j, {
+    Map<String, double> amounts = const {},
+  }) {
+    final id = j.strOr('line_id', '');
+    return OrderPendingLine(
+      lineId: id,
+      name: j.strOr('name', ''),
+      kind: OrderPendingKind.parse(j['kind']),
+      qty: (j.dbl('qty') ?? 1).round(),
+      amount: amounts[id],
+    );
+  }
+
+  final String lineId;
+  final String name;
+  final OrderPendingKind kind;
+  final int qty;
+
+  /// Thành tiền dòng; null = người xem không có quyền giá đơn.
+  final double? amount;
+}
+
 /// Đơn + cây của đơn: đủ cho màn Chi tiết đơn (bản mẫu 7LZPEX "App · Đơn hàng").
 class OrderUnits {
   const OrderUnits({
@@ -149,6 +206,11 @@ class OrderUnits {
     this.deliveredOn,
     this.ownerName,
     this.kept = 0,
+    this.customerPhone,
+    this.holdUntil,
+    this.hasDeposit = false,
+    this.holdsStock = false,
+    this.pending = const [],
   });
 
   final String code;
@@ -176,11 +238,36 @@ class OrderUnits {
   /// Tiền giữ lại khi huỷ (`cancel_settlement.kept`).
   final double kept;
 
+  /// SĐT chính của khách (`customer_phone`, treo A1): null khi người xem
+  /// không đọc được khách đó.
+  final String? customerPhone;
+
+  /// Giữ hàng đến (`hold_until`, Đợt 5 câu 37). Đơn chưa cọc mà giữ hàng
+  /// luôn có; có cọc thì giữ tới khi lô về (thường null).
+  final DateTime? holdUntil;
+
+  /// Đơn đã có cọc (đã thu hoặc cọc ghi trên đơn).
+  final bool hasDeposit;
+
+  /// Đơn có dòng giữ hàng (cây, hàng mới, đặt trước theo lô).
+  final bool holdsStock;
+
+  /// Dòng chưa có cây (`pending_lines`).
+  final List<OrderPendingLine> pending;
+
+  /// Chưa cọc mà giữ hàng: "Giữ đến" bắt buộc, không gỡ được (API 422).
+  bool get holdRequired => holdsStock && !hasDeposit;
+
   bool get cancelled => status == OrderStatus.cancelled;
 
   /// Sẵn sàng giao (suy, như web): Đã chốt + mọi cây đã xong.
+  /// Còn dòng chờ (đặt trước theo lô, chưa chọn cây) thì chưa sẵn sàng
+  /// (câu 38 — API chặn bước Đã giao).
   bool get ready =>
-      status == OrderStatus.processing && total > 0 && done >= total;
+      status == OrderStatus.processing &&
+      total > 0 &&
+      done >= total &&
+      pending.isEmpty;
 
   OrderStage get stage => OrderStage.of(status, ready: ready);
 

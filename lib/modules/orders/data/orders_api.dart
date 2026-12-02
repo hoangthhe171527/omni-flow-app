@@ -32,6 +32,19 @@ class OrdersApi {
     ).wait;
     final o = order.object;
     final data = units.object;
+    // Thành tiền từng dòng: chỉ người có quyền giá đơn nhận `cost.lines`.
+    final lines = o.child('cost').mapList('lines');
+    final amounts = <String, double>{
+      for (final l in lines)
+        ?l.str('id'): (l.dbl('qty') ?? 1) * (l.dbl('unit_price') ?? 0),
+    };
+    final pending = o
+        .mapList('pending_lines')
+        .map((j) => OrderPendingLine.fromJson(j, amounts: amounts))
+        .toList();
+    final unitLines = data.mapList('units');
+    const holdKinds = {'unit', 'sku', 'lot', 'lot_item'};
+    final meta = o.child('metadata');
     return OrderUnits(
       code: o.str('code') ?? orderId,
       customerName: o.str('customer_name') ?? '',
@@ -40,7 +53,7 @@ class OrdersApi {
       status: OrderStatus.parse(o['status']),
       payStatus: OrderPayStatus.parse(o['pay_status']),
       payments: o.mapList('payments').map(OrderPayment.fromJson).toList(),
-      units: data.mapList('units').map(OrderUnit.fromJson).toList(),
+      units: unitLines.map(OrderUnit.fromJson).toList(),
       deliverOn: _ymd(o['deliver_on']),
       deliveredOn: _ymd(o['delivered_on']),
       ownerName: o.str('owner_name'),
@@ -48,6 +61,18 @@ class OrdersApi {
         {'kept': final num k} => k.toDouble(),
         _ => 0,
       },
+      customerPhone: switch (o.str('customer_phone')) {
+        final p? when p.trim().isNotEmpty => p.trim(),
+        _ => null,
+      },
+      holdUntil: _ymd(o['hold_until']),
+      // Như API `OrderHold::hasDeposit`: đã thu hoặc cọc ghi trên đơn.
+      hasDeposit: (o.dbl('paid') ?? 0) > 0 || (meta.dbl('deposit') ?? 0) > 0,
+      holdsStock:
+          unitLines.isNotEmpty ||
+          pending.any((p) => p.kind != OrderPendingKind.pick) ||
+          lines.any((l) => holdKinds.contains(l.child('item_ref').str('kind'))),
+      pending: pending,
     );
   }
 
@@ -124,6 +149,7 @@ class OrdersApi {
     OrderSettlement? settlement,
     DateTime? deliverOn,
     bool clearDeliverOn = false,
+    DateTime? holdUntil,
   }) async {
     await _api.put(
       '/orders/${_e(orderId)}',
@@ -134,8 +160,20 @@ class OrdersApi {
           'deliver_on': InventoryFormat.isoDay(deliverOn)
         else if (clearDeliverOn)
           'deliver_on': null,
+        // Giữ hàng đến (Đợt 5, câu 37): ngày không trước hôm nay (422).
+        if (holdUntil != null) 'hold_until': InventoryFormat.isoDay(holdUntil),
       },
     );
+  }
+
+  /// Gỡ một dòng chờ khỏi đơn còn mở (`DELETE /orders/{id}/lines/{lineId}`,
+  /// treo A1): dòng lô trả cây / số lượng về mở bán trước. 422 mang câu của
+  /// server (đơn đã giao / huỷ, dòng cuối, đã thu vượt giá trị mới).
+  /// Trả giá trị đơn sau khi gỡ (`meta.value_after`).
+  Future<double?> removePendingLine(String orderId, String lineId) async {
+    final res = await _api.delete('/orders/${_e(orderId)}/lines/${_e(lineId)}');
+    final meta = res.raw['meta'];
+    return meta is Map ? (meta['value_after'] as num?)?.toDouble() : null;
   }
 
   /// Ghi một đợt thu: `POST /orders/{id}/payments` (như web).

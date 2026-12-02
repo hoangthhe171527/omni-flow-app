@@ -54,11 +54,13 @@ class _Api extends OrdersApi {
     OrderSettlement? settlement,
     DateTime? deliverOn,
     bool clearDeliverOn = false,
+    DateTime? holdUntil,
   }) async {
     updates.add({
       'status': ?status?.wire,
       'settlement': ?settlement?.toJson(),
       'deliver_on': ?deliverOn,
+      'hold_until': ?holdUntil,
     });
   }
 }

@@ -182,6 +182,7 @@ Future<void> updateOrder(
   OrderSettlement? settlement,
   DateTime? deliverOn,
   bool clearDeliverOn = false,
+  DateTime? holdUntil,
 }) async {
   await ref
       .read(ordersApiProvider)
@@ -191,9 +192,25 @@ Future<void> updateOrder(
         settlement: settlement,
         deliverOn: deliverOn,
         clearDeliverOn: clearDeliverOn,
+        holdUntil: holdUntil,
       );
   bumpOrders(ref);
   if (status != null) ref.read(inventoryRevisionProvider.notifier).state++;
+}
+
+/// Gỡ một dòng chờ khỏi đơn rồi báo đơn + Kho đọc lại (dòng lô trả về mở
+/// bán trước). Trả giá trị đơn sau khi gỡ.
+Future<double?> removeOrderPendingLine(
+  WidgetRef ref,
+  String orderId,
+  String lineId,
+) async {
+  final after = await ref
+      .read(ordersApiProvider)
+      .removePendingLine(orderId, lineId);
+  bumpOrders(ref);
+  ref.read(inventoryRevisionProvider.notifier).state++;
+  return after;
 }
 
 /// Ghi một đợt thu cho đơn rồi báo danh sách / chi tiết đơn đọc lại.

@@ -770,13 +770,14 @@ class InventoryApi {
   ///
   /// Đợt B (`inventory.stock_qty`): [items] thêm dòng hàng số lượng (cùng
   /// hoặc thay [unitIds]); không có cây thì không gửi `unit_ids`.
-  Future<({String id, String code})> sell({
+  Future<({String id, String code, List<PriceWarning> warnings})> sell({
     required String customerId,
     required List<String> unitIds,
     Map<String, num>? prices,
     String? orderId,
     num? deposit,
     List<SellItem> items = const [],
+    List<Map<String, Object?>> lotLines = const [],
     String? depositPaidAt,
     String? depositMethod,
     String? depositAccountId,
@@ -788,8 +789,12 @@ class InventoryApi {
       '/orders/from-units',
       body: {
         'customer_id': customerId,
-        if (unitIds.isNotEmpty || items.isEmpty) 'unit_ids': unitIds,
+        if (unitIds.isNotEmpty || (items.isEmpty && lotLines.isEmpty))
+          'unit_ids': unitIds,
         if (items.isNotEmpty) 'items': [for (final i in items) i.toPayload()],
+        // Đặt trước theo lô (treo A1): cây `{lot_id, iid}`, hàng mới chờ lô
+        // `{lot_id, nid, qty}`; lỗi 422 `lot_lines.N.*`.
+        if (lotLines.isNotEmpty) 'lot_lines': lotLines,
         if (prices != null && prices.isNotEmpty) 'prices': prices,
         'order_id': ?orderId,
         if (deposit != null && deposit > 0) ...{
@@ -808,7 +813,12 @@ class InventoryApi {
       },
     );
     final o = res.object;
-    return (id: o.strOr('id', ''), code: o.str('code') ?? o.strOr('id', ''));
+    return (
+      id: o.strOr('id', ''),
+      code: o.str('code') ?? o.strOr('id', ''),
+      // Dưới giá sàn / dưới vốn (câu 39 + 41): cảnh báo, không chặn.
+      warnings: o.mapList('price_warnings').map(PriceWarning.fromJson).toList(),
+    );
   }
 
   /// Xem trước lệnh gỡ một cây khỏi đơn — không ghi (hộp xác nhận).
