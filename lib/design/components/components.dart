@@ -31,6 +31,7 @@ export 'omni_status_chip.dart';
 export 'omni_summary.dart';
 export 'omni_swipe_actions.dart';
 export 'omni_period.dart';
+export 'omni_pill_filter.dart';
 export 'omni_pills.dart';
 export 'omni_progress_ring.dart';
 export 'omni_search.dart';

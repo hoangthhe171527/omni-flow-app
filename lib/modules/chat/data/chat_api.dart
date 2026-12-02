@@ -239,12 +239,14 @@ class ChatApi {
     String roomId, {
     required String path,
     required String name,
+    void Function(int sent, int total)? onProgress,
   }) async {
     final res = await _api.upload(
       '/chat/rooms/${_e(roomId)}/attachments',
       field: 'file',
       filePath: path,
       filename: name,
+      onSendProgress: onProgress,
     );
     return ChatAttachment.fromJson(res.object);
   }

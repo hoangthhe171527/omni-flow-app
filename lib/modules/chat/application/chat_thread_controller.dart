@@ -47,6 +47,12 @@ class _Outbox {
   final List<String> mentions;
   final ChatStickerRef? sticker;
   final Map<String, String> uploaded = {};
+
+  /// Tệp tải lỗi ở lượt trước — ô album hiện "Thử lại" cho đúng tệp đó.
+  final Set<String> failed = {};
+
+  /// Tệp đang tải → tiến độ 0..1.
+  final Map<String, double> progress = {};
 }
 
 class ChatThreadState {
@@ -618,6 +624,11 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
     return clientId;
   }
 
+  /// "Thử lại" trên một ô album: tải lại tệp lỗi rồi gửi, CÙNG
+  /// `client_message_id`. Tệp đã tải lên không tải lại — nên chỉ tệp đó (và
+  /// tệp chưa kịp tải) đi lại.
+  void retryFile(String clientMessageId, String path) => retry(clientMessageId);
+
   /// "Gửi lại" một bong bóng lỗi — CÙNG `client_message_id`.
   void retry(String clientMessageId) {
     final box = _outbox[clientMessageId];
@@ -639,17 +650,51 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
   Future<void> _deliver(String clientId) async {
     final box = _outbox[clientId];
     if (box == null) return;
-    try {
-      for (final f in box.files) {
-        if (box.uploaded.containsKey(f.path)) continue;
-        final a = await _api.upload(roomId, path: f.path, name: f.name);
+    // Tải từng tệp; một tệp lỗi không chặn các tệp sau — "Thử lại" trên ô
+    // chỉ phải tải lại đúng tệp lỗi.
+    AppException? uploadError;
+    for (final f in box.files) {
+      if (box.uploaded.containsKey(f.path)) continue;
+      box.failed.remove(f.path);
+      box.progress[f.path] = 0;
+      _replacePending(clientId, _pendingBubble(box, null));
+      var shown = 0.0;
+      try {
+        final a = await _api.upload(
+          roomId,
+          path: f.path,
+          name: f.name,
+          onProgress: (sent, total) {
+            if (total <= 0) return;
+            final p = (sent / total).clamp(0.0, 1.0);
+            box.progress[f.path] = p;
+            // Vẽ lại theo bước 10% — không dựng lại luồng mỗi gói tin.
+            if (p - shown >= .1 || p >= 1) {
+              shown = p;
+              _replacePending(clientId, _pendingBubble(box, null));
+            }
+          },
+        );
         box.uploaded[f.path] = a.id;
+      } on AppException catch (e) {
+        box.failed.add(f.path);
+        uploadError ??= e;
+      } finally {
+        box.progress.remove(f.path);
       }
+    }
+    if (!mounted) return;
+    if (uploadError != null) {
+      _fail(box, uploadError);
+      return;
+    }
+    try {
       final sent = await _api.send(
         roomId,
         clientMessageId: clientId,
         body: box.body,
-        attachmentIds: box.uploaded.values.toList(),
+        // Theo thứ tự đã chọn (album), không theo thứ tự tải xong.
+        attachmentIds: [for (final f in box.files) box.uploaded[f.path]!],
         replyTo: box.replyTo?.id,
         mentions: box.mentions,
         sticker: box.sticker,
@@ -663,17 +708,21 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
       rooms?.noteSent(sent);
     } on AppException catch (e) {
       if (!mounted) return;
-      if (e is ForbiddenException && e.reason == ChatErrors.notMember) {
-        final room = state.room;
-        if (room != null) {
-          state = state.copyWith(room: room.copyWith(left: true));
-        }
-      }
-      _replacePending(
-        clientId,
-        _pendingBubble(box, failureText(e, 'Mất mạng, chưa gửi được.')),
-      );
+      _fail(box, e);
     }
+  }
+
+  void _fail(_Outbox box, AppException e) {
+    if (e is ForbiddenException && e.reason == ChatErrors.notMember) {
+      final room = state.room;
+      if (room != null) {
+        state = state.copyWith(room: room.copyWith(left: true));
+      }
+    }
+    _replacePending(
+      box.clientMessageId,
+      _pendingBubble(box, failureText(e, 'Mất mạng, chưa gửi được.')),
+    );
   }
 
   ChatMessage _pendingBubble(_Outbox box, String? error) => ChatMessage(
@@ -696,6 +745,15 @@ class ChatThreadController extends StateNotifier<ChatThreadState> {
           type: f.image ? 'image' : 'file',
           mime: '',
           size: 0,
+          localPath: f.path,
+          phase: box.uploaded.containsKey(f.path)
+              ? null
+              : box.failed.contains(f.path)
+              ? ChatUploadPhase.failed
+              : box.progress.containsKey(f.path)
+              ? ChatUploadPhase.uploading
+              : ChatUploadPhase.waiting,
+          progress: box.progress[f.path],
         ),
     ],
     replyTo: box.replyTo,

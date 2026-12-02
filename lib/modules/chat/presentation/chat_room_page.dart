@@ -1029,6 +1029,9 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
         onRetry: m.clientMessageId == null
             ? null
             : () => _thread.retry(m.clientMessageId!),
+        onRetryFile: m.clientMessageId == null
+            ? null
+            : (a) => _thread.retryFile(m.clientMessageId!, a.localPath ?? ''),
         onDiscard: m.clientMessageId == null
             ? null
             : () => _thread.discard(m.clientMessageId!),

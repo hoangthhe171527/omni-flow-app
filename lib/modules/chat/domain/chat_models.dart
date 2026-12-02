@@ -360,6 +360,9 @@ class ChatRoom {
       : copyWith(myBackground: code);
 }
 
+/// Trạng thái tải lên của một tệp trong bong bóng đang gửi (chỉ trên máy).
+enum ChatUploadPhase { waiting, uploading, failed }
+
 class ChatAttachment {
   const ChatAttachment({
     required this.id,
@@ -368,6 +371,11 @@ class ChatAttachment {
     required this.type,
     required this.mime,
     required this.size,
+    this.thumbUrl = '',
+    this.expired = false,
+    this.localPath,
+    this.phase,
+    this.progress,
   });
 
   factory ChatAttachment.fromJson(Map<String, dynamic> json) => ChatAttachment(
@@ -377,7 +385,29 @@ class ChatAttachment {
     type: json.strOr('type', 'file'),
     mime: json.strOr('mime', ''),
     size: json.intOr('size'),
+    thumbUrl: json.strOr('thumb_url', ''),
+    expired: json['expired'] == true,
   );
+
+  /// Ảnh nhỏ máy chủ dựng sẵn (`thumb_url`); còn cả khi bản gốc đã hết hạn.
+  final String thumbUrl;
+
+  /// Bản gốc đã bị xoá theo hạn giữ tệp (mặc định 30 ngày): `url` rỗng.
+  final bool expired;
+
+  /// Tệp trên máy của bong bóng đang gửi (xem trước trước khi tải xong).
+  final String? localPath;
+
+  /// Null = đã trên máy chủ.
+  final ChatUploadPhase? phase;
+
+  /// 0..1 khi [phase] là đang tải và biết tiến độ.
+  final double? progress;
+
+  bool get isVideo => type == 'video' || mime.startsWith('video/');
+
+  /// Ô trong album (ảnh / video); còn lại là thẻ tệp.
+  bool get isMedia => isImage || isVideo;
 
   final String id;
   final String name;

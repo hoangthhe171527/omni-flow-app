@@ -7,6 +7,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/realtime/realtime_client.dart';
 import 'package:omni_app/design/components/components.dart';
+import 'package:omni_app/design/theme/omni_theme.dart';
+import 'package:omni_app/design/tokens/tokens.dart';
 import 'package:omni_app/modules/chat/application/chat_providers.dart';
 import 'package:omni_app/modules/chat/application/chat_realtime.dart';
 import 'package:omni_app/modules/chat/data/chat_api.dart';
@@ -129,6 +131,157 @@ void main() {
         expect(find.text('Giao hàng'), findsNothing);
       },
     );
+
+    group('viên lọc (duyệt 02/12/2026)', () {
+      FakeChatApi rooms() => FakeChatApi()
+        ..roomList = [
+          roomOf(id: 'u', name: 'Xưởng lên dây', seq: 6, lastRead: 5),
+          roomOf(id: 'a', name: 'Giao hàng', seq: 4, lastRead: 4),
+        ];
+
+      BoxDecoration pillBox(WidgetTester t, String key) =>
+          t
+                  .widget<AnimatedContainer>(
+                    find.descendant(
+                      of: find.byKey(Key(key)),
+                      matching: find.byType(AnimatedContainer),
+                    ),
+                  )
+                  .decoration!
+              as BoxDecoration;
+
+      testWidgets('chọn = nền mực, chưa chọn = nền xám; số chỉ ở Chưa đọc', (
+        t,
+      ) async {
+        await pump(t, const ChatListPage(), api: rooms());
+        final scheme = Theme.of(
+          t.element(find.byType(ChatListPage)),
+        ).colorScheme;
+        expect(find.byType(OmniSegmented), findsNothing);
+        expect(pillBox(t, 'chat-filter-all').color, scheme.onSurface);
+        expect(
+          pillBox(t, 'chat-filter-unread').color,
+          scheme.surfaceContainerHighest,
+        );
+        expect(pillBox(t, 'chat-filter-all').borderRadius, OmniRadius.pillAll);
+        final counts = find.byKey(const Key('omni-pill-count'));
+        expect(counts, findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('chat-filter-unread')),
+            matching: counts,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('chat-filter-groups')),
+            matching: find.byType(Text),
+          ),
+          findsOneWidget,
+          reason: 'Nhóm không số',
+        );
+        expect(
+          t.getSize(find.byKey(const Key('chat-filter-all'))).height,
+          greaterThanOrEqualTo(44),
+        );
+        expect(
+          t
+              .getSize(
+                find.descendant(
+                  of: find.byKey(const Key('chat-filter-all')),
+                  matching: find.byType(AnimatedContainer),
+                ),
+              )
+              .height,
+          34,
+        );
+
+        await t.tap(find.byKey(const Key('chat-filter-unread')));
+        await t.pumpAndSettle();
+        expect(pillBox(t, 'chat-filter-unread').color, scheme.onSurface);
+        expect(find.text('Giao hàng'), findsNothing);
+      });
+
+      testWidgets('lọc ra rỗng: "Xem tất cả" gỡ lọc', (t) async {
+        final api = FakeChatApi()
+          ..roomList = [
+            roomOf(id: 'a', name: 'Giao hàng', seq: 4, lastRead: 4),
+          ];
+        await pump(t, const ChatListPage(), api: api);
+        await t.tap(find.byKey(const Key('chat-filter-unread')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('chat-filter-empty')), findsOneWidget);
+        expect(find.text('Không có tin chưa đọc'), findsOneWidget);
+        await t.tap(find.text('Xem tất cả'));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('chat-filter-empty')), findsNothing);
+        expect(find.text('Giao hàng'), findsOneWidget);
+      });
+
+      testWidgets('chữ 1.3×: viên co theo chữ, không tràn, không cắt', (
+        t,
+      ) async {
+        await pump(t, const ChatListPage(), api: rooms(), textScale: 1.3);
+        expect(t.takeException(), isNull);
+        final text = t.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('chat-filter-unread')),
+            matching: find.text('Chưa đọc'),
+          ),
+        );
+        expect(text.overflow, isNot(TextOverflow.ellipsis));
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('chat-list-filter')),
+            matching: find.byType(SingleChildScrollView),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('tối: viên chọn trắng chữ đen', (t) async {
+        t.view.physicalSize = const Size(390, 844);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [
+              chatApiProvider.overrideWithValue(rooms()),
+              chatPermsProvider.overrideWithValue(
+                const ChatPerms(available: true, canUse: true),
+              ),
+              chatMeProvider.overrideWithValue((id: me, name: 'Tôi')),
+              chatRealtimeHubProvider.overrideWith((ref) {
+                final hub = ChatRealtimeHub();
+                ref.onDispose(hub.dispose);
+                return hub;
+              }),
+              realtimeStatusProvider.overrideWith(
+                (ref) => Stream.value(RealtimeStatus.disabled),
+              ),
+            ],
+            child: MaterialApp(
+              theme: OmniTheme.dark(TargetPlatform.android),
+              home: const ChatListPage(),
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        final scheme = Theme.of(
+          t.element(find.byType(ChatListPage)),
+        ).colorScheme;
+        expect(pillBox(t, 'chat-filter-all').color, scheme.onSurface);
+        expect(scheme.onSurface.computeLuminance(), greaterThan(0.8));
+        final label = t.widget<Text>(
+          find.descendant(
+            of: find.byKey(const Key('chat-filter-all')),
+            matching: find.text('Tất cả'),
+          ),
+        );
+        expect(label.style!.color, OmniColors.darkBackground);
+      });
+    });
 
     testWidgets('cờ tắt / thiếu quyền: "Nhắn tin chưa bật"', (t) async {
       await pump(

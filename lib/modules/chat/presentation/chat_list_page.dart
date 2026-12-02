@@ -194,7 +194,6 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
     final pinned = state.pinned.where(keep).toList();
     final recent = state.recent.where(keep).toList();
     final unreadRooms = state.rooms.where((r) => r.unread > 0).length;
-    final groups = state.rooms.where((r) => r.isGroup).length;
     final empty = !state.loading && state.error == null && state.rooms.isEmpty;
 
     Widget row(ChatRoom r) => _ChatRow(
@@ -299,7 +298,6 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
         pinned,
         recent,
         unreadRooms,
-        groups,
         row,
       ),
     );
@@ -313,7 +311,6 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
     List<ChatRoom> pinned,
     List<ChatRoom> recent,
     int unreadRooms,
-    int groups,
     Widget Function(ChatRoom) row,
   ) {
     return Scaffold(
@@ -353,20 +350,30 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                     bottom: OmniFabLayer.listBottom(context, hasFab: !empty),
                   ),
                   children: [
-                    ?strip,
+                    // Dải "Ai đang hoạt động" chỉ ở "Tất cả"; lọc thì hàng
+                    // viên lên sát ô tìm. Viên cuộn cùng nội dung như dải
+                    // (duyệt 02/12/2026: ô tìm → dải → viên → danh sách).
+                    if (_segment == 0) ?strip,
                     if (!empty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: OmniSegmented(
-                          labels: const ['Tất cả', 'Chưa đọc', 'Nhóm'],
-                          counts: [
-                            null,
-                            unreadRooms == 0 ? null : unreadRooms,
-                            groups == 0 ? null : groups,
-                          ],
-                          index: _segment,
-                          onChanged: (i) => setState(() => _segment = i),
-                        ),
+                      OmniPillFilter(
+                        key: const Key('chat-list-filter'),
+                        items: [
+                          const OmniPillFilterItem(
+                            'Tất cả',
+                            key: Key('chat-filter-all'),
+                          ),
+                          OmniPillFilterItem(
+                            'Chưa đọc',
+                            count: unreadRooms,
+                            key: const Key('chat-filter-unread'),
+                          ),
+                          const OmniPillFilterItem(
+                            'Nhóm',
+                            key: Key('chat-filter-groups'),
+                          ),
+                        ],
+                        index: _segment,
+                        onChanged: (i) => setState(() => _segment = i),
                       ),
                     if (state.loading && state.rooms.isEmpty)
                       const _ListSkeleton()
@@ -396,14 +403,25 @@ class _ChatListPageState extends ConsumerState<ChatListPage> {
                         ),
                       )
                     else if (pinned.isEmpty && recent.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 80),
-                        child: OmniEmptyState(
-                          compact: true,
-                          icon: LucideIcons.searchX,
-                          title: 'Không có cuộc trò chuyện khớp',
-                        ),
-                      )
+                      _segment == 0
+                          ? const Padding(
+                              padding: EdgeInsets.only(top: 80),
+                              child: OmniEmptyState(
+                                compact: true,
+                                icon: LucideIcons.searchX,
+                                title: 'Không có cuộc trò chuyện khớp',
+                              ),
+                            )
+                          : OmniPillFilterEmpty(
+                              key: const Key('chat-filter-empty'),
+                              icon: _segment == 1
+                                  ? LucideIcons.checkCheck
+                                  : LucideIcons.users,
+                              title: _segment == 1
+                                  ? 'Không có tin chưa đọc'
+                                  : 'Chưa có nhóm nào',
+                              onShowAll: () => setState(() => _segment = 0),
+                            )
                     else ...[
                       if (pinned.isNotEmpty) ...[
                         const _Header('Đã ghim'),

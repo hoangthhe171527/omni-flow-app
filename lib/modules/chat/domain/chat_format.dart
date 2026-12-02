@@ -91,6 +91,8 @@ abstract final class ChatFormat {
     if (m.recalled) return 'Tin nhắn đã được thu hồi';
     if (m.kind == 'sticker' || m.sticker != null) return 'Nhãn dán';
     if (m.body.isNotEmpty) return m.body;
+    final media = m.attachments.where((a) => a.isMedia).length;
+    if (media > 1) return 'Album · $media ảnh';
     if (m.attachments.isNotEmpty) return m.attachments.first.name;
     return '';
   }

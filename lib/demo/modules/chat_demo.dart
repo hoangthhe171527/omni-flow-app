@@ -204,6 +204,44 @@ void _seed() {
       'preview': bua['body'],
     },
   );
+  // Album (gửi nhiều ảnh, 02/12/2026): ảnh mẫu là icon của bản web — có sẵn
+  // trên cùng origin, không cần mạng ngoài.
+  const icons = [
+    'icons/Icon-512.png',
+    'icons/Icon-maskable-512.png',
+    'icons/Icon-192.png',
+    'icons/Icon-maskable-192.png',
+    'favicon.png',
+  ];
+  List<Map<String, dynamic>> album(int n, String prefix) => [
+    for (var i = 0; i < n; i++)
+      {
+        'id': '$prefix-$i',
+        'name': 'anh-${i + 1}.jpg',
+        'url': icons[i % icons.length],
+        'thumb_url': icons[i % icons.length],
+        'type': 'image',
+        'mime': 'image/jpeg',
+        'size': 120000,
+        'expired': false,
+      },
+  ];
+  _msg(
+    xuong,
+    _tuan,
+    'Đàn U3H số 41 vừa về xưởng, mặt phím ố nhẹ',
+    minutesAgo: 20,
+    kind: 'file',
+    attachments: album(5, 'alb5'),
+  );
+  _msg(
+    xuong,
+    demoMeId,
+    '',
+    minutesAgo: 12,
+    kind: 'file',
+    attachments: album(9, 'alb9'),
+  );
   _msg(
     xuong,
     _hung,
@@ -212,11 +250,11 @@ void _seed() {
     mentions: [demoMeId],
   );
   xuong.reads.addAll({
-    demoMeId: 5,
-    _lan: 5,
-    _tuan: 5,
-    _ha: 5,
-    _hung: 6,
+    demoMeId: 7,
+    _lan: 7,
+    _tuan: 7,
+    _ha: 7,
+    _hung: 8,
     _binh: 3,
   });
 

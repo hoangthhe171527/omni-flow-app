@@ -59,6 +59,15 @@ class InboxFilterController extends Notifier<InboxFilter> {
   /// Gỡ mọi bộ lọc được đếm trong [InboxFilter.activeCount]; giữ ô tìm (ô tìm
   /// có nút xoá riêng).
   void clearFilters() => state = InboxFilter(search: state.search);
+
+  /// "Đặt lại" của nút phễu: gỡ mọi mục trong menu ([InboxFilter.menuCount]),
+  /// giữ ô tìm và viên lọc nhanh đang chọn.
+  void clearMenuFilters() => state = InboxFilter(
+    search: state.search,
+    quick: InboxFilter.pillQuick.contains(state.quick)
+        ? state.quick
+        : InboxQuickFilter.all,
+  );
 }
 
 /// Tăng mỗi lần [InboxFilterController.reset] chạy.

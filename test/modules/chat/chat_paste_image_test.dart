@@ -43,7 +43,13 @@ void main() {
     await tester.tap(find.text('Dán ảnh'));
     await tester.pumpAndSettle();
 
-    expect(find.text('dan-anh-1.png'), findsOneWidget);
+    // Ảnh vào khay ô 64 (album), không còn viên tên tệp.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Ảnh 1: dan-anh-1.png',
+      ),
+      findsOneWidget,
+    );
     // Nén cùng tham số với trình chọn ảnh của Nhắn tin.
     expect(clipboard.shrinkCalls.single.maxDimension, kChatImageMaxDimension);
     expect(clipboard.shrinkCalls.single.quality, kChatImageQuality);
@@ -93,7 +99,13 @@ void main() {
         );
     await tester.pumpAndSettle();
 
-    expect(find.text('dan-anh-1.gif'), findsOneWidget);
+    // Ảnh vào khay ô 64 (album), không còn viên tên tệp.
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Ảnh 1: dan-anh-1.gif',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('bàn phím chèn ảnh quá 25MB → báo, khay trống', (tester) async {

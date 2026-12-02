@@ -101,9 +101,33 @@ void main() {
     expect(find.byKey(const ValueKey('chat-active-$hung')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-active-u-tuan')), findsNothing);
     expect(find.text('5 phút'), findsOneWidget);
-    // Ô lọc kiểu cũ giữ nguyên.
+    // Hàng viên lọc ngay DƯỚI dải (ô tìm → dải → viên → danh sách).
     expect(find.text('Tất cả'), findsOneWidget);
     expect(find.text('Chưa đọc'), findsOneWidget);
+    final stripBottom = t
+        .getRect(find.byKey(const Key('chat-active-strip')))
+        .bottom;
+    final pillsTop = t.getRect(find.byKey(const Key('chat-list-filter'))).top;
+    expect(pillsTop, greaterThanOrEqualTo(stripBottom - 0.5));
+    expect(pillsTop - stripBottom, lessThan(12));
+  });
+
+  testWidgets('lọc Chưa đọc / Nhóm: ẩn dải, viên lên sát ô tìm', (t) async {
+    await pump(t, const ChatListPage(), api: apiWithPeople());
+    final pillsTopAll = t
+        .getRect(find.byKey(const Key('chat-list-filter')))
+        .top;
+    await t.tap(find.byKey(const Key('chat-filter-groups')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('chat-active-strip')), findsNothing);
+    expect(
+      t.getRect(find.byKey(const Key('chat-list-filter'))).top,
+      lessThan(pillsTopAll),
+    );
+    expect(find.text('Xưởng lên dây'), findsOneWidget);
+    await t.tap(find.byKey(const Key('chat-filter-all')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('chat-active-strip')), findsOneWidget);
   });
 
   testWidgets('chạm dải: có phòng thì mở, chưa có thì tạo rồi mở', (t) async {

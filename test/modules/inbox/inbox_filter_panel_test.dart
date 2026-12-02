@@ -72,32 +72,98 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('bộ lọc đóng sẵn; bấm nút → hiện 4 đoạn; chọn Chưa đọc → số 1', (
+  testWidgets(
+    'viên ngoài: Tất cả · Chưa đọc (số) · Của tôi; Của tôi = giao cho tôi; '
+    'phễu còn kênh / nhãn / Chưa gán, không số',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      api.facetsValue = const InboxFacets(
+        unread: 5,
+        channels: {'zalo': 3},
+        labels: {'vip': 2},
+      );
+      await tester.pumpWidget(host());
+      await tester.pump();
+      await tester.pump();
+
+      final pills = find.byKey(const Key('inbox-quick-pills'));
+      expect(pills, findsOneWidget);
+      for (final name in ['all', 'unread', 'mine']) {
+        expect(find.byKey(ValueKey('inbox-pill-$name')), findsOneWidget);
+      }
+      // Chỉ "Chưa đọc" có số.
+      final counts = find.descendant(
+        of: pills,
+        matching: find.byKey(const Key('omni-pill-count')),
+      );
+      expect(counts, findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('inbox-pill-unread')),
+          matching: find.text('5'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('inbox-filter-count')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('inbox-pill-mine')));
+      await tester.pump();
+      await tester.pump();
+      expect(api.lastListQuery['assignee'], 'u1');
+      expect(api.lastListQuery['status'], 'open');
+      // Viên đã tự hiện trạng thái: phễu không đếm nó.
+      expect(find.byKey(const Key('inbox-filter-count')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('inbox-pill-unread')));
+      await tester.pump();
+      expect(api.lastListQuery['unread'], 1);
+
+      await tester.tap(find.bySemanticsLabel('Bộ lọc'));
+      await tester.pumpAndSettle(const Duration(milliseconds: 50));
+      final menu = find.byKey(const Key('inbox-filter-menu'));
+      Finder inMenu(String text) =>
+          find.descendant(of: menu, matching: find.text(text));
+      expect(inMenu('KÊNH'), findsOneWidget);
+      expect(inMenu('NHÃN'), findsOneWidget);
+      expect(inMenu('vip'), findsOneWidget);
+      expect(inMenu('Chưa gán'), findsOneWidget);
+      expect(inMenu('Của tôi'), findsNothing, reason: 'đã ra ngoài viên');
+      expect(inMenu('HIỂN THỊ'), findsNothing);
+
+      await tester.tap(inMenu('vip'));
+      await tester.pump();
+      expect(api.lastListQuery['label'], 'vip');
+      expect(api.lastListQuery['unread'], 1, reason: 'giữ viên đang chọn');
+      final badge = find.byKey(const Key('inbox-filter-count'));
+      expect(
+        find.descendant(of: badge, matching: find.text('1')),
+        findsOneWidget,
+      );
+
+      await closePage(tester);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets('lọc viên ra rỗng: câu ngắn + "Xem tất cả" về Tất cả', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(host());
     await tester.pump();
     await tester.pump();
-
-    expect(find.text('Của tôi'), findsNothing);
-    expect(find.byKey(const Key('inbox-filter-count')), findsNothing);
-    expect(find.textContaining('hội thoại · Mới nhất'), findsNothing);
-
-    await tester.tap(find.bySemanticsLabel('Bộ lọc'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 50));
-    expect(find.text('Của tôi'), findsOneWidget);
-    expect(find.text('Chưa gán'), findsOneWidget);
-
-    await tester.tap(find.textContaining('Chưa đọc'));
+    await tester.tap(find.byKey(const ValueKey('inbox-pill-unread')));
     await tester.pump();
-    final badge = find.byKey(const Key('inbox-filter-count'));
-    expect(
-      find.descendant(of: badge, matching: find.text('1')),
-      findsOneWidget,
+    await tester.pump();
+    expect(find.text('Không có hội thoại chưa đọc'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('omni-pill-show-all')));
+    await tester.pump();
+    await tester.pump();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(InboxPage)),
     );
-    expect(api.lastListQuery['unread'], 1);
-
+    expect(container.read(inboxFilterProvider).quick, InboxQuickFilter.all);
+    expect(find.text('Hộp thư trống'), findsOneWidget);
     await closePage(tester);
     semantics.dispose();
   });
@@ -155,7 +221,7 @@ void main() {
     expect(inMenu('Lọc'), findsOneWidget);
     expect(inMenu('Đặt lại'), findsOneWidget);
     expect(find.byTooltip('Đóng bộ lọc'), findsNothing);
-    expect(inMenu('HIỂN THỊ'), findsOneWidget);
+    expect(inMenu('HIỂN THỊ'), findsNothing);
     expect(inMenu('KÊNH'), findsOneWidget);
     expect(inMenu('TÌNH TRẠNG'), findsOneWidget);
     expect(
@@ -163,7 +229,7 @@ void main() {
       findsWidgets,
     );
 
-    for (final name in ['all', 'unread', 'mine', 'unassigned']) {
+    for (final name in ['unassigned']) {
       final choice = find.byKey(ValueKey('inbox-filter-quick-$name'));
       expect(choice, findsOneWidget);
       expect(tester.getSize(choice).height, greaterThanOrEqualTo(44));
@@ -288,7 +354,7 @@ void main() {
         find.byWidgetPredicate(
           (w) =>
               w is InboxSearchRow ||
-              w.key == const Key('inbox-filter-section-scope') ||
+              w.key == const Key('inbox-quick-pills') ||
               w.key == const Key('inbox-filter-section-channel') ||
               w.key == const Key('inbox-filter-section-state'),
         );
@@ -376,9 +442,16 @@ void main() {
     await tester.pump();
     final colors = surfaceColors(tester, within: find.byType(InboxPage));
     expect(colors, isNotEmpty);
+    bool white(Color c) => c.toARGB32() == 0xFFFFFFFF;
+    // Viên lọc ĐANG CHỌN ở tối là trắng chữ đen (duyệt 02/12/2026) — chỗ
+    // trắng duy nhất được phép.
+    final pillWhites = surfaceColors(
+      tester,
+      within: find.byKey(const ValueKey('inbox-pill-all')),
+    ).where(white);
     expect(
-      colors.where((c) => c.toARGB32() == 0xFFFFFFFF),
-      isEmpty,
+      colors.where(white).length,
+      pillWhites.length,
       reason: 'nền trắng tinh lọt vào giao diện tối',
     );
     expect(colors, isNot(contains(OmniColors.border)));
@@ -473,9 +546,10 @@ class _FakeInboxApi extends InboxApi {
     return const CursorPaged(items: []);
   }
 
+  InboxFacets facetsValue = const InboxFacets();
+
   @override
-  Future<InboxFacets> facets(Map<String, dynamic> query) async =>
-      const InboxFacets();
+  Future<InboxFacets> facets(Map<String, dynamic> query) async => facetsValue;
 
   @override
   Future<List<String>> labels() async => const [];
