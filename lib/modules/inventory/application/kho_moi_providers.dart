@@ -197,8 +197,9 @@ Future<void> transferKhoUnits(
   String toWarehouseId,
 ) => ref.read(khoMoiApiProvider).transferUnits(unitIds, toWarehouseId);
 
-/// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`).
-Future<void> adjustKhoUnits(
+/// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`); trả `status`
+/// của phiếu (`posted` | `pending`).
+Future<String> adjustKhoUnits(
   WidgetRef ref,
   List<String> unitIds,
   String reason, {

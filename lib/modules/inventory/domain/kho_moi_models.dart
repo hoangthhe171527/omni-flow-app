@@ -64,6 +64,7 @@ class KhoMeta {
     this.canCost = false,
     this.canAdjust = false,
     this.canWrite = false,
+    this.canApproveAdjust,
     this.docTypes = const {},
   });
 
@@ -76,6 +77,9 @@ class KhoMeta {
       canCost: can.flag('cost'),
       canAdjust: can.flag('adjust'),
       canWrite: can.flag('write'),
+      canApproveAdjust: can['adjust.approve'] is bool
+          ? can['adjust.approve'] as bool
+          : null,
       docTypes: {
         for (final t in j.mapList('doc_types'))
           t.strOr('type', ''): t.strOr('label', t.strOr('type', '')),
@@ -96,6 +100,14 @@ class KhoMeta {
 
   /// Nhập, chuyển kho (`kho.write`).
   final bool canWrite;
+
+  /// Duyệt phiếu điều chỉnh (`can['adjust.approve']`, Kho Đợt 3a KH-16).
+  /// null = API trước Đợt 3a. false = phiếu điều chỉnh mình lập thành Chờ
+  /// duyệt, chưa đổi tồn.
+  final bool? canApproveAdjust;
+
+  /// Lập điều chỉnh chỉ là đề xuất (chờ quản trị duyệt).
+  bool get adjustNeedsApproval => canApproveAdjust == false;
 
   String? kindName(String? id) =>
       kinds.where((k) => k.id == id).firstOrNull?.name;

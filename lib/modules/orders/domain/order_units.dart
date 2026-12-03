@@ -86,6 +86,71 @@ class OrderUnitIssue {
   final String? byName;
 }
 
+/// Cờ Đàn điện đã xác nhận trên cây (`ep_fault {st, note, at, task_id}`):
+/// dòng cây hiện "Lỗi: …" / "Không thấy: …" (thiết kế `pFault` / `rfS`).
+class OrderUnitEpFault {
+  const OrderUnitEpFault({required this.missing, this.note = '', this.taskId});
+
+  static OrderUnitEpFault? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final j = raw.cast<String, dynamic>();
+    final st = j.str('st');
+    if (st != 'error' && st != 'missing') return null;
+    return OrderUnitEpFault(
+      missing: st == 'missing',
+      note: j.strOr('note', '').trim(),
+      taskId: j.str('task_id'),
+    );
+  }
+
+  /// true = Không thấy, false = Lỗi.
+  final bool missing;
+  final String note;
+  final String? taskId;
+
+  String get label => missing ? 'Không thấy' : 'Lỗi';
+
+  /// "Lỗi: loa rè" / "Không thấy".
+  String get text => note.isEmpty ? label : '$label: $note';
+}
+
+/// "Yêu cầu với đàn điện" của đơn (`summary.ep`, DD-22).
+class OrderEpSummary {
+  const OrderEpSummary({
+    this.dung = 0,
+    this.k2 = 0,
+    this.kall = 0,
+    this.none = 0,
+  });
+
+  static OrderEpSummary? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final j = raw.cast<String, dynamic>();
+    return OrderEpSummary(
+      dung: j.intOr('dung'),
+      k2: j.intOr('k2'),
+      kall: j.intOr('kall'),
+      none: j.intOr('none'),
+    );
+  }
+
+  final int dung;
+  final int k2;
+  final int kall;
+  final int none;
+
+  int get total => dung + k2 + kall + none;
+
+  /// "2 dựng đàn · 1 chưa chọn" (thiết kế D:667); rỗng khi đơn không có đàn
+  /// điện.
+  String get text => [
+    if (dung > 0) '$dung dựng đàn',
+    if (k2 > 0) '$k2 đóng kiện 2 đầu',
+    if (kall > 0) '$kall đóng kiện toàn bộ',
+    if (none > 0) '$none chưa chọn',
+  ].join(' · ');
+}
+
 class OrderUnit {
   const OrderUnit({
     required this.id,
@@ -99,6 +164,7 @@ class OrderUnit {
     this.deliveredAt,
     this.work,
     this.issue,
+    this.epFault,
   });
 
   factory OrderUnit.fromJson(Map<String, dynamic> j) => OrderUnit(
@@ -115,6 +181,7 @@ class OrderUnit {
     deliveredAt: DateUtilsX.parse(j['delivered_at']),
     work: OrderUnitWork.parse(j['work']),
     issue: OrderUnitIssue.parse(j['issue']),
+    epFault: OrderUnitEpFault.parse(j['ep_fault']),
   );
 
   final String id;
@@ -131,8 +198,11 @@ class OrderUnit {
   final OrderUnitWork? work;
   final OrderUnitIssue? issue;
 
+  /// Lỗi / Không thấy ở Đàn điện đã được admin xác nhận (Đợt 3b DD-23).
+  final OrderUnitEpFault? epFault;
+
   /// Việc để mở khi chạm dòng: việc mang cờ, không thì việc xưởng.
-  String? get taskId => issue?.taskId ?? work?.taskId;
+  String? get taskId => issue?.taskId ?? epFault?.taskId ?? work?.taskId;
 }
 
 /// Loại dòng chờ (`pending_lines[].kind`, Đợt 5 câu 38 + treo A1).
@@ -214,6 +284,7 @@ class OrderUnits {
     this.pending = const [],
     this.lines = const [],
     this.inShopSummary,
+    this.epSummary,
   });
 
   final String code;
@@ -224,6 +295,10 @@ class OrderUnits {
 
   /// `summary.in_shop` của `GET /orders/{id}/units`; null khi API không gửi.
   final int? inShopSummary;
+
+  /// "Yêu cầu với đàn điện" (`summary.ep`, Đợt 3b DD-22): số cây đàn điện theo
+  /// yêu cầu hiệu lực, kể cả dòng lô chưa về. null = API cũ.
+  final OrderEpSummary? epSummary;
 
   /// Số cây còn ở xưởng (chưa tân trang xong): sheet Giao hàng cảnh báo
   /// "N cây chưa tân trang xong" + nút "Vẫn giao hàng" (KH-17, D:671-673).
@@ -275,14 +350,12 @@ class OrderUnits {
 
   bool get cancelled => status == OrderStatus.cancelled;
 
-  /// Sẵn sàng giao (suy, như web): Đã chốt + mọi cây đã xong.
-  /// Còn dòng chờ (đặt trước theo lô, chưa chọn cây) thì chưa sẵn sàng
-  /// (câu 38 — API chặn bước Đã giao).
+  /// Sẵn sàng giao (suy, như web): Đã chốt + mọi cây đã xong. Đơn không có
+  /// cây (chỉ hàng mới / dịch vụ) cũng sẵn sàng (Kho Đợt 3a KH-10, thiết kế
+  /// D:644/648 `r===n`). Còn dòng chờ (đặt trước theo lô, chưa chọn cây) thì
+  /// chưa sẵn sàng (câu 38 — API chặn bước Đã giao).
   bool get ready =>
-      status == OrderStatus.processing &&
-      total > 0 &&
-      done >= total &&
-      pending.isEmpty;
+      status == OrderStatus.processing && done >= total && pending.isEmpty;
 
   OrderStage get stage => OrderStage.of(status, ready: ready);
 

@@ -220,6 +220,8 @@ class OrderUnitsPage extends ConsumerWidget {
                 subtitle: [
                   if (p.paidAt case final at?) Formatters.date(at),
                   p.method.label,
+                  // Thu cũ đổi mới (KH-25): mã phiếu mua đã trừ vào đơn.
+                  ?p.sourceCode,
                   ?p.note,
                 ].join(' · '),
               ),
@@ -252,6 +254,14 @@ class OrderUnitsPage extends ConsumerWidget {
               onTap: actions == null || d.status.shipped
                   ? null
                   : actions.pickDeliverOn,
+            ),
+          // "Yêu cầu với đàn điện" (Đợt 3b DD-22, thiết kế D:667): chỉ đọc,
+          // cạnh ngày hẹn giao; đơn không có đàn điện thì ẩn.
+          if (d.epSummary case final ep? when ep.total > 0)
+            OmniGroupRow(
+              key: const ValueKey('order-ep-request'),
+              title: 'Yêu cầu với đàn điện',
+              value: ep.text,
             ),
           // Giữ đến (Đợt 5 câu 37): đơn còn mở có hạn giữ, hoặc chưa cọc mà
           // giữ hàng. Chạm để đổi ngày; quá hạn → nhãn đỏ.
@@ -823,6 +833,9 @@ class _UnitRow extends StatelessWidget {
     final u = unit;
     final w = u.work;
     final String? line2 = switch (u.bucket) {
+      // Cờ Đàn điện đã xác nhận (DD-23): "Lỗi: ghi chú" / "Không thấy".
+      OrderUnitBucket.issue when u.issue == null && u.epFault != null =>
+        u.epFault!.text,
       OrderUnitBucket.issue => [
         u.issue?.note,
         ?u.issue?.byName,

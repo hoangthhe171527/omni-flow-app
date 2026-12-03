@@ -41,10 +41,9 @@ class EpRefurbApi {
     },
   );
 
-  /// Admin duyệt; trả số cây duyệt được và lý do cây bị bỏ qua.
-  Future<({int confirmed, List<String> skippedReasons})> confirm(
-    List<String> taskIds,
-  ) async {
+  /// Admin duyệt cây đã xong, hoặc xác nhận cờ Lỗi / Không thấy (Đợt 3b
+  /// DD-03, `meta.flag_confirmed`); trả số cây mỗi loại và lý do bị bỏ qua.
+  Future<EpConfirmResult> confirm(List<String> taskIds) async {
     final res = await _client.post(
       '/tasks/ep/confirm',
       body: {'task_ids': taskIds},
@@ -56,6 +55,9 @@ class EpRefurbApi {
     final skipped = m['skipped'] is List ? (m['skipped'] as List) : const [];
     return (
       confirmed: m['confirmed'] is num ? (m['confirmed'] as num).toInt() : 0,
+      flagConfirmed: m['flag_confirmed'] is num
+          ? (m['flag_confirmed'] as num).toInt()
+          : 0,
       skippedReasons: skipped
           .whereType<Map>()
           .map((e) => '${e['reason'] ?? ''}')
@@ -78,9 +80,11 @@ class EpRefurbApi {
     body: {'note': note},
   );
 
+  /// Mở lại cây đã duyệt. Lý do không bắt buộc từ Đợt 3b (DD-20): trống thì
+  /// không gửi; có thì API ghi chú thành "Sửa lại: …".
   Future<void> reopen(String taskId, String reason) => _client.post(
     '/tasks/${pathSegment(taskId)}/ep/reopen',
-    body: {'reason': reason},
+    body: {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
   );
 
   /// Ảnh hoàn thành = tệp ảnh đính vào việc.

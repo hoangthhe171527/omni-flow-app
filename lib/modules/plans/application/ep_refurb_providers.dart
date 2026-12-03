@@ -57,16 +57,14 @@ class EpRefurbActions {
     _refreshLists();
   }
 
-  /// Quản lý duyệt; trả số cây duyệt được và lý do cây bị bỏ qua.
-  Future<({int confirmed, List<String> skippedReasons})> confirm(
-    List<String> taskIds,
-  ) async {
+  /// Quản lý duyệt cây đã xong / xác nhận cờ Lỗi, Không thấy.
+  Future<EpConfirmResult> confirm(List<String> taskIds) async {
     final res = await _api.confirm(taskIds);
     _refreshLists();
     return res;
   }
 
-  /// Quản lý mở lại cây đã duyệt.
+  /// Quản lý mở lại cây đã duyệt (lý do trống = không gửi).
   Future<void> reopen(String taskId, String reason) async {
     await _api.reopen(taskId, reason);
     _refreshLists();

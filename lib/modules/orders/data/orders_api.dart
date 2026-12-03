@@ -60,6 +60,7 @@ class OrdersApi {
         {'in_shop': final num n} => n.toInt(),
         _ => null,
       },
+      epSummary: summary is Map ? OrderEpSummary.parse(summary['ep']) : null,
       deliverOn: _ymd(o['deliver_on']),
       deliveredOn: _ymd(o['delivered_on']),
       ownerName: o.str('owner_name'),

@@ -96,6 +96,10 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                       (EpFilter.todo, 'Chờ làm', counts?.todo),
                       (EpFilter.ready, 'Chờ duyệt', counts?.ready),
                       (EpFilter.issue, 'Có vấn đề', counts?.issue),
+                      // Đợt 3b (DD-03, ô "Chờ admin kiểm tra" của thiết kế):
+                      // chỉ khi API trả `counts.check`.
+                      if (counts?.check case final check?)
+                        (EpFilter.check, 'Chờ admin kiểm tra', check),
                       (EpFilter.done, 'Đã duyệt T$month', counts?.doneMonth),
                     ])
                       Padding(

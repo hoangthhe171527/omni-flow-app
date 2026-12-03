@@ -339,6 +339,9 @@ class _UnitMore {
   final KhoUnit u;
   final KhoMeta meta;
 
+  /// Chặn bấm hai lần khi đang ghi điều chỉnh.
+  bool _busy = false;
+
   static const _reasons = [
     ('damaged', 'Hỏng'),
     ('lost', 'Mất'),
@@ -470,22 +473,43 @@ class _UnitMore {
       );
       if (amount == null || !context.mounted) return;
     }
+    // Kho Đợt 3a KH-16 (thiết kế D:1711–1712): người không có quyền duyệt
+    // lập phiếu thì phiếu Chờ duyệt, chưa đổi tồn — hỏi và báo theo đó.
+    final propose = meta.adjustNeedsApproval;
     final ok = await showOmniConfirm(
       context: context,
-      title: 'Xuất ${u.name} khỏi kho?',
+      title: propose
+          ? 'Đề xuất xuất ${u.name} khỏi kho?'
+          : 'Xuất ${u.name} khỏi kho?',
       message: [
         'Lý do: $label'
             '${amount != null && amount > 0 ? ' · thu ${KhoUi.vnd(amount)}' : ''}.',
-        'Cây thành Đã xuất huỷ; huỷ phiếu làm trên web.',
+        propose
+            ? 'Phiếu chờ quản trị duyệt; cây vẫn còn bán tới khi duyệt.'
+            : 'Cây thành Đã xuất huỷ; huỷ phiếu làm trên web.',
       ].join(' '),
-      confirmLabel: 'Điều chỉnh',
-      destructive: true,
+      confirmLabel: propose ? 'Gửi đề xuất' : 'Điều chỉnh',
+      destructive: !propose,
     );
     if (!ok || !context.mounted) return;
-    await _write(
-      () => adjustKhoUnits(ref, [u.id], reason, amount: amount),
-      'Đã điều chỉnh ${u.name} · $label.',
-    );
+    if (_busy) return;
+    _busy = true;
+    try {
+      final status = await adjustKhoUnits(ref, [u.id], reason, amount: amount);
+      bumpInventory(ref);
+      if (context.mounted) {
+        InvUi.toast(
+          context,
+          status == 'pending'
+              ? 'Đã gửi đề xuất điều chỉnh ${u.name} · chờ duyệt.'
+              : 'Đã điều chỉnh ${u.name} · $label.',
+        );
+      }
+    } catch (e) {
+      if (context.mounted) InvUi.toast(context, InvUi.error(e));
+    } finally {
+      _busy = false;
+    }
   }
 }
 

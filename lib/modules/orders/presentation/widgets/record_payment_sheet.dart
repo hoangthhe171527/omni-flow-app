@@ -78,7 +78,9 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
   void _restore(Map<String, Object?> d) => setState(() {
     _amount = (d['amount'] as num?)?.round() ?? _amount;
     _method =
-        PaymentMethod.values.where((m) => m.wire == d['method']).firstOrNull ??
+        PaymentMethod.recordable
+            .where((m) => m.wire == d['method'])
+            .firstOrNull ??
         _method;
     _paidAt = DateTime.tryParse('${d['paidAt']}') ?? _paidAt;
     _note = d['note'] as String? ?? '';
@@ -226,7 +228,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
             runSpacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              for (final m in PaymentMethod.values)
+              for (final m in PaymentMethod.recordable)
                 OmniChoicePill(
                   key: ValueKey('pay-method-${m.wire}'),
                   label: m.label,

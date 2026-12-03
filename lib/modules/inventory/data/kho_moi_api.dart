@@ -128,21 +128,28 @@ class KhoMoiApi {
 
   /// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`, `kho.adjust`):
   /// lý do `damaged` · `lost` · `liquidated` (+ [amount] thu thanh lý) ·
-  /// `internal`.
-  Future<void> adjustUnits(
+  /// `internal`. Trả `status` của phiếu: `posted`, hoặc `pending` (Đợt 3a
+  /// KH-16: người không có `kho.adjust.approve` lập → Chờ duyệt, chưa đổi tồn).
+  Future<String> adjustUnits(
     List<String> unitIds,
     String reason, {
     int? amount,
     String? note,
-  }) => _api.post(
-    '/kho/adjustments',
-    body: {
-      'reason': reason,
-      'unit_ids': unitIds,
-      if (reason == 'liquidated' && amount != null) 'amount': amount,
-      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-    },
-  );
+  }) async {
+    final res = await _api.post(
+      '/kho/adjustments',
+      body: {
+        'reason': reason,
+        'unit_ids': unitIds,
+        if (reason == 'liquidated' && amount != null) 'amount': amount,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
+    final data = res.raw['data'];
+    return data is Map && data['status'] is String
+        ? data['status'] as String
+        : 'posted';
+  }
 
   // ---------------- sửa thông tin một cây (treo D #50–#52) ----------------
 
