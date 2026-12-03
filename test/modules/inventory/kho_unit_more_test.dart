@@ -11,6 +11,9 @@ import 'package:omni_app/modules/inventory/application/inventory_providers.dart'
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_page.dart';
+import 'package:omni_app/modules/tasks/domain/task_permissions.dart';
+import 'package:omni_app/security/permissions/access_policy.dart';
+import 'package:omni_app/security/session/session_controller.dart';
 
 /// Chi tiết cây Kho mới (treo C, artifact Kho › App › Chi tiết cây): giá sàn
 /// ở khối đầu, hạn tân trang ở dòng việc, "…" Chuyển kho / Điều chỉnh.
@@ -23,6 +26,9 @@ void main() {
     bool? approve,
     String adjustStatus = 'posted',
     int adjustCode = 200,
+    bool delivered = false,
+    bool manager = false,
+    int defectCode = 201,
   }) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
@@ -32,6 +38,8 @@ void main() {
       approve: approve,
       adjustStatus: adjustStatus,
       adjustCode: adjustCode,
+      delivered: delivered,
+      defectCode: defectCode,
     );
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = server;
@@ -44,6 +52,12 @@ void main() {
           ),
           inventoryPermsProvider.overrideWithValue(
             const InventoryPerms(read: true),
+          ),
+          accessProvider.overrideWithValue(
+            AccessPolicy({
+              'tasks.read',
+              if (manager) TaskPermissions.manageAllProjects,
+            }),
           ),
         ],
         child: const MaterialApp(home: KhoUnitPage(unitId: 'u2')),
@@ -150,6 +164,67 @@ void main() {
     });
   });
 
+  group('Đợt 3b DD-07: Khách báo lỗi (cây đàn điện đã giao)', () {
+    Future<void> openDefect(WidgetTester t) async {
+      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-unit-defect')));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('ghi lỗi: phản hồi bắt buộc, một lượt dù bấm hai lần', (
+      t,
+    ) async {
+      final server = await pump(t, delivered: true, manager: true);
+      await openDefect(t);
+      expect(find.text('Khách báo lỗi'), findsWidgets);
+      final save = find.byKey(const ValueKey('kho-defect-save'));
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-defect-note')),
+        'Loa trái rè sau 2 tuần',
+      );
+      await t.pump();
+      await t.tap(save);
+      await t.tap(save, warnIfMissed: false);
+      await t.pumpAndSettle();
+      expect(server.posts.map((p) => p.$1), ['/tasks/ep/defect']);
+      expect(server.posts.single.$2, {
+        'unit_id': 'u2',
+        'note': 'Loa trái rè sau 2 tuần',
+      });
+      expect(
+        find.textContaining('Đã ghi lỗi khách báo vào KPI đội đàn điện'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('422 (cây chưa có việc duyệt): câu lỗi trong sheet', (t) async {
+      await pump(t, delivered: true, manager: true, defectCode: 422);
+      await openDefect(t);
+      await t.enterText(find.byKey(const ValueKey('kho-defect-note')), 'Rè');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-defect-save')));
+      await t.pumpAndSettle();
+      expect(find.text('Cây chưa có việc Đàn điện đã duyệt.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('kho-defect-save')), findsOneWidget);
+    });
+
+    testWidgets('không quyền quản lý kế hoạch: không có mục', (t) async {
+      await pump(t, delivered: true);
+      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-unit-defect')), findsNothing);
+    });
+
+    testWidgets('cây còn trong kho: không có mục', (t) async {
+      await pump(t, manager: true);
+      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-unit-defect')), findsNothing);
+    });
+  });
+
   testWidgets('… Sửa thông tin (treo D) mở màn sửa', (t) async {
     await pump(t);
     await t.tap(find.byKey(const ValueKey('kho-unit-more')));
@@ -175,11 +250,15 @@ class _Server implements HttpClientAdapter {
     this.approve,
     this.adjustStatus = 'posted',
     this.adjustCode = 200,
+    this.delivered = false,
+    this.defectCode = 201,
   });
   final bool write;
   final bool? approve;
   final String adjustStatus;
   final int adjustCode;
+  final bool delivered;
+  final int defectCode;
   final posts = <(String, Object?)>[];
 
   Object? _get(String path) => switch (path) {
@@ -202,11 +281,19 @@ class _Server implements HttpClientAdapter {
       'model': 'U1H',
       'warehouse_id': 'w1',
       'received_at': '2026-11-28',
-      'sale': 'available',
+      'sale': delivered ? 'delivered' : 'available',
       'rt': 38500000,
       'ws': 32000000,
       'floor': 30000000,
       'work': [
+        if (delivered)
+          {
+            'task_id': 't9',
+            'title': 'YAMAHA U1H',
+            'state': 'done',
+            'project_name': 'Tân trang đàn điện',
+            'ep': {'mark': 'ready', 'checked': false, 'done': true},
+          },
         {
           'task_id': 't1',
           'title': 'Lấy đàn ra khỏi thùng',
@@ -231,6 +318,19 @@ class _Server implements HttpClientAdapter {
     final Object? out;
     if (options.method == 'POST') {
       posts.add((path, options.data));
+      if (path == '/tasks/ep/defect' && defectCode != 201) {
+        return ResponseBody.fromString(
+          jsonEncode({
+            'success': false,
+            'message': 'Cây chưa có việc Đàn điện đã duyệt.',
+            'reason': 'no_ep_task',
+          }),
+          defectCode,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
       if (path == '/kho/adjustments' && adjustCode != 200) {
         return ResponseBody.fromString(
           jsonEncode({

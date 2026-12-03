@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
+import '../domain/kho_adjust_models.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
@@ -150,6 +151,49 @@ class KhoMoiApi {
         ? data['status'] as String
         : 'posted';
   }
+
+  // ---------------- phiếu điều chỉnh: duyệt / từ chối (Đợt 3a KH-16) --------
+
+  /// Phiếu điều chỉnh mới nhất trước (`GET /kho/docs?type=DC`); [pending] =
+  /// chỉ phiếu Chờ duyệt (`status=pending`). Một trang [maxPerPage] phiếu.
+  Future<List<KhoAdjustDoc>> adjustments({bool pending = false}) async {
+    final res = await _api.get(
+      '/kho/docs',
+      query: {
+        'type': 'DC',
+        if (pending) 'status': 'pending',
+        'per_page': maxPerPage,
+      },
+    );
+    return res.list.map(KhoAdjustDoc.fromJson).toList();
+  }
+
+  Future<KhoAdjustDoc> adjustment(String id) async =>
+      KhoAdjustDoc.fromJson((await _api.get('/kho/docs/${_e(id)}')).object);
+
+  /// Duyệt (`kho.adjust.approve`): hàng rời tồn, ghi sổ ngày phiếu. 422 `id`
+  /// khi phiếu không còn chờ duyệt, cây không còn bán, tháng đã khoá sổ.
+  Future<void> approveAdjustment(String id) =>
+      _api.post('/kho/adjustments/${_e(id)}/approve');
+
+  /// Từ chối (`kho.adjust.approve`): hàng giữ nguyên. Lý do không bắt buộc.
+  Future<void> rejectAdjustment(String id, {String? reason}) => _api.post(
+    '/kho/adjustments/${_e(id)}/reject',
+    body: {
+      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+    },
+  );
+
+  // ---------------- khách báo lỗi cây đàn điện (Đợt 3b DD-07) ----------------
+
+  /// `POST /tasks/ep/defect {unit_id, note}`: ghi "Khách báo lỗi" vào KPI đội
+  /// đàn điện tháng hiện tại, gắn việc Đàn điện đã duyệt gần nhất của cây.
+  /// Không tạo việc. 404 cây lạ; 422 `not_electric` / `no_ep_task` /
+  /// `no_team`; 409 kỳ KPI đã chốt.
+  Future<void> customerDefect(String unitId, String note) => _api.post(
+    '/tasks/ep/defect',
+    body: {'unit_id': unitId, if (note.trim().isNotEmpty) 'note': note.trim()},
+  );
 
   // ---------------- sửa thông tin một cây (treo D #50–#52) ----------------
 

@@ -150,7 +150,14 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     final canSell = ref.watch(inventoryPermsProvider).sell;
     final filters = (f.kindId != null ? 1 : 0) + (f.work != null ? 1 : 0);
 
+    final pending = ref.watch(khoAdjustPendingCountProvider);
     final slivers = <Widget>[
+      // Đợt 3a (artifact `artifact-app-3ab`): người duyệt được thấy dải phiếu
+      // điều chỉnh chờ duyệt; chạm mở danh sách (mặc định Chờ duyệt).
+      if (pending > 0) ...[
+        SliverToBoxAdapter(child: _pendingBanner(pending)),
+        const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
+      ],
       SliverToBoxAdapter(child: _hero(summary, perms)),
       const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
       SliverToBoxAdapter(
@@ -257,6 +264,31 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _pendingBanner(int n) {
+    final (fg, bg) = OmniTone.warning.of(context);
+    final codes = [
+      for (final d
+          in ref.watch(khoAdjustListProvider(true)).valueOrNull ??
+              const <KhoAdjustDoc>[])
+        d.code,
+    ];
+    return OmniGroupSection(
+      key: const ValueKey('kho-adjust-banner'),
+      children: [
+        OmniGroupRow(
+          leading: OmniIconTile(
+            LucideIcons.clipboardList,
+            color: fg,
+            background: bg,
+          ),
+          title: '$n phiếu điều chỉnh chờ duyệt',
+          subtitle: codes.take(3).join(' · '),
+          onTap: () => context.pushNamed(InventoryRoutes.khoAdjust),
+        ),
+      ],
     );
   }
 

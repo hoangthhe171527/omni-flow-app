@@ -144,6 +144,9 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_counts': _khoCounts,
   'kho_out': _khoOut,
   'kho_suppliers': _khoSuppliers,
+  // Phiếu điều chỉnh (Đợt 3a, artifact `artifact-app-3ab`): mục điều hướng
+  // của Kho (`InventoryModule`) — nhãn, quyền, chấm chờ duyệt lấy từ mục đó.
+  'kho_adjust': AppItemSpec('kho.adjust', capabilities: [_kho, 'kho.dot3a']),
   // Báo cáo Kho trên app (Đợt 5, câu 40): chỉ Tồn lâu — Thẻ kho nằm trong chi
   // tiết cây, NXT + Luồng hàng chỉ web.
   'kho_aged': AppItemSpec(
@@ -209,6 +212,7 @@ const tabLabels = <String, String>{
   'kho.lots': 'Lô hàng',
   'kho.out': 'Đã giao',
   'kho.suppliers': 'NCC',
+  'kho.adjust': 'Chỉnh kho',
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
   'finance.expenses': 'Sổ chi',

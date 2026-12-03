@@ -328,6 +328,27 @@ void main() {
       },
     );
 
+    testWidgets('mục trong Thêm cần xử lý: ô Thêm có chấm đỏ', (tester) async {
+      final c = containerFor(
+        session(caps: {...allCaps, 'kho.dot3a'}),
+        manifest: _manifestAdjust,
+      );
+      addTearDown(c.dispose);
+      await boot(tester, c);
+      await tester.tap(find.byKey(const ValueKey('app-tile-stock')));
+      await settle(tester);
+      expect(
+        c.read(appShellLayoutProvider)!.byKey('stock')!.more.map((i) => i.key),
+        contains('kho_adjust'),
+      );
+      expect(find.bySemanticsLabel('Thêm, có mục cần xử lý'), findsOneWidget);
+      // Hết phiếu chờ: chấm tắt.
+      c.read(_adjustPending.notifier).state = 0;
+      await settle(tester);
+      expect(find.bySemanticsLabel('Thêm, có mục cần xử lý'), findsNothing);
+      expect(_tab('Thêm'), findsOneWidget);
+    });
+
     testWidgets('chọn ô thì nhớ cho lần sau', (tester) async {
       final c = containerFor(session());
       addTearDown(c.dispose);
@@ -437,6 +458,28 @@ final _manifestJson = <String, dynamic>{
 
 final _manifest = AppManifest.fromJson(_manifestJson);
 
+/// Số phiếu điều chỉnh chờ duyệt giả (huy hiệu của mục "Điều chỉnh kho").
+final _adjustPending = StateProvider<int>((ref) => 2);
+
+/// Bản khai báo có thêm `kho_adjust` trong Kho (Đợt 3a).
+final _manifestAdjust = AppManifest.fromJson({
+  ..._manifestJson,
+  'apps': [
+    for (final a
+        in (_manifestJson['apps'] as List).cast<Map<String, dynamic>>())
+      if (a['key'] == 'stock')
+        {
+          ...a,
+          'items': [
+            ...a['items'] as List,
+            {'key': 'kho_adjust', 'group': null},
+          ],
+        }
+      else
+        a,
+  ],
+});
+
 Widget _page(String title) => Scaffold(
   appBar: OmniTopBar(semanticsTitle: title),
   body: Center(child: Text('page $title')),
@@ -489,6 +532,7 @@ class _FakeModule extends OmniModule {
     _r('/kho/out', 'kho.out', 'Hàng đã giao', root: true),
     _r('/kho/aged', 'kho.aged', 'Tồn lâu', root: true),
     _r('/import/track', 'import.track', 'Theo dõi lô', root: true),
+    _r('/kho/adjustments', 'kho.adjust', 'Điều chỉnh kho', root: true),
   ];
 
   ModuleNavEntry _e(
@@ -531,5 +575,22 @@ class _FakeModule extends OmniModule {
     _e('kho.stock', 'Tồn kho', ['kho.read'], order: 40),
     _e('kho.lots', 'Lô hàng', ['kho.read'], order: 41),
     _e('import.track', 'Theo dõi lô', ['kho.read'], order: 42),
+    // Phiếu điều chỉnh chờ duyệt (Đợt 3a): huy hiệu "cần xử lý" → chấm ở
+    // ô "Thêm" khi mục nằm trong "Thêm".
+    ModuleNavEntry(
+      moduleId: id,
+      label: 'Điều chỉnh kho',
+      icon: LucideIcons.circle,
+      selectedIcon: LucideIcons.circle,
+      routeName: 'kho.adjust',
+      area: NavArea.sales,
+      weight: NavWeight.secondary,
+      order: 43,
+      access: const AccessRequirement.any(['kho.read']),
+      capabilities: const ['kho.dot3a'],
+      badge: _adjustPending,
+      badgeTone: NavBadgeTone.alert,
+      badgeDisplay: NavBadgeDisplay.dot,
+    ),
   ];
 }
