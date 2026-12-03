@@ -213,6 +213,7 @@ class OrderUnits {
     this.holdsStock = false,
     this.pending = const [],
     this.lines = const [],
+    this.inShopSummary,
   });
 
   final String code;
@@ -220,6 +221,14 @@ class OrderUnits {
   final double value;
   final double paid;
   final List<OrderUnit> units;
+
+  /// `summary.in_shop` của `GET /orders/{id}/units`; null khi API không gửi.
+  final int? inShopSummary;
+
+  /// Số cây còn ở xưởng (chưa tân trang xong): sheet Giao hàng cảnh báo
+  /// "N cây chưa tân trang xong" + nút "Vẫn giao hàng" (KH-17, D:671-673).
+  /// Không có `summary` thì đếm theo nhóm cây.
+  int get inShop => inShopSummary ?? count(OrderUnitBucket.inShop);
 
   /// Sổ thu, mới nhất cuối (như API). Người không có quyền tiền đơn: rỗng.
   final List<OrderPayment> payments;

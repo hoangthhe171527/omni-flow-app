@@ -7,13 +7,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
+import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_edit_page.dart';
 
 /// Sửa thông tin cây (treo D #50–#52): ẩn giá vốn khi không quyền, khoá
 /// hãng / model / serial khi đã giao, chỉ gửi trường đổi, serial trùng hiện
-/// dưới ô.
+/// dưới ô. Rà soát Kho 03/12/2026: sửa Ngày về kho, lịch dừng ở hôm nay, 422
+/// `received_at` dưới ô (KH-32); cây đang giữ khoá nút gạt Dành bán lẻ (KH-22).
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -21,6 +23,7 @@ void main() {
     KhoSale sale = KhoSale.available,
     String? lotId,
     bool costFinal = true,
+    String? receivedAt = '2026-11-20',
   }) => KhoUnit(
     id: 'u2',
     brand: 'YAMAHA',
@@ -37,6 +40,7 @@ void main() {
     lotId: lotId,
     lotText: lotId == null ? null : 'EP 63',
     costFinal: costFinal,
+    receivedAt: receivedAt,
     note: 'Đàn mới về',
   );
 
@@ -58,6 +62,9 @@ void main() {
           khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
           khoMoiPermsProvider.overrideWithValue(
             KhoMoiPerms(read: true, adjust: true, cost: cost),
+          ),
+          inventoryTodayProvider.overrideWithValue(
+            DateTime(2026, 11, 30, 16, 20),
           ),
         ],
         child: MaterialApp(home: KhoUnitEditPage(unit: u)),
@@ -156,6 +163,94 @@ void main() {
     );
     // Vẫn ở màn sửa.
     expect(find.byKey(const ValueKey('kho-edit-save')), findsOneWidget);
+  });
+
+  testWidgets('Ngày về kho: lịch dừng ở hôm nay, chỉ gửi received_at', (
+    t,
+  ) async {
+    final s = await pump(t, unit());
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('kho-edit-received_at')),
+        matching: find.text('20/11/2026'),
+      ),
+      findsOneWidget,
+    );
+    await t.tap(find.byKey(const ValueKey('kho-edit-received_at-input')));
+    await t.pumpAndSettle();
+    final cal = t.widget<CalendarDatePicker>(find.byType(CalendarDatePicker));
+    expect(cal.lastDate, DateTime(2026, 11, 30));
+    expect(cal.initialDate, DateTime(2026, 11, 20));
+    await t.tap(
+      find.descendant(
+        of: find.byType(CalendarDatePicker),
+        matching: find.text('18'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('omni-date-done')));
+    await t.pumpAndSettle();
+    expect(find.text('18/11/2026'), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('kho-edit-save')));
+    await t.pumpAndSettle();
+    expect(s.puts.single.$2, {'received_at': '2026-11-18'});
+  });
+
+  testWidgets('422 received_at: câu máy chủ hiện dưới ô Ngày về kho', (
+    t,
+  ) async {
+    const msg = 'Tháng 10/2026 đã khoá sổ — không đổi ngày phiếu vào kỳ này.';
+    final s = _Server(
+      fail: {
+        'received_at': [msg],
+      },
+    );
+    await pump(t, unit(), server: s);
+    await t.tap(find.byKey(const ValueKey('kho-edit-received_at-input')));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(CalendarDatePicker),
+        matching: find.text('2'),
+      ),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('omni-date-done')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('kho-edit-save')));
+    await t.pumpAndSettle();
+    expect(s.puts.single.$2, {'received_at': '2026-11-02'});
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('kho-edit-received_at')),
+        matching: find.text(msg),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('kho-edit-save')), findsOneWidget);
+  });
+
+  testWidgets('cây đang giữ cho đơn: khoá nút gạt Dành bán lẻ', (t) async {
+    await pump(t, unit(sale: KhoSale.reserved));
+    final sw = t.widget<Switch>(
+      find.byKey(const ValueKey('kho-edit-retail-switch')),
+    );
+    expect(sw.onChanged, isNull);
+    expect(find.text('Đang giữ cho đơn, chưa đổi được'), findsOneWidget);
+    // Chạm vẫn không đổi, Lưu vẫn tắt.
+    await t.tap(find.byKey(const ValueKey('kho-edit-retail-switch')));
+    await t.pumpAndSettle();
+    expect(save(t).onPressed, isNull);
+  });
+
+  testWidgets('cây còn bán: nút gạt Dành bán lẻ bật / tắt được', (t) async {
+    await pump(t, unit());
+    final sw = t.widget<Switch>(
+      find.byKey(const ValueKey('kho-edit-retail-switch')),
+    );
+    expect(sw.onChanged, isNotNull);
+    expect(find.text('Đang giữ cho đơn, chưa đổi được'), findsNothing);
   });
 }
 

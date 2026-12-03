@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
+import 'package:omni_app/modules/inventory/domain/inventory_format.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
@@ -61,6 +62,14 @@ class _Api extends OrdersApi {
       'settlement': ?settlement?.toJson(),
       'deliver_on': ?deliverOn,
       'hold_until': ?holdUntil,
+    });
+  }
+
+  @override
+  Future<void> deliver(String orderId, {required DateTime deliveredAt}) async {
+    updates.add({
+      'status': OrderStatus.delivered.wire,
+      'delivered_at': InventoryFormat.isoDay(deliveredAt),
     });
   }
 }
@@ -233,12 +242,17 @@ void main() {
       expect(find.text('Trần Minh'), findsOneWidget);
       expect(find.byKey(const ValueKey('order-cancel')), findsOneWidget);
 
+      // Sheet Giao hàng (KH-17): ngày giao mặc định hôm nay.
       await t.tap(find.byKey(const ValueKey('order-deliver')));
       await t.pumpAndSettle();
-      expect(find.text('Giao đơn DH-2412?'), findsOneWidget);
-      await t.tap(find.text('Đã giao · xuất kho'));
+      expect(find.text('Giao hàng · xuất kho'), findsOneWidget);
+      expect(find.text('Hôm nay, 01/12'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
       await t.pumpAndSettle();
-      expect(api.updates.single, {'status': 'delivered'});
+      expect(api.updates.single, {
+        'status': 'delivered',
+        'delivered_at': '2026-12-01',
+      });
     });
 
     testWidgets('Mới: nút Chốt đơn → processing', (t) async {

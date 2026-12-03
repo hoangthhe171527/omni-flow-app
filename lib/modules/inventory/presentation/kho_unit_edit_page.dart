@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../application/inventory_providers.dart';
 import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_moi_models.dart';
@@ -24,7 +25,8 @@ Future<bool> openKhoUnitEdit(BuildContext context, KhoUnit unit) async =>
 
 /// Sửa thông tin cây (treo D #50–#52, artifact "Việc treo Kho D" › App › Sửa
 /// cây): nhóm iOS chữ HOA đầu nhóm — Thông tin (hãng, model, serial, màu,
-/// cao, pedal) · Giá bán (giá lẻ, giá sỉ, dành bán lẻ; giá sàn chỉ xem) ·
+/// cao, pedal, ngày về kho — KH-32) · Giá bán (giá lẻ, giá sỉ, dành bán lẻ —
+/// khoá khi cây đang giữ cho đơn, KH-22; giá sàn chỉ xem) ·
 /// Giá vốn (chỉ khi có `kho.cost`; khoá khi lô còn tạm tính) · Ghi chú.
 /// Cây đã giao khoá hãng, model, serial. "Lưu" ghim đáy, chỉ gửi trường đổi
 /// (`PUT /kho/units/{id}`); lỗi của máy chủ hiện dưới đúng ô.
@@ -50,6 +52,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
   late final _costNote = TextEditingController();
   late final _note = TextEditingController(text: _u.note ?? '');
   late bool _retail = _u.retailOnly;
+  late DateTime? _received = _receivedOf(_u);
 
   bool _saving = false;
   Map<String, String> _errors = const {};
@@ -63,6 +66,17 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     final digits = s.replaceAll(RegExp(r'[^0-9]'), '');
     return digits.isEmpty ? null : int.parse(digits);
   }
+
+  /// Ngày về kho của cây (`received_at`, `Y-m-d` hoặc ISO), chỉ phần ngày.
+  static DateTime? _receivedOf(KhoUnit u) {
+    final raw = u.receivedAt;
+    if (raw == null || raw.length < 10) return null;
+    return DateTime.tryParse(raw.substring(0, 10));
+  }
+
+  /// Cây đang giữ cho đơn: nút gạt "Dành bán lẻ" khoá (KH-22, D:282 · D:1369;
+  /// API 422 `retail_only`).
+  bool get _retailLocked => _u.sale == KhoSale.reserved;
 
   List<TextEditingController> get _all => [
     _brand,
@@ -121,9 +135,14 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     text('color', _color, _u.color);
     text('size', _size, _u.size);
     text('pedal', _pedal, _u.pedal);
+    if (_received case final d? when d != _receivedOf(_u)) {
+      m['received_at'] = InventoryFormat.isoDay(d);
+    }
     money('rt', _rt, _u.rt);
     money('ws', _ws, _u.ws);
-    if (_retail != _u.retailOnly) m['retail_only'] = _retail;
+    if (!_retailLocked && _retail != _u.retailOnly) {
+      m['retail_only'] = _retail;
+    }
     text('note', _note, _u.note);
     if (_showCost && !_u.costFromLot) {
       final cost = _parse(_cost.text);
@@ -168,6 +187,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         'cost',
         'cost_note',
         'note',
+        'received_at',
       };
       setState(() {
         _saving = false;
@@ -236,6 +256,69 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     );
   }
 
+  /// Lịch chọn Ngày về kho: không cho ngày sau hôm nay (KH-32; API 422
+  /// `received_at` — tháng đã khoá sổ, ngày tương lai — hiện dưới ô).
+  Future<void> _pickReceived() async {
+    final now = ref.read(inventoryTodayProvider);
+    final today = DateTime(now.year, now.month, now.day);
+    final cur = _received;
+    final initial = cur == null || cur.isAfter(today) ? today : cur;
+    final first = DateTime(2000);
+    final d = await pickOmniDate(
+      context: context,
+      initialDate: initial,
+      firstDate: initial.isBefore(first) ? initial : first,
+      lastDate: today,
+      helpText: 'Ngày về kho',
+    );
+    if (d == null || !mounted) return;
+    setState(() {
+      _received = DateTime(d.year, d.month, d.day);
+      _errors = {..._errors}..remove('received_at');
+    });
+  }
+
+  /// Ô ngày cùng kiểu ô chữ (nhãn trên, giá trị dưới); chạm cả ô mở lịch.
+  Widget _receivedField() {
+    final d = _received;
+    final text = d == null
+        ? 'Chọn ngày'
+        : InventoryFormat.dmy(InventoryFormat.isoDay(d));
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      label: 'Ngày về kho $text, chạm để đổi',
+      excludeSemantics: true,
+      child: InkWell(
+        key: const ValueKey('kho-edit-received_at-input'),
+        onTap: _saving ? null : _pickReceived,
+        child: OmniGroupField(
+          key: const ValueKey('kho-edit-received_at'),
+          label: 'Ngày về kho',
+          error: _errors['received_at'],
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  text,
+                  style: OmniType.body.copyWith(
+                    color: d == null ? muted : null,
+                    fontFeatures: OmniType.tabular,
+                  ),
+                ),
+              ),
+              Icon(
+                LucideIcons.calendarDays,
+                size: OmniIconSize.sm,
+                color: muted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final u = _u;
@@ -264,6 +347,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
           _field('color', 'Màu', _color),
           _field('size', 'Cao (cm)', _size, keyboard: TextInputType.number),
           _field('pedal', 'Số pedal', _pedal, keyboard: TextInputType.number),
+          _receivedField(),
         ],
       ),
       OmniGroupSection(
@@ -279,10 +363,13 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
           OmniGroupRow(
             key: const ValueKey('kho-edit-retail'),
             title: 'Dành bán lẻ',
+            subtitle: _retailLocked ? 'Đang giữ cho đơn, chưa đổi được' : null,
             trailing: Switch.adaptive(
               key: const ValueKey('kho-edit-retail-switch'),
               value: _retail,
-              onChanged: _saving ? null : (v) => setState(() => _retail = v),
+              onChanged: _saving || _retailLocked
+                  ? null
+                  : (v) => setState(() => _retail = v),
             ),
           ),
         ],

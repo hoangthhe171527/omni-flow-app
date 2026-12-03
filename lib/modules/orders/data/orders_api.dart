@@ -44,6 +44,7 @@ class OrdersApi {
         .map((j) => OrderPendingLine.fromJson(j, amounts: amounts))
         .toList();
     final unitLines = data.mapList('units');
+    final summary = data['summary'];
     const holdKinds = {'unit', 'sku', 'lot', 'lot_item'};
     final meta = o.child('metadata');
     return OrderUnits(
@@ -55,6 +56,10 @@ class OrdersApi {
       payStatus: OrderPayStatus.parse(o['pay_status']),
       payments: o.mapList('payments').map(OrderPayment.fromJson).toList(),
       units: unitLines.map(OrderUnit.fromJson).toList(),
+      inShopSummary: switch (summary) {
+        {'in_shop': final num n} => n.toInt(),
+        _ => null,
+      },
       deliverOn: _ymd(o['deliver_on']),
       deliveredOn: _ymd(o['delivered_on']),
       ownerName: o.str('owner_name'),
@@ -183,6 +188,22 @@ class OrdersApi {
           'deliver_on': null,
         // Giữ hàng đến (Đợt 5, câu 37): ngày không trước hôm nay (422).
         if (holdUntil != null) 'hold_until': InventoryFormat.isoDay(holdUntil),
+      },
+    );
+  }
+
+  /// Giao đơn (bước "Đã giao", rà soát Kho 03/12 KH-17, D:671-673):
+  /// `PATCH /orders/{id}/status` `{status: delivered, delivered_at}` —
+  /// [deliveredAt] là ngày phiếu xuất kho. Ngày sau hôm nay hoặc thuộc tháng
+  /// đã khoá sổ → 422 `delivered_at`, đơn giữ trạng thái cũ (API #199; API
+  /// cũ bỏ qua `delivered_at` và ghi hôm nay). Cây chưa giữ / chưa về → 422
+  /// `status` như `PUT`.
+  Future<void> deliver(String orderId, {required DateTime deliveredAt}) async {
+    await _api.patch(
+      '/orders/${_e(orderId)}/status',
+      body: {
+        'status': OrderStatus.delivered.wire,
+        'delivered_at': InventoryFormat.isoDay(deliveredAt),
       },
     );
   }
