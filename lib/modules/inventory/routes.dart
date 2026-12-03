@@ -1,41 +1,8 @@
 /// Tên và đường dẫn route của Kho hàng — file hằng số, không import gì, để
 /// module khác (và shell) lấy tên route mà không kéo theo cả module.
 abstract final class InventoryRoutes {
-  static const stock = 'inventory.stock';
-  static const stockPath = '/inventory/stock';
-
-  static const lots = 'inventory.lots';
-  static const lotsPath = '/inventory/lots';
-
-  static const lot = 'inventory.lot';
-  static const lotPath = '/inventory/lots/:lotId';
-
-  static const receive = 'inventory.receive';
-  static const receivePath = '/inventory/lots/:lotId/receive';
-
-  static const suppliers = 'inventory.suppliers';
-  static const suppliersPath = '/inventory/suppliers';
-
-  static const supplier = 'inventory.supplier';
-  static const supplierPath = '/inventory/suppliers/:supplierId';
-
-  // Kho chuẩn hóa Đợt B.
-  static const catalog = 'inventory.catalog';
-  static const catalogPath = '/inventory/catalog';
-
-  static const reservations = 'inventory.reservations';
-  static const reservationsPath = '/inventory/reservations';
-
-  // Kho chuẩn hóa Đợt C.
-  static const counts = 'inventory.counts';
-  static const countsPath = '/inventory/counts';
-
-  static const delivered = 'inventory.delivered';
-  static const deliveredPath = '/inventory/delivered';
-
-  // Kho mới (`/kho/*`, cờ `kho_moi` — rà soát Kho/NK/Bán hàng 01/12/2026).
-  // Khung ứng dụng thay Tồn kho / Đang giữ / Kiểm kê cũ bằng các màn này khi
-  // công ty bật Kho mới (`app_shell_layout.dart` `khoMoiItemSwap`).
+  // Kho mới (`/kho/*` — rà soát Kho/NK/Bán hàng 01/12/2026). Kho cũ
+  // (`/inventory/*`) gỡ ngày 03/12/2026: mọi màn Kho là các màn này.
   static const khoStock = 'kho.stock';
   static const khoStockPath = '/kho/stock';
 
@@ -48,7 +15,7 @@ abstract final class InventoryRoutes {
   static const khoCount = 'kho.count';
   static const khoCountPath = '/kho/counts/:countId';
 
-  // Lô hàng (Nhập khẩu trên app — câu 25): thay Hàng sắp về khi bật Kho mới.
+  // Lô hàng (Nhập khẩu trên app — câu 25): thay Hàng sắp về.
   static const khoLots = 'kho.lots';
   static const khoLotsPath = '/kho/lots';
 
@@ -69,4 +36,28 @@ abstract final class InventoryRoutes {
   /// Hàng đã giao (phiếu xuất XK — web `/kho/out`).
   static const khoOut = 'kho.out';
   static const khoOutPath = '/kho/out';
+
+  /// Nhà cung cấp (`/kho/suppliers`) — thay sổ cũ `/inventory/suppliers`.
+  static const khoSuppliers = 'kho.suppliers';
+  static const khoSuppliersPath = '/kho/suppliers';
+
+  static const khoSupplier = 'kho.supplier';
+  static const khoSupplierPath = '/kho/suppliers/:supplierId';
+
+  /// Đường dẫn màn Kho cũ (gỡ 03/12/2026) → màn Kho mới tương ứng: liên kết
+  /// cũ không chết. Id lô / NCC của sổ cũ không có ở Kho mới nên màn chi tiết
+  /// cũ về danh sách. Kiểm kê cũ về Kiểm kê, Đang giữ về Tồn kho (phân đoạn
+  /// Đã giữ), Danh mục hàng (chưa có màn app) về Tồn kho.
+  static const legacyRedirects = <String, String>{
+    '/inventory/stock': khoStockPath,
+    '/inventory/lots': khoLotsPath,
+    '/inventory/lots/:lotId': khoLotsPath,
+    '/inventory/lots/:lotId/receive': khoLotsPath,
+    '/inventory/suppliers': khoSuppliersPath,
+    '/inventory/suppliers/:supplierId': khoSuppliersPath,
+    '/inventory/catalog': khoStockPath,
+    '/inventory/reservations': khoStockPath,
+    '/inventory/counts': khoCountsPath,
+    '/inventory/delivered': khoOutPath,
+  };
 }

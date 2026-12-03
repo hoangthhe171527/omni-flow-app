@@ -173,7 +173,8 @@ OmniHue hueOfArea(NavArea area) => switch (area) {
 /// việc · Tài chính · Nhân sự (kể cả Nhân viên). Cấu hình công ty (Kênh kết
 /// nối, Danh mục chi) chỉ làm trên web nên không lên lưới. Nhóm "Kho hàng" là
 /// mục của module `inventory`, chỉ khi API
-/// có capability `inventory` — [inventory] false thì ẩn hẳn). Mục khu Tài khoản (nền, cài đặt thông báo, quyền của tôi) KHÔNG
+/// có capability Kho (`kho` — Kho cũ gỡ 03/12/2026) — [inventory] false thì
+/// ẩn hẳn). Mục khu Tài khoản (nền, cài đặt thông báo, quyền của tôi) KHÔNG
 /// lên lưới: cài đặt nằm ở danh sách "Cài đặt ứng dụng", quyền ở màn Tài khoản.
 List<DirectorySection> buildDirectorySections(
   Map<NavArea, List<ModuleNavEntry>> groups, {

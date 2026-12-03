@@ -93,7 +93,7 @@ void main() {
       ],
     );
 
-    AppShellLayout layout({required bool khoMoi}) {
+    AppShellLayout layout({bool kho = true}) {
       final policy = AccessPolicy({
         'inventory.read',
         'kho.read',
@@ -111,13 +111,12 @@ void main() {
           for (final r in [...inv.routes(), ...orders.routes()]) r.name: r,
         },
         allowed: (r) => r.access.isSatisfiedBy(policy),
-        supports: (_) => true,
-        khoMoi: khoMoi,
+        supports: (c) => kho || c != 'kho',
       );
     }
 
     test('Bán hàng có Đơn đặt trước; Kho › Báo cáo chỉ Tồn lâu', () {
-      final on = layout(khoMoi: true);
+      final on = layout();
       final sales = on.byKey('sales')!;
       expect(
         sales.all.map((i) => i.entry.routeName),
@@ -129,9 +128,8 @@ void main() {
       expect(tabLabelOf(stock.reports.single.entry), 'Tồn lâu');
     });
 
-    test('cờ kho_moi tắt: không có Tồn lâu', () {
-      final off = layout(khoMoi: false);
-      expect(off.byKey('stock')!.reports, isEmpty);
+    test('API không có capability kho: không có ứng dụng Kho', () {
+      expect(layout(kho: false).byKey('stock'), isNull);
     });
   });
 

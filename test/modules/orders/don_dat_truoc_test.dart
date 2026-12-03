@@ -120,8 +120,7 @@ void main() {
               body: Builder(
                 builder: (context) => Center(
                   child: FilledButton(
-                    onPressed: () =>
-                        openSellSheet(context, units: [unit], khoMoi: true),
+                    onPressed: () => openSellSheet(context, units: [unit]),
                     child: const Text('mở'),
                   ),
                 ),

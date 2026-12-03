@@ -5,9 +5,6 @@ import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/inventory_permissions.dart';
-import 'presentation/catalog_page.dart';
-import 'presentation/counts_page.dart';
-import 'presentation/delivered_page.dart';
 import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_counts_page.dart';
 import 'presentation/kho_lot_page.dart';
@@ -15,22 +12,18 @@ import 'presentation/kho_lots_page.dart';
 import 'presentation/kho_out_page.dart';
 import 'presentation/kho_stock_page.dart';
 import 'presentation/kho_unit_page.dart';
-import 'presentation/lot_detail_page.dart';
-import 'presentation/lots_page.dart';
-import 'presentation/receive_page.dart';
-import 'presentation/reservations_page.dart';
-import 'presentation/stock_page.dart';
 import 'presentation/suppliers_page.dart';
 import 'routes.dart';
 
 export 'routes.dart';
 
-/// Phân hệ **Kho hàng**: Tồn kho theo serial, Hàng sắp về (lô), Nhận hàng,
-/// Nhà cung cấp (Đợt A — lối vào từ Hàng sắp về và từ lô).
+/// Phân hệ **Kho hàng** (Kho mới, `/kho/*`): Tồn kho, Lô hàng, Kiểm kê, Hàng
+/// đã giao, Tồn lâu, Nhà cung cấp.
 ///
-/// Route và mục menu cùng đòi `inventory.read`; capability `inventory` của API
-/// lọc thêm ở danh bạ (`directory_page.dart`) và trong từng màn — API cũ chưa
-/// có Kho thì không hiện lối vào, không gọi request nào.
+/// Kho cũ (`/inventory/*`) gỡ ngày 03/12/2026 — mọi công ty đã dùng Kho mới.
+/// Route và mục menu cùng đòi `kho.read`; capability `kho` của API lọc thêm ở
+/// danh bạ (`directory_page.dart`) và trong từng màn. Đường dẫn màn Kho cũ chỉ
+/// còn chuyển hướng ([InventoryRoutes.legacyRedirects]).
 class InventoryModule extends OmniModule {
   const InventoryModule();
 
@@ -47,83 +40,7 @@ class InventoryModule extends OmniModule {
 
   @override
   List<ModuleRoute> routes() => [
-    ModuleRoute(
-      path: InventoryRoutes.stockPath,
-      name: InventoryRoutes.stock,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, _) => const StockPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.lotsPath,
-      name: InventoryRoutes.lots,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, _) => const LotsPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.receivePath,
-      name: InventoryRoutes.receive,
-      rootNavigator: true,
-      access: const AccessRequirement.all([InventoryPermissions.write]),
-      builder: (_, state) => ReceivePage(lotId: state.pathParameters['lotId']!),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.lotPath,
-      name: InventoryRoutes.lot,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, state) =>
-          LotDetailPage(lotId: state.pathParameters['lotId']!),
-    ),
-    // Kho chuẩn hóa Đợt A: màn ẩn nội dung khi API thiếu `inventory.suppliers`.
-    ModuleRoute(
-      path: InventoryRoutes.suppliersPath,
-      name: InventoryRoutes.suppliers,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, _) => const SuppliersPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.supplierPath,
-      name: InventoryRoutes.supplier,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, state) =>
-          SupplierDetailPage(supplierId: state.pathParameters['supplierId']!),
-    ),
-    // Kho chuẩn hóa Đợt B: màn ẩn nội dung khi API thiếu `inventory.products`
-    // / `inventory.reservations`.
-    ModuleRoute(
-      path: InventoryRoutes.catalogPath,
-      name: InventoryRoutes.catalog,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, _) => const CatalogPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.reservationsPath,
-      name: InventoryRoutes.reservations,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, _) => const ReservationsPage(),
-    ),
-    // Kho chuẩn hóa Đợt C: màn ẩn nội dung khi API thiếu `inventory.counts`
-    // / `inventory.returns`.
-    ModuleRoute(
-      path: InventoryRoutes.countsPath,
-      name: InventoryRoutes.counts,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, _) => const CountsPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.deliveredPath,
-      name: InventoryRoutes.delivered,
-      rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
-      builder: (_, _) => const DeliveredPage(),
-    ),
-    // Kho mới (`kho.read`; màn tự ẩn nội dung khi cờ `kho_moi` / capability
-    // `kho` thiếu).
+    // Màn Kho mới tự ẩn nội dung khi capability `kho` thiếu.
     ModuleRoute(
       path: InventoryRoutes.khoStockPath,
       name: InventoryRoutes.khoStock,
@@ -198,6 +115,29 @@ class InventoryModule extends OmniModule {
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoOutPage(),
     ),
+    // Nhà cung cấp đọc sổ Kho mới (`/kho/suppliers`).
+    ModuleRoute(
+      path: InventoryRoutes.khoSuppliersPath,
+      name: InventoryRoutes.khoSuppliers,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const SuppliersPage(),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoSupplierPath,
+      name: InventoryRoutes.khoSupplier,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) =>
+          SupplierDetailPage(supplierId: state.pathParameters['supplierId']!),
+    ),
+    // Liên kết màn Kho cũ (gỡ 03/12/2026) → màn Kho mới tương ứng.
+    for (final e in InventoryRoutes.legacyRedirects.entries)
+      ModuleRoute.redirect(
+        path: e.key,
+        name: 'inventory.legacy${e.key}',
+        to: e.value,
+      ),
   ];
 
   @override
@@ -205,10 +145,10 @@ class InventoryModule extends OmniModule {
     ModuleNavEntry(
       moduleId: moduleId,
       label: 'Tồn kho',
-      subtitle: 'Tìm serial, giữ hàng, bán từ kho',
+      subtitle: 'Tìm serial, cây đang giữ, bán từ kho',
       icon: LucideIcons.package,
       selectedIcon: LucideIcons.package,
-      routeName: InventoryRoutes.stock,
+      routeName: InventoryRoutes.khoStock,
       area: NavArea.sales,
       weight: NavWeight.secondary,
       order: 40,
@@ -216,11 +156,11 @@ class InventoryModule extends OmniModule {
     ),
     ModuleNavEntry(
       moduleId: moduleId,
-      label: 'Hàng sắp về',
-      subtitle: 'Lô đang về, đặt trước, nhận hàng',
+      label: 'Lô hàng',
+      subtitle: 'Lô đang về, đặt trước, chi phí lô',
       icon: LucideIcons.truck,
       selectedIcon: LucideIcons.truck,
-      routeName: InventoryRoutes.lots,
+      routeName: InventoryRoutes.khoLots,
       area: NavArea.sales,
       weight: NavWeight.secondary,
       order: 41,

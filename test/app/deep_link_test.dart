@@ -126,6 +126,23 @@ void main() {
     expect(router.routerDelegate.currentConfiguration.uri.toString(), '/tasks');
   });
 
+  testWidgets('đường cũ chỉ chuyển hướng (ModuleRoute.redirect) tới màn mới', (
+    tester,
+  ) async {
+    // Như `/inventory/lots/:lotId` sau khi gỡ Kho cũ (03/12/2026): đường dẫn
+    // cũ trong thông báo / đã dán không chết mà mở màn tương ứng.
+    final container = containerFor();
+    addTearDown(container.dispose);
+
+    final at = await locationAfterRestore(
+      tester,
+      container,
+      openAt: '/old-tasks/t-123',
+    );
+
+    expect(at, '/tasks');
+  });
+
   testWidgets('hết phiên giữa chừng thì đăng nhập lại về ĐÚNG chỗ đang đọc', (
     tester,
   ) async {
@@ -175,6 +192,11 @@ class _FakeModule extends OmniModule {
       path: '/tasks',
       name: 'plans.teams', // tên route của tab "Việc"
       builder: (_, _) => const Scaffold(body: Text('danh sách')),
+    ),
+    const ModuleRoute.redirect(
+      path: '/old-tasks/:id',
+      name: 'legacy.tasks',
+      to: '/tasks',
     ),
     ModuleRoute(
       path: '/tasks/:id',

@@ -170,7 +170,6 @@ class PreordersPage extends ConsumerWidget {
               onTap: canPre
                   ? () => openSellSheet(
                       context,
-                      khoMoi: true,
                       title: 'Đặt trước',
                       units: const [],
                       presale: [

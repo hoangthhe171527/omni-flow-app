@@ -32,16 +32,8 @@ void main() {
     prefs = await SharedPreferences.getInstance();
   });
 
-  const allCaps = {
-    appsManifestCapability,
-    'inventory',
-    'inventory.suppliers',
-    'inventory.reservations',
-    'inventory.products',
-    'inventory.returns',
-    'inventory.counts',
-  };
-  const admin = {'dashboard.read', 'tasks.read', 'inventory.read'};
+  const allCaps = {appsManifestCapability, 'kho', 'nhap_khau'};
+  const admin = {'dashboard.read', 'tasks.read', 'kho.read'};
 
   Session session({
     Set<String> permissions = admin,
@@ -106,13 +98,15 @@ void main() {
         expect(stock.tabs.map((i) => i.key), [
           'inventory_lots',
           'inventory_stock',
-          'inventory_suppliers',
+          'kho_suppliers',
           'inventory_reservations',
         ]);
+        // `kho_stock` trùng màn với `inventory_stock` (khoá cũ giữ cho app cũ
+        // trên store) → chỉ một lần; `kho_catalog` chưa có màn app → bỏ.
         expect(stock.more.map((i) => i.key), [
-          'inventory_catalog',
           'inventory_delivered',
-          'inventory_counts',
+          'kho_aged',
+          'nk_track',
         ]);
         expect(stock.hasMore, isTrue);
         // Bán hàng chỉ có "Tồn kho" (lối vào thứ hai) — không đủ để hiện ô.
@@ -121,17 +115,28 @@ void main() {
     });
 
     test('API thiếu khả năng của màn thì mục đó không vẽ', () async {
-      final c = containerFor(
-        session(caps: {appsManifestCapability, 'inventory'}),
-      );
+      final c = containerFor(session(caps: {appsManifestCapability, 'kho'}));
       addTearDown(c.dispose);
       await c.read(appManifestProvider.future);
-      final stock = c.read(appShellLayoutProvider)!.byKey('stock')!;
-      expect(stock.all.map((i) => i.key), [
+      final layout = c.read(appShellLayoutProvider)!;
+      expect(layout.byKey('stock')!.all.map((i) => i.key), [
         'inventory_lots',
         'inventory_stock',
+        'kho_suppliers',
+        'inventory_reservations',
+        'inventory_delivered',
+        'kho_aged',
       ]);
-      expect(stock.hasMore, isFalse);
+      // Màn đã có chỗ trong bản khai báo không trôi về Bàn làm việc.
+      expect(
+        layout.home.all.map((i) => i.entry.routeName),
+        isNot(contains('import.track')),
+      );
+
+      final noKho = containerFor(session(caps: {appsManifestCapability}));
+      addTearDown(noKho.dispose);
+      await noKho.read(appManifestProvider.future);
+      expect(noKho.read(appShellLayoutProvider)!.byKey('stock'), isNull);
     });
 
     test('ứng dụng công ty tắt thì không có ô', () async {
@@ -163,7 +168,7 @@ void main() {
                 ...a as Map<String, dynamic>,
                 'items': [
                   for (final i in a['items'] as List)
-                    (i as Map<String, dynamic>)['key'] == 'inventory_counts'
+                    (i as Map<String, dynamic>)['key'] == 'nk_track'
                         ? {...i, 'group': 'settings'}
                         : i,
                 ],
@@ -179,8 +184,8 @@ void main() {
           for (final i in app.all) i.key,
       ];
       // Không lên ứng dụng nào, cũng không trôi về Bàn làm việc.
-      expect(keys, isNot(contains('inventory_counts')));
-      expect(keys, isNot(contains('inventory.counts')));
+      expect(keys, isNot(contains('nk_track')));
+      expect(keys, isNot(contains('import.track')));
     });
 
     test(
@@ -210,7 +215,7 @@ void main() {
 
       expect(landing(session()), '/apps?resume=1');
       expect(landing(session(shell: false)), '/home');
-      expect(landing(session(caps: {'inventory'})), '/home');
+      expect(landing(session(caps: {'kho'})), '/home');
     });
   });
 
@@ -242,13 +247,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('app-tile-stock')));
       await settle(tester);
 
-      expect(find.text('page Hàng sắp về'), findsOneWidget);
+      expect(find.text('page Lô hàng'), findsOneWidget);
       for (final label in [
         // Tên đầy đủ đọc màn hình của từng mục tab (thanh chỉ còn icon).
-        'Hàng sắp về',
+        'Lô hàng',
         'Tồn kho',
         'Nhà cung cấp',
-        'Đang giữ',
+        'Kiểm kê',
         'Thêm',
       ]) {
         expect(_tab(label), findsWidgets, reason: label);
@@ -266,10 +271,15 @@ void main() {
       // Thêm: sheet nhóm lồng chứa các mục còn lại.
       await tester.tap(_tab('Thêm'));
       await settle(tester);
-      expect(find.byKey(const ValueKey('app-more-inventory_counts')), findsOne);
-      await tester.tap(find.byKey(const ValueKey('app-more-inventory_counts')));
+      expect(
+        find.byKey(const ValueKey('app-more-inventory_delivered')),
+        findsOne,
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('app-more-inventory_delivered')),
+      );
       await settle(tester);
-      expect(find.text('page Kiểm kê'), findsOneWidget);
+      expect(find.text('page Hàng đã giao'), findsOneWidget);
 
       // Nút ứng dụng mở ngăn; "Đổi ứng dụng" → "Tất cả ứng dụng" về màn Chọn
       // ứng dụng đầy đủ.
@@ -290,7 +300,7 @@ void main() {
         await c.read(lastAppStoreProvider).write('stock');
 
         expect(await boot(tester, c), isNot(startsWith('/apps')));
-        expect(find.text('page Hàng sắp về'), findsOneWidget);
+        expect(find.text('page Lô hàng'), findsOneWidget);
         expect(find.byKey(const ValueKey('app-tile-home')), findsNothing);
 
         // Chủ động mở màn Ứng dụng từ ngăn: hiện lưới, không tự nhảy lại.
@@ -330,11 +340,11 @@ void main() {
     testWidgets('một ô: vào thẳng ô đó; ngăn chỉ có chức năng, không lưới', (
       tester,
     ) async {
-      final c = containerFor(session(permissions: {'inventory.read'}));
+      final c = containerFor(session(permissions: {'kho.read'}));
       addTearDown(c.dispose);
 
-      expect(await boot(tester, c), '/inventory/lots');
-      expect(find.text('page Hàng sắp về'), findsOneWidget);
+      expect(await boot(tester, c), '/kho/lots');
+      expect(find.text('page Lô hàng'), findsOneWidget);
       expect(_tab('Thêm'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
       await settle(tester);
@@ -397,15 +407,18 @@ final _manifestJson = <String, dynamic>{
       'order': 1,
       'enabled': true,
       'items': [
+        // Như bản khai báo của API sau khi gỡ Kho cũ (03/12/2026): khoá
+        // `inventory_*` giữ cho app cũ, xen với khoá `kho_*`.
         for (final k in [
           'inventory_lots',
           'inventory_stock',
-          'inventory_suppliers',
+          'kho_suppliers',
           'inventory_reservations',
-          'inventory_catalog',
+          'kho_stock',
           'inventory_delivered',
-          'inventory_counts',
-          'inventory_accounting',
+          'kho_aged',
+          'nk_track',
+          'kho_catalog',
         ])
           {'key': k, 'group': null},
       ],
@@ -429,7 +442,7 @@ Widget _page(String title) => Scaffold(
   body: Center(child: Text('page $title')),
 );
 
-const _inv = AccessRequirement.all(['inventory.read']);
+const _inv = AccessRequirement.all(['kho.read']);
 
 /// Router thật, trang giả: đủ route để dựng Bàn làm việc và Kho.
 class _FakeModule extends OmniModule {
@@ -469,28 +482,13 @@ class _FakeModule extends OmniModule {
       'Việc của tôi',
       access: const AccessRequirement.any(['tasks.read']),
     ),
-    _r('/inventory/lots', 'inventory.lots', 'Hàng sắp về'),
-    _r('/inventory/stock', 'inventory.stock', 'Tồn kho'),
-    _r(
-      '/inventory/suppliers',
-      'inventory.suppliers',
-      'Nhà cung cấp',
-      root: true,
-    ),
-    _r(
-      '/inventory/reservations',
-      'inventory.reservations',
-      'Đang giữ',
-      root: true,
-    ),
-    _r('/inventory/catalog', 'inventory.catalog', 'Danh mục hàng', root: true),
-    _r(
-      '/inventory/delivered',
-      'inventory.delivered',
-      'Hàng đã giao',
-      root: true,
-    ),
-    _r('/inventory/counts', 'inventory.counts', 'Kiểm kê', root: true),
+    _r('/kho/lots', 'kho.lots', 'Lô hàng'),
+    _r('/kho/stock', 'kho.stock', 'Tồn kho'),
+    _r('/kho/suppliers', 'kho.suppliers', 'Nhà cung cấp', root: true),
+    _r('/kho/counts', 'kho.counts', 'Kiểm kê', root: true),
+    _r('/kho/out', 'kho.out', 'Hàng đã giao', root: true),
+    _r('/kho/aged', 'kho.aged', 'Tồn lâu', root: true),
+    _r('/import/track', 'import.track', 'Theo dõi lô', root: true),
   ];
 
   ModuleNavEntry _e(
@@ -530,7 +528,8 @@ class _FakeModule extends OmniModule {
       area: NavArea.work,
       order: 1,
     ),
-    _e('inventory.stock', 'Tồn kho', ['inventory.read'], order: 40),
-    _e('inventory.lots', 'Hàng sắp về', ['inventory.read'], order: 41),
+    _e('kho.stock', 'Tồn kho', ['kho.read'], order: 40),
+    _e('kho.lots', 'Lô hàng', ['kho.read'], order: 41),
+    _e('import.track', 'Theo dõi lô', ['kho.read'], order: 42),
   ];
 }

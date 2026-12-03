@@ -311,8 +311,8 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
-    // Cây đang ở xưởng: không chọn được, ghi nhóm đang ở.
-    expect(find.text('Đang ở Lên dây'), findsOneWidget);
+    // Cây đang ở xưởng (việc chưa xong): không chọn được.
+    expect(find.text('Đang ở xưởng'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('add-task-unit-u2')));
     await tester.pumpAndSettle();
     expect(find.text('Thêm việc'), findsWidgets);
@@ -786,21 +786,21 @@ class _FakePlansApi implements PlansApi {
 
   @override
   Future<List<BoardUnit>> searchUnits(String q, {int limit = 20}) async => [
+    // Dòng `GET /kho/units` (Kho mới): `work` = việc tân trang mới nhất.
     BoardUnit.fromJson(const {
       'id': 'u1',
-      'maker': 'YAMAHA',
+      'brand': 'YAMAHA',
       'model': 'U3H',
       'serial': '2531940',
-      'lot_code': 'Ep 63',
-      'workshop': [],
+      'lot_text': 'Ep 63',
+      'work': {'task_id': 't0', 'title': 'Tân trang', 'state': 'done'},
     }),
     BoardUnit.fromJson(const {
       'id': 'u2',
-      'maker': 'YAMAHA',
+      'brand': 'YAMAHA',
       'model': 'W106',
-      'workshop': [
-        {'role': 'refurbish', 'state': 'doing', 'section_name': 'Lên dây'},
-      ],
+      'serial': '',
+      'work': {'task_id': 't1', 'title': 'Lên dây', 'state': 'doing'},
     }),
   ];
 

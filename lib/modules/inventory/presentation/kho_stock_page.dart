@@ -113,7 +113,6 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   Future<void> _sell(List<KhoUnit> units, KhoMeta meta) async {
     final ok = await openSellSheet(
       context,
-      khoMoi: true,
       units: [
         for (final u in units)
           khoUnitAsInventory(u, kindName: meta.kindName(u.kindId)),
@@ -125,7 +124,6 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   Future<void> _sellItem(KhoItem item) async {
     await openSellSheet(
       context,
-      khoMoi: true,
       units: const [],
       products: [khoItemAsProduct(item)],
     );
@@ -362,8 +360,9 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
                   title: 'Kho chưa có cây',
                   message: 'Cây vào khi nhận lô hoặc nhập kho trên web.',
                   actionLabel: 'Xem lô hàng',
-                  onAction: () =>
-                      GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.lots),
+                  onAction: () => GoRouter.maybeOf(
+                    context,
+                  )?.goNamed(InventoryRoutes.khoLots),
                 )
               : const OmniEmptyState(
                   compact: true,

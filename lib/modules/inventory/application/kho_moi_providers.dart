@@ -12,34 +12,24 @@ import 'inventory_providers.dart';
 
 export '../data/kho_moi_api.dart' show KhoMoiApi, khoMoiApiProvider;
 
-/// Khoá của Kho mới (web `api-capabilities.ts` `kho`, `feature-flags.ts`).
+/// Khoá của Kho mới (web `api-capabilities.ts` `kho`).
 abstract final class KhoMoiKeys {
   static const capability = 'kho';
-  static const feature = 'kho_moi';
   static const read = 'kho.read';
   static const adjust = 'kho.adjust';
   static const cost = 'kho.cost';
   static const close = 'kho.close';
 }
 
-/// Dùng Kho mới: API có capability `kho`, công ty bật cờ `kho_moi` VÀ người
-/// dùng có `kho.read` — cùng luật web `useKhoAccess`. Tắt thì app giữ màn Kho
-/// cũ (`/inventory/*`), như web giữ menu Kho cũ.
-bool khoMoiActive(
+/// Đọc được Kho: API có capability `kho` VÀ người dùng có `kho.read` — cùng
+/// luật web `useKhoAccess`. Kho cũ (`/inventory/*`) đã gỡ ngày 03/12/2026 nên
+/// không còn rẽ nhánh theo cờ `kho_moi`.
+bool khoReadable(
   bool Function(String capability) supports,
-  bool Function(String feature) featureOn,
   bool Function(String permission) can,
-) =>
-    supports(KhoMoiKeys.capability) &&
-    featureOn(KhoMoiKeys.feature) &&
-    can(KhoMoiKeys.read);
+) => supports(KhoMoiKeys.capability) && can(KhoMoiKeys.read);
 
-final khoMoiOnProvider = Provider<bool>((ref) {
-  final s = ref.watch(sessionProvider);
-  return khoMoiActive(s.apiSupports, s.featureEnabled, s.policy.can);
-});
-
-/// Quyền Kho mới của phiên (thiếu cờ / capability → tất cả false).
+/// Quyền Kho mới của phiên (thiếu capability / `kho.read` → tất cả false).
 @immutable
 class KhoMoiPerms {
   const KhoMoiPerms({
@@ -62,8 +52,9 @@ class KhoMoiPerms {
 }
 
 final khoMoiPermsProvider = Provider<KhoMoiPerms>((ref) {
-  if (!ref.watch(khoMoiOnProvider)) return const KhoMoiPerms();
-  final p = ref.watch(sessionProvider).policy;
+  final s = ref.watch(sessionProvider);
+  if (!khoReadable(s.apiSupports, s.policy.can)) return const KhoMoiPerms();
+  final p = s.policy;
   return KhoMoiPerms(
     read: true,
     adjust: p.can(KhoMoiKeys.adjust),
@@ -328,6 +319,35 @@ final khoLotProvider = FutureProvider.autoDispose.family<KhoLot, String>((
 ) async {
   watchInventoryUnits(ref);
   return ref.watch(khoMoiApiProvider).lot(id);
+});
+
+// ---------------- nhà cung cấp ----------------
+
+/// Nhà cung cấp Kho mới (`/kho/suppliers`) — thay sổ cũ `/inventory/suppliers`.
+final khoSuppliersProvider = FutureProvider.autoDispose<List<KhoSupplier>>((
+  ref,
+) async {
+  if (!ref.watch(khoMoiPermsProvider).read) return const [];
+  return ref.watch(khoMoiApiProvider).suppliers();
+});
+
+final khoSupplierProvider = FutureProvider.autoDispose
+    .family<KhoSupplier, String>((ref, id) async {
+      return ref.watch(khoMoiApiProvider).supplier(id);
+    });
+
+/// Lô của một nhà cung cấp (chi tiết NCC → chạm để mở lô).
+final khoSupplierLotsProvider = FutureProvider.autoDispose
+    .family<List<KhoLot>, String>((ref, supplierId) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoMoiPermsProvider).read) return const [];
+      return ref.watch(khoMoiApiProvider).lots(supplierId: supplierId);
+    });
+
+/// Thêm nhà cung cấp (`kho.write`).
+final khoCanWriteProvider = Provider<bool>((ref) {
+  final s = ref.watch(sessionProvider);
+  return ref.watch(khoMoiPermsProvider).read && s.policy.can('kho.write');
 });
 
 /// Lượt ghi của màn lô (Kho mới): app chỉ chốt giá vốn — nhập / sửa lô làm

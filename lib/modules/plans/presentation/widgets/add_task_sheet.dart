@@ -30,10 +30,11 @@ class OpenFullCreate extends AddTaskChoice {
 /// Kiểu thêm dùng lần trước (bản mẫu: "Mặc định nhớ kiểu dùng lần trước").
 final addTaskModeProvider = StateProvider<int>((ref) => 0);
 
-/// Có xem được Kho để chọn cây không: capability `inventory` + `inventory.read`.
+/// Có xem được Kho để chọn cây không: capability `kho` + `kho.read` (Kho mới;
+/// Kho cũ gỡ 03/12/2026).
 final canPickUnitsProvider = Provider<bool>((ref) {
   final s = ref.watch(sessionProvider);
-  return s.apiSupports('inventory') && s.policy.can('inventory.read');
+  return s.apiSupports('kho') && s.policy.can('kho.read');
 });
 
 /// Tấm "Thêm việc" khi bấm + ở cột (TNP_DON_HANG_THEO_CAY §6, bản mẫu 7LZPEX

@@ -23,19 +23,12 @@ const tabIcons = <String, IconData>{
   'opportunities.pipeline': OmniFillIcons.trendUp,
   'inventory.orders': OmniFillIcons.receipt,
   'orders.preorders': OmniFillIcons.calendarCheck,
-  // Kho
-  'inventory.stock': OmniFillIcons.package,
-  'inventory.lots': OmniFillIcons.truck,
-  'import.track': OmniFillIcons.fileMagnifyingGlass,
-  'inventory.suppliers': OmniFillIcons.storefront,
-  'inventory.reservations': OmniFillIcons.bookmarkSimple,
-  'inventory.catalog': OmniFillIcons.shapes,
-  'inventory.delivered': OmniFillIcons.checkCircle,
-  'inventory.counts': OmniFillIcons.clipboardText,
-  // Kho mới (cờ `kho_moi`): thay màn cũ tại chỗ — xem [tabIconAliases].
+  // Kho (Kho mới `/kho/*`; Kho cũ gỡ 03/12/2026)
   'kho.stock': OmniFillIcons.package,
-  'kho.counts': OmniFillIcons.clipboardText,
   'kho.lots': OmniFillIcons.truck,
+  'import.track': OmniFillIcons.fileMagnifyingGlass,
+  'kho.suppliers': OmniFillIcons.storefront,
+  'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
   'kho.aged': OmniFillIcons.hourglass,
   // Công việc
@@ -65,15 +58,6 @@ const tabIcons = <String, IconData>{
   'kpi.my': OmniFillIcons.target,
 };
 
-/// Màn Kho mới thay màn Kho cũ ở CÙNG chỗ trên thanh khi công ty bật
-/// `kho_moi` (không bao giờ cùng lên một thanh) nên dùng lại icon của màn cũ.
-const tabIconAliases = <String, String>{
-  'kho.stock': 'inventory.stock',
-  'kho.counts': 'inventory.counts',
-  'kho.lots': 'inventory.lots',
-  'kho.out': 'inventory.delivered',
-};
-
 /// Bản nét của [tabIcons], cùng khoá.
 const tabIconsLine = <String, IconData>{
   // Bàn làm việc
@@ -88,17 +72,11 @@ const tabIconsLine = <String, IconData>{
   'inventory.orders': OmniLineIcons.receipt,
   'orders.preorders': OmniLineIcons.calendarCheck,
   // Kho
-  'inventory.stock': OmniLineIcons.package,
-  'inventory.lots': OmniLineIcons.truck,
-  'import.track': OmniLineIcons.fileMagnifyingGlass,
-  'inventory.suppliers': OmniLineIcons.storefront,
-  'inventory.reservations': OmniLineIcons.bookmarkSimple,
-  'inventory.catalog': OmniLineIcons.shapes,
-  'inventory.delivered': OmniLineIcons.checkCircle,
-  'inventory.counts': OmniLineIcons.clipboardText,
   'kho.stock': OmniLineIcons.package,
-  'kho.counts': OmniLineIcons.clipboardText,
   'kho.lots': OmniLineIcons.truck,
+  'import.track': OmniLineIcons.fileMagnifyingGlass,
+  'kho.suppliers': OmniLineIcons.storefront,
+  'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
   'kho.aged': OmniLineIcons.hourglass,
   // Công việc

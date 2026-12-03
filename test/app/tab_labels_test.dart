@@ -30,8 +30,9 @@ void main() {
   });
 
   test('Kho dùng nhãn ngắn đã duyệt', () {
-    expect(tabLabels['inventory.lots'], 'Sắp về');
-    expect(tabLabels['inventory.suppliers'], 'NCC');
+    expect(tabLabels['kho.lots'], 'Lô hàng');
+    expect(tabLabels['kho.out'], 'Đã giao');
+    expect(tabLabels['kho.suppliers'], 'NCC');
   });
 
   test('Nhắn tin: một tên "Nhắn tin" trên tab, icon Phosphor Chats', () {

@@ -50,7 +50,6 @@ class KhoUnitPage extends ConsumerWidget {
                 key: const ValueKey('kho-unit-sell'),
                 onPressed: () => openSellSheet(
                   context,
-                  khoMoi: true,
                   units: [
                     khoUnitAsInventory(u, kindName: meta.kindName(u.kindId)),
                   ],
@@ -79,7 +78,7 @@ class KhoUnitPage extends ConsumerWidget {
             ? null
             : [?meta.kindName(u.kindId), u.sale.label].join(' · '),
         fallbackBack: () =>
-            GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.stock),
+            GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock),
         actions: [
           if (more != null && more.any)
             Builder(
