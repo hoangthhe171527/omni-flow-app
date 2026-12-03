@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
+import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_models.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
@@ -127,22 +128,35 @@ class KhoMoiApi {
         body: {'to_warehouse_id': toWarehouseId, 'unit_ids': unitIds},
       );
 
+  /// Danh sách tài khoản tiền rút gọn (`GET /kho/money-accounts`, Sổ quỹ
+  /// API-2: id + tên, không số dư) cho ô "Tài khoản nhận" của thanh lý. Quyền
+  /// `kho.adjust` / `kho.write` / `nk.write` / tài chính; không quyền → 403.
+  Future<List<MoneyAccount>> moneyAccounts() async {
+    final res = await _api.get('/kho/money-accounts');
+    return res.list.map(MoneyAccount.fromJson).toList();
+  }
+
   /// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`, `kho.adjust`):
-  /// lý do `damaged` · `lost` · `liquidated` (+ [amount] thu thanh lý) ·
-  /// `internal`. Trả `status` của phiếu: `posted`, hoặc `pending` (Đợt 3a
-  /// KH-16: người không có `kho.adjust.approve` lập → Chờ duyệt, chưa đổi tồn).
+  /// lý do `damaged` · `lost` · `liquidated` (+ [amount] thu thanh lý,
+  /// [accountId] tài khoản nhận — Sổ quỹ) · `internal`. Trả `status` của
+  /// phiếu: `posted`, hoặc `pending` (Đợt 3a KH-16: người không có
+  /// `kho.adjust.approve` lập → Chờ duyệt, chưa đổi tồn). Tháng đã khoá sổ →
+  /// 422 mang câu của server.
   Future<String> adjustUnits(
     List<String> unitIds,
     String reason, {
     int? amount,
+    String? accountId,
     String? note,
   }) async {
+    final liquidated = reason == 'liquidated';
     final res = await _api.post(
       '/kho/adjustments',
       body: {
         'reason': reason,
         'unit_ids': unitIds,
-        if (reason == 'liquidated' && amount != null) 'amount': amount,
+        if (liquidated && amount != null) 'amount': amount,
+        if (liquidated && accountId != null) 'account_id': accountId,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       },
     );

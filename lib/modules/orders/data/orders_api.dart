@@ -219,12 +219,15 @@ class OrdersApi {
     return meta is Map ? (meta['value_after'] as num?)?.toDouble() : null;
   }
 
-  /// Ghi một đợt thu: `POST /orders/{id}/payments` (như web).
+  /// Ghi một đợt thu: `POST /orders/{id}/payments` (như web). [accountId]
+  /// = tài khoản nhận (Sổ quỹ); null thì không gửi (API nhận thiếu). Tháng đã
+  /// khoá sổ → 422 `paid_at` mang câu của server.
   Future<void> recordPayment(
     String orderId, {
     required int amount,
     required DateTime paidAt,
     required PaymentMethod method,
+    String? accountId,
     String? note,
   }) async {
     await _api.post(
@@ -233,6 +236,7 @@ class OrdersApi {
         'amount': amount,
         'paid_at': InventoryFormat.isoDay(paidAt),
         'method': method.wire,
+        'account_id': ?accountId,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
       },
     );

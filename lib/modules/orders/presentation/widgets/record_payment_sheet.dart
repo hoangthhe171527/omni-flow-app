@@ -12,8 +12,8 @@ import '../../domain/order_list.dart';
 import 'order_ui.dart';
 
 /// Tấm "Ghi thu" (bản mẫu NWUQNP): số tiền to (mặc định = còn phải thu, chạm
-/// để sửa bằng bàn phím số), "Thu đủ", hình thức, ngày, ghi chú →
-/// `POST /orders/{id}/payments`. Trả `true` khi đã ghi.
+/// để sửa bằng bàn phím số), "Thu đủ", hình thức, ngày, tài khoản nhận (Sổ
+/// quỹ), ghi chú → `POST /orders/{id}/payments`. Trả `true` khi đã ghi.
 Future<bool> openRecordPaymentSheet(
   BuildContext context, {
   required String orderId,
@@ -52,10 +52,22 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
   late int _amount = widget.remaining.round();
   PaymentMethod _method = PaymentMethod.transfer;
   late DateTime _paidAt = ref.read(inventoryTodayProvider);
+  String? _account;
   String _note = '';
   bool _saving = false;
 
   int get _full => widget.remaining.round();
+
+  /// Tài khoản nhận (Sổ quỹ, như web `record-payment-dialog`): danh sách
+  /// `GET /orders/money-accounts`; thiếu quyền / API cũ → rỗng, ẩn dòng.
+  List<MoneyAccount> get _accounts =>
+      ref.watch(orderMoneyAccountsProvider).valueOrNull ??
+      const <MoneyAccount>[];
+
+  /// Chỉ một tài khoản → chọn sẵn; chọn tay thì theo lựa chọn (còn tồn tại).
+  MoneyAccount? _picked(List<MoneyAccount> accounts) =>
+      accounts.where((a) => a.id == _account).firstOrNull ??
+      (accounts.length == 1 ? accounts.single : null);
 
   // ---- Nháp (D16): sheet dài — tiền ----
   late final String _initial;
@@ -72,6 +84,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
     'amount': _amount,
     'method': _method.wire,
     'paidAt': _paidAt.toIso8601String(),
+    'account': _account,
     'note': _note,
   };
 
@@ -83,6 +96,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
             .firstOrNull ??
         _method;
     _paidAt = DateTime.tryParse('${d['paidAt']}') ?? _paidAt;
+    _account = d['account'] as String? ?? _account;
     _note = d['note'] as String? ?? '';
   });
 
@@ -108,6 +122,16 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
     if (d != null && mounted) setState(() => _paidAt = d);
   }
 
+  Future<void> _pickAccount(List<MoneyAccount> accounts) async {
+    final r = await showInvOptions<String>(
+      context: context,
+      title: 'Tài khoản nhận',
+      options: [for (final a in accounts) (a.id, a.name)],
+      selected: _picked(accounts)?.id,
+    );
+    if (r?.value case final id? when mounted) setState(() => _account = id);
+  }
+
   Future<void> _editNote() async {
     final v = await showOmniPrompt(
       context: context,
@@ -119,7 +143,9 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
     if (v != null && mounted) setState(() => _note = v.trim());
   }
 
-  Future<void> _save() async {
+  Future<void> _save(MoneyAccount? account) async {
+    // Bấm hai lần trong cùng một khung hình: chỉ một đợt thu.
+    if (_saving) return;
     setState(() => _saving = true);
     try {
       await recordOrderPayment(
@@ -128,6 +154,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
         amount: _amount,
         paidAt: _paidAt,
         method: _method,
+        accountId: account?.id,
         note: _note,
       );
       if (mounted) Navigator.of(context).pop(true);
@@ -147,6 +174,13 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
         _paidAt.month == today.month &&
         _paidAt.day == today.day;
     final over = _amount > _full && _full > 0;
+    final accounts = _accounts;
+    final account = _picked(accounts);
+    // Quyết định 8 (Sổ quỹ): có tài khoản để chọn thì bắt buộc chọn; còn
+    // đang tải danh sách thì chưa cho ghi (khỏi lọt đợt thu thiếu tài khoản).
+    final needAccount =
+        ref.watch(orderMoneyAccountsProvider).isLoading ||
+        (accounts.isNotEmpty && account == null);
 
     return OmniSheetGuard(
       draftKind: 'inventory.record_payment',
@@ -157,6 +191,7 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
       summary: () => [
         OrderUi.vnd(_amount),
         _method.label,
+        ?account?.name,
         if (_note.isNotEmpty) _note,
       ].join(' · '),
       child: OmniSheetBody(
@@ -167,7 +202,9 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
         ),
         footer: FilledButton(
           key: const ValueKey('pay-save'),
-          onPressed: _amount <= 0 || over || _saving ? null : _save,
+          onPressed: _amount <= 0 || over || needAccount || _saving
+              ? null
+              : () => _save(account),
           // Nút mang số tiền ("<Việc> · <số tiền>").
           child: Text(
             _amount > 0 ? 'Ghi thu · ${OrderUi.vnd(_amount)}' : 'Ghi thu',
@@ -247,6 +284,13 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
                     : Formatters.date(_paidAt),
                 onTap: _pickDate,
               ),
+              if (accounts.isNotEmpty)
+                OmniGroupRow(
+                  key: const ValueKey('pay-account'),
+                  title: 'Tài khoản nhận',
+                  value: account?.name ?? 'Chọn',
+                  onTap: () => _pickAccount(accounts),
+                ),
               OmniGroupRow(
                 key: const ValueKey('pay-note'),
                 title: 'Ghi chú',

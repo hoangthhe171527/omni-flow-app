@@ -105,15 +105,19 @@ enum PaymentMethod {
 
   /// Đợt thu do phiếu mua "Trừ vào đơn" ghi (Kho Đợt 3a KH-25): chỉ đọc —
   /// không chọn được khi ghi thu, xoá phiếu mua ở Kho mới gỡ được (API 422).
-  tradeIn('trade_in', 'Thu cũ đổi mới');
+  tradeIn('trade_in', 'Thu cũ đổi mới'),
+
+  /// Tiền hoàn khi khách trả hàng (Sổ quỹ API-3): đợt thu ÂM do phiếu `TH`
+  /// ghi, chỉ đọc — huỷ phiếu trả ở Kho mới gỡ được (API 422 `payment`).
+  returnRefund('return_refund', 'Hoàn tiền');
 
   const PaymentMethod(this.wire, this.label);
   final String wire;
   final String label;
 
-  /// Hình thức chọn được khi ghi thu (bỏ [tradeIn]).
+  /// Hình thức chọn được khi ghi thu (bỏ [tradeIn], [returnRefund]).
   static List<PaymentMethod> get recordable =>
-      values.where((m) => m != tradeIn).toList();
+      values.where((m) => m != tradeIn && m != returnRefund).toList();
 
   static PaymentMethod parse(Object? raw) => values.firstWhere(
     (m) => m.wire == raw,
@@ -213,7 +217,8 @@ class OrderPayment {
   final PaymentMethod method;
   final String? note;
 
-  /// Mã phiếu mua sinh ra đợt thu (`source.code`, KH-25), vd `PM-0028`.
+  /// Mã chứng từ Kho sinh ra đợt thu (`source.code`): phiếu mua `PM-0028`
+  /// (KH-25) hoặc phiếu khách trả `TH-0012` (đợt thu âm, Sổ quỹ API-3).
   final String? sourceCode;
 
   /// Đợt thu do chứng từ Kho ghi (`source` khác null): không xoá trên đơn

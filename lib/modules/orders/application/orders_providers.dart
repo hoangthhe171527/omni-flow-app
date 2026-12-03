@@ -254,6 +254,7 @@ Future<void> recordOrderPayment(
   required int amount,
   required DateTime paidAt,
   required PaymentMethod method,
+  String? accountId,
   String? note,
 }) async {
   await ref
@@ -263,6 +264,7 @@ Future<void> recordOrderPayment(
         amount: amount,
         paidAt: paidAt,
         method: method,
+        accountId: accountId,
         note: note,
       );
   bumpOrders(ref);
