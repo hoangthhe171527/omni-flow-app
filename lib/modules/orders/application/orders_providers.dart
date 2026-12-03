@@ -202,6 +202,20 @@ Future<void> updateOrder(
   if (status != null) ref.read(inventoryRevisionProvider.notifier).state++;
 }
 
+/// Giao đơn với ngày giao (`PATCH /orders/{id}/status`, KH-17) rồi báo đơn +
+/// Kho đọc lại (cây sang Đã giao, phiếu xuất kho mang ngày giao). Lỗi 422
+/// (`delivered_at`: ngày sau hôm nay / tháng đã khoá sổ) ném ra nguyên vẹn
+/// để sheet hiện dưới ô ngày; đơn giữ trạng thái cũ nên không đọc lại.
+Future<void> deliverOrder(
+  WidgetRef ref,
+  String orderId, {
+  required DateTime deliveredAt,
+}) async {
+  await ref.read(ordersApiProvider).deliver(orderId, deliveredAt: deliveredAt);
+  bumpOrders(ref);
+  ref.read(inventoryRevisionProvider.notifier).state++;
+}
+
 /// Gỡ một dòng chờ khỏi đơn rồi báo đơn + Kho đọc lại (dòng lô trả về mở
 /// bán trước). Trả giá trị đơn sau khi gỡ.
 Future<double?> removeOrderPendingLine(

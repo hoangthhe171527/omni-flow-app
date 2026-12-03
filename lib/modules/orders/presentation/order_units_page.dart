@@ -21,6 +21,7 @@ import '../domain/order_units.dart';
 import '../routes.dart';
 import 'print/order_print_page.dart';
 import 'widgets/cancel_order_sheet.dart';
+import 'widgets/deliver_order_sheet.dart';
 import 'widgets/order_ui.dart';
 import 'widgets/record_payment_sheet.dart';
 import 'widgets/split_order_sheet.dart';
@@ -468,22 +469,11 @@ class _OrderActions {
     'Đã chốt đơn.',
   );
 
+  /// Sheet Giao hàng (KH-17): ngày giao + cảnh báo cây còn ở xưởng; lỗi
+  /// hiện trong sheet.
   Future<void> deliver() async {
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Giao đơn ${d.code}?',
-      message: [
-        'Xuất kho ${d.total} cây và hàng mới của đơn.',
-        'Đơn thành Đã giao; thu đủ thì tự Hoàn tất'
-            '${d.remaining > 0 ? ' (còn ${OrderUi.vnd(d.remaining)})' : ''}.',
-      ].join(' '),
-      confirmLabel: 'Đã giao · xuất kho',
-    );
-    if (!ok || !context.mounted) return;
-    await _run(
-      () => updateOrder(ref, orderId, status: OrderStatus.delivered),
-      'Đã giao — đã xuất kho.',
-    );
+    final ok = await openDeliverOrderSheet(context, orderId: orderId, order: d);
+    if (ok && context.mounted) InvUi.toast(context, 'Đã giao — đã xuất kho.');
   }
 
   Future<void> reopen() async {

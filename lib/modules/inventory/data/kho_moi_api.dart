@@ -148,9 +148,11 @@ class KhoMoiApi {
 
   /// Sửa cây (`PUT /kho/units/{id}`, quyền `kho.adjust`): [changes] chỉ gồm
   /// trường đổi (`brand`, `model`, `serial`, `color`, `size`, `pedal`, `rt`,
-  /// `ws`, `retail_only`, `note`, `cost` + `cost_note` — giá vốn cần
-  /// `kho.cost`). 422 theo trường: serial trùng, cây đã giao đổi hãng / model
-  /// / serial (`kho.unit_identity_locked`), giá vốn theo lô (`cost`).
+  /// `ws`, `retail_only`, `note`, `received_at`, `cost` + `cost_note` — giá
+  /// vốn cần `kho.cost`). 422 theo trường: serial trùng, cây đã giao đổi hãng
+  /// / model / serial (`kho.unit_identity_locked`), giá vốn theo lô (`cost`),
+  /// ngày về kho sau hôm nay / tháng đã khoá sổ (`received_at`), cây đang giữ
+  /// đổi cờ Dành bán lẻ (`retail_only`) — hai lỗi sau từ API #199.
   Future<KhoUnit> updateUnit(String id, Map<String, Object?> changes) async =>
       KhoUnit.fromJson(
         (await _api.put('/kho/units/${_e(id)}', body: changes)).object,
