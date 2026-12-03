@@ -29,6 +29,9 @@ void main() {
     bool delivered = false,
     bool manager = false,
     int defectCode = 201,
+    List<Map<String, String>> accounts = const [],
+    int accountsCode = 200,
+    String adjustMessage = 'Bạn không có quyền điều chỉnh kho.',
   }) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
@@ -40,6 +43,9 @@ void main() {
       adjustCode: adjustCode,
       delivered: delivered,
       defectCode: defectCode,
+      accounts: accounts,
+      accountsCode: accountsCode,
+      adjustMessage: adjustMessage,
     );
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = server;
@@ -121,6 +127,106 @@ void main() {
     await t.tap(find.text('Hỏng'));
     await t.pumpAndSettle();
   }
+
+  group('Sổ quỹ APP-1: thanh lý có tài khoản nhận', () {
+    const two = [
+      {'id': 'tm', 'name': 'Tiền mặt quầy'},
+      {'id': 'vcb', 'name': 'VCB công ty'},
+    ];
+
+    Future<void> liquidate(WidgetTester t, String amount) async {
+      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-unit-adjust')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Thanh lý'));
+      await t.pumpAndSettle();
+      for (final d in amount.split('')) {
+        await t.tap(find.byKey(ValueKey('inv-key-$d')));
+      }
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('inv-keypad-done')));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('nhiều tài khoản: chọn → hỏi lại kèm tên → gửi account_id', (
+      t,
+    ) async {
+      final server = await pump(t, approve: true, accounts: two);
+      await liquidate(t, '9500000');
+      expect(find.text('Tài khoản nhận'), findsOneWidget);
+      await t.tap(find.text('Tiền mặt quầy'));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('thu 9.500.000 ₫ vào Tiền mặt quầy.'),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Điều chỉnh').last);
+      await t.pumpAndSettle();
+      expect(server.posts.single.$2, {
+        'reason': 'liquidated',
+        'unit_ids': ['u2'],
+        'amount': 9500000,
+        'account_id': 'tm',
+      });
+    });
+
+    testWidgets('bỏ chọn tài khoản: không ghi gì', (t) async {
+      final server = await pump(t, approve: true, accounts: two);
+      await liquidate(t, '9500000');
+      await t.tapAt(const Offset(195, 40));
+      await t.pumpAndSettle();
+      expect(find.text('Xuất YAMAHA U1H khỏi kho?'), findsNothing);
+      expect(server.posts, isEmpty);
+    });
+
+    testWidgets('một tài khoản: chọn sẵn, không hỏi', (t) async {
+      final server = await pump(t, approve: true, accounts: [two.first]);
+      await liquidate(t, '9500000');
+      expect(find.text('Tài khoản nhận'), findsNothing);
+      await t.tap(find.text('Điều chỉnh').last);
+      await t.pumpAndSettle();
+      expect((server.posts.single.$2! as Map)['account_id'], 'tm');
+    });
+
+    testWidgets('thu về 0: không hỏi tài khoản', (t) async {
+      final server = await pump(t, approve: true, accounts: two);
+      await liquidate(t, '0');
+      expect(find.text('Tài khoản nhận'), findsNothing);
+      expect(server.gets, isNot(contains('/kho/money-accounts')));
+      await t.tap(find.text('Điều chỉnh').last);
+      await t.pumpAndSettle();
+      expect((server.posts.single.$2! as Map).containsKey('account_id'), false);
+    });
+
+    testWidgets('không quyền xem tài khoản (403): ghi không kèm tài khoản', (
+      t,
+    ) async {
+      final server = await pump(t, approve: true, accountsCode: 403);
+      await liquidate(t, '9500000');
+      expect(find.text('Tài khoản nhận'), findsNothing);
+      await t.tap(find.text('Điều chỉnh').last);
+      await t.pumpAndSettle();
+      final body = server.posts.single.$2! as Map;
+      expect(body['amount'], 9500000);
+      expect(body.containsKey('account_id'), isFalse);
+    });
+
+    testWidgets('tháng đã khoá sổ (422): báo câu của server', (t) async {
+      await pump(
+        t,
+        approve: true,
+        accounts: [two.first],
+        adjustCode: 422,
+        adjustMessage: 'Sổ đã khóa đến hết tháng 11/2026.',
+      );
+      await liquidate(t, '9500000');
+      await t.tap(find.text('Điều chỉnh').last);
+      await t.pumpAndSettle();
+      expect(find.text('Sổ đã khóa đến hết tháng 11/2026.'), findsOneWidget);
+      expect(find.textContaining('Đã điều chỉnh'), findsNothing);
+    });
+  });
 
   group('Đợt 3a KH-16: phiếu điều chỉnh chờ duyệt', () {
     testWidgets('không có quyền duyệt: hỏi "Đề xuất", báo chờ duyệt', (
@@ -252,6 +358,9 @@ class _Server implements HttpClientAdapter {
     this.adjustCode = 200,
     this.delivered = false,
     this.defectCode = 201,
+    this.accounts = const [],
+    this.accountsCode = 200,
+    this.adjustMessage = 'Bạn không có quyền điều chỉnh kho.',
   });
   final bool write;
   final bool? approve;
@@ -259,7 +368,11 @@ class _Server implements HttpClientAdapter {
   final int adjustCode;
   final bool delivered;
   final int defectCode;
+  final List<Map<String, String>> accounts;
+  final int accountsCode;
+  final String adjustMessage;
   final posts = <(String, Object?)>[];
+  final gets = <String>[];
 
   Object? _get(String path) => switch (path) {
     '/kho/meta' => {
@@ -305,6 +418,7 @@ class _Server implements HttpClientAdapter {
       'ledger': [],
     },
     '/kho/reports/card' => {'rows': [], 'closing_qty': 1},
+    '/kho/money-accounts' => accounts,
     _ => throw StateError('Chưa giả lập: GET $path'),
   };
 
@@ -333,10 +447,7 @@ class _Server implements HttpClientAdapter {
       }
       if (path == '/kho/adjustments' && adjustCode != 200) {
         return ResponseBody.fromString(
-          jsonEncode({
-            'success': false,
-            'message': 'Bạn không có quyền điều chỉnh kho.',
-          }),
+          jsonEncode({'success': false, 'message': adjustMessage}),
           adjustCode,
           headers: {
             Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -347,6 +458,16 @@ class _Server implements HttpClientAdapter {
           ? {'id': 'dc1', 'status': adjustStatus}
           : {'ok': true};
     } else {
+      gets.add(path);
+      if (path == '/kho/money-accounts' && accountsCode != 200) {
+        return ResponseBody.fromString(
+          jsonEncode({'success': false, 'message': 'Không có quyền.'}),
+          accountsCode,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
       out = _get(path);
     }
     return ResponseBody.fromString(

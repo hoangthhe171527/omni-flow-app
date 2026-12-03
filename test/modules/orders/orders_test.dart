@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
@@ -25,6 +28,10 @@ class _OrdersApi extends OrdersApi {
   _OrdersApi(this.rows) : super(ApiClient(Dio()));
   final List<OrderRow> rows;
   final payments = <Map<String, Object?>>[];
+
+  /// Đặt trước lượt ghi thu: lỗi ném ra, hoặc chờ để thử bấm hai lần.
+  Object? payError;
+  Completer<void>? payGate;
   final orderCalls = <Map<String, String?>>[];
   final updates = <Map<String, Object?>>[];
 
@@ -77,6 +84,7 @@ class _OrdersApi extends OrdersApi {
     required int amount,
     required DateTime paidAt,
     required PaymentMethod method,
+    String? accountId,
     String? note,
   }) async {
     payments.add({
@@ -84,7 +92,10 @@ class _OrdersApi extends OrdersApi {
       'amount': amount,
       'paid_at': paidAt,
       'method': method.wire,
+      'account_id': ?accountId,
     });
+    await payGate?.future;
+    if (payError case final e?) throw e;
   }
 }
 
@@ -298,6 +309,172 @@ void main() {
     });
   });
 
+  group('ghi thu · tài khoản nhận (Sổ quỹ APP-1)', () {
+    const tm = MoneyAccount(id: 'tm', name: 'Tiền mặt quầy');
+    const vcb = MoneyAccount(id: 'vcb', name: 'VCB công ty');
+
+    Future<({_OrdersApi api, bool? Function() done})> open(
+      WidgetTester t, {
+      FakeInventoryApi? inventory,
+      _OrdersApi? orders,
+    }) async {
+      t.view.physicalSize = const Size(390, 1000);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final api = orders ?? _OrdersApi(const []);
+      bool? done;
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ordersApiProvider.overrideWithValue(api),
+            inventoryApiProvider.overrideWithValue(
+              inventory ?? FakeInventoryApi(accounts: const [tm, vcb]),
+            ),
+            inventoryTodayProvider.overrideWithValue(_today),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () async => done = await openRecordPaymentSheet(
+                    context,
+                    orderId: 'o1',
+                    orderCode: 'DH-2611-014',
+                    remaining: 12500000,
+                  ),
+                  child: const Text('mở'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('mở'));
+      await t.pumpAndSettle();
+      return (api: api, done: () => done);
+    }
+
+    FilledButton saveButton(WidgetTester t) =>
+        t.widget<FilledButton>(find.byKey(const ValueKey('pay-save')));
+
+    testWidgets('nhiều tài khoản: bắt buộc chọn, gửi account_id', (t) async {
+      final r = await open(t);
+      expect(find.text('Tài khoản nhận'), findsOneWidget);
+      expect(saveButton(t).onPressed, isNull);
+
+      await t.tap(find.byKey(const ValueKey('pay-account')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('VCB công ty'));
+      await t.pumpAndSettle();
+      expect(find.text('VCB công ty'), findsOneWidget);
+      expect(find.text('Ghi thu · 12.500.000 ₫'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('pay-save')));
+      await t.pumpAndSettle();
+
+      expect(r.done(), isTrue);
+      expect(r.api.payments.single['account_id'], 'vcb');
+      expect(r.api.payments.single['amount'], 12500000);
+    });
+
+    testWidgets('một tài khoản: chọn sẵn', (t) async {
+      final r = await open(t, inventory: FakeInventoryApi(accounts: [tm]));
+      expect(find.text('Tiền mặt quầy'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('pay-save')));
+      await t.pumpAndSettle();
+      expect(r.api.payments.single['account_id'], 'tm');
+    });
+
+    testWidgets('không quyền xem tài khoản (403): ẩn dòng, ghi không kèm', (
+      t,
+    ) async {
+      final r = await open(t, inventory: _DeniedAccounts());
+      expect(find.byKey(const ValueKey('pay-account')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('pay-save')));
+      await t.pumpAndSettle();
+      expect(r.done(), isTrue);
+      expect(r.api.payments.single.containsKey('account_id'), isFalse);
+    });
+
+    testWidgets('cờ so_quy tắt / công ty chưa có tài khoản: như cũ', (t) async {
+      // Cờ `so_quy` chỉ chặn /finance/cash; ghi thu đơn không đọc cờ (như
+      // web). Danh sách rỗng → không có dòng, không bắt buộc.
+      final r = await open(t, inventory: FakeInventoryApi());
+      expect(find.byKey(const ValueKey('pay-account')), findsNothing);
+      expect(saveButton(t).onPressed, isNotNull);
+      await t.tap(find.byKey(const ValueKey('pay-save')));
+      await t.pumpAndSettle();
+      expect(r.api.payments.single.containsKey('account_id'), isFalse);
+    });
+
+    testWidgets('đang tải danh sách tài khoản: chưa cho ghi', (t) async {
+      final slow = _SlowAccounts();
+      await open(t, inventory: slow);
+      expect(saveButton(t).onPressed, isNull);
+      slow.gate.complete([tm]);
+      await t.pumpAndSettle();
+      expect(saveButton(t).onPressed, isNotNull);
+    });
+
+    testWidgets('tháng đã khoá sổ (422): báo câu của server, ở lại tấm', (
+      t,
+    ) async {
+      final api = _OrdersApi(const [])
+        ..payError = const ValidationException(
+          'Sổ đã khóa đến hết tháng 11/2026.',
+          errors: {
+            'paid_at': ['Sổ đã khóa đến hết tháng 11/2026.'],
+          },
+        );
+      final r = await open(
+        t,
+        orders: api,
+        inventory: FakeInventoryApi(accounts: [tm]),
+      );
+      await t.tap(find.byKey(const ValueKey('pay-save')));
+      await t.pumpAndSettle();
+      expect(find.text('Sổ đã khóa đến hết tháng 11/2026.'), findsOneWidget);
+      expect(r.done(), isNull);
+      expect(find.byKey(const ValueKey('pay-save')), findsOneWidget);
+      expect(saveButton(t).onPressed, isNotNull);
+    });
+
+    testWidgets('bấm hai lần: chỉ một đợt thu', (t) async {
+      final api = _OrdersApi(const [])..payGate = Completer<void>();
+      final r = await open(
+        t,
+        orders: api,
+        inventory: FakeInventoryApi(accounts: [tm]),
+      );
+      final save = find.byKey(const ValueKey('pay-save'));
+      await t.tap(save);
+      await t.tap(save, warnIfMissed: false);
+      await t.pump();
+      expect(saveButton(t).onPressed, isNull);
+      api.payGate!.complete();
+      await t.pumpAndSettle();
+      expect(api.payments, hasLength(1));
+      expect(r.done(), isTrue);
+    });
+  });
+
+  test('đợt hoàn khi khách trả hàng: âm, chỉ đọc, không chọn được', () {
+    final p = OrderPayment.fromJson(const {
+      'id': 'r1',
+      'amount': -5000000,
+      'paid_at': '2026-11-20T03:00:00Z',
+      'method': 'return_refund',
+      'source': {'type': 'kho_return', 'id': 'd1', 'code': 'TH-0012'},
+    });
+    expect(p.method, PaymentMethod.returnRefund);
+    expect(p.method.label, 'Hoàn tiền');
+    expect(p.sourceCode, 'TH-0012');
+    expect(p.fromKho, isTrue);
+    expect(
+      PaymentMethod.recordable,
+      isNot(contains(PaymentMethod.returnRefund)),
+    );
+  });
+
   test('chi tiết đơn: còn phải thu, đơn huỷ', () {
     const d = OrderUnits(
       code: 'DH',
@@ -463,4 +640,18 @@ class _FlakyOrdersApi extends _OrdersApi {
       perPage: perPage,
     );
   }
+}
+
+/// `GET /orders/money-accounts` bị 403 (người ghi thu không có quyền xem).
+class _DeniedAccounts extends FakeInventoryApi {
+  @override
+  Future<List<MoneyAccount>> orderMoneyAccounts() async =>
+      throw const ForbiddenException('Bạn không có quyền.');
+}
+
+/// `GET /orders/money-accounts` chưa trả về.
+class _SlowAccounts extends FakeInventoryApi {
+  final gate = Completer<List<MoneyAccount>>();
+  @override
+  Future<List<MoneyAccount>> orderMoneyAccounts() => gate.future;
 }

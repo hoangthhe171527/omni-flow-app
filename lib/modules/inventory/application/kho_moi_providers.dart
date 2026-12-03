@@ -5,6 +5,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/kho_moi_api.dart';
 import '../domain/inventory_format.dart';
+import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_models.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
@@ -200,13 +201,27 @@ Future<void> transferKhoUnits(
 ) => ref.read(khoMoiApiProvider).transferUnits(unitIds, toWarehouseId);
 
 /// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`); trả `status`
-/// của phiếu (`posted` | `pending`).
+/// của phiếu (`posted` | `pending`). [accountId]: tài khoản nhận tiền thanh lý.
 Future<String> adjustKhoUnits(
   WidgetRef ref,
   List<String> unitIds,
   String reason, {
   int? amount,
-}) => ref.read(khoMoiApiProvider).adjustUnits(unitIds, reason, amount: amount);
+  String? accountId,
+}) => ref
+    .read(khoMoiApiProvider)
+    .adjustUnits(unitIds, reason, amount: amount, accountId: accountId);
+
+/// Tài khoản nhận tiền thanh lý (`GET /kho/money-accounts`). Thiếu quyền /
+/// API cũ / mất mạng → rỗng: phiếu vẫn ghi, không kèm tài khoản (API nhận
+/// thiếu, Sổ quỹ để "Chưa chọn").
+Future<List<MoneyAccount>> khoMoneyAccounts(WidgetRef ref) async {
+  try {
+    return await ref.read(khoMoiApiProvider).moneyAccounts();
+  } catch (_) {
+    return const [];
+  }
+}
 
 /// Sửa thông tin cây (`PUT /kho/units/{id}`, treo D #50) rồi báo Kho đọc
 /// lại. [changes] chỉ gồm trường đổi.

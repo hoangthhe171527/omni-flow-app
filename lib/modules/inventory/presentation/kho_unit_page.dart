@@ -13,6 +13,7 @@ import '../../tasks/routes.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
+import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_moi_adapters.dart';
 import '../domain/kho_report_models.dart';
 import '../routes.dart';
@@ -530,6 +531,7 @@ class _UnitMore {
     if (reason == null || !context.mounted) return;
     final label = _reasons.firstWhere((x) => x.$1 == reason).$2;
     int? amount;
+    MoneyAccount? account;
     if (reason == 'liquidated') {
       amount = await showMoneyKeypad(
         context: context,
@@ -537,6 +539,24 @@ class _UnitMore {
         subtitle: u.name,
       );
       if (amount == null || !context.mounted) return;
+      // Sổ quỹ (quyết định 8, như web adjust-page): thu về > 0 thì chọn tài
+      // khoản nhận; một tài khoản → chọn sẵn; không đọc được danh sách → ghi
+      // không kèm tài khoản (API nhận thiếu).
+      if (amount > 0) {
+        final accounts = await khoMoneyAccounts(ref);
+        if (!context.mounted) return;
+        if (accounts.length == 1) {
+          account = accounts.single;
+        } else if (accounts.length > 1) {
+          final r = await showInvOptions<String>(
+            context: context,
+            title: 'Tài khoản nhận',
+            options: [for (final a in accounts) (a.id, a.name)],
+          );
+          if (r?.value == null || !context.mounted) return;
+          account = accounts.firstWhere((a) => a.id == r!.value);
+        }
+      }
     }
     // Kho Đợt 3a KH-16 (thiết kế D:1711–1712): người không có quyền duyệt
     // lập phiếu thì phiếu Chờ duyệt, chưa đổi tồn — hỏi và báo theo đó.
@@ -548,7 +568,8 @@ class _UnitMore {
           : 'Xuất ${u.name} khỏi kho?',
       message: [
         'Lý do: $label'
-            '${amount != null && amount > 0 ? ' · thu ${KhoUi.vnd(amount)}' : ''}.',
+            '${amount != null && amount > 0 ? ' · thu ${KhoUi.vnd(amount)}' : ''}'
+            '${account != null ? ' vào ${account.name}' : ''}.',
         propose
             ? 'Phiếu chờ quản trị duyệt; cây vẫn còn bán tới khi duyệt.'
             : 'Cây thành Đã xuất huỷ; huỷ phiếu làm trên web.',
@@ -560,7 +581,13 @@ class _UnitMore {
     if (_busy) return;
     _busy = true;
     try {
-      final status = await adjustKhoUnits(ref, [u.id], reason, amount: amount);
+      final status = await adjustKhoUnits(
+        ref,
+        [u.id],
+        reason,
+        amount: amount,
+        accountId: account?.id,
+      );
       bumpInventory(ref);
       if (context.mounted) {
         InvUi.toast(
