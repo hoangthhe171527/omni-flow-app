@@ -67,8 +67,3 @@ module hoá.
 | Báo giá, công việc, đơn hàng, báo cáo | chưa — thêm theo mẫu ở ARCHITECTURE §3 |
 | Realtime (Reverb) + push notification | chưa — `Env.isRealtimeEnabled` đã có sẵn chỗ cắm |
 | i18n (hiện hard-code tiếng Việt) | chưa |
-
-## Thiết kế
-
-- Ảnh màn hình: [`design/screens/`](design/screens/)
-- HTML gốc từ Sleek (nguồn của design token): [`design/html/`](design/html/)
