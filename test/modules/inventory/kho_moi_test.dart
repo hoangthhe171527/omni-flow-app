@@ -19,8 +19,8 @@ import 'package:omni_app/modules/inventory/presentation/kho_stock_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 
 /// Kho mới trên app (rà soát Kho/NK/Bán hàng 01/12/2026, câu 1 + artifact
-/// `kho.html` › App): app đọc `/kho/*` đúng tên khoá như web, khung ứng dụng
-/// đổi mục Kho cũ sang màn mới tại chỗ, Tồn kho / Kiểm kê vẽ theo artifact.
+/// `kho.html` › App): app đọc `/kho/*` đúng tên khoá như web, khoá Kho cũ
+/// của bản khai báo mở màn mới, Tồn kho / Kiểm kê vẽ theo artifact.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -121,36 +121,47 @@ void main() {
     });
   });
 
-  group('Khung ứng dụng Kho khi bật kho_moi', () {
+  group('Khung ứng dụng Kho (Kho cũ gỡ 03/12/2026)', () {
     const module = InventoryModule();
-    final manifest = AppManifest(
-      shell: true,
-      apps: const [
-        ManifestApp(
-          key: 'stock',
-          name: 'Kho',
-          order: 3,
-          enabled: true,
-          items: [
-            ManifestItem('inventory_lots'),
-            ManifestItem('inventory_stock'),
-            ManifestItem('inventory_reservations'),
-            ManifestItem('inventory_delivered'),
-            ManifestItem('inventory_counts'),
-            ManifestItem('inventory_suppliers'),
-            ManifestItem('inventory_catalog'),
-            ManifestItem('kho_stock'),
-            ManifestItem('kho_counts'),
-          ],
-        ),
-      ],
-    );
+    // Bản khai báo của API sau khi gỡ Kho cũ: bốn khoá `inventory_*` giữ cho
+    // app cũ, kèm các khoá `kho_*` (khoá chưa có màn app như `kho_catalog`
+    // bị bỏ qua).
+    const legacy = [
+      ManifestItem('inventory_lots'),
+      ManifestItem('inventory_stock'),
+      ManifestItem('inventory_reservations'),
+      ManifestItem('inventory_delivered'),
+    ];
+    const khoKeys = [
+      ManifestItem('kho_stock'),
+      ManifestItem('kho_catalog'),
+      ManifestItem('kho_lots'),
+      ManifestItem('kho_suppliers'),
+      ManifestItem('kho_counts'),
+      ManifestItem('kho_out'),
+      ManifestItem('kho_aged', group: 'reports'),
+    ];
 
-    AppShellLayout layout(Set<String> perms, {required bool khoMoi}) {
+    AppShellLayout layout(
+      Set<String> perms, {
+      List<ManifestItem> items = const [...legacy, ...khoKeys],
+      bool kho = true,
+    }) {
       final policy = AccessPolicy(perms);
       final entries = module.navEntries();
       return buildAppShellLayout(
-        manifest: manifest,
+        manifest: AppManifest(
+          shell: true,
+          apps: [
+            ManifestApp(
+              key: 'stock',
+              name: 'Kho',
+              order: 3,
+              enabled: true,
+              items: items,
+            ),
+          ],
+        ),
         declared: entries,
         visible: [
           for (final e in entries)
@@ -158,22 +169,12 @@ void main() {
         ],
         routes: {for (final r in module.routes()) r.name: r},
         allowed: (r) => r.access.isSatisfiedBy(policy),
-        supports: (_) => true,
-        khoMoi: khoMoi,
+        supports: (c) => kho || c != 'kho',
       );
     }
 
     test('thanh tab như artifact: Lô hàng · Tồn kho · Kiểm kê · Đã giao', () {
-      final app = layout({
-        'inventory.read',
-        'kho.read',
-      }, khoMoi: true).apps.single;
-      expect(app.tabs.map((i) => i.key), [
-        '_kho_lots',
-        '_kho_stock',
-        '_kho_counts',
-        '_kho_out',
-      ]);
+      final app = layout({'kho.read'}).apps.single;
       expect(app.tabs.map((i) => i.entry.routeName), [
         'kho.lots',
         'kho.stock',
@@ -187,37 +188,60 @@ void main() {
         'Kiểm kê',
         'Đã giao',
       ]);
-      // Không còn Đang giữ / Kiểm kê cũ, khoá web `kho_*` không thành mục.
-      final keys = app.all.map((i) => i.key);
-      expect(keys, isNot(contains('inventory_reservations')));
-      expect(keys, isNot(contains('inventory_counts')));
-      expect(keys, isNot(contains('kho_stock')));
+      // Nhà cung cấp đọc `/kho/suppliers`, vào "Thêm"; Tồn lâu ở Báo cáo.
+      expect(app.more.map((i) => i.entry.routeName), ['kho.suppliers']);
+      expect(app.reports.map((i) => i.entry.routeName), ['kho.aged']);
+      // Khoá cũ và khoá `kho_*` của cùng màn: mỗi màn đúng một lần.
+      final routes = app.all.map((i) => i.entry.routeName).toList();
+      expect(routes.toSet().length, routes.length);
+      expect(routes.where((r) => r.startsWith('inventory.')), isEmpty);
     });
 
-    test('cờ tắt hoặc thiếu kho.read: giữ màn Kho cũ', () {
-      final off = layout({
-        'inventory.read',
-        'kho.read',
-      }, khoMoi: false).apps.single;
-      expect(off.tabs.map((i) => i.entry.routeName), [
-        'inventory.lots',
-        'inventory.stock',
-        'inventory.reservations',
-        'inventory.delivered',
-      ]);
-      final noRead = layout({'inventory.read'}, khoMoi: true).apps.single;
-      expect(noRead.tabs[1].entry.routeName, 'inventory.stock');
+    test('API bỏ khoá inventory_*: vẫn đủ màn Kho mới', () {
+      final app = layout({'kho.read'}, items: khoKeys).apps.single;
+      expect(app.all.map((i) => i.entry.routeName).toSet(), {
+        'kho.stock',
+        'kho.lots',
+        'kho.suppliers',
+        'kho.counts',
+        'kho.out',
+        'kho.aged',
+      });
     });
 
-    test('khoMoiActive: cần capability, cờ và quyền', () {
-      bool on({bool cap = true, bool flag = true, bool read = true}) =>
-          khoMoiActive((_) => cap, (_) => flag, (_) => read);
+    test('thiếu kho.read hoặc API không có capability kho: không có Kho', () {
+      expect(layout({'inventory.read'}).apps, isEmpty);
+      expect(layout({'kho.read'}, kho: false).apps, isEmpty);
+    });
+
+    test('khoReadable: cần capability và quyền kho.read', () {
+      bool on({bool cap = true, bool read = true}) =>
+          khoReadable((_) => cap, (_) => read);
       expect(on(), isTrue);
       expect(on(cap: false), isFalse);
-      expect(on(flag: false), isFalse);
       expect(on(read: false), isFalse);
     });
   });
+
+  test(
+    'đường Kho cũ /inventory/* chỉ chuyển hướng tới màn Kho mới có thật',
+    () {
+      final routes = const InventoryModule().routes();
+      final real = {
+        for (final r in routes)
+          if (r.redirectTo == null) r.path,
+      };
+      final legacy = {for (final r in routes) r.path: ?r.redirectTo};
+      expect(legacy.keys, containsAll(['/inventory/stock', '/inventory/lots']));
+      expect(legacy['/inventory/lots/:lotId'], '/kho/lots');
+      expect(legacy['/inventory/suppliers'], '/kho/suppliers');
+      for (final MapEntry(:key, :value) in legacy.entries) {
+        expect(real, contains(value), reason: '$key → $value');
+      }
+      // Không route nào của module còn dưới /inventory ngoài các đường cũ.
+      expect(real.where((p) => p.startsWith('/inventory')), isEmpty);
+    },
+  );
 
   group('Màn Tồn kho (Kho mới)', () {
     Future<void> pump(WidgetTester t, {bool sell = true}) async {

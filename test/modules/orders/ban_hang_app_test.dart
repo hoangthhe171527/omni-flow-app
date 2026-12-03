@@ -416,13 +416,7 @@ void main() {
           overrides: [
             inventoryApiProvider.overrideWithValue(api),
             inventoryPermsProvider.overrideWithValue(
-              const InventoryPerms(
-                read: true,
-                write: true,
-                reserve: true,
-                pay: true,
-                sell: true,
-              ),
+              const InventoryPerms(read: true, reserve: true, sell: true),
             ),
             inventoryTodayProvider.overrideWithValue(_today),
             orderMoneyAccountsProvider.overrideWith(
@@ -436,8 +430,7 @@ void main() {
               body: Builder(
                 builder: (context) => Center(
                   child: FilledButton(
-                    onPressed: () =>
-                        openSellSheet(context, units: [unit], khoMoi: true),
+                    onPressed: () => openSellSheet(context, units: [unit]),
                     child: const Text('mở'),
                   ),
                 ),

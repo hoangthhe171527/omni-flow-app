@@ -92,6 +92,16 @@ void main() {
       ]);
     });
 
+    test('tên route cũ đã lưu (Kho cũ) trỏ sang màn mới, không trùng', () {
+      expect(
+        resolveTabs(
+          saved: ['inventory.stock', 'inbox.list', 'kho.stock'],
+          allowed: [e('inbox.list'), e('kho.stock')],
+        ).map((x) => x.routeName),
+        ['kho.stock', 'inbox.list'],
+      );
+    });
+
     test('mục bị thu quyền rơi khỏi thanh; mất hết thì về mặc định', () {
       expect(
         resolveTabs(

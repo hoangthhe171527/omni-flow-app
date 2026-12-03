@@ -538,3 +538,92 @@ class KhoOutSummary {
 
 /// Hàng đã giao trong kỳ: dòng phiếu XK (tối đa 100 phiếu mới nhất) + tổng.
 typedef KhoOut = ({List<KhoOutRow> rows, int docTotal, KhoOutSummary summary});
+
+/// Một tài khoản ngân hàng của nhà cung cấp (`accts[]`).
+@immutable
+class KhoSupplierAccount {
+  const KhoSupplierAccount({
+    required this.no,
+    this.kind = 'company',
+    this.owner,
+    this.bank,
+    this.swift,
+  });
+
+  factory KhoSupplierAccount.fromJson(Map<String, dynamic> j) =>
+      KhoSupplierAccount(
+        no: j.strOr('no', ''),
+        kind: j.strOr('kind', 'company'),
+        owner: j.str('owner'),
+        bank: j.str('bank'),
+        swift: j.str('swift'),
+      );
+
+  final String no;
+
+  /// `company` · `personal`.
+  final String kind;
+  final String? owner;
+  final String? bank;
+  final String? swift;
+}
+
+/// Nhà cung cấp Kho mới (`GET /kho/suppliers`, `/kho/suppliers/{id}`) — sổ
+/// thật thay `/inventory/suppliers` (gỡ 03/12/2026). Công nợ NCC xem ở web
+/// (báo cáo Nhập khẩu).
+@immutable
+class KhoSupplier {
+  const KhoSupplier({
+    required this.id,
+    this.code = '',
+    this.name = '',
+    this.type = 'import',
+    this.currency = 'JPY',
+    this.country,
+    this.contact,
+    this.phone,
+    this.email,
+    this.address,
+    this.note,
+    this.accounts = const [],
+    this.off = false,
+  });
+
+  factory KhoSupplier.fromJson(Map<String, dynamic> j) => KhoSupplier(
+    id: j.strOr('id', ''),
+    code: j.strOr('code', ''),
+    name: j.strOr('name', ''),
+    type: j.strOr('type', 'import'),
+    currency: j.strOr('currency', 'JPY'),
+    country: j.str('country'),
+    contact: j.str('contact'),
+    phone: j.str('phone'),
+    email: j.str('email'),
+    address: j.str('address'),
+    note: j.str('note'),
+    accounts: j.mapList('accts').map(KhoSupplierAccount.fromJson).toList(),
+    off: j.flag('off'),
+  );
+
+  final String id;
+
+  /// `NCC001`… (server cấp).
+  final String code;
+  final String name;
+
+  /// `import` (nhập khẩu) · `domestic` (trong nước).
+  final String type;
+  final String currency;
+  final String? country;
+  final String? contact;
+  final String? phone;
+  final String? email;
+  final String? address;
+  final String? note;
+  final List<KhoSupplierAccount> accounts;
+
+  /// Ngừng giao dịch.
+  final bool off;
+
+  String get typeLabel => type == 'domestic' ? 'Trong nước' : 'Nhập khẩu';
+}

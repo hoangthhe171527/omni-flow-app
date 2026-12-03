@@ -8,8 +8,9 @@ import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart'
 
 import 'fake_inventory_api.dart';
 
-/// Sheet "Bán / Đặt trước" dùng chung: giữ cho khách, tạo đơn ngay, thêm vào
-/// đơn đang mở, tạo nhanh khách; hàng chưa về chỉ đặt trước.
+/// Sheet "Bán / Đặt trước" dùng chung (Kho mới — Kho cũ gỡ 03/12/2026): chọn
+/// khách, thêm vào đơn đang mở, hàng chưa về không tạo đơn, tạo nhanh khách.
+/// Giữ đến + cọc + giá theo loại khách: `orders/don_dat_truoc_test.dart`.
 void main() {
   const inStock = InventoryUnit(
     id: 's1',
@@ -34,21 +35,13 @@ void main() {
     phone: '0903 112 233',
   );
 
-  const all = InventoryPerms(
-    read: true,
-    write: true,
-    reserve: true,
-    cost: true,
-    pay: true,
-    sell: true,
-  );
+  const all = InventoryPerms(read: true, reserve: true, sell: true);
 
   Future<FakeInventoryApi> pump(
     WidgetTester t, {
     required List<InventoryUnit> units,
     InventoryPerms perms = all,
     List<OpenOrder> open = const [],
-    bool allowRetail = false,
   }) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
@@ -65,11 +58,7 @@ void main() {
             body: Builder(
               builder: (context) => Center(
                 child: FilledButton(
-                  onPressed: () => openSellSheet(
-                    context,
-                    units: units,
-                    allowRetail: allowRetail,
-                  ),
+                  onPressed: () => openSellSheet(context, units: units),
                   child: const Text('mở'),
                 ),
               ),
@@ -91,50 +80,22 @@ void main() {
   FilledButton saveButton(WidgetTester t) =>
       t.widget<FilledButton>(find.byKey(const ValueKey('inv-sell-save')));
 
-  testWidgets('chưa chọn khách thì không lưu được; Đặt trước gửi giá + cọc', (
+  testWidgets('chưa chọn khách thì không lưu được; không còn Đặt trước rời', (
     t,
   ) async {
-    final api = await pump(t, units: [inStock]);
+    await pump(t, units: [inStock]);
 
-    expect(find.text('35.500.000đ'), findsWidgets);
+    expect(find.text('35.500.000 ₫'), findsWidgets);
     expect(saveButton(t).onPressed, isNull);
 
     await pickLong(t);
     expect(find.text('Nhạc cụ Hoàng Long'), findsOneWidget);
     expect(find.text('Đổi'), findsOneWidget);
     expect(saveButton(t).onPressed, isNotNull);
-
-    await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-    await t.pumpAndSettle();
-
-    expect(api.reserves.single, {
-      'unit_ids': ['s1'],
-      'customer_id': 'c1',
-      'retail': false,
-      'prices': {'s1': 35500000},
-      'deposit': 0,
-    });
-    expect(api.sells, isEmpty);
-    expect(find.text('Đã giữ 1 cây cho Nhạc cụ Hoàng Long.'), findsOneWidget);
-  });
-
-  testWidgets('Tạo đơn ngay gọi from-units với giá chốt', (t) async {
-    final api = await pump(t, units: [inStock]);
-    await pickLong(t);
-
-    await t.tap(find.text('Tạo đơn ngay'));
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('inv-sell-deposit')), findsNothing);
-    await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-    await t.pumpAndSettle();
-
-    expect(api.sells.single['unit_ids'], ['s1']);
-    expect(api.sells.single['order_id'], isNull);
-    expect(api.sells.single['prices'], {'s1': 35500000});
-    expect(
-      find.text('Đã tạo đơn DH-1043 cho Nhạc cụ Hoàng Long.'),
-      findsOneWidget,
-    );
+    // Giữ hàng luôn gắn một đơn: không có kiểu "Đặt trước" rời, không "Bỏ giữ".
+    expect(find.text('Đặt trước'), findsNothing);
+    expect(find.byKey(const ValueKey('inv-sell-release')), findsNothing);
+    expect(find.byKey(const ValueKey('inv-sell-retail')), findsNothing);
   });
 
   testWidgets('khách có đơn đang mở: Thêm vào đơn gửi order_id', (t) async {
@@ -151,44 +112,24 @@ void main() {
     await t.pumpAndSettle();
 
     expect(api.sells.single['order_id'], 'o9');
+    expect(api.sells.single['prices'], {'s1': 35500000});
     expect(find.text('Đã thêm 1 cây vào đơn DH-1042.'), findsOneWidget);
   });
 
-  testWidgets('hàng chưa về: chỉ Đặt trước, có Để bán lẻ', (t) async {
-    final api = await pump(t, units: [incoming], allowRetail: true);
+  testWidgets('hàng chưa về: không tạo đơn được', (t) async {
+    final api = await pump(t, units: [incoming]);
     await pickLong(t);
 
-    expect(find.text('Tạo đơn ngay'), findsNothing);
     expect(find.text('#11'), findsOneWidget);
-
-    await t.tap(find.byKey(const ValueKey('inv-sell-retail')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-    await t.pumpAndSettle();
-
-    expect(api.reserves.single['retail'], isTrue);
-    expect(api.reserves.single['customer_id'], isNull);
+    expect(saveButton(t).onPressed, isNull);
+    expect(api.sells, isEmpty);
   });
 
-  testWidgets('chỉ có quyền tạo đơn (không giữ hàng): không có Đặt trước', (
-    t,
-  ) async {
-    await pump(
-      t,
-      units: [inStock],
-      perms: const InventoryPerms(read: true, sell: true),
-    );
+  testWidgets('không có quyền tạo đơn: không lưu được', (t) async {
+    await pump(t, units: [inStock], perms: const InventoryPerms(read: true));
     await pickLong(t);
 
-    expect(find.text('Đặt trước'), findsNothing);
-    // Nút chính mang số tiền: "Tạo đơn · <tổng>".
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('inv-sell-save')),
-        matching: find.textContaining('Tạo đơn'),
-      ),
-      findsOneWidget,
-    );
+    expect(saveButton(t).onPressed, isNull);
   });
 
   testWidgets('tạo nhanh khách từ chữ đã gõ', (t) async {

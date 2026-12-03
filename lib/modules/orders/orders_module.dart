@@ -4,7 +4,6 @@ import '../../core/module/module_route.dart';
 import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
-import '../inventory/inventory.dart';
 import 'presentation/order_units_page.dart';
 import 'presentation/orders_page.dart';
 import 'presentation/preorders_page.dart';
@@ -44,7 +43,9 @@ class OrdersModule extends OmniModule {
       path: OrdersRoutes.detailPath,
       name: OrdersRoutes.detail,
       rootNavigator: true,
-      access: const AccessRequirement.all(InventoryPermissions.readOnly),
+      // Đơn hàng (API `GET /orders/{id}` đòi `orders.read*`), không còn đòi
+      // quyền Kho cũ `inventory.read` (gỡ 03/12/2026).
+      access: const AccessRequirement.all(['orders.read']),
       builder: (_, state) =>
           OrderUnitsPage(orderId: state.pathParameters['orderId']!),
     ),

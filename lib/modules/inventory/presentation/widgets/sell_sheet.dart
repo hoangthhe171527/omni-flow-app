@@ -14,32 +14,28 @@ import 'inventory_ui.dart';
 import 'kho_moi_ui.dart';
 import 'money_keypad_sheet.dart';
 
-/// Kiểu bán trong sheet "Bán / Đặt trước".
-enum SellKind { hold, order, append }
+/// Kiểu bán trong sheet "Bán / Đặt trước": đơn mới (có cọc = Đặt trước) hoặc
+/// thêm vào đơn đang mở của khách.
+enum SellKind { order, append }
 
-/// Mở sheet "Bán / Đặt trước" dùng chung (artifact app bản 7): giá chốt từng
-/// cây, ô khách tìm tên / SĐT + tạo nhanh khách, kiểu Đặt trước / Tạo đơn ngay
-/// / Thêm vào đơn đang mở, cọc. Xong thì hiện thông báo; trả true khi đã ghi.
+/// Mở sheet "Bán / Đặt trước" dùng chung (Kho mới, artifact Bán hàng Đợt 2 ›
+/// App): ô khách tìm tên / SĐT + tạo nhanh khách, kiểu Tạo đơn / Thêm vào đơn
+/// đang mở, giá chốt từng cây, Hàng mới (`/kho/items`), cọc đủ (số, ngày,
+/// tài khoản, hình thức), giữ đến, hẹn giao, ghi chú. Giữ hàng luôn gắn một
+/// đơn như web `SellUnitsDialog` — không giữ rời, không bỏ giữ ở đây (nhả giữ
+/// làm ở đơn). Xong thì hiện thông báo; trả true khi đã ghi.
 ///
-/// [pickCount] khác null: nhóm model trong lô — chọn số cây (lấy [pickCount]
-/// cây đầu của [units]). [allowRetail]: có công tắc "Để bán lẻ" (lô sắp về).
+/// [products]: dòng Hàng mới có sẵn khi mở (bán một mã từ Tồn kho, `units =
+/// []`).
 ///
-/// Đợt B (theo capability): chọn bậc giá (điền giá từng cây và từng dòng),
-/// thêm dòng hàng số lượng khi tạo đơn (`items[]`), giữ hàng có ngày nhận cọc,
-/// nguồn tiền, hạn giữ. [products]: mở từ Danh mục hàng với `units = []` để
-/// bán riêng hàng số lượng.
-///
-/// [presale] (Kho mới, treo C): dòng "Còn mở bán trước" của một lô chưa về —
-/// chọn số cây / chiếc mỗi dòng, gửi `lot_lines`. Đơn tạo xong có giá dưới
-/// sàn (`price_warnings`) thì toast cảnh báo ở lại tới khi bấm.
+/// [presale] (treo C): dòng "Còn mở bán trước" của một lô chưa về — chọn số
+/// cây / chiếc mỗi dòng, gửi `lot_lines`. Đơn tạo xong có giá dưới sàn
+/// (`price_warnings`) thì toast cảnh báo ở lại tới khi bấm.
 Future<bool> openSellSheet(
   BuildContext context, {
   required List<InventoryUnit> units,
   String title = 'Bán / Đặt trước',
-  bool allowRetail = false,
-  int? pickCount,
   List<InvProduct> products = const [],
-  bool khoMoi = false,
   List<PresaleLine> presale = const [],
 }) async {
   final done = await showOmniSheet<SellDone>(
@@ -48,10 +44,7 @@ Future<bool> openSellSheet(
     builder: (_) => SellSheet(
       units: units,
       title: title,
-      allowRetail: allowRetail,
-      pickCount: pickCount,
       products: products,
-      khoMoi: khoMoi,
       presale: presale,
     ),
   );
@@ -97,35 +90,24 @@ class SellSheet extends ConsumerStatefulWidget {
     super.key,
     required this.units,
     this.title = 'Bán / Đặt trước',
-    this.allowRetail = false,
-    this.pickCount,
     this.products = const [],
-    this.khoMoi = false,
     this.presale = const [],
   });
 
   final List<InventoryUnit> units;
 
-  /// Dòng đặt trước theo lô (Kho mới): mỗi dòng chọn số lượng 0…còn mở.
+  /// Dòng đặt trước theo lô: mỗi dòng chọn số lượng 0…còn mở.
   final List<PresaleLine> presale;
-
-  /// Kho mới (`kho_moi`, rà soát 01/12/2026): giữ hàng luôn gắn một đơn như
-  /// web `SellUnitsDialog` — chỉ Tạo đơn (có cọc = Đặt trước) / Thêm vào đơn
-  /// đang mở; hàng mới chọn từ `/kho/items`. Không giữ hàng rời, không để bán
-  /// lẻ, không bỏ giữ ở đây (nhả giữ làm ở đơn).
-  final bool khoMoi;
   final String title;
-  final bool allowRetail;
-  final int? pickCount;
 
-  /// Dòng hàng số lượng có sẵn khi mở (bán từ Danh mục hàng).
+  /// Dòng Hàng mới có sẵn khi mở (bán một mã từ Tồn kho).
   final List<InvProduct> products;
 
   @override
   ConsumerState<SellSheet> createState() => _SellSheetState();
 }
 
-/// Một dòng hàng số lượng trong sheet bán.
+/// Một dòng Hàng mới trong sheet bán.
 class _Item {
   _Item(this.product, this.price);
 
@@ -138,19 +120,17 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   late final Map<String, int> _prices = {
     for (final u in widget.units) u.id: u.suggestedPrice.round(),
   };
-  late int? _qty = widget.pickCount;
   InventoryCustomer? _customer;
   String _query = '';
   bool _creating = false;
   InventoryCustomer? _dup;
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  SellKind _kind = SellKind.hold;
+  SellKind _kind = SellKind.order;
   int _deposit = 0;
-  late bool _retail = widget.units.length == 1 && widget.units.first.retailHold;
   bool _saving = false;
 
-  // ---- Đợt B ----
+  /// Bậc giá đã điền theo loại khách (Đại lý → sỉ, còn lại → lẻ).
   PriceTierKey? _tier;
   late final List<_Item> _items = [
     for (final p in widget.products)
@@ -158,9 +138,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   ];
   DateTime? _paidAt;
   String? _account;
-  DateTime? _expires;
 
-  // ---- Kho mới: cọc đủ + hẹn giao (artifact Bán hàng Đợt 2 › App) ----
+  // ---- Cọc đủ + hẹn giao (artifact Bán hàng Đợt 2 › App) ----
   /// Hình thức cọc (`deposit_method`), mặc định Chuyển khoản như web.
   String _method = 'transfer';
   DateTime? _deliverOn;
@@ -195,8 +174,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     ('card', 'Thẻ'),
   ];
 
-  /// Tiền đủ số; Kho mới ký hiệu "₫" (câu 20), luồng cũ giữ "đ".
-  String _vnd(num? n) => widget.khoMoi ? KhoUi.vnd(n) : InvUi.vnd(n);
+  /// Tiền đủ số, ký hiệu "₫" (câu 20).
+  String _vnd(num? n) => KhoUi.vnd(n);
 
   @override
   void initState() {
@@ -226,7 +205,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
   Map<String, Object?> _draft() => {
     'prices': {..._prices},
-    'qty': _qty,
     'customer': _customer == null
         ? null
         : {
@@ -240,7 +218,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     'phone': _phone.text,
     'kind': _kind.name,
     'deposit': _deposit,
-    'retail': _retail,
     'tier': _tier?.wire,
     'items': [
       for (final i in _items)
@@ -248,7 +225,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     ],
     'paidAt': _paidAt?.toIso8601String(),
     'account': _account,
-    'expires': _expires?.toIso8601String(),
     'method': _method,
     'deliverOn': _deliverOn?.toIso8601String(),
     'note': _note,
@@ -285,9 +261,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           }
         }
       }
-      if (widget.pickCount != null && d['qty'] is num) {
-        _qty = (d['qty'] as num).toInt();
-      }
       _customer = customer is Map
           ? InventoryCustomer(
               id: '${customer['id']}',
@@ -301,7 +274,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           SellKind.values.where((k) => k.name == d['kind']).firstOrNull ??
           _kind;
       _deposit = (d['deposit'] as num?)?.round() ?? 0;
-      _retail = d['retail'] == true;
       _tier = PriceTierKey.parse(d['tier'] as String?);
       if (items is List) {
         _items
@@ -315,7 +287,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       }
       _paidAt = DateTime.tryParse('${d['paidAt']}');
       _account = d['account'] as String?;
-      _expires = DateTime.tryParse('${d['expires']}');
       _method = d['method'] as String? ?? _method;
       _deliverOn = DateTime.tryParse('${d['deliverOn']}');
       _note = d['note'] as String? ?? '';
@@ -339,13 +310,13 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     });
   }
 
-  /// Chọn / bỏ khách. Kho mới (Đợt 5, câu 39): giá điền theo loại khách —
+  /// Chọn / bỏ khách. Đợt 5 (câu 39): giá điền theo loại khách —
   /// Đại lý → giá sỉ (thiếu sỉ thì lẻ), còn lại → giá lẻ; vẫn sửa tay được.
   /// App luôn gửi giá đã điền nên phải tự chọn bậc ở đây (API chỉ tự lấy
   /// giá sỉ khi giá bỏ trống).
   void _setCustomer(InventoryCustomer? c) {
     _customer = c;
-    if (c == null || !widget.khoMoi) return;
+    if (c == null) return;
     final k = c.isDealer ? PriceTierKey.wholesale : PriceTierKey.retail;
     _tier = k;
     for (final u in widget.units) {
@@ -380,20 +351,13 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     ].join(' · ');
   }
 
-  List<InventoryUnit> get _chosen => _qty == null
-      ? widget.units
-      : widget.units.take(_qty!.clamp(1, widget.units.length)).toList();
+  List<InventoryUnit> get _chosen => widget.units;
 
-  /// Chỉ bán hàng số lượng (mở từ Danh mục hàng): không giữ được.
+  /// Chỉ bán Hàng mới (mở từ một mã Hàng mới của Tồn kho).
   bool get _onlyItems => widget.units.isEmpty && widget.presale.isEmpty;
 
-  /// Hàng chưa về kho chỉ đặt trước được (API `from-units` đòi `in_stock`).
+  /// Hàng chưa về kho không tạo đơn được (API `from-units` đòi `in_stock`).
   bool get _incoming => _chosen.any((u) => u.place != UnitPlace.inStock);
-
-  bool get _alreadyHeld =>
-      widget.units.length == 1 &&
-      widget.units.first.sale == UnitSale.reserved &&
-      widget.pickCount == null;
 
   InventoryApi get _api => ref.read(inventoryApiProvider);
 
@@ -402,37 +366,14 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   List<(SellKind, String)> _kinds(List<OpenOrder> open) {
     final perms = ref.watch(inventoryPermsProvider);
     return [
-      if (perms.reserve && !_onlyItems && !widget.khoMoi)
-        (SellKind.hold, 'Đặt trước'),
-      if (!_incoming && perms.sell)
-        (SellKind.order, widget.khoMoi ? 'Tạo đơn' : 'Tạo đơn ngay'),
+      if (!_incoming && perms.sell) (SellKind.order, 'Tạo đơn'),
       if (!_incoming && perms.sell && _customer != null && open.isNotEmpty)
         (SellKind.append, 'Thêm vào ${open.first.code}'),
     ];
   }
 
-  /// Dòng hàng số lượng chỉ đi kèm đơn (giữ hàng chỉ giữ cây).
-  bool _canItems(SellKind kind) =>
-      widget.presale.isEmpty &&
-      (widget.khoMoi || ref.watch(inventoryPermsProvider).stockQty) &&
-      !_incoming &&
-      !_retail &&
-      kind != SellKind.hold;
-
-  void _pickTier(PriceTierKey k) {
-    setState(() {
-      _tier = k;
-      for (final u in widget.units) {
-        final p = u.tierPrice(k);
-        if (p != null) _prices[u.id] = p.round();
-      }
-      for (final i in _items) {
-        final p = i.product.priceOf(k);
-        if (p != null) i.price = p.round();
-      }
-      _setLotPrices(dealer: k == PriceTierKey.wholesale);
-    });
-  }
+  /// Dòng Hàng mới đi kèm đơn (không đi kèm đặt trước theo lô).
+  bool get _canItems => widget.presale.isEmpty && !_incoming;
 
   Future<void> _editLotPrice(int i) async {
     final l = widget.presale[i];
@@ -446,31 +387,22 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   }
 
   Future<void> _addItem() async {
-    // Giữ provider tự huỷ sống trong lúc chờ (như `_pickLot` ở Tồn kho).
-    final List<InvProduct> list;
-    if (widget.khoMoi) {
-      // Kho mới: mã còn bán của `/kho/items` (hết còn bán thì không chọn được).
-      final sub = ref.listenManual(khoItemsProvider, (_, _) {});
-      final items = await ref
-          .read(khoItemsProvider.future)
-          .catchError((_) => <KhoItem>[]);
-      sub.close();
-      list = [
-        for (final i in items)
-          if (!i.soldOut) khoItemAsProduct(i),
-      ];
-    } else {
-      final sub = ref.listenManual(qtyProductsProvider, (_, _) {});
-      list = await ref
-          .read(qtyProductsProvider.future)
-          .catchError((_) => <InvProduct>[]);
-      sub.close();
-    }
+    // Mã còn bán của `/kho/items` (hết còn bán thì không chọn được). Giữ
+    // provider tự huỷ sống trong lúc chờ.
+    final sub = ref.listenManual(khoItemsProvider, (_, _) {});
+    final items = await ref
+        .read(khoItemsProvider.future)
+        .catchError((_) => <KhoItem>[]);
+    sub.close();
+    final list = [
+      for (final i in items)
+        if (!i.soldOut) khoItemAsProduct(i),
+    ];
     if (!mounted) return;
     final taken = {for (final i in _items) i.product.id};
     final r = await showInvOptions<String>(
       context: context,
-      title: 'Thêm hàng số lượng',
+      title: 'Thêm hàng mới',
       options: [
         for (final p in list)
           if (!taken.contains(p.id))
@@ -523,17 +455,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     if (d != null && mounted) setState(() => _paidAt = d);
   }
 
-  Future<void> _pickExpires() async {
-    final d = await pickOmniDate(
-      context: context,
-      initialDate: _expires ?? _today.add(const Duration(days: 7)),
-      firstDate: _today,
-      lastDate: _today.add(const Duration(days: 365)),
-      helpText: 'Hạn giữ',
-    );
-    if (d != null && mounted) setState(() => _expires = d);
-  }
-
   Future<void> _pickDeliverOn() async {
     final d = await pickOmniDate(
       context: context,
@@ -570,7 +491,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   Future<void> _pickAccount(List<MoneyAccount> accounts) async {
     final r = await showInvOptions<String>(
       context: context,
-      title: widget.khoMoi ? 'Tài khoản' : 'Nguồn tiền',
+      title: 'Tài khoản',
       options: [for (final a in accounts) (a.id, a.name)],
       selected: _account,
       allLabel: 'Chưa ghi nguồn',
@@ -617,20 +538,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     }
   }
 
-  Future<void> _release() async {
-    setState(() => _saving = true);
-    try {
-      await _api.release([for (final u in widget.units) u.id]);
-      bumpInventory(ref);
-      if (mounted) Navigator.of(context).pop(const SellDone('Đã bỏ giữ.'));
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saving = false);
-        InvUi.toast(context, InvUi.error(e));
-      }
-    }
-  }
-
   Future<void> _save(
     SellKind kind,
     List<OpenOrder> open, {
@@ -646,14 +553,13 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final ids = [for (final u in units) u.id];
     final prices = {for (final u in units) u.id: _prices[u.id] ?? 0};
     final n = units.length;
-    final items = _canItems(kind)
+    final items = _canItems
         ? [
             for (final i in _items)
               if (i.qty > 0)
                 SellItem(productId: i.product.id, qty: i.qty, price: i.price),
           ]
         : const <SellItem>[];
-    final perms = ref.read(inventoryPermsProvider);
     final lotLines = [
       for (final e in _lotQty.entries)
         if (e.value > 0)
@@ -661,66 +567,40 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     ];
     setState(() => _saving = true);
     try {
-      String msg;
-      String? warning;
-      if (_retail) {
-        await _api.reserve(unitIds: ids, retail: true);
-        msg = 'Đã để bán lẻ $n cây.';
-      } else if (kind == SellKind.hold) {
-        final paid = _deposit > 0;
-        await _api.reserve(
-          unitIds: ids,
-          customerId: _customer!.id,
-          prices: prices,
-          deposit: _deposit,
-          // Đợt B: chỉ gửi khi API có phiếu giữ hàng.
-          depositPaidAt: perms.reservations && paid
-              ? InventoryFormat.isoDay(_paidAt ?? _today)
-              : null,
-          moneyAccountId: perms.reservations && paid ? _account : null,
-          expiresAt: perms.reservations && _expires != null
-              ? InventoryFormat.isoDay(_expires!)
-              : null,
-        );
-        msg = 'Đã giữ $n cây cho ${_customer!.name}.';
-      } else {
-        final appendTo = kind == SellKind.append ? open.first : null;
-        // Kho mới, đơn mới: cọc thành đợt thu "Cọc" (ngày, hình thức, tài
-        // khoản) + hẹn giao + ghi chú, như web `SellUnitsDialog`.
-        final full = widget.khoMoi && appendTo == null;
-        final paid = full && _deposit > 0;
-        final order = await _api.sell(
-          customerId: _customer!.id,
-          unitIds: ids,
-          prices: prices,
-          orderId: appendTo?.id,
-          items: items,
-          // Kho mới: cọc đi kèm đơn mới (Đặt trước = đơn có cọc, như web).
-          deposit: full ? _deposit : null,
-          depositPaidAt: paid
-              ? InventoryFormat.isoDay(_paidAt ?? _today)
-              : null,
-          depositMethod: paid ? _method : null,
-          depositAccountId: paid ? _account : null,
-          deliverOn: full && _deliverOn != null
-              ? InventoryFormat.isoDay(_deliverOn!)
-              : null,
-          note: full ? _note : null,
-          holdUntil: needHold && _holdUntil != null
-              ? InventoryFormat.isoDay(_holdUntil!)
-              : null,
-          lotLines: lotLines,
-        );
-        warning = priceWarningText(order.warnings, _vnd);
-        final what = n > 0
-            ? '$n cây'
-            : lotLines.isNotEmpty
-            ? '$_lotCount ${_lotCount == 1 ? 'dòng' : 'món'} đặt trước'
-            : '${items.length} dòng';
-        msg = appendTo != null
-            ? 'Đã thêm $what vào đơn ${appendTo.code}.'
-            : 'Đã tạo đơn ${order.code} cho ${_customer!.name}.';
-      }
+      final appendTo = kind == SellKind.append ? open.first : null;
+      // Đơn mới: cọc thành đợt thu "Cọc" (ngày, hình thức, tài khoản) + hẹn
+      // giao + ghi chú, như web `SellUnitsDialog`.
+      final full = appendTo == null;
+      final paid = full && _deposit > 0;
+      final order = await _api.sell(
+        customerId: _customer!.id,
+        unitIds: ids,
+        prices: prices,
+        orderId: appendTo?.id,
+        items: items,
+        // Cọc đi kèm đơn mới (Đặt trước = đơn có cọc, như web).
+        deposit: full ? _deposit : null,
+        depositPaidAt: paid ? InventoryFormat.isoDay(_paidAt ?? _today) : null,
+        depositMethod: paid ? _method : null,
+        depositAccountId: paid ? _account : null,
+        deliverOn: full && _deliverOn != null
+            ? InventoryFormat.isoDay(_deliverOn!)
+            : null,
+        note: full ? _note : null,
+        holdUntil: needHold && _holdUntil != null
+            ? InventoryFormat.isoDay(_holdUntil!)
+            : null,
+        lotLines: lotLines,
+      );
+      final warning = priceWarningText(order.warnings, _vnd);
+      final what = n > 0
+          ? '$n cây'
+          : lotLines.isNotEmpty
+          ? '$_lotCount ${_lotCount == 1 ? 'dòng' : 'món'} đặt trước'
+          : '${items.length} dòng';
+      final msg = appendTo != null
+          ? 'Đã thêm $what vào đơn ${appendTo.code}.'
+          : 'Đã tạo đơn ${order.code} cho ${_customer!.name}.';
       bumpInventory(ref);
       if (mounted) Navigator.of(context).pop(SellDone(msg, warning: warning));
     } catch (e) {
@@ -733,7 +613,6 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(inventoryPermsProvider);
     final units = _chosen;
     final open = _customer == null || _incoming
         ? const <OpenOrder>[]
@@ -742,37 +621,28 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final kinds = _kinds(open);
     final kind = kinds.any((k) => k.$1 == _kind)
         ? _kind
-        : (kinds.isEmpty ? SellKind.hold : kinds.first.$1);
-    final canItems = _canItems(kind);
+        : (kinds.isEmpty ? SellKind.order : kinds.first.$1);
+    final canItems = _canItems;
     final items = canItems ? _items : const <_Item>[];
     final total =
         units.fold<int>(0, (s, u) => s + (_prices[u.id] ?? 0)) +
         items.fold<int>(0, (s, i) => s + i.qty * (i.price ?? 0)) +
         _lotTotal;
-    final tiers = perms.products
-        ? ref.watch(priceTiersProvider).valueOrNull ?? const <PriceTier>[]
-        : const <PriceTier>[];
-    final holdExtras = !_retail && kind == SellKind.hold && perms.reservations;
-    // Kho mới, đơn mới: cọc đủ (số, ngày, tài khoản, hình thức) + hẹn giao.
-    final khoFull = widget.khoMoi && kind == SellKind.order;
+    // Đơn mới: cọc đủ (số, ngày, tài khoản, hình thức) + hẹn giao.
+    final khoFull = kind == SellKind.order;
     final khoPaid = khoFull && _deposit > 0;
     final accounts = khoPaid
         ? ref.watch(orderMoneyAccountsProvider).valueOrNull ??
               const <MoneyAccount>[]
-        : holdExtras && _deposit > 0 && perms.pay
-        ? ref.watch(moneyAccountsProvider).valueOrNull ?? const <MoneyAccount>[]
         : const <MoneyAccount>[];
     final accountName = accounts
         .where((a) => a.id == _account)
         .map((a) => a.name)
         .firstOrNull;
-    final label = _retail
-        ? 'Để bán lẻ'
-        : switch (kind) {
-            SellKind.order => 'Tạo đơn',
-            SellKind.append => 'Thêm vào đơn',
-            SellKind.hold => 'Đặt trước',
-          };
+    final label = switch (kind) {
+      SellKind.order => 'Tạo đơn',
+      SellKind.append => 'Thêm vào đơn',
+    };
     final hasGoods =
         units.isNotEmpty || items.any((i) => i.qty > 0) || _lotCount > 0;
     // Cọc không vượt tổng đơn (như web `badDeposit`).
@@ -783,7 +653,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final missingHold = needHold && _holdUntil == null;
     final ready =
         !_saving &&
-        (_retail || _customer != null) &&
+        _customer != null &&
         kinds.isNotEmpty &&
         hasGoods &&
         !badDeposit;
@@ -800,45 +670,13 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final main = FilledButton(
       key: const ValueKey('inv-sell-save'),
       onPressed: ready ? () => _save(kind, open, needHold: needHold) : null,
-      // Nút mang số tiền ("<Việc> · <số tiền>"); để bán lẻ không có tiền.
-      child: Text(!_retail && total > 0 ? '$label · ${_vnd(total)}' : label),
+      // Nút mang số tiền ("<Việc> · <số tiền>").
+      child: Text(total > 0 ? '$label · ${_vnd(total)}' : label),
     );
 
-    final Widget? qtyGroup = _qty != null && widget.units.length > 1
-        ? OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                title: 'Số cây',
-                trailing: InvStepper(
-                  value: _qty!,
-                  min: 1,
-                  max: widget.units.length,
-                  suffix: '/${widget.units.length}',
-                  onChanged: (v) => setState(() => _qty = v),
-                ),
-              ),
-            ],
-          )
-        : null;
-    final Widget? tierPills = tiers.isNotEmpty && !_retail
-        ? Wrap(
-            key: const ValueKey('inv-sell-tiers'),
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final t in tiers)
-                OmniChoicePill(
-                  key: ValueKey('inv-sell-tier-${t.key.wire}'),
-                  label: t.name!,
-                  selected: _tier == t.key,
-                  onTap: () => _pickTier(t.key),
-                ),
-            ],
-          )
-        : null;
     final Widget? priceGroup = units.isNotEmpty
         ? OmniGroupSection(
-            title: widget.khoMoi ? 'Cây' : 'Giá chốt',
+            title: 'Cây',
             children: [
               for (final u in units)
                 OmniGroupRow(
@@ -856,7 +694,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final Widget? itemsGroup = canItems
         ? OmniGroupSection(
             key: const ValueKey('inv-sell-items'),
-            title: widget.khoMoi ? 'Hàng mới' : 'Hàng số lượng',
+            title: 'Hàng mới',
             children: [
               for (final i in _items)
                 OmniGroupRow(
@@ -883,7 +721,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
                 ),
               OmniGroupRow.add(
                 key: const ValueKey('inv-sell-add-item'),
-                title: widget.khoMoi ? 'Thêm hàng mới' : 'Thêm hàng số lượng',
+                title: 'Thêm hàng mới',
                 onTap: _addItem,
               ),
             ],
@@ -918,7 +756,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
                 ),
             ],
           );
-    final Widget? kindSeg = !_retail && kinds.length > 1
+    final Widget? kindSeg = kinds.length > 1
         ? OmniSegmented(
             labels: [for (final k in kinds) k.$2],
             index: kinds.indexWhere((k) => k.$1 == kind),
@@ -926,14 +764,12 @@ class _SellSheetState extends ConsumerState<SellSheet> {
           )
         : null;
 
-    // Kho mới (artifact Bán hàng Đợt 2 › App › Bán / Đặt trước): Khách → kiểu
-    // → Cây → Cọc (số, ngày nhận, tài khoản + hình thức) → Giữ và giao (hẹn
-    // giao, ghi chú). Nút ghi tổng tiền nên không lặp dòng Tổng.
-    final List<Widget> khoChildren = [
-      ?qtyGroup,
+    // Artifact Bán hàng Đợt 2 › App › Bán / Đặt trước: Khách → kiểu → Cây →
+    // Cọc (số, ngày nhận, tài khoản + hình thức) → Giữ và giao (hẹn giao, ghi
+    // chú). Nút ghi tổng tiền nên không lặp dòng Tổng.
+    final List<Widget> children = [
       ..._customerSection(),
       ?kindSeg,
-      ?tierPills,
       ?priceGroup,
       ?lotGroup,
       ?itemsGroup,
@@ -1040,95 +876,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
               : widget.title,
           subtitle: count.isEmpty ? null : count,
         ),
-        footer: OmniTintedButtons(
-          child: _alreadyHeld && perms.reserve && !widget.khoMoi
-              ? Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        key: const ValueKey('inv-sell-release'),
-                        onPressed: _saving ? null : _release,
-                        child: const Text('Bỏ giữ'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: main),
-                  ],
-                )
-              : main,
-        ),
-        children: widget.khoMoi
-            ? khoChildren
-            : [
-                ?qtyGroup,
-                ?tierPills,
-                ?priceGroup,
-                ?itemsGroup,
-                if (widget.allowRetail && perms.reserve)
-                  OmniGroupSection(
-                    children: [
-                      OmniGroupRow(
-                        title: 'Để bán lẻ',
-                        trailing: Switch.adaptive(
-                          key: const ValueKey('inv-sell-retail'),
-                          value: _retail,
-                          onChanged: (v) => setState(() => _retail = v),
-                        ),
-                      ),
-                    ],
-                  ),
-                if (!_retail) ..._customerSection(),
-                ?kindSeg,
-                if (!_retail && kind == SellKind.hold)
-                  OmniGroupSection(
-                    children: [
-                      OmniGroupRow(
-                        key: const ValueKey('inv-sell-deposit'),
-                        title: 'Cọc',
-                        value: InvUi.vnd(_deposit),
-                        onTap: _editDeposit,
-                      ),
-                      if (holdExtras && _deposit > 0)
-                        OmniGroupRow(
-                          key: const ValueKey('inv-sell-paid-at'),
-                          title: 'Ngày nhận cọc',
-                          value: InventoryFormat.dmy(
-                            InventoryFormat.isoDay(_paidAt ?? _today),
-                          ),
-                          onTap: _pickPaidAt,
-                        ),
-                      if (holdExtras && _deposit > 0 && perms.pay)
-                        OmniGroupRow(
-                          key: const ValueKey('inv-sell-account'),
-                          title: 'Nguồn tiền',
-                          value: accountName ?? 'Chọn',
-                          onTap: () => _pickAccount(accounts),
-                        ),
-                      if (holdExtras)
-                        OmniGroupRow(
-                          key: const ValueKey('inv-sell-expires'),
-                          title: 'Hạn giữ',
-                          value: _expires == null
-                              ? 'Chọn'
-                              : InventoryFormat.dmy(
-                                  InventoryFormat.isoDay(_expires!),
-                                ),
-                          onTap: _pickExpires,
-                        ),
-                    ],
-                  ),
-                OmniGroupSection(
-                  children: [
-                    OmniGroupRow(
-                      key: const ValueKey('inv-sell-total'),
-                      title: units.isNotEmpty && items.isEmpty
-                          ? 'Tổng ${units.length} cây'
-                          : 'Tổng',
-                      trailing: InvValue(InvUi.vnd(total)),
-                    ),
-                  ],
-                ),
-              ],
+        footer: OmniTintedButtons(child: main),
+        children: children,
       ),
     );
   }
@@ -1147,7 +896,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
               subtitle: [
                 c.phone.isEmpty ? 'chưa có SĐT' : c.phone,
                 // Giá đã điền theo loại khách (câu 39).
-                if (widget.khoMoi && c.isDealer) 'Đại lý · giá sỉ',
+                if (c.isDealer) 'Đại lý · giá sỉ',
               ].join(' · '),
               value: 'Đổi',
               chevron: false,

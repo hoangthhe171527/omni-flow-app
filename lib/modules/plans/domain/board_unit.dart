@@ -15,31 +15,22 @@ class BoardUnit {
     this.busy = false,
   });
 
-  /// Một dòng `GET /inventory/units`. `busy` = đang có việc tân trang chưa xong
-  /// (server sẽ bỏ qua cây này); `busySection` = nhóm việc đang ở.
+  /// Một dòng `GET /kho/units` (Kho mới). `work` = việc tân trang mới nhất
+  /// của cây (`{task_id, title, state, …}`); `busy` = việc đó chưa xong
+  /// (server sẽ bỏ qua cây này). Kho mới không trả tên nhóm việc nên
+  /// `busySection` để trống ("Đang ở xưởng").
   factory BoardUnit.fromJson(Map<String, dynamic> j) {
-    Map<String, dynamic>? open;
-    final work = j['workshop'];
-    if (work is List) {
-      for (final w in work) {
-        if (w is Map &&
-            w['role'] == 'refurbish' &&
-            w['state'] != 'done' &&
-            w['state'] != 'removed') {
-          open = w.cast<String, dynamic>();
-          break;
-        }
-      }
-    }
+    final work = j['work'];
+    final busy = work is Map && work['state'] != 'done';
+    final serial = j.str('serial');
     return BoardUnit(
       id: j.strOr('id', ''),
-      maker: j.strOr('maker', ''),
+      maker: j.strOr('brand', ''),
       model: j.strOr('model', ''),
-      serial: j.str('serial'),
-      lotCode: j.str('lot_code'),
+      serial: serial == null || serial.isEmpty ? null : serial,
+      lotCode: j.str('lot_text'),
       customerName: j.str('customer_name'),
-      busySection: open?.str('section_name'),
-      busy: open != null,
+      busy: busy,
     );
   }
 

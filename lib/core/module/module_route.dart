@@ -17,7 +17,22 @@ class ModuleRoute {
     this.access = const AccessRequirement.open(),
     this.children = const [],
     this.rootNavigator = false,
-  });
+  }) : redirectTo = null;
+
+  /// Đường dẫn cũ chỉ để chuyển hướng (màn đã gỡ, liên kết cũ không chết):
+  /// mở [path] là sang [to]. Quyền nằm ở route đích.
+  const ModuleRoute.redirect({
+    required this.path,
+    required this.name,
+    required String to,
+  }) : redirectTo = to,
+       builder = _none,
+       access = const AccessRequirement.open(),
+       children = const [],
+       rootNavigator = false;
+
+  static Widget _none(BuildContext context, GoRouterState state) =>
+      const SizedBox.shrink();
 
   final String path;
 
@@ -33,4 +48,7 @@ class ModuleRoute {
   /// Push over the tab shell (full-screen detail, chat thread, forms) rather
   /// than inside the current tab.
   final bool rootNavigator;
+
+  /// Khác null: route chỉ chuyển hướng sang đường dẫn này ([ModuleRoute.redirect]).
+  final String? redirectTo;
 }

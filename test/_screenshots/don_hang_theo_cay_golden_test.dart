@@ -71,29 +71,25 @@ class _StubPlansApi implements PlansApi {
   Future<List<BoardUnit>> searchUnits(String q, {int limit = 20}) async => [
     BoardUnit.fromJson(const {
       'id': 'u1',
-      'maker': 'YAMAHA',
+      'brand': 'YAMAHA',
       'model': 'U3H',
       'serial': '2810452',
-      'lot_code': 'JP-2609',
-      'workshop': [],
+      'lot_text': 'JP-2609',
     }),
     BoardUnit.fromJson(const {
       'id': 'u2',
-      'maker': 'YAMAHA',
+      'brand': 'YAMAHA',
       'model': 'U2H',
       'serial': '2455019',
-      'lot_code': 'JP-2609',
+      'lot_text': 'JP-2609',
       'customer_name': 'Lê Thu Hà',
-      'workshop': [],
     }),
     BoardUnit.fromJson(const {
       'id': 'u3',
-      'maker': 'YAMAHA',
+      'brand': 'YAMAHA',
       'model': 'W106',
       'serial': 'W3006104',
-      'workshop': [
-        {'role': 'refurbish', 'state': 'doing', 'section_name': 'Bộ phím'},
-      ],
+      'work': {'task_id': 't3', 'title': 'Bộ phím', 'state': 'doing'},
     }),
   ];
 
@@ -399,7 +395,8 @@ void main() {
           ),
           inventoryTodayProvider.overrideWithValue(DateTime(2026, 11, 12)),
           ordersDueProvider.overrideWith(
-            (ref) async => (outstanding: 512000000.0, awaiting: 4),
+            (ref) async =>
+                (outstanding: 512000000.0, awaiting: 4, toDeliver: 0),
           ),
           ordersListProvider.overrideWith(_FixedOrders.new),
         ],

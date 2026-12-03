@@ -377,12 +377,13 @@ class PlansApi {
     return Plan.fromJson(response.object);
   }
 
-  /// Tìm cây trong kho cho "Thêm việc · Chọn đàn": `GET /inventory/units?q=`
-  /// (cần `inventory.read`). Không gửi `place` → server chỉ trả cây trong kho.
+  /// Tìm cây trong kho cho "Thêm việc · Chọn đàn": `GET /kho/units?tab=all`
+  /// (Kho mới, cần `kho.read`) — `all` = mọi cây còn trong kho. Kho cũ
+  /// `/inventory/units` đã gỡ ngày 03/12/2026.
   Future<List<BoardUnit>> searchUnits(String q, {int limit = 20}) async {
     final response = await _client.get(
-      '/inventory/units',
-      query: {'q': q, 'limit': limit},
+      '/kho/units',
+      query: {'tab': 'all', 'q': q, 'per_page': limit},
     );
     return response.list.map(BoardUnit.fromJson).toList();
   }

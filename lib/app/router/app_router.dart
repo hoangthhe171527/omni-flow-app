@@ -164,6 +164,9 @@ GoRoute _toGoRoute(
   GlobalKey<NavigatorState> rootKey, {
   bool tabRoot = false,
 }) {
+  if (route.redirectTo case final to?) {
+    return GoRoute(path: route.path, name: route.name, redirect: (_, _) => to);
+  }
   return GoRoute(
     path: route.path,
     name: route.name,

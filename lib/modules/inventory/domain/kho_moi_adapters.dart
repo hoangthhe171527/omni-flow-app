@@ -24,14 +24,12 @@ InventoryUnit khoUnitAsInventory(KhoUnit u, {String? kindName}) =>
         KhoSale.reserved => UnitSale.reserved,
         _ => UnitSale.available,
       },
-      retailHold: u.retailOnly,
       customerId: u.customerId,
       orderId: u.orderId,
       receivedAt: u.receivedAt,
-      costVnd: u.cost,
     );
 
-/// Mã Hàng mới → dòng hàng số lượng của tấm bán (`items[].product_id` = id
+/// Mã Hàng mới → dòng Hàng mới của tấm bán (`items[].product_id` = id
 /// mã Hàng mới của Kho, như web `SellUnitsDialog`).
 InvProduct khoItemAsProduct(KhoItem i) => InvProduct(
   id: i.id,

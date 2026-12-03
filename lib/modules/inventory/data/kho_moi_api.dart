@@ -13,7 +13,7 @@ final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
 /// Một trang cây của `GET /kho/units` (`meta: {total, page, per_page}`).
 typedef KhoUnitPage = ({List<KhoUnit> items, int total, int page});
 
-/// Client `/kho/*` của app (capability `kho`, cờ `kho_moi`, quyền `kho.*`) —
+/// Client `/kho/*` của app (capability `kho`, quyền `kho.*`) —
 /// cùng đường dẫn và tên khoá với web `src/modules/kho/application/kho-api.ts`.
 /// Bán / Đặt trước vẫn qua `POST /orders/from-units` (InventoryApi.sell), như
 /// web `sales-stock.ts`.
@@ -158,9 +158,13 @@ class KhoMoiApi {
 
   // ---------------- lô hàng (câu 25) ----------------
 
-  /// Mọi lô (web `khoApi.lots({})`); màn tự chia theo chặng.
-  Future<List<KhoLot>> lots() async {
-    final res = await _api.get('/kho/lots');
+  /// Mọi lô (web `khoApi.lots({})`); màn tự chia theo chặng. [supplierId]:
+  /// chỉ lô của một nhà cung cấp.
+  Future<List<KhoLot>> lots({String? supplierId}) async {
+    final res = await _api.get(
+      '/kho/lots',
+      query: {'supplier_id': ?supplierId},
+    );
     return res.list.map(KhoLot.fromJson).toList();
   }
 
@@ -184,6 +188,23 @@ class KhoMoiApi {
     )).object;
     return KhoLot.fromJson(d.child('lot'));
   }
+
+  // ---------------- nhà cung cấp ----------------
+
+  /// `GET /kho/suppliers` (`kho.read`) — cả NCC ngừng giao dịch (`off`).
+  Future<List<KhoSupplier>> suppliers() async {
+    final res = await _api.get('/kho/suppliers');
+    return res.list.map(KhoSupplier.fromJson).toList();
+  }
+
+  Future<KhoSupplier> supplier(String id) async =>
+      KhoSupplier.fromJson((await _api.get('/kho/suppliers/${_e(id)}')).object);
+
+  /// `POST /kho/suppliers {name}` (`kho.write`) — server cấp mã `NCC…`, loại
+  /// mặc định Nhập khẩu; hồ sơ đầy đủ sửa trên web. Tên trùng → 422 `name`.
+  Future<KhoSupplier> createSupplier(String name) async => KhoSupplier.fromJson(
+    (await _api.post('/kho/suppliers', body: {'name': name.trim()})).object,
+  );
 
   // ---------------- hàng đã giao (web `/kho/out`) ----------------
 

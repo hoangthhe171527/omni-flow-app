@@ -20,6 +20,13 @@ const tabRouteOrder = <String>[
   'plans.teams',
 ];
 
+/// Route đã đổi tên: thanh đã lưu theo tên cũ vẫn giữ chỗ của mục đó. Kho cũ
+/// gỡ ngày 03/12/2026 — Tồn kho / Hàng sắp về thành màn Kho mới.
+const renamedTabRoutes = <String, String>{
+  'inventory.stock': 'kho.stock',
+  'inventory.lots': 'kho.lots',
+};
+
 /// Khoá mới: khoá ghim cũ (`nav_pinned_routes`, gỡ ngày 09/10) lưu lựa chọn
 /// theo một thanh mặc định đã khác, không hồi sinh nó.
 const _key = 'nav_tab_routes';
@@ -36,7 +43,8 @@ List<ModuleNavEntry> resolveTabs({
 }) {
   final byRoute = {for (final e in allowed) e.routeName: e};
   final picked = [
-    for (final r in {...?saved}) ?byRoute[r],
+    for (final r in {...?saved?.map((r) => renamedTabRoutes[r] ?? r)})
+      ?byRoute[r],
   ].take(maxTabs).toList();
   if (picked.isNotEmpty) return picked;
 
