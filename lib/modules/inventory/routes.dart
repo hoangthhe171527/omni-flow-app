@@ -37,6 +37,13 @@ abstract final class InventoryRoutes {
   static const khoOut = 'kho.out';
   static const khoOutPath = '/kho/out';
 
+  /// Phiếu điều chỉnh (Đợt 3a KH-16): danh sách + chi tiết (Duyệt / Từ chối).
+  static const khoAdjust = 'kho.adjust';
+  static const khoAdjustPath = '/kho/adjustments';
+
+  static const khoAdjustDoc = 'kho.adjust.doc';
+  static const khoAdjustDocPath = '/kho/adjustments/:docId';
+
   /// Nhà cung cấp (`/kho/suppliers`) — thay sổ cũ `/inventory/suppliers`.
   static const khoSuppliers = 'kho.suppliers';
   static const khoSuppliersPath = '/kho/suppliers';

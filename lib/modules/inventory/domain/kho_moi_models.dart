@@ -292,6 +292,8 @@ class KhoUnitTask {
     this.total = 0,
     this.projectName,
     this.dueDate,
+    this.electric = false,
+    this.electricDone = false,
   });
 
   factory KhoUnitTask.fromJson(Map<String, dynamic> j) => KhoUnitTask(
@@ -302,6 +304,8 @@ class KhoUnitTask {
     total: j.intOr('total'),
     projectName: j.str('project_name'),
     dueDate: j.str('due_date'),
+    electric: j['ep'] is Map,
+    electricDone: j['ep'] is Map && j.child('ep')['done'] == true,
   );
 
   final String taskId;
@@ -313,6 +317,12 @@ class KhoUnitTask {
 
   /// Hạn tân trang (`due_date` của việc, ISO) — API #194.
   final String? dueDate;
+
+  /// Việc Tân trang đàn điện (`work[].ep`, Đợt 3b).
+  final bool electric;
+
+  /// Việc Đàn điện đã được duyệt (`ep.done`).
+  final bool electricDone;
 }
 
 /// Một dòng thẻ kho (sổ chuyển động, `ledger[]`).

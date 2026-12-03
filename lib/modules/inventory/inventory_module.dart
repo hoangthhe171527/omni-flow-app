@@ -5,6 +5,8 @@ import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/inventory_permissions.dart';
+import 'application/kho_moi_providers.dart';
+import 'presentation/kho_adjust_page.dart';
 import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_counts_page.dart';
 import 'presentation/kho_lot_page.dart';
@@ -115,6 +117,23 @@ class InventoryModule extends OmniModule {
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoOutPage(),
     ),
+    // Phiếu điều chỉnh (Đợt 3a KH-16, artifact `artifact-app-3ab`): Kho ›
+    // Thêm › Điều chỉnh; chi tiết có Duyệt / Từ chối cho người duyệt được.
+    ModuleRoute(
+      path: InventoryRoutes.khoAdjustPath,
+      name: InventoryRoutes.khoAdjust,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoAdjustPage(),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoAdjustDocPath,
+      name: InventoryRoutes.khoAdjustDoc,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) =>
+          KhoAdjustDocPage(docId: state.pathParameters['docId']!),
+    ),
     // Nhà cung cấp đọc sổ Kho mới (`/kho/suppliers`).
     ModuleRoute(
       path: InventoryRoutes.khoSuppliersPath,
@@ -141,8 +160,8 @@ class InventoryModule extends OmniModule {
   ];
 
   @override
-  List<ModuleNavEntry> navEntries() => const [
-    ModuleNavEntry(
+  List<ModuleNavEntry> navEntries() => [
+    const ModuleNavEntry(
       moduleId: moduleId,
       label: 'Tồn kho',
       subtitle: 'Tìm serial, cây đang giữ, bán từ kho',
@@ -165,6 +184,24 @@ class InventoryModule extends OmniModule {
       weight: NavWeight.secondary,
       order: 41,
       access: AccessRequirement.all(InventoryPermissions.readOnly),
+    ),
+    // Chấm đỏ = còn phiếu chờ duyệt, chỉ với người duyệt được; khung ứng
+    // dụng gom chấm này lên ô "Thêm" của Kho.
+    ModuleNavEntry(
+      moduleId: moduleId,
+      label: 'Điều chỉnh kho',
+      subtitle: 'Phiếu điều chỉnh, duyệt đề xuất',
+      icon: LucideIcons.slidersHorizontal,
+      selectedIcon: LucideIcons.slidersHorizontal,
+      routeName: InventoryRoutes.khoAdjust,
+      area: NavArea.sales,
+      weight: NavWeight.secondary,
+      order: 42,
+      access: const AccessRequirement.all(InventoryPermissions.readOnly),
+      capabilities: const [khoDot3aCapability],
+      badge: khoAdjustPendingCountProvider,
+      badgeTone: NavBadgeTone.alert,
+      badgeDisplay: NavBadgeDisplay.dot,
     ),
   ];
 }

@@ -5,12 +5,14 @@ import '../../../core/utils/formatters.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/kho_moi_api.dart';
 import '../domain/inventory_format.dart';
+import '../domain/kho_adjust_models.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
 import 'inventory_providers.dart';
 
 export '../data/kho_moi_api.dart' show KhoMoiApi, khoMoiApiProvider;
+export '../domain/kho_adjust_models.dart';
 
 /// Khoá của Kho mới (web `api-capabilities.ts` `kho`).
 abstract final class KhoMoiKeys {
@@ -380,3 +382,68 @@ final khoOutProvider = FutureProvider.autoDispose.family<KhoOut, int>((
   );
   return ref.watch(khoMoiApiProvider).out(from: from);
 });
+
+// ---------------- phiếu điều chỉnh (Đợt 3a KH-16) ----------------
+
+/// Khoá năng lực của Đợt 3a: thiếu thì app không có màn Điều chỉnh.
+const khoDot3aCapability = 'kho.dot3a';
+
+/// Phiếu điều chỉnh: `true` = chỉ Chờ duyệt, `false` = tất cả.
+final khoAdjustListProvider = FutureProvider.autoDispose
+    .family<List<KhoAdjustDoc>, bool>((ref, pending) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoMoiPermsProvider).read) return const [];
+      return ref.watch(khoMoiApiProvider).adjustments(pending: pending);
+    });
+
+final khoAdjustDocProvider = FutureProvider.autoDispose
+    .family<KhoAdjustDoc, String>((ref, id) async {
+      watchInventoryUnits(ref);
+      return ref.watch(khoMoiApiProvider).adjustment(id);
+    });
+
+/// Số phiếu Chờ duyệt cho người DUYỆT ĐƯỢC (`/kho/meta` `can['adjust.approve']`):
+/// dải đầu Tồn kho + chấm đỏ ở "Thêm". Người khác, API cũ, lỗi mạng → 0.
+final khoAdjustPendingCountProvider = Provider.autoDispose<int>((ref) {
+  final s = ref.watch(sessionProvider);
+  if (!s.apiSupports(khoDot3aCapability)) return 0;
+  final meta = ref.watch(khoMetaProvider).valueOrNull;
+  if (meta?.canApproveAdjust != true) return 0;
+  return ref.watch(khoAdjustListProvider(true)).valueOrNull?.length ?? 0;
+});
+
+/// Lượt ghi của màn Điều chỉnh; ghi xong báo Kho đọc lại (danh sách, cây).
+class KhoAdjustActions {
+  const KhoAdjustActions(this._ref, this._api);
+  final Ref _ref;
+  final KhoMoiApi _api;
+
+  void _bump() => _ref.read(inventoryRevisionProvider.notifier).state++;
+
+  Future<void> approve(String id) async {
+    await _api.approveAdjustment(id);
+    _bump();
+  }
+
+  Future<void> reject(String id, {String? reason}) async {
+    await _api.rejectAdjustment(id, reason: reason);
+    _bump();
+  }
+
+  /// Mã đơn + khách của đơn đã giao cây (sheet Khách báo lỗi); lỗi → null.
+  Future<KhoHoldOrder?> orderOf(String orderId) async {
+    try {
+      return await _api.holdOrder(orderId);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Khách báo lỗi một cây đàn điện đã giao (DD-07) — không đổi dữ liệu Kho.
+  Future<void> customerDefect(String unitId, String note) =>
+      _api.customerDefect(unitId, note);
+}
+
+final khoAdjustActionsProvider = Provider<KhoAdjustActions>(
+  (ref) => KhoAdjustActions(ref, ref.watch(khoMoiApiProvider)),
+);

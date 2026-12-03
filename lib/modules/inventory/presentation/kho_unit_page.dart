@@ -19,6 +19,7 @@ import '../routes.dart';
 import 'kho_unit_edit_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_note_sheet.dart';
 import 'widgets/money_keypad_sheet.dart';
 import 'widgets/sell_sheet.dart';
 
@@ -40,7 +41,16 @@ class KhoUnitPage extends ConsumerWidget {
     final u = d?.unit;
     final canSell = ref.watch(inventoryPermsProvider).sell;
     final sellable = u != null && u.sale == KhoSale.available && canSell;
-    final more = u == null ? null : _UnitMore(context, ref, u, meta);
+    // Khách báo lỗi (Đợt 3b DD-07, artifact `artifact-app-3ab`): người quản
+    // lý kế hoạch, cây đàn điện đã giao đã có việc Đàn điện được duyệt.
+    final canDefect =
+        u != null &&
+        u.sale == KhoSale.delivered &&
+        (d?.tasks.any((t) => t.electricDone) ?? false) &&
+        ref.watch(accessProvider).can(TaskPermissions.manageAllProjects);
+    final more = u == null
+        ? null
+        : _UnitMore(context, ref, u, meta, canDefect: canDefect);
 
     final dock = sellable
         ? OmniBottomDock(
@@ -332,7 +342,13 @@ class KhoUnitPage extends ConsumerWidget {
 /// và Điều chỉnh — chọn trong danh sách, xác nhận, rồi ghi; lỗi hiện câu
 /// của server. Chỉ cây đang trong kho (chưa giao / xuất huỷ).
 class _UnitMore {
-  _UnitMore(this.context, this.ref, this.u, this.meta);
+  _UnitMore(
+    this.context,
+    this.ref,
+    this.u,
+    this.meta, {
+    this.canDefect = false,
+  });
 
   final BuildContext context;
   final WidgetRef ref;
@@ -365,7 +381,10 @@ class _UnitMore {
   /// (cây đã giao khoá hãng / model / serial trong form).
   bool get canEdit => meta.canAdjust;
 
-  bool get any => canEdit || canTransfer || canAdjust;
+  /// "Khách báo lỗi" (cây đàn điện đã giao, quản lý kế hoạch).
+  final bool canDefect;
+
+  bool get any => canEdit || canTransfer || canAdjust || canDefect;
 
   Future<void> open(BuildContext btn) async {
     final box = btn.findRenderObject() as RenderBox?;
@@ -401,6 +420,13 @@ class _UnitMore {
               label: 'Điều chỉnh',
               onTap: () => Navigator.of(menu).pop('adjust'),
             ),
+          if (canDefect)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-unit-defect'),
+              icon: LucideIcons.messageSquareWarning,
+              label: 'Khách báo lỗi',
+              onTap: () => Navigator.of(menu).pop('defect'),
+            ),
         ],
       ),
     );
@@ -414,6 +440,8 @@ class _UnitMore {
         await _transfer();
       case 'adjust':
         await _adjust();
+      case 'defect':
+        await _defect();
     }
   }
 
@@ -453,6 +481,43 @@ class _UnitMore {
       () => transferKhoUnits(ref, [u.id], id),
       'Đã chuyển ${u.name} sang $name.',
     );
+  }
+
+  /// Sheet "Khách báo lỗi": phản hồi bắt buộc; ghi `customer_defect` vào KPI
+  /// đội đàn điện tháng này (không tạo việc). Lỗi của máy chủ hiện trong
+  /// sheet.
+  Future<void> _defect() async {
+    final month = DateTime.now().month;
+    // Đơn đã giao cây (artifact: Đơn · Khách); chưa đọc được thì bỏ khối.
+    final order = u.orderId == null
+        ? null
+        : await ref.read(khoAdjustActionsProvider).orderOf(u.orderId!);
+    if (!context.mounted) return;
+    final done = await showKhoNoteSheet(
+      context,
+      title: 'Khách báo lỗi',
+      subtitle: [u.name, if (u.serial.isNotEmpty) u.serial].join(' · '),
+      info: [
+        if (order != null && order.code.isNotEmpty)
+          OmniGroupRow(title: 'Đơn', value: order.code, chevron: false),
+        if (order?.customerName case final name? when name.isNotEmpty)
+          OmniGroupRow(title: 'Khách', value: name, chevron: false),
+      ],
+      message: 'Tính 1 cây không đạt cho đội đàn điện tháng $month.',
+      hint: 'Khách phản hồi gì',
+      confirmLabel: 'Ghi lỗi',
+      required: true,
+      fieldKey: const ValueKey('kho-defect-note'),
+      confirmKey: const ValueKey('kho-defect-save'),
+      onSubmit: (note) =>
+          ref.read(khoAdjustActionsProvider).customerDefect(u.id, note),
+    );
+    if (done == true && context.mounted) {
+      InvUi.toast(
+        context,
+        'Đã ghi lỗi khách báo vào KPI đội đàn điện tháng $month.',
+      );
+    }
   }
 
   Future<void> _adjust() async {

@@ -85,7 +85,14 @@ class AppShell extends ConsumerWidget {
     final ValueChanged<int> select;
     if (layout != null && app != null) {
       tabs = [for (final item in app.tabs) item.entry];
-      more = app.hasMore ? _MoreSlot.app : null;
+      more = app.hasMore
+          ? _MoreSlot.app.withBadges([
+              for (final item in [...app.more, ...app.reports])
+                if (item.entry.badge case final badge?
+                    when item.entry.badgeTone == NavBadgeTone.alert)
+                  badge,
+            ])
+          : null;
       final selected = tabs.indexWhere((t) => t.routeName == currentRoute);
       selectedIndex = selected >= 0
           ? selected
@@ -551,7 +558,8 @@ class _ShellNavItem extends ConsumerWidget {
     this.onLongPress,
   }) : label = null,
        icon = null,
-       lineIcon = null;
+       lineIcon = null,
+       moreBadges = const [];
 
   _ShellNavItem.more({
     required _MoreSlot slot,
@@ -561,12 +569,16 @@ class _ShellNavItem extends ConsumerWidget {
   }) : destination = null,
        label = slot.label,
        icon = slot.icon,
-       lineIcon = slot.lineIcon;
+       lineIcon = slot.lineIcon,
+       moreBadges = slot.badges;
 
   final ModuleNavEntry? destination;
   final String? label;
   final IconData? icon;
   final IconData? lineIcon;
+
+  /// Ô "Thêm": huy hiệu "cần xử lý" của mục bên trong → một chấm đỏ.
+  final List<ProviderListenable<int>> moreBadges;
   final bool selected;
   final VoidCallback onTap;
 
@@ -591,14 +603,18 @@ class _ShellNavItem extends ConsumerWidget {
         ? (selected ? icon! : lineIcon!)
         : (selected ? tabIconOf(destination) : tabIconLineOf(destination));
     final badgeProvider = destination?.badge;
-    final count = badgeProvider == null ? 0 : ref.watch(badgeProvider);
+    final count = badgeProvider != null
+        ? ref.watch(badgeProvider)
+        : moreBadges.fold<int>(0, (sum, b) => sum + ref.watch(b));
     final text = destination == null ? label! : tabLabelOf(destination);
     // Đọc màn hình đọc tên đầy đủ ("Nhà cung cấp"), không phải nhãn ngắn.
     final fullName = destination?.label ?? text;
 
     final semanticsLabel = count <= 0
         ? fullName
-        : destination?.badgeDisplay == NavBadgeDisplay.dot
+        : destination == null
+        ? '$fullName, có mục cần xử lý'
+        : destination.badgeDisplay == NavBadgeDisplay.dot
         ? '$fullName, có tin chưa đọc'
         : '$fullName, $count';
 
@@ -633,8 +649,9 @@ class _ShellNavItem extends ConsumerWidget {
                       top: -3,
                       child: _NavBadge(
                         count: count,
-                        tone: destination!.badgeTone,
-                        display: destination.badgeDisplay,
+                        tone: destination?.badgeTone ?? NavBadgeTone.alert,
+                        display:
+                            destination?.badgeDisplay ?? NavBadgeDisplay.dot,
                       ),
                     ),
                 ],
@@ -678,7 +695,20 @@ Color _tabInactiveLabel(BuildContext context) => OmniColors.byBrightness(
 /// Ô cuối của thanh dưới: "Tất cả" (danh bạ, khi không có khung ứng dụng)
 /// hoặc "Thêm" (sheet mục còn lại của ứng dụng đang mở).
 class _MoreSlot {
-  const _MoreSlot(this.label, this.icon, this.lineIcon);
+  const _MoreSlot(
+    this.label,
+    this.icon,
+    this.lineIcon, [
+    this.badges = const [],
+  ]);
+
+  /// Ô "Thêm" mang chấm đỏ khi một mục bên trong cần xử lý (huy hiệu tông
+  /// `alert`, vd phiếu điều chỉnh chờ duyệt — artifact `artifact-app-3ab`).
+  _MoreSlot withBadges(List<ProviderListenable<int>> badges) =>
+      _MoreSlot(label, icon, lineIcon, badges);
+
+  /// Huy hiệu "cần xử lý" của các mục nằm trong "Thêm".
+  final List<ProviderListenable<int>> badges;
 
   static const directory = _MoreSlot('Tất cả', tabIconAll, tabIconAllLine);
 
