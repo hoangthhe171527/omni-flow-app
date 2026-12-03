@@ -20,7 +20,7 @@
 
 ## Screenshot set
 
-Capture directly from the final build on Simulator with the same fictional demo account. Do not use the files in `design/screens/`; those are product mockups rather than captures of the app in use.
+Capture directly from the final build on Simulator with the same fictional demo account.
 
 Use five portrait screenshots for each device family:
 

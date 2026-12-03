@@ -301,8 +301,6 @@ Token lấy nguyên từ bản thiết kế Sleek (`design/html/*.html`, khối 
 
 Chiều sâu đến từ khoảng cách và thứ bậc, **không** từ đổ bóng — shadow cố tình rất nhạt.
 
-Ảnh thiết kế: [`design/screens/`](design/screens/) · HTML gốc: [`design/html/`](design/html/).
-
 ---
 
 ## 8. Chạy
