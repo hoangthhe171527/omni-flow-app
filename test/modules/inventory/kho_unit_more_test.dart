@@ -17,11 +17,22 @@ import 'package:omni_app/modules/inventory/presentation/kho_unit_page.dart';
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
-  Future<_Server> pump(WidgetTester t, {bool write = true}) async {
+  Future<_Server> pump(
+    WidgetTester t, {
+    bool write = true,
+    bool? approve,
+    String adjustStatus = 'posted',
+    int adjustCode = 200,
+  }) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final server = _Server(write: write);
+    final server = _Server(
+      write: write,
+      approve: approve,
+      adjustStatus: adjustStatus,
+      adjustCode: adjustCode,
+    );
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = server;
     await t.pumpWidget(
@@ -88,6 +99,57 @@ void main() {
     });
   });
 
+  Future<void> openAdjust(WidgetTester t) async {
+    await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('kho-unit-adjust')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Hỏng'));
+    await t.pumpAndSettle();
+  }
+
+  group('Đợt 3a KH-16: phiếu điều chỉnh chờ duyệt', () {
+    testWidgets('không có quyền duyệt: hỏi "Đề xuất", báo chờ duyệt', (
+      t,
+    ) async {
+      final server = await pump(t, approve: false, adjustStatus: 'pending');
+      await openAdjust(t);
+      expect(find.text('Đề xuất xuất YAMAHA U1H khỏi kho?'), findsOneWidget);
+      expect(find.textContaining('cây vẫn còn bán'), findsOneWidget);
+      // Bấm hai lần: hộp đóng sau lần đầu, chỉ một phiếu.
+      final send = find.text('Gửi đề xuất');
+      await t.tap(send);
+      await t.tap(send, warnIfMissed: false);
+      await t.pumpAndSettle();
+      expect(server.posts.where((p) => p.$1 == '/kho/adjustments').length, 1);
+      expect(
+        find.text('Đã gửi đề xuất điều chỉnh YAMAHA U1H · chờ duyệt.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('có quyền duyệt: ghi thẳng như cũ', (t) async {
+      final server = await pump(t, approve: true);
+      await openAdjust(t);
+      expect(find.text('Xuất YAMAHA U1H khỏi kho?'), findsOneWidget);
+      await t.tap(find.text('Điều chỉnh').last);
+      await t.pumpAndSettle();
+      expect(server.posts.single.$1, '/kho/adjustments');
+      expect(find.text('Đã điều chỉnh YAMAHA U1H · Hỏng.'), findsOneWidget);
+    });
+
+    testWidgets('403 (không quyền): báo câu của server, không báo đã ghi', (
+      t,
+    ) async {
+      await pump(t, approve: false, adjustCode: 403);
+      await openAdjust(t);
+      await t.tap(find.text('Gửi đề xuất'));
+      await t.pumpAndSettle();
+      expect(find.text('Bạn không có quyền điều chỉnh kho.'), findsOneWidget);
+      expect(find.textContaining('Đã gửi đề xuất'), findsNothing);
+    });
+  });
+
   testWidgets('… Sửa thông tin (treo D) mở màn sửa', (t) async {
     await pump(t);
     await t.tap(find.byKey(const ValueKey('kho-unit-more')));
@@ -108,8 +170,16 @@ void main() {
 }
 
 class _Server implements HttpClientAdapter {
-  _Server({required this.write});
+  _Server({
+    required this.write,
+    this.approve,
+    this.adjustStatus = 'posted',
+    this.adjustCode = 200,
+  });
   final bool write;
+  final bool? approve;
+  final String adjustStatus;
+  final int adjustCode;
   final posts = <(String, Object?)>[];
 
   Object? _get(String path) => switch (path) {
@@ -121,7 +191,7 @@ class _Server implements HttpClientAdapter {
       'kinds': [
         {'id': 'k-up', 'name': 'Piano Upright cũ', 'tracking': 'unit'},
       ],
-      'can': {'write': write, 'adjust': true},
+      'can': {'write': write, 'adjust': true, 'adjust.approve': ?approve},
       'doc_types': [],
     },
     '/kho/units/u2' => {
@@ -161,7 +231,21 @@ class _Server implements HttpClientAdapter {
     final Object? out;
     if (options.method == 'POST') {
       posts.add((path, options.data));
-      out = {'ok': true};
+      if (path == '/kho/adjustments' && adjustCode != 200) {
+        return ResponseBody.fromString(
+          jsonEncode({
+            'success': false,
+            'message': 'Bạn không có quyền điều chỉnh kho.',
+          }),
+          adjustCode,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      out = path == '/kho/adjustments'
+          ? {'id': 'dc1', 'status': adjustStatus}
+          : {'ok': true};
     } else {
       out = _get(path);
     }

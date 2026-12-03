@@ -199,7 +199,8 @@ class OmniGlassAlert extends StatelessWidget {
 }
 
 /// Hỏi một dòng chữ trong hộp kính (vd gắn nhãn). Trả chữ đã cắt khoảng trắng,
-/// hoặc null khi huỷ. Nút xác nhận mờ khi ô trống.
+/// hoặc null khi huỷ. Nút xác nhận mờ khi ô trống — trừ khi [optional]
+/// (ô không bắt buộc: trống trả `''`).
 Future<String?> showOmniPrompt({
   required BuildContext context,
   required String title,
@@ -210,6 +211,7 @@ Future<String?> showOmniPrompt({
   String cancelLabel = 'Huỷ',
   int? maxLength,
   Key? fieldKey,
+  bool optional = false,
 }) => showOmniGlassDialog<String>(
   context: context,
   builder: (_) => _OmniPrompt(
@@ -221,6 +223,7 @@ Future<String?> showOmniPrompt({
     cancelLabel: cancelLabel,
     maxLength: maxLength,
     fieldKey: fieldKey,
+    optional: optional,
   ),
 );
 
@@ -236,6 +239,7 @@ class _OmniPrompt extends StatefulWidget {
     this.hintText,
     this.maxLength,
     this.fieldKey,
+    this.optional = false,
   });
 
   final String title;
@@ -246,6 +250,9 @@ class _OmniPrompt extends StatefulWidget {
   final String cancelLabel;
   final int? maxLength;
   final Key? fieldKey;
+
+  /// Ô không bắt buộc: nút xác nhận luôn bấm được, trống trả `''`.
+  final bool optional;
 
   @override
   State<_OmniPrompt> createState() => _OmniPromptState();
@@ -262,7 +269,7 @@ class _OmniPromptState extends State<_OmniPrompt> {
 
   void _submit() {
     final text = _controller.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && !widget.optional) return;
     Navigator.of(context).pop(text);
   }
 
@@ -288,7 +295,9 @@ class _OmniPromptState extends State<_OmniPrompt> {
       OmniAlertAction(
         label: widget.confirmLabel,
         strong: true,
-        onPressed: _controller.text.trim().isEmpty ? null : _submit,
+        onPressed: _controller.text.trim().isEmpty && !widget.optional
+            ? null
+            : _submit,
       ),
     ],
   );

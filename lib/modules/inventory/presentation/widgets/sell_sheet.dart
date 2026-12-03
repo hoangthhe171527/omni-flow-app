@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
 import '../../application/inventory_providers.dart';
 import '../../application/kho_moi_providers.dart';
@@ -83,6 +84,23 @@ String? priceWarningText(List<PriceWarning> ws, String Function(num?) vnd) {
   ];
   final floor = ws.any((w) => w.belowFloor);
   return '${floor ? 'Dưới giá sàn' : 'Dưới giá vốn'}: ${parts.join('; ')}.';
+}
+
+/// Câu lỗi khi tạo / thêm vào đơn. 422 của khách đại lý (Kho Đợt 3a KH-11,
+/// thiết kế D:605/636): cây dành bán lẻ (`unit_ids`, một câu mỗi cây) và
+/// hàng mới vượt phần đại lý (`items.N.qty`) — ghép đủ mọi câu, không chỉ
+/// câu đầu ("… (and 1 more error)" của Laravel). Lỗi khác: câu của server.
+String sellErrorText(Object e) {
+  if (e is ValidationException) {
+    final keys = e.errors.keys.where(
+      (k) => k == 'unit_ids' || RegExp(r'^items\.\d+\.qty$').hasMatch(k),
+    );
+    final msgs = [
+      for (final k in keys) ...?e.errors[k],
+    ].where((m) => m.trim().isNotEmpty).toSet();
+    if (msgs.isNotEmpty) return msgs.join('\n');
+  }
+  return InvUi.error(e);
 }
 
 class SellSheet extends ConsumerStatefulWidget {
@@ -606,7 +624,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);
-        InvUi.toast(context, InvUi.error(e));
+        InvUi.toast(context, sellErrorText(e));
       }
     }
   }

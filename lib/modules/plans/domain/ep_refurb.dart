@@ -9,7 +9,8 @@ enum EpRequest { dung, k2, kall }
 enum EpMark { todo, ready, error, missing }
 
 /// Thanh lọc: phạm vi loại trừ nhau; `done` là danh sách khác (đã duyệt trong tháng).
-enum EpFilter { all, todo, ready, issue, done }
+/// `check` = "Chờ admin kiểm tra" (Đợt 3b DD-03): chờ duyệt + Lỗi / Không thấy chưa xác nhận.
+enum EpFilter { all, todo, ready, issue, check, done }
 
 extension EpRequestLabel on EpRequest {
   String get label => switch (this) {
@@ -92,6 +93,7 @@ class EpRow {
     this.reopenCount = 0,
     this.confirmedByName,
     this.confirmedAt,
+    this.flagConfirmedAt,
     this.dueDate,
     this.position,
     this.order,
@@ -103,12 +105,15 @@ class EpRow {
     final ep = _map(j['ep']);
     final mark = _map(ep['mark']);
     final confirmed = _map(ep['confirmed']);
+    final flagCf = _map(ep['flag_confirmed']);
     final names = _map(j['ep_names']);
     final unit = j['unit'] is Map ? _map(j['unit']) : null;
     final order = j['ep_order'] is Map ? _map(j['ep_order']) : null;
     final markBy = _str(mark['by']);
     final confirmedBy = _str(confirmed['by']);
     final due = _str(j['due_date']);
+    final st = _mark(mark['st']);
+    final flagged = st == EpMark.error || st == EpMark.missing;
     return EpRow(
       id: '${j['id'] ?? ''}',
       title: '${j['title'] ?? ''}',
@@ -120,13 +125,17 @@ class EpRow {
       customerName: unit == null ? null : _str(unit['customer_name']),
       place: unit == null ? null : _str(unit['place']),
       request: _request(ep['request']),
-      mark: _mark(mark['st']),
+      mark: st,
       markByName: markBy == null ? null : _str(names[markBy]),
       markAt: _str(mark['at']),
       note: ep['note'] is String ? ep['note'] as String : '',
       reopenCount: _int(ep['reopen_count']),
       confirmedByName: confirmedBy == null ? null : _str(names[confirmedBy]),
       confirmedAt: _str(confirmed['at']),
+      // Cờ chỉ có hiệu lực khi admin xác nhận ĐÚNG tình trạng đang có (API §2).
+      flagConfirmedAt: flagged && flagCf['st'] == st.name
+          ? (_str(flagCf['at']) ?? '')
+          : null,
       dueDate: due != null && due.length >= 10 ? due.substring(0, 10) : null,
       position: j['order'] is num ? (j['order'] as num).toDouble() : null,
       order: order == null
@@ -160,6 +169,21 @@ class EpRow {
   final String? confirmedByName;
   final String? confirmedAt;
 
+  /// Lúc admin xác nhận cờ Lỗi / Không thấy (DD-03); null = chưa xác nhận
+  /// hoặc cây không mang cờ. Chuỗi rỗng = đã xác nhận, API không gửi giờ.
+  final String? flagConfirmedAt;
+
+  /// Thợ báo Lỗi / Không thấy.
+  bool get flagged => mark == EpMark.error || mark == EpMark.missing;
+
+  /// Cờ Lỗi / Không thấy đã được admin xác nhận: Kho và Đơn mới hiện lỗi.
+  bool get flagChecked => flagged && flagConfirmedAt != null;
+
+  /// "Chờ admin kiểm tra": thợ báo xong (chờ duyệt) hoặc báo Lỗi / Không thấy
+  /// mà admin chưa xác nhận (thiết kế `epSt(p) && !epCf(p)`).
+  bool get awaitingCheck =>
+      !done && (mark == EpMark.ready || (flagged && !flagChecked));
+
   /// Hạn của việc (YYYY-MM-DD) — "Hẹn giao" (chốt 29/11).
   final String? dueDate;
   final double? position;
@@ -178,6 +202,8 @@ class EpCounts {
     this.todo = 0,
     this.ready = 0,
     this.issue = 0,
+    this.check,
+    this.unchecked,
     this.doneMonth = 0,
     this.doneToday = 0,
   });
@@ -187,6 +213,8 @@ class EpCounts {
     todo: _int(j['todo']),
     ready: _int(j['ready']),
     issue: _int(j['issue']),
+    check: j['check'] is num ? (j['check'] as num).toInt() : null,
+    unchecked: j['unchecked'] is num ? (j['unchecked'] as num).toInt() : null,
     doneMonth: _int(j['done_month']),
     doneToday: _int(j['done_today']),
   );
@@ -195,9 +223,28 @@ class EpCounts {
   final int todo;
   final int ready;
   final int issue;
+
+  /// "Chờ admin kiểm tra" (Đợt 3b): chờ duyệt + Lỗi / Không thấy chưa xác
+  /// nhận. null = API trước Đợt 3b.
+  final int? check;
+
+  /// Riêng Lỗi / Không thấy chưa xác nhận (Đợt 3b); null = API cũ.
+  final int? unchecked;
   final int doneMonth;
   final int doneToday;
+
+  /// API đã có Đợt 3b (xác nhận cờ, mở lại không cần lý do). API không có
+  /// khoá năng lực riêng cho đợt này: dựa vào `meta.counts.check`.
+  bool get dot3b => check != null;
 }
+
+/// Kết quả `POST /tasks/ep/confirm`: cây duyệt được, cờ Lỗi / Không thấy
+/// vừa xác nhận (Đợt 3b), lý do cây bị bỏ qua.
+typedef EpConfirmResult = ({
+  int confirmed,
+  int flagConfirmed,
+  List<String> skippedReasons,
+});
 
 class EpList {
   const EpList({required this.rows, required this.counts});
@@ -296,7 +343,8 @@ List<EpRow> filterEpRows(List<EpRow> rows, EpFilter filter, String query) {
     final okFilter = switch (filter) {
       EpFilter.todo => r.mark == EpMark.todo,
       EpFilter.ready => r.mark == EpMark.ready,
-      EpFilter.issue => r.mark == EpMark.error || r.mark == EpMark.missing,
+      EpFilter.issue => r.flagged,
+      EpFilter.check => r.awaitingCheck,
       _ => true,
     };
     if (!okFilter) return false;

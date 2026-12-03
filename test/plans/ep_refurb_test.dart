@@ -110,4 +110,49 @@ void main() {
     expect(ids(EpFilter.all, 'hùng'), ['3']);
     expect(ids(EpFilter.all, 'kawai'), ['2']);
   });
+
+  group('Đợt 3b DD-03 / DD-08', () {
+    test('flag_confirmed chỉ có hiệu lực khi trùng tình trạng hiện tại', () {
+      EpRow row(String st, Object? cf) => EpRow.fromJson({
+        'id': 't',
+        'title': 'x',
+        'ep': {
+          'mark': {'st': st},
+          'flag_confirmed': cf,
+        },
+      });
+      final ok = row('error', {'st': 'error', 'at': '2026-12-03T02:00:00Z'});
+      expect(ok.flagChecked, isTrue);
+      expect(ok.awaitingCheck, isFalse);
+      // Thợ đổi sang Không thấy sau khi admin xác nhận Lỗi → phải xác nhận lại.
+      final stale = row('missing', {'st': 'error'});
+      expect(stale.flagChecked, isFalse);
+      expect(stale.awaitingCheck, isTrue);
+      expect(row('error', null).awaitingCheck, isTrue);
+      // Chờ duyệt cũng là "chờ admin kiểm tra"; Chờ làm thì không.
+      expect(row('ready', null).awaitingCheck, isTrue);
+      expect(row('todo', null).awaitingCheck, isFalse);
+    });
+
+    test('counts: check / unchecked; thiếu khoá = API trước 3b', () {
+      final c = EpCounts.fromJson(const {'all': 3, 'check': 2, 'unchecked': 1});
+      expect(c.check, 2);
+      expect(c.unchecked, 1);
+      expect(c.dot3b, isTrue);
+      expect(EpCounts.fromJson(const {'all': 3}).dot3b, isFalse);
+    });
+
+    test('lọc Chờ admin kiểm tra', () {
+      const rows = [
+        EpRow(id: '1', title: 'a', mark: EpMark.todo),
+        EpRow(id: '2', title: 'b', mark: EpMark.ready),
+        EpRow(id: '3', title: 'c', mark: EpMark.error),
+        EpRow(id: '4', title: 'd', mark: EpMark.error, flagConfirmedAt: ''),
+      ];
+      expect(filterEpRows(rows, EpFilter.check, '').map((r) => r.id), [
+        '2',
+        '3',
+      ]);
+    });
+  });
 }

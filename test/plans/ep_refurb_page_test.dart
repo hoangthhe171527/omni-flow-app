@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/plans/application/ep_refurb_providers.dart';
@@ -49,6 +52,16 @@ void main() {
     WidgetTester tester, {
     bool manager = true,
     String start = '/',
+    List<EpRow> open = rows,
+    List<EpRow> done = const [],
+    EpCounts counts = const EpCounts(
+      all: 3,
+      ready: 2,
+      issue: 1,
+      doneMonth: 7,
+      doneToday: 2,
+    ),
+    bool doneList = false,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -57,12 +70,19 @@ void main() {
     final router = GoRouter(
       initialLocation: start,
       routes: [
-        GoRoute(path: '/', builder: (_, _) => const EpRefurbPage()),
         GoRoute(
-          path: '/work/electric/:id',
-          name: PlanRoutes.electricDetail,
-          builder: (_, s) =>
-              EpRefurbDetailPage(taskId: s.pathParameters['id']!),
+          path: '/',
+          builder: (_, _) => const EpRefurbPage(),
+          routes: [
+            GoRoute(
+              path: 'work/electric/:id',
+              name: PlanRoutes.electricDetail,
+              builder: (_, s) => EpRefurbDetailPage(
+                taskId: s.pathParameters['id']!,
+                done: doneList,
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -71,16 +91,8 @@ void main() {
         overrides: [
           epRefurbApiProvider.overrideWithValue(api),
           epListProvider.overrideWith(
-            (ref, done) async => EpList(
-              rows: done ? const [] : rows,
-              counts: const EpCounts(
-                all: 3,
-                ready: 2,
-                issue: 1,
-                doneMonth: 7,
-                doneToday: 2,
-              ),
-            ),
+            (ref, isDone) async =>
+                EpList(rows: isDone ? done : open, counts: counts),
           ),
           epKpiProvider.overrideWith(
             (ref) async => const EpKpi(
@@ -170,18 +182,190 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.marks, [('t3', EpMark.ready)]);
   });
+
+  group('Đợt 3b', () {
+    const flagged = [
+      EpRow(
+        id: 'e1',
+        title: 'e',
+        maker: 'CASIO',
+        model: 'AP-470',
+        mark: EpMark.error,
+        note: 'loa rè',
+        order: EpOrderRef(id: 'o1', code: 'DH-9', ready: 0, total: 2),
+      ),
+      EpRow(
+        id: 'e2',
+        title: 'f',
+        maker: 'YAMAHA',
+        model: 'CLP-645',
+        mark: EpMark.missing,
+        flagConfirmedAt: '2026-12-03T02:00:00Z',
+      ),
+      EpRow(
+        id: 'e3',
+        title: 'g',
+        maker: 'KAWAI',
+        model: 'CN29',
+        mark: EpMark.todo,
+      ),
+    ];
+    const counts3b = EpCounts(
+      all: 3,
+      todo: 1,
+      issue: 2,
+      check: 1,
+      unchecked: 1,
+    );
+
+    testWidgets('ô "Chờ admin kiểm tra" lọc cờ chưa xác nhận', (tester) async {
+      await pump(tester, open: flagged, counts: counts3b);
+      final pill = find.text('Chờ admin kiểm tra');
+      await tester.dragUntilVisible(
+        pill,
+        find.byType(ListView),
+        const Offset(-120, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(pill);
+      await tester.pumpAndSettle();
+      expect(find.byType(OmniGroupRow), findsOneWidget);
+      expect(find.text('CASIO AP-470'), findsOneWidget);
+    });
+
+    testWidgets('API cũ (không counts.check): không có ô kiểm tra', (
+      tester,
+    ) async {
+      await pump(tester, open: flagged);
+      expect(find.text('Chờ admin kiểm tra'), findsNothing);
+    });
+
+    testWidgets('quản lý xác nhận Lỗi: một lượt dù bấm hai lần', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        open: flagged,
+        counts: counts3b,
+        start: '/work/electric/e1',
+      );
+      expect(find.text('Thợ báo Lỗi'), findsOneWidget);
+      expect(find.textContaining('Chờ admin xác nhận'), findsOneWidget);
+      api.flag = true;
+      api.gate = Completer<void>();
+      final btn = find.byKey(const ValueKey('ep-confirm'));
+      await tester.tap(btn);
+      await tester.pump();
+      await tester.tap(btn, warnIfMissed: false);
+      await tester.pump();
+      api.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(api.confirmed, ['e1']);
+      expect(
+        find.text(
+          'Đã xác nhận “Lỗi”. Tồn kho và đơn DH-9 đã hiện tình trạng này.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('xác nhận lỗi bị từ chối (403): báo chưa lưu', (tester) async {
+      await pump(
+        tester,
+        open: flagged,
+        counts: counts3b,
+        start: '/work/electric/e1',
+      );
+      api.fail = const ForbiddenException('Không có quyền.');
+      await tester.tap(find.byKey(const ValueKey('ep-confirm')));
+      await tester.pumpAndSettle();
+      expect(find.text('Chưa lưu được. Thử lại.'), findsOneWidget);
+    });
+
+    testWidgets('cờ đã xác nhận: không còn nút, ghi đã xác nhận', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        open: flagged,
+        counts: counts3b,
+        start: '/work/electric/e2',
+      );
+      expect(find.byKey(const ValueKey('ep-confirm')), findsNothing);
+      expect(find.textContaining('Admin đã xác nhận'), findsOneWidget);
+    });
+
+    testWidgets('thợ (không quyền duyệt): chỉ thấy "Chờ admin xác nhận"', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        manager: false,
+        open: flagged,
+        counts: counts3b,
+        start: '/work/electric/e1',
+      );
+      expect(find.byKey(const ValueKey('ep-confirm')), findsNothing);
+      expect(find.textContaining('Chờ admin xác nhận'), findsOneWidget);
+    });
+
+    testWidgets('mở lại không cần lý do', (tester) async {
+      const doneRow = EpRow(
+        id: 'd1',
+        title: 'd',
+        maker: 'ROLAND',
+        model: 'F701',
+        done: true,
+      );
+      await pump(
+        tester,
+        open: const [],
+        done: const [doneRow],
+        counts: counts3b,
+        doneList: true,
+        start: '/work/electric/d1',
+      );
+      await tester.tap(find.byKey(const ValueKey('ep-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Mở lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mở lại để sửa'), findsOneWidget);
+      await tester.tap(find.text('Mở lại').last);
+      await tester.pumpAndSettle();
+      expect(api.reopened, [('d1', '')]);
+    });
+  });
 }
 
 class _FakeApi implements EpRefurbApi {
   final confirmed = <String>[];
   final marks = <(String, EpMark)>[];
+  final reopened = <(String, String)>[];
+
+  /// Kết quả trả cho lượt xác nhận: cờ Lỗi / Không thấy hay duyệt.
+  bool flag = false;
+
+  /// Lỗi ném ra ở lượt xác nhận (vd 403 thiếu quyền).
+  Object? fail;
+
+  /// Lượt xác nhận chờ tới khi hoàn tất (thử bấm hai lần).
+  Completer<void>? gate;
 
   @override
-  Future<({int confirmed, List<String> skippedReasons})> confirm(
-    List<String> taskIds,
-  ) async {
+  Future<EpConfirmResult> confirm(List<String> taskIds) async {
     confirmed.addAll(taskIds);
-    return (confirmed: taskIds.length, skippedReasons: const <String>[]);
+    await gate?.future;
+    if (fail case final e?) throw e;
+    return (
+      confirmed: flag ? 0 : taskIds.length,
+      flagConfirmed: flag ? taskIds.length : 0,
+      skippedReasons: const <String>[],
+    );
+  }
+
+  @override
+  Future<void> reopen(String taskId, String reason) async {
+    reopened.add((taskId, reason));
   }
 
   @override

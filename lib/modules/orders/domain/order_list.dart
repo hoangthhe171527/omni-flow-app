@@ -101,11 +101,19 @@ enum PaymentMethod {
   cash('cash', 'Tiền mặt'),
   transfer('transfer', 'Chuyển khoản'),
   card('card', 'Thẻ'),
-  other('other', 'Khác');
+  other('other', 'Khác'),
+
+  /// Đợt thu do phiếu mua "Trừ vào đơn" ghi (Kho Đợt 3a KH-25): chỉ đọc —
+  /// không chọn được khi ghi thu, xoá phiếu mua ở Kho mới gỡ được (API 422).
+  tradeIn('trade_in', 'Thu cũ đổi mới');
 
   const PaymentMethod(this.wire, this.label);
   final String wire;
   final String label;
+
+  /// Hình thức chọn được khi ghi thu (bỏ [tradeIn]).
+  static List<PaymentMethod> get recordable =>
+      values.where((m) => m != tradeIn).toList();
 
   static PaymentMethod parse(Object? raw) => values.firstWhere(
     (m) => m.wire == raw,
@@ -181,21 +189,37 @@ class OrderPayment {
     this.paidAt,
     this.method = PaymentMethod.other,
     this.note,
+    this.sourceCode,
+    this.fromKho = false,
   });
 
-  factory OrderPayment.fromJson(Map<String, dynamic> j) => OrderPayment(
-    id: j.strOr('id', ''),
-    amount: j.dbl('amount') ?? 0,
-    paidAt: DateUtilsX.parse(j['paid_at']),
-    method: PaymentMethod.parse(j['method']),
-    note: j.str('note'),
-  );
+  factory OrderPayment.fromJson(Map<String, dynamic> j) {
+    final src = j['source'];
+    final source = src is Map ? src.cast<String, dynamic>() : null;
+    return OrderPayment(
+      id: j.strOr('id', ''),
+      amount: j.dbl('amount') ?? 0,
+      paidAt: DateUtilsX.parse(j['paid_at']),
+      method: PaymentMethod.parse(j['method']),
+      note: j.str('note'),
+      sourceCode: source?.str('code'),
+      fromKho: source != null,
+    );
+  }
 
   final String id;
   final double amount;
   final DateTime? paidAt;
   final PaymentMethod method;
   final String? note;
+
+  /// Mã phiếu mua sinh ra đợt thu (`source.code`, KH-25), vd `PM-0028`.
+  final String? sourceCode;
+
+  /// Đợt thu do chứng từ Kho ghi (`source` khác null): không xoá trên đơn
+  /// (`DELETE` → 422 `payment`), gỡ bằng cách xoá phiếu mua. App không có
+  /// nút xoá đợt thu; cờ này để dòng ghi rõ nguồn.
+  final bool fromKho;
 }
 
 /// Thanh chọn danh sách đơn (câu 30, chốt 01/12/2026): Cần thu (mặc định) ·
