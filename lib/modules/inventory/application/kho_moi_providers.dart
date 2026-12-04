@@ -7,6 +7,7 @@ import '../data/kho_moi_api.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_models.dart';
+import '../domain/kho_files.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
@@ -14,6 +15,7 @@ import 'inventory_providers.dart';
 
 export '../data/kho_moi_api.dart' show KhoMoiApi, khoMoiApiProvider;
 export '../domain/kho_adjust_models.dart';
+export '../domain/kho_files.dart';
 
 /// Khoá của Kho mới (web `api-capabilities.ts` `kho`).
 abstract final class KhoMoiKeys {
@@ -71,12 +73,34 @@ final khoMetaProvider = FutureProvider.autoDispose<KhoMeta>((ref) async {
   return ref.watch(khoMoiApiProvider).meta();
 });
 
+/// Khoá năng lực Kho Đợt 4 (API #212): tệp đính kèm, người mua + sửa phiếu
+/// điều chỉnh, lọc NCC ở Tồn kho, lọc Lô / Loại ở Hàng đã giao. API cũ thiếu
+/// khoá → app ẩn phần mới, chạy như cũ.
+const khoDot4Capability = 'kho.dot4';
+
+/// Khoá năng lực Nhập khẩu Đợt 4: chứng từ của lô có loại (NK-14).
+const nkDot4Capability = 'nk.dot4';
+
+final khoDot4Provider = Provider<bool>(
+  (ref) => ref.watch(sessionProvider).apiSupports(khoDot4Capability),
+);
+
+final nkDot4Provider = Provider<bool>(
+  (ref) => ref.watch(sessionProvider).apiSupports(nkDot4Capability),
+);
+
 /// Ô tìm + lọc của Tồn kho (Kho mới) — chung cho ba phân đoạn. Lọc Tân
-/// trang chỉ áp cho cây (`?work=`), Loại cho cả cây và Hàng mới.
-typedef KhoStockFilter = ({String q, String? kindId, KhoWork? work});
+/// trang và NCC (Đợt 4) chỉ áp cho cây (`?work=`, `?supplier_id=`), Loại cho
+/// cả cây và Hàng mới.
+typedef KhoStockFilter = ({
+  String q,
+  String? kindId,
+  KhoWork? work,
+  String? supplierId,
+});
 
 final khoStockFilterProvider = StateProvider.autoDispose<KhoStockFilter>(
-  (ref) => (q: '', kindId: null, work: null),
+  (ref) => (q: '', kindId: null, work: null, supplierId: null),
 );
 
 final khoUnitSummaryProvider = FutureProvider.autoDispose<KhoUnitSummary>((
@@ -87,7 +111,12 @@ final khoUnitSummaryProvider = FutureProvider.autoDispose<KhoUnitSummary>((
   final f = ref.watch(khoStockFilterProvider);
   return ref
       .watch(khoMoiApiProvider)
-      .unitSummary(q: f.q, kindId: f.kindId, work: f.work);
+      .unitSummary(
+        q: f.q,
+        kindId: f.kindId,
+        work: f.work,
+        supplierId: f.supplierId,
+      );
 });
 
 /// Cây đã tải của một phân đoạn (tải thêm khi cuộn tới cuối).
@@ -123,6 +152,7 @@ class KhoUnitsController
           q: f.q,
           kindId: f.kindId,
           work: f.work,
+          supplierId: f.supplierId,
           page: page,
         );
   }
@@ -202,15 +232,27 @@ Future<void> transferKhoUnits(
 
 /// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`); trả `status`
 /// của phiếu (`posted` | `pending`). [accountId]: tài khoản nhận tiền thanh lý.
+/// Đợt 4: [date], [buyer], [files].
 Future<String> adjustKhoUnits(
   WidgetRef ref,
   List<String> unitIds,
   String reason, {
   int? amount,
   String? accountId,
+  String? date,
+  String? buyer,
+  List<KhoFile> files = const [],
 }) => ref
     .read(khoMoiApiProvider)
-    .adjustUnits(unitIds, reason, amount: amount, accountId: accountId);
+    .adjustUnits(
+      unitIds,
+      reason,
+      amount: amount,
+      accountId: accountId,
+      date: date,
+      buyer: buyer,
+      files: files,
+    );
 
 /// Tài khoản nhận tiền thanh lý (`GET /kho/money-accounts`). Thiếu quyền /
 /// API cũ / mất mạng → rỗng: phiếu vẫn ghi, không kèm tài khoản (API nhận
@@ -391,18 +433,23 @@ final khoLotActionsProvider = Provider<KhoLotActions>(
 
 // ---------------- hàng đã giao ----------------
 
-/// Hàng đã giao trong [days] ngày gần nhất (web `OutPage`: 30 · 90 · 365).
-final khoOutProvider = FutureProvider.autoDispose.family<KhoOut, int>((
+/// Kỳ + lọc của Hàng đã giao: [days] ngày gần nhất (web `OutPage`: 30 · 90
+/// · 365); [lotId] / [kindId] chỉ khi API có `kho.dot4`.
+typedef KhoOutQuery = ({int days, String? lotId, String? kindId});
+
+final khoOutProvider = FutureProvider.autoDispose.family<KhoOut, KhoOutQuery>((
   ref,
-  days,
+  q,
 ) async {
   watchInventoryUnits(ref);
   final today =
       DateTime.tryParse(ref.watch(khoTodayProvider)) ?? DateTime.now();
   final from = InventoryFormat.isoDay(
-    DateTime(today.year, today.month, today.day - days),
+    DateTime(today.year, today.month, today.day - q.days),
   );
-  return ref.watch(khoMoiApiProvider).out(from: from);
+  return ref
+      .watch(khoMoiApiProvider)
+      .out(from: from, lotId: q.lotId, kindId: q.kindId);
 });
 
 // ---------------- phiếu điều chỉnh (Đợt 3a KH-16) ----------------
@@ -468,4 +515,63 @@ class KhoAdjustActions {
 
 final khoAdjustActionsProvider = Provider<KhoAdjustActions>(
   (ref) => KhoAdjustActions(ref, ref.watch(khoMoiApiProvider)),
+);
+
+// ---------------- Đợt 4: tệp, sửa phiếu, sửa NCC ----------------
+
+/// Lượt ghi Đợt 4 (Kho KH-33, Nhập khẩu NK-14) và sửa NCC — màn chỉ gọi qua
+/// đây (`core_layer_test`). Ghi xong báo màn liên quan đọc lại.
+class KhoDot4Actions {
+  const KhoDot4Actions(this._ref, this._api);
+  final Ref _ref;
+  final KhoMoiApi _api;
+
+  void _bump() => _ref.read(inventoryRevisionProvider.notifier).state++;
+
+  /// Tải một tệp lên `/kho/files` (chưa gắn vào chứng từ nào).
+  Future<KhoFile> upload(String path, {String? filename}) =>
+      _api.uploadFile(path, filename: filename);
+
+  /// Sửa phiếu điều chỉnh Đã ghi; trả phiếu mới.
+  Future<KhoAdjustDoc> updateAdjustment(
+    String id,
+    Map<String, Object?> changes,
+  ) async {
+    final d = await _api.updateAdjustment(id, changes);
+    _bump();
+    return d;
+  }
+
+  /// Thay cả danh sách tệp của phiếu điều chỉnh.
+  Future<KhoAdjustDoc> saveAdjustmentFiles(
+    String id,
+    List<KhoFile> files,
+  ) async {
+    final d = await _api.saveAdjustmentFiles(id, files);
+    _ref.invalidate(khoAdjustDocProvider(id));
+    return d;
+  }
+
+  /// Thay cả danh sách chứng từ của lô.
+  Future<KhoLot> saveLotFiles(String id, List<KhoFile> files) async {
+    final l = await _api.saveLotFiles(id, files);
+    _ref.invalidate(khoLotProvider(id));
+    return l;
+  }
+
+  /// Sửa hồ sơ NCC ([changes] chỉ trường đổi).
+  Future<KhoSupplier> updateSupplier(
+    String id,
+    Map<String, Object?> changes,
+  ) async {
+    final s = await _api.updateSupplier(id, changes);
+    _ref
+      ..invalidate(khoSupplierProvider(id))
+      ..invalidate(khoSuppliersProvider);
+    return s;
+  }
+}
+
+final khoDot4ActionsProvider = Provider<KhoDot4Actions>(
+  (ref) => KhoDot4Actions(ref, ref.watch(khoMoiApiProvider)),
 );

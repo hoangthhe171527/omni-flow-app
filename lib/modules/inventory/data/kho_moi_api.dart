@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_models.dart';
+import '../domain/kho_files.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
@@ -43,6 +44,7 @@ class KhoMoiApi {
     String? q,
     String? kindId,
     KhoWork? work,
+    String? supplierId,
     int page = 1,
     int perPage = maxPerPage,
   }) async {
@@ -53,6 +55,8 @@ class KhoMoiApi {
         'q': _q(q),
         'kind_id': kindId,
         'work': work?.name,
+        // Đợt 4 (KH-30): cây của lô / phiếu mua của một NCC.
+        'supplier_id': ?supplierId,
         'page': page,
         'per_page': perPage,
       },
@@ -72,10 +76,16 @@ class KhoMoiApi {
     String? q,
     String? kindId,
     KhoWork? work,
+    String? supplierId,
   }) async => KhoUnitSummary.fromJson(
     (await _api.get(
       '/kho/units/summary',
-      query: {'q': _q(q), 'kind_id': kindId, 'work': work?.name},
+      query: {
+        'q': _q(q),
+        'kind_id': kindId,
+        'work': work?.name,
+        'supplier_id': ?supplierId,
+      },
     )).object,
   );
 
@@ -142,14 +152,22 @@ class KhoMoiApi {
   /// phiếu: `posted`, hoặc `pending` (Đợt 3a KH-16: người không có
   /// `kho.adjust.approve` lập → Chờ duyệt, chưa đổi tồn). Tháng đã khoá sổ →
   /// 422 mang câu của server.
+  ///
+  /// Đợt 4 (KH-33, khả năng `kho.dot4`): [date] ngày phiếu (`Y-m-d`, không
+  /// sau hôm nay), [buyer] người mua (chỉ thanh lý), [files] tệp đã tải bằng
+  /// [uploadFile].
   Future<String> adjustUnits(
     List<String> unitIds,
     String reason, {
     int? amount,
     String? accountId,
     String? note,
+    String? date,
+    String? buyer,
+    List<KhoFile> files = const [],
   }) async {
     final liquidated = reason == 'liquidated';
+    final who = buyer?.trim() ?? '';
     final res = await _api.post(
       '/kho/adjustments',
       body: {
@@ -158,6 +176,9 @@ class KhoMoiApi {
         if (liquidated && amount != null) 'amount': amount,
         if (liquidated && accountId != null) 'account_id': accountId,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        'date': ?date,
+        if (liquidated && who.isNotEmpty) 'buyer': who,
+        if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
       },
     );
     final data = res.raw['data'];
@@ -197,6 +218,58 @@ class KhoMoiApi {
       if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
     },
   );
+
+  /// Sửa phiếu Đã ghi (Đợt 4 KH-33, `kho.adjust.approve`): [changes] gồm
+  /// `date` · `note` · `buyer` · `amount` + `account_id`. 422 mang câu của
+  /// server (kỳ khoá sổ, có tiền thiếu tài khoản, tiền / người mua cho phiếu
+  /// không phải thanh lý).
+  Future<KhoAdjustDoc> updateAdjustment(
+    String id,
+    Map<String, Object?> changes,
+  ) async => KhoAdjustDoc.fromJson(
+    (await _api.put('/kho/adjustments/${_e(id)}', body: changes)).object,
+  );
+
+  /// Thay cả danh sách tệp của phiếu (`PUT /kho/adjustments/{id}/files`,
+  /// `kho.adjust`); phiếu đã huỷ → 422.
+  Future<KhoAdjustDoc> saveAdjustmentFiles(
+    String id,
+    List<KhoFile> files,
+  ) async => KhoAdjustDoc.fromJson(
+    (await _api.put(
+      '/kho/adjustments/${_e(id)}/files',
+      body: {
+        'files': [for (final f in files) f.toJson()],
+      },
+    )).object,
+  );
+
+  // ---------------- tệp đính kèm (Đợt 4) ----------------
+
+  /// Tải một tệp (`POST /kho/files` multipart `file`, ≤ 10 MB; quyền
+  /// `kho.write` | `kho.adjust` | `nk.write`). Trả tham chiếu để gắn vào
+  /// chứng từ bằng lượt ghi của chứng từ đó.
+  Future<KhoFile> uploadFile(String path, {String? filename}) async =>
+      KhoFile.fromJson(
+        (await _api.upload(
+          '/kho/files',
+          field: 'file',
+          filePath: path,
+          filename: filename,
+        )).object,
+      );
+
+  /// Thay cả danh sách chứng từ của lô (`PUT /kho/lots/{id}/files`, quyền
+  /// `kho.write` | `nk.write`; Nhập khẩu Đợt 4, NK-14).
+  Future<KhoLot> saveLotFiles(String id, List<KhoFile> files) async =>
+      KhoLot.fromJson(
+        (await _api.put(
+          '/kho/lots/${_e(id)}/files',
+          body: {
+            'files': [for (final f in files) f.toJson()],
+          },
+        )).object,
+      );
 
   // ---------------- khách báo lỗi cây đàn điện (Đợt 3b DD-07) ----------------
 
@@ -278,11 +351,28 @@ class KhoMoiApi {
     (await _api.post('/kho/suppliers', body: {'name': name.trim()})).object,
   );
 
+  /// Sửa hồ sơ NCC (`PUT /kho/suppliers/{id}`, `kho.write`): [changes] chỉ
+  /// gồm trường đổi — server gộp với hồ sơ đang có (`KhoSuppliers::update`),
+  /// riêng `accts` thay cả danh sách. Tên trùng → 422 `name`.
+  Future<KhoSupplier> updateSupplier(
+    String id,
+    Map<String, Object?> changes,
+  ) async => KhoSupplier.fromJson(
+    (await _api.put('/kho/suppliers/${_e(id)}', body: changes)).object,
+  );
+
   // ---------------- hàng đã giao (web `/kho/out`) ----------------
 
   /// Phiếu xuất XK đã ghi sổ từ ngày [from] (100 phiếu mới nhất, trần
   /// `per_page` của API) + ô tổng gộp ở server (trừ cây khách đã trả).
-  Future<KhoOut> out({required String from}) async {
+  ///
+  /// Đợt 4 (KH-31): [lotId] / [kindId] (gồm loại con) lọc phiếu có ít nhất
+  /// một dòng thuộc lô / loại đó.
+  Future<KhoOut> out({
+    required String from,
+    String? lotId,
+    String? kindId,
+  }) async {
     final res = await _api.get(
       '/kho/docs',
       query: {
@@ -292,6 +382,8 @@ class KhoMoiApi {
         'page': 1,
         'per_page': maxPerPage,
         'with_returned': 1,
+        'lot_id': ?lotId,
+        'kind_id': ?kindId,
       },
     );
     final meta = res.raw['meta'] is Map
@@ -304,6 +396,8 @@ class KhoMoiApi {
         'status': 'posted',
         'from': from,
         'exclude_returned': 1,
+        'lot_id': ?lotId,
+        'kind_id': ?kindId,
       },
     );
     return (

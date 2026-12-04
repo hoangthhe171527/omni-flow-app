@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
+import 'kho_files.dart';
 
 /// Trạng thái phiếu điều chỉnh (`DC`, Kho Đợt 3a KH-16): Chờ duyệt (người
 /// không có quyền duyệt lập, chưa đổi tồn) · Đã ghi · Từ chối · Đã huỷ.
@@ -67,6 +68,9 @@ class KhoAdjustDoc {
     this.byId,
     this.rejectReason,
     this.cancelAsked = false,
+    this.buyer,
+    this.accountId,
+    this.files = const [],
   });
 
   factory KhoAdjustDoc.fromJson(Map<String, dynamic> j) {
@@ -99,6 +103,9 @@ class KhoAdjustDoc {
       byId: requested.str('by') ?? j.str('by'),
       rejectReason: rejected.str('reason'),
       cancelAsked: meta['cancel_request'] is Map,
+      buyer: meta.str('buyer'),
+      accountId: meta.str('account_id'),
+      files: khoFilesOf(meta['files']),
     );
   }
 
@@ -121,6 +128,17 @@ class KhoAdjustDoc {
   /// Lý do từ chối (`meta.rejected.reason`).
   final String? rejectReason;
   final bool cancelAsked;
+
+  /// Người mua (phiếu thanh lý, Đợt 4 KH-33 — `meta.buyer`).
+  final String? buyer;
+
+  /// Tài khoản nhận tiền thu về (`meta.account_id`).
+  final String? accountId;
+
+  /// Tệp đính kèm (ảnh, biên bản — `meta.files`).
+  final List<KhoFile> files;
+
+  bool get liquidated => reason == 'liquidated';
 
   bool get pending => status == KhoAdjustStatus.pending;
 

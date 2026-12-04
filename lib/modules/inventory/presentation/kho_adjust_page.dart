@@ -11,8 +11,10 @@ import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
+import 'widgets/kho_files_ui.dart';
 import 'widgets/kho_moi_ui.dart';
 import 'widgets/kho_note_sheet.dart';
+import 'widgets/money_keypad_sheet.dart';
 
 /// Nhãn trạng thái phiếu điều chỉnh: Chờ duyệt (cảnh báo) · Từ chối (đỏ) ·
 /// Đã ghi / Đã huỷ (xám) — chữ như web `kho.json` › adjust.
@@ -218,6 +220,172 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
     }
   }
 
+  // ---------------- Đợt 4 (KH-33): sửa phiếu Đã ghi, tệp ----------------
+
+  /// Một lượt `PUT /kho/adjustments/{id}`; 422 (kỳ khoá sổ, có tiền thiếu
+  /// tài khoản…) hiện câu của server.
+  Future<void> _update(
+    KhoAdjustDoc d,
+    Map<String, Object?> changes,
+    String done,
+  ) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(khoDot4ActionsProvider).updateAdjustment(d.id, changes);
+      ref.invalidate(khoAdjustDocProvider(d.id));
+      if (mounted) InvUi.toast(context, done);
+    } catch (e) {
+      if (mounted) InvUi.toast(context, InvUi.error(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _editDate(KhoAdjustDoc d) async {
+    if (_busy) return;
+    final t = DateTime.tryParse(ref.read(khoTodayProvider)) ?? DateTime.now();
+    final today = DateTime(t.year, t.month, t.day);
+    final was = DateTime.tryParse(d.date) ?? today;
+    final picked = await pickOmniDate(
+      context: context,
+      initialDate: was.isAfter(today) ? today : was,
+      firstDate: DateTime(today.year - 2, today.month, today.day),
+      lastDate: today,
+      helpText: 'Ngày phiếu',
+    );
+    if (picked == null || !mounted) return;
+    final iso = InventoryFormat.isoDay(picked);
+    if (iso == d.date) return;
+    await _update(d, {'date': iso}, 'Đã đổi ngày phiếu · ${d.code}');
+  }
+
+  Future<void> _editBuyer(KhoAdjustDoc d) async {
+    if (_busy) return;
+    final v = await showOmniPrompt(
+      context: context,
+      title: 'Người mua',
+      confirmLabel: 'Lưu',
+      hintText: 'Tên người mua',
+      initialValue: d.buyer ?? '',
+      maxLength: 160,
+      optional: true,
+      fieldKey: const ValueKey('kho-adjust-buyer-input'),
+    );
+    if (v == null || !mounted || v.trim() == (d.buyer ?? '')) return;
+    await _update(d, {
+      'buyer': v.trim().isEmpty ? null : v.trim(),
+    }, 'Đã lưu người mua · ${d.code}');
+  }
+
+  Future<void> _editNote(KhoAdjustDoc d) async {
+    if (_busy) return;
+    final v = await showOmniPrompt(
+      context: context,
+      title: 'Ghi chú',
+      confirmLabel: 'Lưu',
+      hintText: 'Ghi chú phiếu',
+      initialValue: d.note ?? '',
+      maxLength: 2000,
+      optional: true,
+      fieldKey: const ValueKey('kho-adjust-note-input'),
+    );
+    if (v == null || !mounted || v.trim() == (d.note ?? '').trim()) return;
+    await _update(d, {
+      'note': v.trim().isEmpty ? null : v.trim(),
+    }, 'Đã lưu ghi chú · ${d.code}');
+  }
+
+  /// Thu về: bàn phím số; có tiền mà phiếu chưa có tài khoản nhận thì chọn
+  /// tài khoản (một tài khoản → chọn sẵn), như lúc lập phiếu.
+  Future<void> _editAmount(KhoAdjustDoc d) async {
+    if (_busy) return;
+    final v = await showMoneyKeypad(
+      context: context,
+      title: 'Thu về',
+      subtitle: d.code,
+      initial: d.amount,
+    );
+    if (v == null || !mounted || v == d.amount.round()) return;
+    String? account;
+    if (v > 0 && d.accountId == null) {
+      final list = await khoMoneyAccounts(ref);
+      if (!mounted) return;
+      if (list.length == 1) {
+        account = list.single.id;
+      } else if (list.length > 1) {
+        final r = await showInvOptions<String>(
+          context: context,
+          title: 'Tài khoản nhận',
+          options: [for (final a in list) (a.id, a.name)],
+        );
+        if (r?.value == null || !mounted) return;
+        account = r!.value;
+      }
+    }
+    await _update(d, {
+      'amount': v,
+      'account_id': ?account,
+    }, 'Đã lưu tiền thu về · ${d.code}');
+  }
+
+  Future<void> _addFile(KhoAdjustDoc d) async {
+    if (_busy) return;
+    final source = await showKhoFileSource(context);
+    if (source == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final f = await pickAndUploadKhoFile(context, ref, source);
+      if (f == null || !mounted) return;
+      await ref.read(khoDot4ActionsProvider).saveAdjustmentFiles(d.id, [
+        ...d.files,
+        f,
+      ]);
+      if (mounted) InvUi.toast(context, 'Đã thêm ${f.name}.');
+    } catch (e) {
+      if (mounted) InvUi.toast(context, InvUi.error(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Chạm tệp: người sửa được chọn Mở / Xoá (lối một chạm thay cho vuốt);
+  /// người khác mở luôn.
+  Future<void> _fileTap(KhoAdjustDoc d, KhoFile f, bool canFiles) async {
+    if (!canFiles) return openKhoFile(context, f);
+    final r = await showInvOptions<String>(
+      context: context,
+      title: f.name,
+      options: const [('open', 'Mở tệp'), ('remove', 'Xoá tệp')],
+    );
+    if (!mounted) return;
+    switch (r?.value) {
+      case 'open':
+        await openKhoFile(context, f);
+      case 'remove':
+        final ok = await showOmniConfirm(
+          context: context,
+          title: 'Xoá tệp ${f.name}?',
+          message: 'Tệp bỏ khỏi phiếu ${d.code}.',
+          confirmLabel: 'Xoá tệp',
+          destructive: true,
+        );
+        if (!ok || !mounted || _busy) return;
+        setState(() => _busy = true);
+        try {
+          await ref.read(khoDot4ActionsProvider).saveAdjustmentFiles(d.id, [
+            for (final x in d.files)
+              if (x.id != f.id) x,
+          ]);
+          if (mounted) InvUi.toast(context, 'Đã xoá ${f.name}.');
+        } catch (e) {
+          if (mounted) InvUi.toast(context, InvUi.error(e));
+        } finally {
+          if (mounted) setState(() => _busy = false);
+        }
+    }
+  }
+
   Future<void> _reject(KhoAdjustDoc d) async {
     if (_busy) return;
     final done = await showKhoNoteSheet(
@@ -327,6 +495,21 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
   List<Widget> _content(BuildContext context, KhoAdjustDoc d) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final pieces = '${InventoryFormat.number(d.pieces)} món';
+    // Đợt 4 (KH-33, duyệt 04/12/2026 artifact app-0412 › Phiếu ĐC): người
+    // duyệt được chạm dòng để sửa phiếu Đã ghi; người điều chỉnh được thêm /
+    // bỏ tệp (trừ phiếu đã huỷ). API cũ thiếu `kho.dot4` → như cũ.
+    final dot4 = ref.watch(khoDot4Provider);
+    final meta = ref.watch(khoMetaProvider).valueOrNull;
+    final canEdit =
+        dot4 &&
+        d.status == KhoAdjustStatus.posted &&
+        meta?.canApproveAdjust == true;
+    final canFiles =
+        dot4 &&
+        d.status != KhoAdjustStatus.cancelled &&
+        meta?.canAdjust == true;
+    VoidCallback? edit(Future<void> Function(KhoAdjustDoc) f) =>
+        canEdit && !_busy ? () => f(d) : null;
     final by = d.byId == null
         ? null
         : ref.watch(teamUserNameProvider(d.byId!)).valueOrNull;
@@ -362,18 +545,37 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
           if (by != null)
             OmniGroupRow(title: 'Người lập', value: by, chevron: false),
           OmniGroupRow(
+            key: const ValueKey('kho-adjust-date'),
             title: 'Ngày phiếu',
             value: InventoryFormat.dmy(d.date),
-            chevron: false,
+            chevron: canEdit,
+            onTap: edit(_editDate),
           ),
-          if (d.amount > 0)
+          if (dot4 && d.liquidated && ((d.buyer ?? '') != '' || canEdit))
             OmniGroupRow(
+              key: const ValueKey('kho-adjust-buyer'),
+              title: 'Người mua',
+              value: d.buyer ?? 'Thêm',
+              chevron: canEdit,
+              onTap: edit(_editBuyer),
+            ),
+          if (d.amount > 0 || (canEdit && d.liquidated))
+            OmniGroupRow(
+              key: const ValueKey('kho-adjust-amount'),
               title: 'Thu về',
               value: KhoUi.vnd(d.amount),
-              chevron: false,
+              chevron: canEdit && d.liquidated,
+              onTap: d.liquidated ? edit(_editAmount) : null,
             ),
-          if ((d.note ?? '').trim() != '')
-            OmniGroupRow(title: 'Ghi chú', subtitle: d.note, chevron: false),
+          if ((d.note ?? '').trim() != '' || canEdit)
+            OmniGroupRow(
+              key: const ValueKey('kho-adjust-note'),
+              title: 'Ghi chú',
+              subtitle: (d.note ?? '').trim() == '' ? null : d.note,
+              value: (d.note ?? '').trim() == '' ? 'Thêm' : null,
+              chevron: canEdit,
+              onTap: edit(_editNote),
+            ),
           if (d.status == KhoAdjustStatus.rejected)
             OmniGroupRow(
               key: const ValueKey('kho-adjust-reject-row'),
@@ -385,6 +587,29 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
             ),
         ],
       ),
+      if (dot4 && (d.files.isNotEmpty || canFiles))
+        OmniGroupSection(
+          key: const ValueKey('kho-adjust-files'),
+          title: 'Tệp đính kèm · ${d.files.length}',
+          trailingTitle: canFiles
+              ? KhoGroupAction(
+                  key: const ValueKey('kho-adjust-file-add'),
+                  label: 'Thêm',
+                  onPressed: _busy || d.files.length >= 20
+                      ? null
+                      : () => _addFile(d),
+                )
+              : null,
+          children: [
+            for (final f in d.files)
+              KhoFileRow(
+                key: ValueKey('kho-adjust-file-${f.id}'),
+                file: f,
+                onTap: () => _fileTap(d, f, canFiles),
+              ),
+            if (d.files.isEmpty) const InvMutedRow('Chưa có tệp'),
+          ],
+        ),
       if (d.pending)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: OmniSpacing.lg),

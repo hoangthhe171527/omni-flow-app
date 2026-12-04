@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
+import 'kho_files.dart';
 
 /// Lô hàng của Kho mới trên app (rà soát Kho/NK/Bán hàng 01/12/2026, câu 25 —
 /// artifact `nhap-khau.html` › App): đọc `GET /kho/lots`, `/kho/lots/{id}`
@@ -302,6 +303,7 @@ class KhoLot {
     this.news = const [],
     this.costs,
     this.totals = const KhoLotTotals(),
+    this.files = const [],
   });
 
   factory KhoLot.fromJson(Map<String, dynamic> j) {
@@ -338,6 +340,7 @@ class KhoLot {
           ? j.mapList('costs').map(KhoLotCost.fromJson).toList()
           : null,
       totals: KhoLotTotals.fromJson(j.child('totals')),
+      files: khoFilesOf(j['files']),
     );
   }
 
@@ -378,6 +381,9 @@ class KhoLot {
 
   /// null = thiếu `kho.cost` (API bỏ khoản chi).
   final List<KhoLotCost>? costs;
+
+  /// Chứng từ của lô có loại (Nhập khẩu Đợt 4, NK-14 — `files[]`).
+  final List<KhoFile> files;
   final KhoLotTotals totals;
 
   /// Chặng: API trả `stage`; bản cũ chưa có thì suy từ trạng thái (web
@@ -456,6 +462,9 @@ class KhoOutRow {
     this.price,
     this.cost,
     this.returned = false,
+    this.lotId,
+    this.lotCode,
+    this.kindId,
   });
 
   final String key;
@@ -470,6 +479,11 @@ class KhoOutRow {
 
   /// Khách đã trả lại (phiếu TH còn hiệu lực) — không tính lãi.
   final bool returned;
+
+  /// Lô + loại của dòng (Kho Đợt 4, KH-31; phiếu XK cũ không có).
+  final String? lotId;
+  final String? lotCode;
+  final String? kindId;
 
   /// Mỗi dòng cây + dòng hàng mới của một phiếu XK (`with_returned=1`).
   static List<KhoOutRow> ofDoc(Map<String, dynamic> d) {
@@ -488,6 +502,9 @@ class KhoOutRow {
           price: l.dbl('price'),
           cost: l.dbl('cost'),
           returned: l.flag('returned'),
+          lotId: l.str('lot_id'),
+          lotCode: l.str('lot_code'),
+          kindId: l.str('kind_id'),
         ),
       for (final (i, l) in d.mapList('qty_lines').indexed)
         KhoOutRow(
@@ -501,6 +518,7 @@ class KhoOutRow {
               ? null
               : l.dbl('price')! * l.intOr('qty'),
           cost: l.dbl('cost') == null ? null : l.dbl('cost')! * l.intOr('qty'),
+          kindId: l.str('kind_id'),
         ),
     ];
   }
