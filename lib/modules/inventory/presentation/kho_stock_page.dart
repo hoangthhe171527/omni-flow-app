@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../design/components/components.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_moi_providers.dart';
+import '../domain/kho_lot_models.dart' show KhoSupplier;
 import '../domain/kho_moi_adapters.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
@@ -42,9 +43,17 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   });
 
   /// Sheet Lọc dùng chung (viên chọn trong sheet, duyệt 04/12/2026 artifact
-  /// app-0412 › Sheet Lọc): Loại + Tân trang. Áp khi bấm nút đáy.
+  /// app-0412 › Sheet Lọc): Loại + Nhà cung cấp (Đợt 4, chỉ cây) + Tân
+  /// trang. Áp khi bấm nút đáy.
   Future<void> _openFilters(KhoMeta meta) async {
     final f = ref.read(khoStockFilterProvider);
+    final units = _tab != KhoStockTab.items;
+    final suppliers = units && ref.read(khoDot4Provider)
+        ? await ref
+              .read(khoSuppliersProvider.future)
+              .catchError((Object _) => const <KhoSupplier>[])
+        : const <KhoSupplier>[];
+    if (!mounted) return;
     final sel = await showOmniFilterSheet(
       context: context,
       groups: [
@@ -57,6 +66,16 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
                 OmniFilterOption(k.id, k.name),
           ],
         ),
+        if (suppliers.isNotEmpty)
+          OmniFilterGroup(
+            id: 'supplier',
+            title: 'Nhà cung cấp',
+            options: [
+              for (final s in suppliers)
+                if (!s.off || s.id == f.supplierId)
+                  OmniFilterOption(s.id, s.name.isEmpty ? s.code : s.name),
+            ],
+          ),
         if (_tab != KhoStockTab.items)
           OmniFilterGroup(
             id: 'work',
@@ -69,35 +88,61 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
       initial: {
         if (f.kindId case final k?) 'kind': {k},
         if (f.work case final w?) 'work': {w.name},
+        if (f.supplierId case final s?) 'supplier': {s},
       },
     );
     if (sel == null || !mounted) return;
     final kind = sel['kind']?.firstOrNull;
     final work = sel['work']?.firstOrNull;
+    final supplier = sel['supplier']?.firstOrNull;
     _filter.update(
       (f) => (
         q: f.q,
         kindId: kind,
         work: work == null ? null : KhoWork.values.byName(work),
+        // Nhóm NCC chỉ có ở phân đoạn cây: mở sheet ở Hàng mới giữ NCC cũ.
+        supplierId: units ? supplier : f.supplierId,
       ),
     );
   }
 
+  /// Tên NCC cho viên "NCC: …" (danh sách NCC đã có trong bộ nhớ).
+  String _supplierName(String id) {
+    final s = ref
+        .watch(khoSuppliersProvider)
+        .valueOrNull
+        ?.where((s) => s.id == id)
+        .firstOrNull;
+    if (s == null) return 'đã chọn';
+    return s.name.isEmpty ? s.code : s.name;
+  }
+
   /// Giá trị đang lọc → viên mực có ✕ (hàng dưới hàng viên).
   List<OmniActiveFilter> _active(KhoStockFilter f, KhoMeta meta) => [
+    if (f.supplierId case final s?)
+      (
+        label: 'NCC: ${_supplierName(s)}',
+        key: const ValueKey('kho-active-supplier'),
+        onRemove: () => _filter.update(
+          (f) => (q: f.q, kindId: f.kindId, work: f.work, supplierId: null),
+        ),
+      ),
     if (f.kindId case final k?)
       (
         label: meta.kindName(k) ?? 'Loại',
         key: const ValueKey('kho-active-kind'),
-        onRemove: () =>
-            _filter.update((f) => (q: f.q, kindId: null, work: f.work)),
+        onRemove: () => _filter.update(
+          (f) => (q: f.q, kindId: null, work: f.work, supplierId: f.supplierId),
+        ),
       ),
     if (f.work case final w?)
       (
         label: w.label,
         key: const ValueKey('kho-active-work'),
-        onRemove: () =>
-            _filter.update((f) => (q: f.q, kindId: f.kindId, work: null)),
+        onRemove: () => _filter.update(
+          (f) =>
+              (q: f.q, kindId: f.kindId, work: null, supplierId: f.supplierId),
+        ),
       ),
   ];
 
@@ -139,7 +184,10 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     // Bán / Đặt trước qua đơn: `orders.write` + `inventory.reserve` (API
     // `POST /orders/from-units`), như tấm bán của Kho cũ.
     final canSell = ref.watch(inventoryPermsProvider).sell;
-    final filters = (f.kindId != null ? 1 : 0) + (f.work != null ? 1 : 0);
+    final filters =
+        (f.kindId != null ? 1 : 0) +
+        (f.work != null ? 1 : 0) +
+        (f.supplierId != null ? 1 : 0);
 
     final pending = ref.watch(khoAdjustPendingCountProvider);
     final slivers = <Widget>[
@@ -230,8 +278,14 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
               ? 'Tìm mã, model'
               : 'Tìm serial, model',
           initialValue: f.q,
-          onChanged: (v) =>
-              _filter.update((f) => (q: v, kindId: f.kindId, work: f.work)),
+          onChanged: (v) => _filter.update(
+            (f) => (
+              q: v,
+              kindId: f.kindId,
+              work: f.work,
+              supplierId: f.supplierId,
+            ),
+          ),
         ),
       ),
       body: OmniDockLayer(
@@ -392,8 +446,9 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           SliverToBoxAdapter(
             child: OmniEmptyState.filtered(
               title: 'Không có cây khớp',
-              onAction: () =>
-                  _filter.update((_) => (q: f.q, kindId: null, work: null)),
+              onAction: () => _filter.update(
+                (_) => (q: f.q, kindId: null, work: null, supplierId: null),
+              ),
             ),
           ),
         ];
@@ -516,8 +571,9 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           child: filters > 0 || f.q.trim().isNotEmpty
               ? OmniEmptyState.filtered(
                   title: 'Không có mã khớp',
-                  onAction: () =>
-                      _filter.update((_) => (q: f.q, kindId: null, work: null)),
+                  onAction: () => _filter.update(
+                    (_) => (q: f.q, kindId: null, work: null, supplierId: null),
+                  ),
                 )
               : const OmniEmptyState(
                   compact: true,

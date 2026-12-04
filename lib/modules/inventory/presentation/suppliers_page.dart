@@ -14,6 +14,7 @@ import '../domain/kho_lot_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
+import 'widgets/supplier_edit_sheet.dart';
 
 /// Nhà cung cấp (Kho mới, `/kho/suppliers`): danh sách mã · tên · loại, nút +
 /// thêm nhanh (quyền `kho.write`). Sổ cũ `/inventory/suppliers` đã gỡ ngày
@@ -158,7 +159,8 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
 }
 
 /// Hồ sơ một nhà cung cấp (Kho mới): hồ sơ, tài khoản (chạm để chép số), lô
-/// của NCC (chạm để mở lô). Sửa hồ sơ làm trên web.
+/// của NCC (chạm để mở lô). Nút "Sửa" (quyền `kho.write`) mở sheet sửa bản
+/// gọn (duyệt 04/12/2026); điều khoản nhập khẩu sửa trên web.
 class SupplierDetailPage extends ConsumerWidget {
   const SupplierDetailPage({super.key, required this.supplierId});
 
@@ -174,11 +176,31 @@ class SupplierDetailPage extends ConsumerWidget {
     final read = ref.watch(khoMoiPermsProvider).read;
     final async = ref.watch(khoSupplierProvider(supplierId));
     final s = async.valueOrNull;
+    final canWrite = ref.watch(khoCanWriteProvider);
     final bottom = ShellBarInset.coveredBottom(context) + 24;
     return Scaffold(
       appBar: OmniAppBar(
-        title: s == null ? 'Nhà cung cấp' : (s.code.isEmpty ? s.name : s.code),
+        // Tên trên, mã dưới (artifact app-0412 › Sửa NCC).
+        title: s == null
+            ? 'Nhà cung cấp'
+            : (s.name.trim().isEmpty ? s.code : s.name),
+        subtitle: s != null && s.name.trim().isNotEmpty && s.code.isNotEmpty
+            ? s.code
+            : null,
         showAccount: false,
+        actions: [
+          if (s != null && read && canWrite)
+            TextButton(
+              key: const ValueKey('inv-sup-edit'),
+              onPressed: () async {
+                if (await showSupplierEditSheet(context, s) &&
+                    context.mounted) {
+                  InvUi.toast(context, 'Đã lưu ${s.name}.');
+                }
+              },
+              child: const Text('Sửa'),
+            ),
+        ],
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.go(InventoryRoutes.khoSuppliersPath),
       ),

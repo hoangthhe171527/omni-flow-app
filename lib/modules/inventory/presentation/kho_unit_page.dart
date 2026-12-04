@@ -19,6 +19,7 @@ import '../domain/kho_report_models.dart';
 import '../routes.dart';
 import 'kho_unit_edit_page.dart';
 import 'widgets/inventory_ui.dart';
+import 'widgets/kho_liquidate_sheet.dart';
 import 'widgets/kho_moi_ui.dart';
 import 'widgets/kho_note_sheet.dart';
 import 'widgets/money_keypad_sheet.dart';
@@ -576,6 +577,30 @@ class _UnitMore {
     }
   }
 
+  Future<void> _liquidate() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final status = await showKhoLiquidateSheet(
+        context,
+        unit: u,
+        propose: meta.adjustNeedsApproval,
+      );
+      if (status == null) return;
+      bumpInventory(ref);
+      if (context.mounted) {
+        InvUi.toast(
+          context,
+          status == 'pending'
+              ? 'Đã gửi đề xuất thanh lý ${u.name} · chờ duyệt.'
+              : 'Đã thanh lý ${u.name}.',
+        );
+      }
+    } finally {
+      _busy = false;
+    }
+  }
+
   Future<void> _adjust() async {
     final r = await showInvOptions<String>(
       context: context,
@@ -585,6 +610,12 @@ class _UnitMore {
     final reason = r?.value;
     if (reason == null || !context.mounted) return;
     final label = _reasons.firstWhere((x) => x.$1 == reason).$2;
+    // Đợt 4 (KH-33, duyệt 04/12/2026 artifact app-0412 › Thanh lý): thanh lý
+    // là một sheet đủ tiền, tài khoản, ngày phiếu, người mua, tệp.
+    if (reason == 'liquidated' && ref.read(khoDot4Provider)) {
+      await _liquidate();
+      return;
+    }
     int? amount;
     MoneyAccount? account;
     if (reason == 'liquidated') {
