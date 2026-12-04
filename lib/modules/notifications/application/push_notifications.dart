@@ -141,7 +141,7 @@ bool shouldShowLocalForegroundNotification({
 enum PushTarget {
   conversation,
   task,
-  // Nhắn tin nội bộ (docs/chat-noi-bo CN-4): [PushIntent.id] là phòng,
+  // Nhắn tin nội bộ (omni-flow-docs/api/chat-noi-bo CN-4): [PushIntent.id] là phòng,
   // [PushIntent.messageId] là tin được nhắc (cuộn tới).
   chatRoom,
   // Nhân sự (nhan-su-kpi/00 §9). [PushIntent.id] là ngày (`hrDay`), mã đơn

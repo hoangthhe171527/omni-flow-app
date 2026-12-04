@@ -9,7 +9,7 @@ import 'package:omni_app/modules/chat/domain/chat_models.dart';
 
 import 'chat_fakes.dart';
 
-/// Luật đồng bộ của Nhắn tin (docs/chat-noi-bo/01-api §4–§5): không bao giờ
+/// Luật đồng bộ của Nhắn tin (omni-flow-docs/api/chat-noi-bo/01-api §4–§5): không bao giờ
 /// hai bong bóng, bù hụt theo seq, gửi lại giữ `client_message_id`, không tự
 /// gửi lại, người bị bớt mất phòng.
 void main() {

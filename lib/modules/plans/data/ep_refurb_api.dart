@@ -4,7 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_path.dart';
 import '../domain/ep_refurb.dart';
 
-/// Tân trang đàn điện — lời gọi API (omni-flow-api `docs/TNP_TAN_TRANG_DAN_DIEN.md` §3).
+/// Tân trang đàn điện — lời gọi API (omni-flow-api `omni-flow-docs/api/TNP_TAN_TRANG_DAN_DIEN.md` §3).
 class EpRefurbApi {
   EpRefurbApi(this._client);
 

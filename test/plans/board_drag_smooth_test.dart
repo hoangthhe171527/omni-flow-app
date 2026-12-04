@@ -28,7 +28,7 @@ import 'package:omni_app/security/session/session_controller.dart';
 
 import '../support/fixed_background.dart';
 
-/// Hồi quy độ mượt khi kéo thẻ trên bảng (`docs/superpowers/specs/keo-tha-muot`):
+/// Hồi quy độ mượt khi kéo thẻ trên bảng (`omni-flow-docs/app/superpowers/specs/keo-tha-muot`):
 /// vùng dựng lại mỗi lần đổi chỗ chèn, vùng đệm chống lật, khe trượt, bản nổi.
 void main() {
   const planId = 'p1';

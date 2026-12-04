@@ -9,7 +9,7 @@ final chatApiProvider = Provider<ChatApi>((ref) {
   return ChatApi(ref.watch(apiClientProvider));
 });
 
-/// Client của **Nhắn tin** (`/api/v1/chat/*`, docs/chat-noi-bo/01-api.md §4).
+/// Client của **Nhắn tin** (`/api/v1/chat/*`, omni-flow-docs/api/chat-noi-bo/01-api.md §4).
 /// Đường dẫn tương đối với `/api/v1`; tên khoá đúng hợp đồng.
 class ChatApi {
   ChatApi(this._api);

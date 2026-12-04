@@ -1,4 +1,4 @@
-/// Tên và đường dẫn màn KPI dùng chung (docs/kpi-chung K6). File hằng số,
+/// Tên và đường dẫn màn KPI dùng chung (omni-flow-docs/api/kpi-chung K6). File hằng số,
 /// không import gì (`module_cycle_test`). Tên route được chép chuỗi ở
 /// `tab_icons.dart`.
 abstract final class KpiRoutes {

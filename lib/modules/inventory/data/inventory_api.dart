@@ -10,7 +10,7 @@ final inventoryApiProvider = Provider<InventoryApi>((ref) {
   return InventoryApi(ref.watch(apiClientProvider));
 });
 
-/// Số của lệnh gỡ một cây khỏi đơn (docs/kho-moi/03): bản xem trước
+/// Số của lệnh gỡ một cây khỏi đơn (omni-flow-docs/api/kho-moi/03): bản xem trước
 /// `GET /orders/{id}/units/{unitId}/removal` hoặc `meta` của lệnh gỡ.
 /// [blocked] = câu chặn của server (cùng câu 422), null = gỡ được.
 typedef OrderUnitRemoval = ({

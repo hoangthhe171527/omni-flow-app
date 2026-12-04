@@ -6,7 +6,7 @@ import '../../application/inventory_providers.dart';
 import '../../application/order_unit_removal.dart';
 import 'inventory_ui.dart';
 
-/// "Gỡ khỏi đơn" một cây (docs/kho-moi/03, artifact NXD3L7 đã duyệt thay
+/// "Gỡ khỏi đơn" một cây (omni-flow-docs/api/kho-moi/03, artifact NXD3L7 đã duyệt thay
 /// 30/11/2026). Dùng ở Chi tiết đơn (vuốt dòng cây) và sheet Chi tiết cây.
 ///
 /// Đọc bản xem trước của server trước khi hỏi: bị chặn (thu vượt, cây đã

@@ -87,7 +87,7 @@ const _hrSelf = <String>[
   'hr.attendance.self',
   'hr.payslips.self',
   'kpi.team.self',
-  // KPI dùng chung (docs/kpi-chung K6): KPI của tôi.
+  // KPI dùng chung (omni-flow-docs/api/kpi-chung K6): KPI của tôi.
   'kpi.self',
 ];
 

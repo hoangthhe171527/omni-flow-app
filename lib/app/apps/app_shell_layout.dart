@@ -11,7 +11,7 @@ import '../../core/module/nav_destination.dart';
 import '../../security/session/session_controller.dart';
 import 'app_manifest.dart';
 
-/// Khung ứng dụng của app điện thoại (omni-flow `docs/KE_HOACH_TACH_UNG_DUNG.md`
+/// Khung ứng dụng của app điện thoại (omni-flow `omni-flow-docs/web/KE_HOACH_TACH_UNG_DUNG.md`
 /// §4, quyết định 2026-11-11): chia các mục người dùng thấy được vào ứng dụng
 /// theo bản khai báo của API. Cùng luật với web `src/config/app-shell.ts`.
 
@@ -105,7 +105,7 @@ const appItemSpecs = <String, AppItemSpec>{
   'dashboard': AppItemSpec('dashboard.home'),
   'sales_actions': AppItemSpec('tasks.list'),
   'notifications': AppItemSpec('notifications.centre'),
-  // Nhắn tin nội bộ (docs/chat-noi-bo CN-3): API khai `chat` trong `home`.
+  // Nhắn tin nội bộ (omni-flow-docs/api/chat-noi-bo CN-3): API khai `chat` trong `home`.
   'chat': AppItemSpec('chat.list', capabilities: ['chat']),
   // Bán hàng
   'inbox': AppItemSpec('inbox.list'),

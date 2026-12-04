@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'inventory_providers.dart';
 
-/// Gỡ một cây khỏi đơn còn sống (docs/kho-moi/03): xem trước rồi gỡ. Màn chỉ
+/// Gỡ một cây khỏi đơn còn sống (omni-flow-docs/api/kho-moi/03): xem trước rồi gỡ. Màn chỉ
 /// đi qua đây, không gọi thẳng API (chốt `core_layer_test`).
 final orderUnitRemovalProvider = Provider<OrderUnitRemovalService>(
   (ref) => OrderUnitRemovalService(ref.watch(inventoryApiProvider)),

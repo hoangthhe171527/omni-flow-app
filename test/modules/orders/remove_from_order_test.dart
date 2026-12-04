@@ -15,7 +15,7 @@ import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
-/// Gỡ một cây khỏi đơn (docs/kho-moi/03, artifact NXD3L7): vuốt dòng cây →
+/// Gỡ một cây khỏi đơn (omni-flow-docs/api/kho-moi/03, artifact NXD3L7): vuốt dòng cây →
 /// "Gỡ" → hộp xác nhận nêu giá trừ, giá trị mới, cảnh báo cọc → DELETE đúng
 /// cây. Bị chặn → câu của server, không hỏi, không gọi lệnh gỡ.
 class _RemovalApi extends InventoryApi {

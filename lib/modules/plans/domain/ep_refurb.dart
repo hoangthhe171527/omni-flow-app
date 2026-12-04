@@ -1,4 +1,4 @@
-/// Tân trang đàn điện (API `docs/TNP_TAN_TRANG_DAN_DIEN.md`) — kiểu dữ liệu và hàm thuần
+/// Tân trang đàn điện (API `omni-flow-docs/api/TNP_TAN_TRANG_DAN_DIEN.md`) — kiểu dữ liệu và hàm thuần
 /// cho màn "Đàn điện" của app. Cùng luật với web (`omni-flow/src/modules/tasks/domain/ep-refurb.ts`).
 library;
 

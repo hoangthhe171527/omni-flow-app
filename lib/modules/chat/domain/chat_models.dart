@@ -2,7 +2,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import 'chat_call.dart';
 
-/// Khoá kỹ thuật của **Nhắn tin** (chat nội bộ, docs/chat-noi-bo/01-api.md).
+/// Khoá kỹ thuật của **Nhắn tin** (chat nội bộ, omni-flow-docs/api/chat-noi-bo/01-api.md).
 abstract final class ChatPermissions {
   /// Cờ công ty (mặc định tắt) — `Session.featureEnabled`.
   static const feature = 'chat';

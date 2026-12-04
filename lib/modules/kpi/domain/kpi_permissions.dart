@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../security/session/session.dart';
 
 /// Quyền KPI dùng chung (omni-flow-api `modules/Kpi/Interfaces/routes.php`,
-/// docs/kpi-chung/00 §2 "Quyền"): `kpi.self` xem của mình, `kpi.read` xem đội /
+/// omni-flow-docs/api/kpi-chung/00 §2 "Quyền"): `kpi.self` xem của mình, `kpi.read` xem đội /
 /// người mình quản lý, `kpi.read.all`, `kpi.manage` ghi thưởng / phạt,
 /// `kpi.close` chốt.
 abstract final class KpiPermissions {
