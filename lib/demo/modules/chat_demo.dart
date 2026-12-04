@@ -6,7 +6,7 @@ import '../../modules/chat/domain/chat_call.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
 
-/// Máy chủ demo của **Nhắn tin** (`/chat/*`, docs/chat-noi-bo/01-api.md):
+/// Máy chủ demo của **Nhắn tin** (`/chat/*`, omni-flow-docs/api/chat-noi-bo/01-api.md):
 /// dữ liệu khớp artifact CN-0 (YK8z) — "Xưởng lên dây" ghim + nhắc bạn, Lan
 /// ghim, Hùng chưa đọc, "Giao hàng Thủ Đức" tắt tiếng, nhóm đã rời… Có trạng
 /// thái trong RAM: gửi, đọc, ghim, tắt tiếng, cảm xúc, sửa, thu hồi đều đổi dữ

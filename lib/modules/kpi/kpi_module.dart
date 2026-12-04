@@ -10,7 +10,7 @@ import 'presentation/kpi_my_page.dart';
 import 'presentation/kpi_team_page.dart';
 import 'routes.dart';
 
-/// **KPI dùng chung** trên app (docs/kpi-chung/00 §4, K6): KPI của tôi, bằng
+/// **KPI dùng chung** trên app (omni-flow-docs/api/kpi-chung/00 §4, K6): KPI của tôi, bằng
 /// chứng từng mục tiêu, trưởng đội xem đội + ghi thưởng / phạt.
 ///
 /// Một mục "KPI" — bản khai báo ứng dụng của API chưa xếp chỗ nên nó vào Bàn

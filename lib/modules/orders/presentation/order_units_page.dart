@@ -135,7 +135,7 @@ class OrderUnitsPage extends ConsumerWidget {
     final router = GoRouter.maybeOf(context);
     // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ thì không.
     final canPay = canWrite && !d.cancelled;
-    // Gỡ một cây khỏi đơn (docs/kho-moi/03): ghi đơn + giữ hàng, đơn còn mở
+    // Gỡ một cây khỏi đơn (omni-flow-docs/api/kho-moi/03): ghi đơn + giữ hàng, đơn còn mở
     // (chưa giao, chưa huỷ — `OrderLifecycle::isOpen`); server chặn tiếp (thu
     // vượt…) bằng câu của nó.
     final canRemove =

@@ -49,7 +49,7 @@ abstract final class HrPermissions {
 abstract final class HrFlags {
   static const kpiTeam = 'kpi_team_v2';
 
-  /// KPI dùng chung (thay `kpi_team_v2`, docs/kpi-chung/00 §2).
+  /// KPI dùng chung (thay `kpi_team_v2`, omni-flow-docs/api/kpi-chung/00 §2).
   static const kpiCore = 'kpi';
   static const attendance = 'hr_attendance';
   static const payroll = 'hr_payroll';

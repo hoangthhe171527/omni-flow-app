@@ -55,7 +55,7 @@ const tabIcons = <String, IconData>{
   'hr.kpi': OmniFillIcons.trophy,
   'hr.workshop': OmniFillIcons.factory,
   'hr.approvals': OmniFillIcons.stamp,
-  // KPI dùng chung (docs/kpi-chung K6)
+  // KPI dùng chung (omni-flow-docs/api/kpi-chung K6)
   'kpi.my': OmniFillIcons.target,
 };
 
@@ -104,7 +104,7 @@ const tabIconsLine = <String, IconData>{
   'hr.kpi': OmniLineIcons.trophy,
   'hr.workshop': OmniLineIcons.factory,
   'hr.approvals': OmniLineIcons.stamp,
-  // KPI dùng chung (docs/kpi-chung K6)
+  // KPI dùng chung (omni-flow-docs/api/kpi-chung K6)
   'kpi.my': OmniLineIcons.target,
 };
 

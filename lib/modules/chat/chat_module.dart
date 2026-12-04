@@ -13,7 +13,7 @@ import 'presentation/chat_media_page.dart';
 import 'presentation/chat_room_page.dart';
 import 'routes.dart';
 
-/// **Nhắn tin** — chat nội bộ 1-1 và nhóm (docs/chat-noi-bo CN-3). Tab của
+/// **Nhắn tin** — chat nội bộ 1-1 và nhóm (omni-flow-docs/api/chat-noi-bo CN-3). Tab của
 /// Bàn làm việc (`appItemSpecs['chat']`); cuộc trò chuyện đẩy lên navigator
 /// gốc (che thanh tab, như Hộp thư).
 ///

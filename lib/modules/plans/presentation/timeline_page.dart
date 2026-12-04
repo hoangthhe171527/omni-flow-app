@@ -304,7 +304,7 @@ class _Kpi extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // KPI dùng chung (docs/kpi-chung K6): cờ `kpi` + API `kpi.core` + có chỉ
+    // KPI dùng chung (omni-flow-docs/api/kpi-chung K6): cờ `kpi` + API `kpi.core` + có chỉ
     // tiêu tháng này → thẻ mới (vòng % + thưởng tạm tính), thay hai thẻ cũ.
     if (KpiHomeCard.visible(ref)) return const KpiHomeCard();
     // KPI đội (nhan-su-kpi/02 §6): người xem thuộc một đội có KPI đội thì
