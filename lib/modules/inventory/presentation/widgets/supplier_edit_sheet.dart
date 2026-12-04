@@ -201,6 +201,7 @@ class _SupplierEditSheetState extends ConsumerState<SupplierEditSheet> {
     TextEditingController c, {
     TextInputType? keyboard,
     bool last = false,
+    String? hint,
   }) => OmniGroupField(
     key: ValueKey('sup-edit-$key'),
     label: label,
@@ -217,7 +218,7 @@ class _SupplierEditSheetState extends ConsumerState<SupplierEditSheet> {
         }
       },
       style: OmniType.body,
-      decoration: omniBareDecoration(),
+      decoration: omniBareDecoration(InputDecoration(hintText: hint)),
     ),
   );
 
@@ -247,23 +248,25 @@ class _SupplierEditSheetState extends ConsumerState<SupplierEditSheet> {
               'Email',
               _email,
               keyboard: TextInputType.emailAddress,
+              hint: 'ten@congty.com',
             ),
             _field(
               'address',
               'Địa chỉ',
               _address,
               keyboard: TextInputType.streetAddress,
+              hint: 'Số nhà, đường, thành phố',
             ),
           ],
         ),
-        Row(
+        // Loại và Tiền tệ mỗi bộ một hàng, có nhãn; bộ chọn cao 44.
+        OmniGroupSection(
+          dividerIndent: 14,
           children: [
-            // Nhãn Loại dài hơn Tiền tệ: chia 3/2 để không cắt chữ.
-            Expanded(
-              flex: 3,
+            OmniGroupField(
+              label: 'Loại',
               child: OmniSegmented(
                 key: const ValueKey('sup-edit-type'),
-                compact: true,
                 labels: const ['Nhập khẩu', 'Trong nước'],
                 index: _type == 'domestic' ? 1 : 0,
                 onChanged: _saving
@@ -273,12 +276,10 @@ class _SupplierEditSheetState extends ConsumerState<SupplierEditSheet> {
                       ),
               ),
             ),
-            const SizedBox(width: OmniSpacing.sm),
-            Expanded(
-              flex: 2,
+            OmniGroupField(
+              label: 'Tiền tệ',
               child: OmniSegmented(
                 key: const ValueKey('sup-edit-currency'),
-                compact: true,
                 labels: const ['JPY', 'VND'],
                 index: _currency == 'VND' ? 1 : 0,
                 onChanged: _saving

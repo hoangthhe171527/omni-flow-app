@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
+import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_adjust_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_lot_page.dart';
@@ -383,6 +384,13 @@ void main() {
         findsNothing,
       );
       expect(server.writes, isEmpty);
+      // Không sửa được: không mũi tên ở dòng nào.
+      for (final k in ['date', 'buyer', 'amount']) {
+        final row = t.widget<OmniGroupRow>(
+          find.byKey(ValueKey('kho-adjust-$k')),
+        );
+        expect(row.chevron, isFalse, reason: k);
+      }
     });
 
     testWidgets('thiếu kho.dot4: không người mua, không nhóm tệp', (t) async {

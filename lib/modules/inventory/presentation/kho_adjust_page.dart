@@ -458,9 +458,8 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
     return Scaffold(
       appBar: OmniAppBar(
         title: d?.code ?? 'Phiếu điều chỉnh',
-        subtitle: d == null
-            ? null
-            : '${d.status.label} · ${InventoryFormat.dmy(d.date)}',
+        // Ngày đã có ở dòng Ngày phiếu: phụ đề chỉ còn trạng thái.
+        subtitle: d?.status.label,
         showAccount: false,
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoAdjust),
