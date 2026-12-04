@@ -92,6 +92,7 @@ class InventoryUnit {
     this.deposit,
     this.orderId,
     this.receivedAt,
+    this.retailOnly = false,
   });
 
   final String id;
@@ -119,6 +120,10 @@ class InventoryUnit {
   final double? deposit;
   final String? orderId;
   final String? receivedAt;
+
+  /// Cây "Dành bán lẻ" (`retail_only`, Kho Đợt 3a KH-11): khách đại lý không
+  /// mua được — tấm Bán khoá ngay khi chọn khách đại lý (như web).
+  final bool retailOnly;
 
   /// Giá của cây theo bậc (như web `unitTierPrice`): sỉ, lẻ; bậc 3 không có
   /// giá riêng cho cây → null.

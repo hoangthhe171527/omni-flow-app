@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
@@ -42,11 +43,12 @@ void main() {
     required List<InventoryUnit> units,
     InventoryPerms perms = all,
     List<OpenOrder> open = const [],
+    List<InventoryCustomer> customers = const [long],
   }) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final api = FakeInventoryApi(customers: [long], openOrders: open);
+    final api = FakeInventoryApi(customers: [...customers], openOrders: open);
     await t.pumpWidget(
       ProviderScope(
         overrides: [
@@ -96,6 +98,67 @@ void main() {
     expect(find.text('Đặt trước'), findsNothing);
     expect(find.byKey(const ValueKey('inv-sell-release')), findsNothing);
     expect(find.byKey(const ValueKey('inv-sell-retail')), findsNothing);
+  });
+
+  group('KH-11: khách đại lý không mua cây Dành bán lẻ', () {
+    const retail = InventoryUnit(
+      id: 's2',
+      lotId: 'l61',
+      maker: 'KAWAI',
+      model: 'K300',
+      serial: '9911',
+      listPrice: 52000000,
+      wholesalePrice: 47000000,
+      place: UnitPlace.inStock,
+      retailOnly: true,
+    );
+    const dealer = InventoryCustomer(
+      id: 'c2',
+      name: 'Đại lý Minh Châu',
+      phone: '0911 000 111',
+      priceTier: 'dealer',
+    );
+
+    testWidgets('chọn khách đại lý: cây Dành bán lẻ bị khoá, không lưu được', (
+      t,
+    ) async {
+      final api = await pump(
+        t,
+        units: [inStock, retail],
+        customers: const [long, dealer],
+      );
+      // Chưa chọn khách: chỉ ghi chú, chưa khoá.
+      expect(find.text('9911 · Dành bán lẻ'), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('inv-cust-c2')));
+      await t.pumpAndSettle();
+      expect(
+        find.text('9911 · Dành bán lẻ, khách đại lý không mua được'),
+        findsOneWidget,
+      );
+      expect(saveButton(t).onPressed, isNull);
+      // Không mở được bàn phím giá của cây bị khoá.
+      final row = t.widget<OmniGroupRow>(
+        find.byKey(const ValueKey('inv-sell-price-s2')),
+      );
+      expect(row.onTap, isNull);
+      expect(row.destructive, isTrue);
+      expect(api.sells, isEmpty);
+
+      // Đổi sang khách lẻ: mở khoá.
+      await t.tap(find.text('Đổi'));
+      await t.pumpAndSettle();
+      await pickLong(t);
+      expect(find.text('9911 · Dành bán lẻ'), findsOneWidget);
+      expect(saveButton(t).onPressed, isNotNull);
+    });
+
+    testWidgets('khách đại lý, không có cây Dành bán lẻ: lưu được', (t) async {
+      await pump(t, units: [inStock], customers: const [dealer]);
+      await t.tap(find.byKey(const ValueKey('inv-cust-c2')));
+      await t.pumpAndSettle();
+      expect(saveButton(t).onPressed, isNotNull);
+    });
   });
 
   testWidgets('khách có đơn đang mở: Thêm vào đơn gửi order_id', (t) async {

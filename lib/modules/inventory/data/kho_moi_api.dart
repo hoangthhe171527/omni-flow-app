@@ -223,6 +223,11 @@ class KhoMoiApi {
         (await _api.put('/kho/units/${_e(id)}', body: changes)).object,
       );
 
+  /// Xoá cây (`DELETE /kho/units/{id}`, quyền `kho.adjust`, KH-21): chỉ cây
+  /// nhập lẻ còn bán chưa qua phiếu nào khác; cây đã có sổ chuyển động → 422
+  /// kèm câu của server.
+  Future<void> deleteUnit(String id) => _api.delete('/kho/units/${_e(id)}');
+
   // ---------------- lô hàng (câu 25) ----------------
 
   /// Mọi lô (web `khoApi.lots({})`); màn tự chia theo chặng. [supplierId]:

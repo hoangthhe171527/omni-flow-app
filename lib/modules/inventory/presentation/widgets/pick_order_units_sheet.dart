@@ -113,6 +113,8 @@ class _PickOrderUnitsSheetState extends ConsumerState<_PickOrderUnitsSheet> {
                           if (u.condition case final c?) c.label,
                           ?u.lotCode,
                           if (u.sale == UnitSale.reserved) ?u.customerName,
+                          // Khách đại lý không mua được (tấm Bán khoá).
+                          if (u.retailOnly) 'Dành bán lẻ',
                         ].join(' · ')
                       : u.sale == UnitSale.sold || u.orderId != null
                       ? 'Đã vào đơn'

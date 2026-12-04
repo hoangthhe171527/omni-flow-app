@@ -333,6 +333,7 @@ class KhoLedgerRow {
     this.date = '',
     this.docCode = '',
     this.docType = '',
+    this.docId = '',
     this.qtyIn = 0,
     this.qtyOut = 0,
     this.warehouseId,
@@ -344,6 +345,7 @@ class KhoLedgerRow {
     date: j.strOr('date', ''),
     docCode: j.strOr('doc_code', ''),
     docType: j.strOr('doc_type', ''),
+    docId: j.strOr('doc_id', ''),
     qtyIn: j.intOr('qty_in'),
     qtyOut: j.intOr('qty_out'),
     warehouseId: j.str('warehouse_id'),
@@ -354,6 +356,9 @@ class KhoLedgerRow {
   final String date;
   final String docCode;
   final String docType;
+
+  /// Id chứng từ (`doc_id`): nhiều dòng cùng một phiếu thì cùng id.
+  final String docId;
   final int qtyIn;
   final int qtyOut;
   final String? warehouseId;
@@ -382,6 +387,15 @@ class KhoUnitDetail {
   final KhoUnit unit;
   final List<KhoLedgerRow> ledger;
   final List<KhoUnitTask> tasks;
+
+  /// Xoá được cây (khớp `KhoUnits::delete` của API, như web `canDeleteUnit`):
+  /// còn bán, cả sổ chỉ có một chứng từ và đó là phiếu nhập lẻ (NL). Cây đã
+  /// qua phiếu khác thì lập phiếu điều chỉnh; API vẫn trả 422 nếu lệch.
+  bool get deletable {
+    if (unit.sale != KhoSale.available || ledger.isEmpty) return false;
+    final docs = {for (final r in ledger) r.docId};
+    return docs.length == 1 && ledger.first.docType == 'NL';
+  }
 }
 
 /// Phân đoạn Tồn kho app (artifact `kho.html` › App › Tồn kho).
