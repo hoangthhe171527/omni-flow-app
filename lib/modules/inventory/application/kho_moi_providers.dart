@@ -235,6 +235,13 @@ Future<KhoUnit> updateKhoUnit(
   return u;
 }
 
+/// Xoá cây (`DELETE /kho/units/{id}`) rồi báo Kho đọc lại. Lỗi 422 (cây đã
+/// có sổ chuyển động) ném ra nguyên vẹn.
+Future<void> deleteKhoUnit(WidgetRef ref, String unitId) async {
+  await ref.read(khoMoiApiProvider).deleteUnit(unitId);
+  bumpInventory(ref);
+}
+
 // ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
 
 final khoAgedProvider = FutureProvider.autoDispose<KhoAged>((ref) async {

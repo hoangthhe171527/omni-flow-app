@@ -202,6 +202,17 @@ Future<void> updateOrder(
   if (status != null) ref.read(inventoryRevisionProvider.notifier).state++;
 }
 
+/// Đổi yêu cầu Đàn điện mặc định cả đơn rồi báo chi tiết đơn đọc lại
+/// (`summary.ep` đổi theo).
+Future<void> setOrderEpRequestDefault(
+  WidgetRef ref,
+  String orderId,
+  String? request,
+) async {
+  await ref.read(ordersApiProvider).setEpRequestDefault(orderId, request);
+  bumpOrders(ref);
+}
+
 /// Giao đơn với ngày giao (`PATCH /orders/{id}/status`, KH-17) rồi báo đơn +
 /// Kho đọc lại (cây sang Đã giao, phiếu xuất kho mang ngày giao). Lỗi 422
 /// (`delivered_at`: ngày sau hôm nay / tháng đã khoá sổ) ném ra nguyên vẹn

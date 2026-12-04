@@ -51,7 +51,16 @@ class KhoUnitPage extends ConsumerWidget {
         ref.watch(accessProvider).can(TaskPermissions.manageAllProjects);
     final more = u == null
         ? null
-        : _UnitMore(context, ref, u, meta, canDefect: canDefect);
+        : _UnitMore(
+            context,
+            ref,
+            u,
+            meta,
+            canDefect: canDefect,
+            // Xoá cây (KH-21, như web): quyền điều chỉnh kho + cây nhập lẻ còn
+            // bán chưa qua phiếu nào khác.
+            canDelete: meta.canAdjust && (d?.deletable ?? false),
+          );
 
     final dock = sellable
         ? OmniBottomDock(
@@ -349,6 +358,7 @@ class _UnitMore {
     this.u,
     this.meta, {
     this.canDefect = false,
+    this.canDelete = false,
   });
 
   final BuildContext context;
@@ -385,7 +395,14 @@ class _UnitMore {
   /// "Khách báo lỗi" (cây đàn điện đã giao, quản lý kế hoạch).
   final bool canDefect;
 
-  bool get any => canEdit || canTransfer || canAdjust || canDefect;
+  /// "Xoá cây" (KH-21): xem [KhoUnitDetail.deletable].
+  final bool canDelete;
+
+  /// Cây đang gửi lệnh xoá: chặn bấm hai lần (đối tượng này dựng lại mỗi
+  /// lần vẽ nên giữ ở mức lớp).
+  static final _deleting = <String>{};
+
+  bool get any => canEdit || canTransfer || canAdjust || canDefect || canDelete;
 
   Future<void> open(BuildContext btn) async {
     final box = btn.findRenderObject() as RenderBox?;
@@ -428,6 +445,15 @@ class _UnitMore {
               label: 'Khách báo lỗi',
               onTap: () => Navigator.of(menu).pop('defect'),
             ),
+          if (canDelete)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-unit-delete'),
+              icon: LucideIcons.trash2,
+              label: 'Xoá cây',
+              destructive: true,
+              divider: true,
+              onTap: () => Navigator.of(menu).pop('delete'),
+            ),
         ],
       ),
     );
@@ -443,6 +469,35 @@ class _UnitMore {
         await _adjust();
       case 'defect':
         await _defect();
+      case 'delete':
+        await _delete();
+    }
+  }
+
+  /// Xoá cây (KH-21, web `EditUnitDialog`): hỏi lại, xoá rồi về Tồn kho.
+  /// 422 (cây đã có sổ chuyển động) / 403 hiện câu của server, ở lại màn.
+  Future<void> _delete() async {
+    if (_deleting.contains(u.id)) return;
+    final label = u.serial.isEmpty ? u.name : '${u.name} ${u.serial}';
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Xoá cây $label?',
+      message:
+          'Cây bị xoá khỏi tồn kho cùng phiếu nhập lẻ, không khôi phục được.',
+      confirmLabel: 'Xoá cây',
+      destructive: true,
+    );
+    if (!ok || !context.mounted || !_deleting.add(u.id)) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final router = GoRouter.maybeOf(context);
+    try {
+      await deleteKhoUnit(ref, u.id);
+      showOmniToast(null, 'Đã xoá cây $label.', messenger: messenger);
+      router?.goNamed(InventoryRoutes.khoStock);
+    } catch (e) {
+      if (context.mounted) InvUi.toast(context, InvUi.error(e));
+    } finally {
+      _deleting.remove(u.id);
     }
   }
 

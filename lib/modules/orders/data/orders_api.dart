@@ -61,6 +61,7 @@ class OrdersApi {
         _ => null,
       },
       epSummary: summary is Map ? OrderEpSummary.parse(summary['ep']) : null,
+      epRequestDefault: parseOrderEpRequest(o['ep_request_default']),
       deliverOn: _ymd(o['deliver_on']),
       deliveredOn: _ymd(o['delivered_on']),
       ownerName: o.str('owner_name'),
@@ -83,6 +84,16 @@ class OrdersApi {
       lines: o.mapList('lines').map(OrderLine.fromJson).toList(),
     );
   }
+
+  /// Đổi yêu cầu Đàn điện mặc định cả đơn (`PATCH /orders/{id}/ep-request`
+  /// {ep_request: dung|k2|kall|null}, API Đợt 3b DD-22): cây đàn điện không
+  /// đặt riêng đổi theo, việc Đàn điện đang mở của chúng cũng đổi. 422 khi
+  /// đơn đã huỷ; 403 khi không được sửa đơn.
+  Future<void> setEpRequestDefault(String orderId, String? request) =>
+      _api.patch(
+        '/orders/${_e(orderId)}/ep-request',
+        body: {'ep_request': request},
+      );
 
   /// Tách đơn (`POST /orders/{id}/split`, treo D #44–#45): [lines] từ
   /// [OrderSplitPlan.body]; [holdUntil] = hạn giữ của đơn mới (chưa cọc mà

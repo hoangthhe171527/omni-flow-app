@@ -255,14 +255,25 @@ class OrderUnitsPage extends ConsumerWidget {
                   ? null
                   : actions.pickDeliverOn,
             ),
-          // "Yêu cầu với đàn điện" (Đợt 3b DD-22, thiết kế D:667): chỉ đọc,
-          // cạnh ngày hẹn giao; đơn không có đàn điện thì ẩn.
+          // "Yêu cầu với đàn điện" (Đợt 3b DD-22, thiết kế D:667) cạnh ngày
+          // hẹn giao; đơn không có đàn điện thì ẩn. Người ghi được đơn (đơn
+          // chưa huỷ, như web #202) chạm để đặt mặc định cả đơn; dòng phụ là
+          // tóm tắt theo cây.
           if (d.epSummary case final ep? when ep.total > 0)
-            OmniGroupRow(
-              key: const ValueKey('order-ep-request'),
-              title: 'Yêu cầu với đàn điện',
-              value: ep.text,
-            ),
+            if (actions != null && !d.cancelled)
+              OmniGroupRow(
+                key: const ValueKey('order-ep-request'),
+                title: 'Yêu cầu đàn điện',
+                subtitle: ep.text,
+                value: orderEpRequestLabel(d.epRequestDefault),
+                onTap: actions.pickEpDefault,
+              )
+            else
+              OmniGroupRow(
+                key: const ValueKey('order-ep-request'),
+                title: 'Yêu cầu với đàn điện',
+                value: ep.text,
+              ),
           // Giữ đến (Đợt 5 câu 37): đơn còn mở có hạn giữ, hoặc chưa cọc mà
           // giữ hàng. Chạm để đổi ngày; quá hạn → nhãn đỏ.
           if (d.status.open && (d.holdUntil != null || d.holdRequired))
@@ -567,6 +578,35 @@ class _OrderActions {
       () => updateOrder(ref, orderId, holdUntil: picked),
       'Đã giữ đến ${OrderUi.dmy(picked)}.',
     );
+  }
+
+  /// Đơn đang gửi đổi yêu cầu Đàn điện: chặn bấm hai lần (đối tượng này
+  /// dựng lại mỗi lần vẽ nên giữ ở mức lớp).
+  static final _epSaving = <String>{};
+
+  /// Ô "Yêu cầu đàn điện cả đơn" (DD-22, như web #202): chọn một trong ba
+  /// hoặc "Chưa chọn"; cây không đặt riêng đổi theo. Lỗi hiện câu của server.
+  Future<void> pickEpDefault() async {
+    if (_epSaving.contains(orderId)) return;
+    final r = await showInvOptions<String>(
+      context: context,
+      title: 'Yêu cầu đàn điện cả đơn',
+      options: orderEpRequests,
+      selected: d.epRequestDefault,
+      allLabel: 'Chưa chọn',
+    );
+    if (r == null || r.value == d.epRequestDefault || !context.mounted) return;
+    if (!_epSaving.add(orderId)) return;
+    try {
+      await _run(
+        () => setOrderEpRequestDefault(ref, orderId, r.value),
+        r.value == null
+            ? 'Đã bỏ yêu cầu mặc định của đơn.'
+            : 'Đã đặt cả đơn: ${orderEpRequestLabel(r.value)}.',
+      );
+    } finally {
+      _epSaving.remove(orderId);
+    }
   }
 
   /// Nút chính ghim đáy theo bước: Mới → Chốt đơn; Đã chốt → Đã giao. Còn

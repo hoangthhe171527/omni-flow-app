@@ -27,6 +27,7 @@ InventoryUnit khoUnitAsInventory(KhoUnit u, {String? kindName}) =>
       customerId: u.customerId,
       orderId: u.orderId,
       receivedAt: u.receivedAt,
+      retailOnly: u.retailOnly,
     );
 
 /// Mã Hàng mới → dòng Hàng mới của tấm bán (`items[].product_id` = id

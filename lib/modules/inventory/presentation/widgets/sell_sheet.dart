@@ -371,6 +371,15 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
   List<InventoryUnit> get _chosen => widget.units;
 
+  /// Cây Dành bán lẻ khi khách đang chọn là đại lý (rỗng với khách lẻ).
+  List<InventoryUnit> _retailBlocked(List<InventoryUnit> units) =>
+      _customer?.isDealer == true
+      ? [
+          for (final u in units)
+            if (u.retailOnly) u,
+        ]
+      : const [];
+
   /// Chỉ bán Hàng mới (mở từ một mã Hàng mới của Tồn kho).
   bool get _onlyItems => widget.units.isEmpty && widget.presale.isEmpty;
 
@@ -669,12 +678,16 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     // cọc thì giữ tới khi giao (không gửi).
     final needHold = khoFull && _deposit <= 0 && hasGoods;
     final missingHold = needHold && _holdUntil == null;
+    // Kho Đợt 3a KH-11 (như web `retailUnits`): khách đại lý không mua cây
+    // Dành bán lẻ — khoá ngay khi chọn khách, không đợi 422 của server.
+    final retailBlocked = _retailBlocked(units);
     final ready =
         !_saving &&
         _customer != null &&
         kinds.isNotEmpty &&
         hasGoods &&
-        !badDeposit;
+        !badDeposit &&
+        retailBlocked.isEmpty;
     final count = [
       if (units.isNotEmpty) '${units.length} cây',
       if (items.isNotEmpty) '${items.length} dòng',
@@ -700,11 +713,17 @@ class _SellSheetState extends ConsumerState<SellSheet> {
                 OmniGroupRow(
                   key: ValueKey('inv-sell-price-${u.id}'),
                   title: u.name,
-                  subtitle:
-                      u.serial ??
-                      (u.lineNo > 0 ? '#${u.lineNo}' : 'chưa có serial'),
+                  subtitle: [
+                    u.serial ??
+                        (u.lineNo > 0 ? '#${u.lineNo}' : 'chưa có serial'),
+                    if (retailBlocked.contains(u))
+                      'Dành bán lẻ, khách đại lý không mua được'
+                    else if (u.retailOnly)
+                      'Dành bán lẻ',
+                  ].join(' · '),
+                  destructive: retailBlocked.contains(u),
                   value: _vnd(_prices[u.id]),
-                  onTap: () => _editPrice(u),
+                  onTap: retailBlocked.contains(u) ? null : () => _editPrice(u),
                 ),
             ],
           )

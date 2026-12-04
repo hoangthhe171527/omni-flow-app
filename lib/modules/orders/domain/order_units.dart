@@ -115,6 +115,22 @@ class OrderUnitEpFault {
 }
 
 /// "Yêu cầu với đàn điện" của đơn (`summary.ep`, DD-22).
+/// Ba yêu cầu Đàn điện (`dung` | `k2` | `kall`, như API `OrderCost::EP_REQUESTS`)
+/// và nhãn — ô "mặc định cả đơn" ở chi tiết đơn (DD-22).
+const orderEpRequests = <(String, String)>[
+  ('dung', 'Dựng đàn'),
+  ('k2', 'Đóng kiện 2 đầu'),
+  ('kall', 'Đóng kiện toàn bộ'),
+];
+
+/// `ep_request_default` của đơn → khoá hợp lệ hoặc null (chưa đặt / lạ).
+String? parseOrderEpRequest(Object? raw) =>
+    orderEpRequests.any((r) => r.$1 == raw) ? raw as String : null;
+
+/// Nhãn của một yêu cầu; null → "Chưa chọn".
+String orderEpRequestLabel(String? key) =>
+    orderEpRequests.where((r) => r.$1 == key).firstOrNull?.$2 ?? 'Chưa chọn';
+
 class OrderEpSummary {
   const OrderEpSummary({
     this.dung = 0,
@@ -285,6 +301,7 @@ class OrderUnits {
     this.lines = const [],
     this.inShopSummary,
     this.epSummary,
+    this.epRequestDefault,
   });
 
   final String code;
@@ -299,6 +316,10 @@ class OrderUnits {
   /// "Yêu cầu với đàn điện" (`summary.ep`, Đợt 3b DD-22): số cây đàn điện theo
   /// yêu cầu hiệu lực, kể cả dòng lô chưa về. null = API cũ.
   final OrderEpSummary? epSummary;
+
+  /// Yêu cầu Đàn điện mặc định cả đơn (`ep_request_default`, DD-22): cây
+  /// không đặt riêng đi theo. null = chưa chọn.
+  final String? epRequestDefault;
 
   /// Số cây còn ở xưởng (chưa tân trang xong): sheet Giao hàng cảnh báo
   /// "N cây chưa tân trang xong" + nút "Vẫn giao hàng" (KH-17, D:671-673).
