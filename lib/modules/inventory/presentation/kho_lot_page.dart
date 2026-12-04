@@ -36,7 +36,8 @@ enum KhoLotPart {
 }
 
 /// Chi tiết lô — Kho mới (câu 25; artifact `nhap-khau.html` › App › Chi tiết
-/// lô): còn trả NCC + tỉ lệ ngay đầu; mục lục kiểu Cài đặt mở trang con
+/// lô; khối tiền theo artifact app-0412 › Tệp lô): tiền hàng ¥ + đã trả +
+/// tỉ lệ ngay đầu; mục lục kiểu Cài đặt mở trang con
 /// (Thông tin lô · Cây · Hàng mới · Chi phí · Mở bán trước); Giá vốn; khoản
 /// còn chặn chốt có hạn trả; "Chốt giá vốn" ghim đáy. Nhập / sửa lô, khoản chi
 /// làm trên web (câu 24).
@@ -183,28 +184,20 @@ class KhoLotPage extends ConsumerWidget {
     final showFiles = ref.watch(nkDot4Provider);
     final canFiles =
         session.policy.can('kho.write') || session.policy.can('nk.write');
-    final goodsDue = l.nextGoodsDue;
     final info = [
       if (l.inco != null) [l.inco, l.incoPlace].whereType<String>().join(' '),
     ].firstOrNull;
 
     return [
       if (money)
+        // Khối tiền ¥ (artifact app-0412 › Tệp lô, duyệt 04/12/2026): số
+        // chính là tiền hàng của lô; Đã trả + tỉ lệ ₫/¥ ở hàng dưới. Còn trả
+        // từng lô xem ở danh sách Lô hàng và khối "Còn chặn chốt".
         OmniTotalCard(
           key: const ValueKey('kho-lot-hero'),
-          label: (t.dueYen ?? 0) < 0
-              ? 'Trả trước ${l.supplierName ?? 'NCC'}'
-              : 'Còn trả ${l.supplierName ?? 'NCC'}',
-          trailingLabel: goodsDue == null || (t.dueYen ?? 0) <= 0
-              ? null
-              : 'hạn ${KhoUi.dayMonth(goodsDue)}',
-          amount: (t.dueYen ?? 0) < 0
-              ? KhoUi.yen(-t.dueYen!)
-              : (t.dueYen ?? 0) == 0
-              ? 'Đã trả đủ'
-              : KhoUi.yen(t.dueYen),
+          label: 'Tiền hàng',
+          amount: KhoUi.yen(t.goodsYen),
           stats: [
-            OmniTotalStat(value: KhoUi.yen(t.goodsYen), label: 'Tiền hàng'),
             OmniTotalStat(value: KhoUi.yen(t.paidYen), label: 'Đã trả'),
             if (l.closed)
               OmniTotalStat(value: KhoUi.rate(l.closedRate), label: 'Chốt ₫/¥')

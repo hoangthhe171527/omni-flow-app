@@ -168,13 +168,22 @@ void main() {
   });
 
   group('Chi tiết lô', () {
-    testWidgets('còn trả + hạn, mục lục, giá vốn, khoản chặn chốt, nút đáy', (
+    testWidgets('tiền hàng ¥, mục lục, giá vốn, khoản chặn chốt, nút đáy', (
       t,
     ) async {
       await pump(t, const KhoLotPage(lotId: 'l63'));
-      expect(find.text('Còn trả Tanaka Gakki'), findsOneWidget);
-      expect(find.text('hạn 10/12'), findsOneWidget);
-      expect(find.text('560.000 ¥'), findsWidgets);
+      // Khối tiền ¥ (artifact app-0412 › Tệp lô): số chính là tiền hàng,
+      // Đã trả + tỉ lệ ₫/¥ hàng dưới; tiền đủ số.
+      final hero = find.byKey(const ValueKey('kho-lot-hero'));
+      Finder inHero(String s) =>
+          find.descendant(of: hero, matching: find.text(s));
+      expect(inHero('Tiền hàng'), findsOneWidget);
+      expect(inHero('800.000 ¥'), findsOneWidget);
+      expect(inHero('240.000 ¥'), findsOneWidget);
+      expect(inHero('Đã trả'), findsOneWidget);
+      expect(inHero('206,67'), findsOneWidget);
+      expect(inHero('Gợi ý ₫/¥'), findsOneWidget);
+      expect(find.text('Còn trả Tanaka Gakki'), findsNothing);
       expect(find.text('206,67'), findsWidgets);
       expect(find.text('Chờ chốt giá vốn'), findsOneWidget);
       for (final s in ['Thông tin lô', 'Cây', 'Hàng mới', 'Chi phí']) {
@@ -267,15 +276,31 @@ void main() {
   group('Hàng đã giao', () {
     testWidgets('ô tổng từ server, dòng phiếu XK, cây khách trả', (t) async {
       await pump(t, const KhoOutPage());
-      expect(find.text('1 cây + 2'), findsOneWidget, reason: 'cây + chiếc');
+      // Số chính là tiền bán đủ số (artifact app-0412 › Đã giao); cây +
+      // chiếc lùi về chữ nhỏ bên phải.
+      final total = find.byKey(const ValueKey('kho-out-total'));
+      Finder inTotal(String s) =>
+          find.descendant(of: total, matching: find.text(s));
+      expect(inTotal('51.000.000 ₫'), findsOneWidget);
+      expect(inTotal('1 cây + 2'), findsOneWidget, reason: 'cây + chiếc');
+      expect(inTotal('Giá bán'), findsNothing);
       expect(find.text('Lãi'), findsOneWidget);
       expect(find.text('YAMAHA U1H'), findsOneWidget);
       expect(find.text('Khách trả'), findsOneWidget);
       expect(find.text('Ghế piano BC-1 × 2'), findsOneWidget);
     });
 
-    testWidgets('thiếu kho.cost: không có Lãi', (t) async {
+    testWidgets('thiếu kho.cost: không tiền, số cây làm số chính', (t) async {
       await pump(t, const KhoOutPage(), perms: noCost, money: false);
+      final total = find.byKey(const ValueKey('kho-out-total'));
+      expect(
+        find.descendant(of: total, matching: find.text('1 cây + 2')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: total, matching: find.textContaining('₫')),
+        findsNothing,
+      );
       expect(find.text('Lãi'), findsNothing);
       expect(find.text('YAMAHA U1H'), findsOneWidget);
     });
