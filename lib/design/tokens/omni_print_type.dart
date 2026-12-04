@@ -30,4 +30,22 @@ abstract final class OmniPrintType {
 
   /// Chú thích nhỏ nhất: số trang, địa chỉ, "(ký, ghi rõ họ tên)".
   static const double note = 7;
+
+  // ---- Khổ A4 (phiếu điều chỉnh kho, theo web `AdjustPrintDialog`: trang
+  // 794 px ≈ 595 pt, nên 1 px web = 0,75 pt).
+
+  /// Tiêu đề phiếu A4 ("BIÊN BẢN THANH LÝ HÀNG HOÁ") — web 20 px.
+  static const double a4Title = 15;
+
+  /// Tên công ty đầu phiếu A4 — web 16 px.
+  static const double a4Company = 12;
+
+  /// Chữ thân phiếu A4: thông tin, ô bảng, tên người ký — web 14 px.
+  static const double a4Body = 10.5;
+
+  /// Địa chỉ công ty, dòng ngày · số — web 13 px.
+  static const double a4Muted = 9.5;
+
+  /// "(Ký, ghi rõ họ tên)", số trang — web 12 px.
+  static const double a4Note = 9;
 }

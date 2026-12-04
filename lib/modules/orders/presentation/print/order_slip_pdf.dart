@@ -1,67 +1,31 @@
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../../design/print/print_paper.dart';
 import '../../../../design/tokens/omni_print_type.dart';
 import '../../domain/order_slip.dart';
-
-/// Phông của phiếu: Be Vietnam Pro đóng gói sẵn trong app (đủ dấu tiếng Việt,
-/// không tải lúc chạy — xưởng hay mất sóng).
-class OrderSlipFonts {
-  const OrderSlipFonts({required this.base, required this.bold});
-
-  final pw.Font base;
-  final pw.Font bold;
-
-  static OrderSlipFonts? _cache;
-
-  static Future<OrderSlipFonts> load() async {
-    if (_cache case final c?) return c;
-    final (regular, semi) = await (
-      rootBundle.load('assets/fonts/BeVietnamPro-Regular.ttf'),
-      rootBundle.load('assets/fonts/BeVietnamPro-SemiBold.ttf'),
-    ).wait;
-    return _cache = OrderSlipFonts(
-      base: pw.Font.ttf(regular),
-      bold: pw.Font.ttf(semi),
-    );
-  }
-}
-
-/// Màu giấy: phiếu in luôn nền trắng chữ đen ở cả Sáng / Tối (artifact
-/// `--paper-*`), không theo theme của app.
-abstract final class _Paper {
-  static final ink = PdfColor.fromHex('#111827');
-  static final muted = PdfColor.fromHex('#4B5563');
-  static final line = PdfColor.fromHex('#D1D5DB');
-  static final fill = PdfColor.fromHex('#F3F4F6');
-  static final brand = PdfColor.fromHex('#1D5FD1');
-}
 
 /// Dựng PHIẾU ĐƠN HÀNG khổ A5 dọc (treo D #47–#49). Hàm thuần: không gọi
 /// plugin in — màn xem trước / chia sẻ / in dùng byte trả về. Logo hỏng (định
 /// dạng lạ, byte cụt) không làm hỏng phiếu: dựng lại bằng ô chữ cái.
 Future<Uint8List> buildOrderSlipPdf(
   OrderSlip slip, {
-  required OrderSlipFonts fonts,
+  required PrintFonts fonts,
   bool compress = true,
-}) async {
-  if (slip.logo == null) return _build(slip, fonts, compress);
-  try {
-    return await _build(slip, fonts, compress);
-  } catch (_) {
-    return _build(slip.withoutLogo(), fonts, compress);
-  }
-}
+}) => printWithLogoFallback(
+  hasLogo: slip.logo != null,
+  build: () => _build(slip, fonts, compress),
+  withoutLogo: () => _build(slip.withoutLogo(), fonts, compress),
+);
 
-Future<Uint8List> _build(OrderSlip slip, OrderSlipFonts fonts, bool compress) {
+Future<Uint8List> _build(OrderSlip slip, PrintFonts fonts, bool compress) {
   final doc = pw.Document(
     compress: compress,
     title: 'Phiếu đơn hàng ${slip.code}',
     author: slip.company,
-    theme: pw.ThemeData.withFont(base: fonts.base, bold: fonts.bold),
+    theme: fonts.theme,
   );
   doc.addPage(
     pw.MultiPage(
@@ -82,18 +46,7 @@ Future<Uint8List> _build(OrderSlip slip, OrderSlipFonts fonts, bool compress) {
         pw.SizedBox(height: 22),
         _signatures(),
       ],
-      footer: (ctx) => ctx.pagesCount < 2
-          ? pw.SizedBox()
-          : pw.Align(
-              alignment: pw.Alignment.centerRight,
-              child: pw.Text(
-                'Trang ${ctx.pageNumber}/${ctx.pagesCount}',
-                style: pw.TextStyle(
-                  fontSize: OmniPrintType.note,
-                  color: _Paper.muted,
-                ),
-              ),
-            ),
+      footer: printPageNumber,
     ),
   );
   return doc.save();
@@ -102,7 +55,7 @@ Future<Uint8List> _build(OrderSlip slip, OrderSlipFonts fonts, bool compress) {
 pw.Widget _header(OrderSlip s) => pw.Container(
   padding: const pw.EdgeInsets.only(bottom: 8),
   decoration: pw.BoxDecoration(
-    border: pw.Border(bottom: pw.BorderSide(color: _Paper.ink, width: 1)),
+    border: pw.Border(bottom: pw.BorderSide(color: PrintPaper.ink, width: 1)),
   ),
   child: pw.Row(
     crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -110,7 +63,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
       pw.Expanded(
         child: pw.Row(
           children: [
-            _logo(s),
+            printLogo(s.logo, s.initial),
             pw.SizedBox(width: 7),
             pw.Expanded(
               child: pw.Column(
@@ -121,7 +74,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
                     style: pw.TextStyle(
                       fontWeight: pw.FontWeight.bold,
                       fontSize: OmniPrintType.company,
-                      color: _Paper.ink,
+                      color: PrintPaper.ink,
                     ),
                   ),
                   if (s.companyLine case final line?) ...[
@@ -130,7 +83,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
                       line,
                       style: pw.TextStyle(
                         fontSize: OmniPrintType.note,
-                        color: _Paper.muted,
+                        color: PrintPaper.muted,
                       ),
                     ),
                   ],
@@ -149,7 +102,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
             style: pw.TextStyle(
               fontWeight: pw.FontWeight.bold,
               fontSize: OmniPrintType.title,
-              color: _Paper.ink,
+              color: PrintPaper.ink,
             ),
           ),
           pw.SizedBox(height: 2),
@@ -157,7 +110,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
             text: pw.TextSpan(
               style: pw.TextStyle(
                 fontSize: OmniPrintType.label,
-                color: _Paper.muted,
+                color: PrintPaper.muted,
               ),
               children: [
                 const pw.TextSpan(text: 'Mã '),
@@ -165,7 +118,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
                   text: s.code,
                   style: pw.TextStyle(
                     fontWeight: pw.FontWeight.bold,
-                    color: _Paper.ink,
+                    color: PrintPaper.ink,
                   ),
                 ),
               ],
@@ -175,7 +128,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
             'Ngày ${OrderSlip.dmy(s.date)} · ${s.stage}',
             style: pw.TextStyle(
               fontSize: OmniPrintType.label,
-              color: _Paper.muted,
+              color: PrintPaper.muted,
             ),
           ),
         ],
@@ -184,44 +137,15 @@ pw.Widget _header(OrderSlip s) => pw.Container(
   ),
 );
 
-/// Logo công ty (cao 28 pt, rộng tới 64 pt — logo ngang không bị bóp); chưa
-/// có hoặc không đọc được ảnh thì ô chữ cái màu thương hiệu.
-pw.Widget _logo(OrderSlip s) {
-  if (s.logo case final bytes?) {
-    try {
-      return pw.ConstrainedBox(
-        constraints: const pw.BoxConstraints(maxWidth: 64, maxHeight: 28),
-        child: pw.Image(pw.MemoryImage(bytes), fit: pw.BoxFit.contain),
-      );
-    } catch (_) {
-      // Định dạng lạ (SVG…): rơi về chữ cái.
-    }
-  }
-  return pw.Container(
-    width: 24,
-    height: 24,
-    alignment: pw.Alignment.center,
-    decoration: pw.BoxDecoration(
-      color: _Paper.brand,
-      borderRadius: pw.BorderRadius.circular(5),
-    ),
-    child: pw.Text(
-      s.initial,
-      style: pw.TextStyle(
-        color: PdfColors.white,
-        fontWeight: pw.FontWeight.bold,
-        fontSize: OmniPrintType.heading,
-      ),
-    ),
-  );
-}
-
 pw.Widget _customer(OrderSlip s) {
   pw.Widget label(String t) => pw.Padding(
     padding: const pw.EdgeInsets.only(right: 8, bottom: 3),
     child: pw.Text(
       t,
-      style: pw.TextStyle(fontSize: OmniPrintType.label, color: _Paper.muted),
+      style: pw.TextStyle(
+        fontSize: OmniPrintType.label,
+        color: PrintPaper.muted,
+      ),
     ),
   );
   pw.Widget value(String t) => pw.Padding(
@@ -231,7 +155,7 @@ pw.Widget _customer(OrderSlip s) {
       style: pw.TextStyle(
         fontSize: OmniPrintType.value,
         fontWeight: pw.FontWeight.bold,
-        color: _Paper.ink,
+        color: PrintPaper.ink,
       ),
     ),
   );
@@ -250,9 +174,12 @@ pw.Widget _table(OrderSlip s) {
   final head = pw.TextStyle(
     fontSize: OmniPrintType.detail,
     fontWeight: pw.FontWeight.bold,
-    color: _Paper.muted,
+    color: PrintPaper.muted,
   );
-  final cell = pw.TextStyle(fontSize: OmniPrintType.cell, color: _Paper.ink);
+  final cell = pw.TextStyle(
+    fontSize: OmniPrintType.cell,
+    color: PrintPaper.ink,
+  );
   pw.Widget pad(pw.Widget c, {bool right = false}) => pw.Container(
     padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
     alignment: right ? pw.Alignment.topRight : pw.Alignment.topLeft,
@@ -260,8 +187,8 @@ pw.Widget _table(OrderSlip s) {
   );
   return pw.Table(
     border: pw.TableBorder(
-      horizontalInside: pw.BorderSide(color: _Paper.line, width: .6),
-      bottom: pw.BorderSide(color: _Paper.line, width: .6),
+      horizontalInside: pw.BorderSide(color: PrintPaper.line, width: .6),
+      bottom: pw.BorderSide(color: PrintPaper.line, width: .6),
     ),
     columnWidths: {
       0: const pw.FixedColumnWidth(16),
@@ -271,7 +198,7 @@ pw.Widget _table(OrderSlip s) {
     },
     children: [
       pw.TableRow(
-        decoration: pw.BoxDecoration(color: _Paper.fill),
+        decoration: pw.BoxDecoration(color: PrintPaper.fill),
         children: [
           pad(pw.Text('#', style: head)),
           pad(pw.Text('Hàng', style: head)),
@@ -296,7 +223,7 @@ pw.Widget _table(OrderSlip s) {
                       d,
                       style: pw.TextStyle(
                         fontSize: OmniPrintType.detail,
-                        color: _Paper.muted,
+                        color: PrintPaper.muted,
                       ),
                     ),
                 ],
@@ -323,7 +250,7 @@ pw.Widget _totals(OrderSlip s) {
           k,
           style: pw.TextStyle(
             fontSize: big ? OmniPrintType.value : OmniPrintType.cell,
-            color: big ? _Paper.ink : _Paper.muted,
+            color: big ? PrintPaper.ink : PrintPaper.muted,
             fontWeight: big ? pw.FontWeight.bold : null,
           ),
         ),
@@ -336,7 +263,7 @@ pw.Widget _totals(OrderSlip s) {
           style: pw.TextStyle(
             fontSize: big ? OmniPrintType.total : OmniPrintType.cell,
             fontWeight: pw.FontWeight.bold,
-            color: _Paper.ink,
+            color: PrintPaper.ink,
           ),
         ),
       ),
@@ -359,31 +286,5 @@ pw.Widget _totals(OrderSlip s) {
   );
 }
 
-pw.Widget _signatures() {
-  pw.Widget one(String who) => pw.Expanded(
-    child: pw.Column(
-      children: [
-        pw.Text(
-          who,
-          style: pw.TextStyle(
-            fontSize: OmniPrintType.cell,
-            fontWeight: pw.FontWeight.bold,
-            color: _Paper.ink,
-          ),
-        ),
-        pw.SizedBox(height: 2),
-        pw.Text(
-          '(ký, ghi rõ họ tên)',
-          style: pw.TextStyle(
-            fontSize: OmniPrintType.note,
-            color: _Paper.muted,
-          ),
-        ),
-        pw.SizedBox(height: 44),
-      ],
-    ),
-  );
-  return pw.Row(
-    children: [one('Người lập'), one('Kế toán'), one('Khách hàng')],
-  );
-}
+pw.Widget _signatures() =>
+    printSignatures(const ['Người lập', 'Kế toán', 'Khách hàng']);

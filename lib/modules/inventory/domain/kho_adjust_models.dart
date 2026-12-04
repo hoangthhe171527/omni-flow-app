@@ -40,11 +40,15 @@ class KhoAdjustLine {
     this.qty = 1,
     this.cost,
     this.unitId,
+    this.kindId = '',
   });
 
   final String name;
   final String serial;
   final int qty;
+
+  /// Loại hàng của cây (`lines[].kind_id`); hàng mới để trống.
+  final String kindId;
 
   /// Giá vốn dòng (một cây, hoặc đơn giá hàng mới); null = thiếu `kho.cost`.
   final double? cost;
@@ -71,6 +75,7 @@ class KhoAdjustDoc {
     this.buyer,
     this.accountId,
     this.files = const [],
+    this.warehouseId,
   });
 
   factory KhoAdjustDoc.fromJson(Map<String, dynamic> j) {
@@ -90,6 +95,7 @@ class KhoAdjustDoc {
             serial: l.strOr('serial', ''),
             cost: l.dbl('cost'),
             unitId: l.str('unit_id'),
+            kindId: l.strOr('kind_id', ''),
           ),
         for (final l in j.mapList('qty_lines'))
           KhoAdjustLine(
@@ -106,6 +112,7 @@ class KhoAdjustDoc {
       buyer: meta.str('buyer'),
       accountId: meta.str('account_id'),
       files: khoFilesOf(meta['files']),
+      warehouseId: j.str('warehouse_id'),
     );
   }
 
@@ -137,6 +144,9 @@ class KhoAdjustDoc {
 
   /// Tệp đính kèm (ảnh, biên bản — `meta.files`).
   final List<KhoFile> files;
+
+  /// Kho của phiếu (`warehouse_id`); in tên kho khi công ty có nhiều kho.
+  final String? warehouseId;
 
   bool get liquidated => reason == 'liquidated';
 

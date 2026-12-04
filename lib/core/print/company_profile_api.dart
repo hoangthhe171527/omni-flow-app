@@ -3,11 +3,11 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/config/app_config.dart';
-import '../../../core/network/api_client.dart';
-import '../../../core/network/dio_provider.dart';
-import '../../../core/utils/web_url.dart';
-import '../domain/company_profile.dart';
+import '../config/app_config.dart';
+import '../network/api_client.dart';
+import '../network/dio_provider.dart';
+import '../utils/web_url.dart';
+import 'company_profile.dart';
 
 final companyProfileApiProvider = Provider<CompanyProfileApi>((ref) {
   return CompanyProfileApi(

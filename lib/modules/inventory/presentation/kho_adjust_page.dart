@@ -6,10 +6,14 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../../security/session/session_controller.dart';
 import '../../team/team.dart';
 import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
+import '../domain/kho_adjust_slip.dart';
+import '../domain/kho_moi_models.dart';
 import '../routes.dart';
+import 'print/kho_adjust_print_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_files_ui.dart';
 import 'widgets/kho_moi_ui.dart';
@@ -409,6 +413,27 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
     _back();
   }
 
+  /// In phiếu (Đợt 4 KH-33, như web `AdjustPrintDialog`): phiếu A4 dựng từ
+  /// phiếu đang xem — tên loại, kho lấy từ `/kho/meta`.
+  Future<void> _print(KhoAdjustDoc d, KhoMeta? meta) {
+    final kinds = {for (final k in meta?.kinds ?? const <KhoKind>[]) k.id: k};
+    String? warehouse;
+    if (meta?.multiWarehouse == true) {
+      for (final w in meta!.warehouses) {
+        if (w.id == d.warehouseId) warehouse = w.name;
+      }
+    }
+    return openKhoAdjustPrint(
+      context,
+      KhoAdjustSlip.of(
+        d,
+        company: ref.read(sessionProvider).tenant?.name ?? '',
+        kindName: (id) => kinds[id]?.name ?? '',
+        warehouse: warehouse,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final res = ref.watch(khoAdjustDocProvider(widget.docId));
@@ -463,6 +488,24 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
         showAccount: false,
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoAdjust),
+        actions: [
+          // In phiếu: phiếu Đã ghi, API có `kho.dot4` (như web).
+          if (d != null &&
+              d.status == KhoAdjustStatus.posted &&
+              ref.watch(khoDot4Provider))
+            IconButton(
+              key: const ValueKey('kho-adjust-print'),
+              tooltip: 'In phiếu',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              onPressed: () => _print(d, meta),
+              icon: Icon(
+                LucideIcons.printer,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+        ],
       ),
       body: OmniDockLayer(
         dock: dock,
