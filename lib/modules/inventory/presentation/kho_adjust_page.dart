@@ -99,15 +99,12 @@ class _KhoAdjustPageState extends ConsumerState<KhoAdjustPage> {
             ShellBarInset.coveredBottom(context) + 24,
           ),
           children: [
-            OmniSegmented(
+            OmniPillFilter(
               key: const ValueKey('kho-adjust-tabs'),
-              labels: const ['Chờ duyệt', 'Tất cả'],
-              counts: [
-                if (pendingCount == null || pendingCount == 0)
-                  null
-                else
-                  pendingCount,
-                null,
+              padding: EdgeInsets.zero,
+              items: [
+                OmniPillFilterItem('Chờ duyệt', count: pendingCount),
+                const OmniPillFilterItem('Tất cả'),
               ],
               index: _pending ? 0 : 1,
               onChanged: (i) => setState(() => _pending = i == 0),

@@ -33,6 +33,7 @@ class _PipelinePageState extends State<PipelinePage> {
         bottom: OpportunitySearchRow(
           filtersOpen: _filtersOpen,
           onOpenFilters: _openFilters,
+          showFilter: false,
         ),
       ),
       body: Builder(
@@ -41,7 +42,7 @@ class _PipelinePageState extends State<PipelinePage> {
           child: MediaQuery.removePadding(
             context: context,
             removeTop: true,
-            child: const OpportunitiesSegment(),
+            child: OpportunitiesSegment(onOpenFilters: _openFilters),
           ),
         ),
       ),

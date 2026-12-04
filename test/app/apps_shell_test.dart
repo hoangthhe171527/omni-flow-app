@@ -39,12 +39,14 @@ void main() {
     Set<String> permissions = admin,
     bool shell = true,
     Set<String> caps = allCaps,
+    bool? tabBar = true,
   }) => Session(
     status: SessionStatus.authenticated,
     user: const SessionUser(id: 'u1', fullName: 'Lan', email: 'lan@a.vn'),
     tenant: const SessionTenant(id: 't1', name: 'Công ty Sao Mai'),
     policy: AccessPolicy(permissions),
-    features: {appShellFeature: shell},
+    // `app_tab_bar` (duyệt 04/12/2026): null = API cũ không gửi khoá.
+    features: {appShellFeature: shell, 'app_tab_bar': ?tabBar},
     apiCapabilities: caps,
   );
 
@@ -347,6 +349,90 @@ void main() {
       await settle(tester);
       expect(find.bySemanticsLabel('Thêm, có mục cần xử lý'), findsNothing);
       expect(_tab('Thêm'), findsOneWidget);
+    });
+
+    group('cờ app_tab_bar tắt (artifact app-0412)', () {
+      Future<ProviderContainer> bootStock(
+        WidgetTester tester, {
+        bool? tabBar = false,
+      }) async {
+        final c = containerFor(
+          session(caps: {...allCaps, 'kho.dot3a'}, tabBar: tabBar),
+          manifest: _manifestAdjust,
+        );
+        addTearDown(c.dispose);
+        await boot(tester, c);
+        await tester.tap(find.byKey(const ValueKey('app-tile-stock')));
+        await settle(tester);
+        return c;
+      }
+
+      testWidgets('ẩn thanh tab, có ☰ mang chấm đỏ; hết việc thì tắt chấm', (
+        tester,
+      ) async {
+        final c = await bootStock(tester);
+        expect(_tab('Thêm'), findsNothing);
+        expect(find.byKey(const ValueKey('shell-menu-button')), findsOneWidget);
+        expect(find.byKey(const ValueKey('shell-menu-dot')), findsOneWidget);
+        expect(
+          find.bySemanticsLabel('Mở menu, có mục cần xử lý'),
+          findsOneWidget,
+        );
+        c.read(_adjustPending.notifier).state = 0;
+        await settle(tester);
+        expect(find.byKey(const ValueKey('shell-menu-dot')), findsNothing);
+      });
+
+      testWidgets('API cũ không gửi khoá: cũng ẩn thanh tab', (tester) async {
+        await bootStock(tester, tabBar: null);
+        expect(_tab('Thêm'), findsNothing);
+        expect(find.byKey(const ValueKey('shell-menu-button')), findsOneWidget);
+      });
+
+      testWidgets('cờ bật: thanh tab như cũ, không có ☰', (tester) async {
+        await bootStock(tester, tabBar: true);
+        expect(_tab('Thêm'), findsOneWidget);
+        expect(find.byKey(const ValueKey('shell-menu-button')), findsNothing);
+      });
+
+      testWidgets('☰ mở ngăn: mục có việc mang chấm, có lối tắt Bàn làm việc', (
+        tester,
+      ) async {
+        await bootStock(tester);
+        await tester.tap(find.byKey(const ValueKey('shell-menu-button')));
+        await settle(tester);
+        expect(find.byKey(const ValueKey('app-drawer')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('app-drawer-shortcuts')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('app-drawer-item-kho_adjust')),
+            matching: find.byType(OmniUnreadDot),
+          ),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets('bấm ☰ hai lần nhanh: chỉ một ngăn', (tester) async {
+        await bootStock(tester);
+        final menu = find.byKey(const ValueKey('shell-menu-button'));
+        await tester.tap(menu);
+        await tester.tap(menu, warnIfMissed: false);
+        await settle(tester);
+        expect(find.byKey(const ValueKey('app-drawer')), findsOneWidget);
+      });
+
+      testWidgets('không khung ứng dụng: giữ thanh tab (không có ngăn)', (
+        tester,
+      ) async {
+        final c = containerFor(session(shell: false, tabBar: false));
+        addTearDown(c.dispose);
+        await boot(tester, c);
+        expect(find.byKey(const ValueKey('shell-menu-button')), findsNothing);
+        expect(_tab('Tất cả'), findsOneWidget);
+      });
     });
 
     testWidgets('chọn ô thì nhớ cho lần sau', (tester) async {

@@ -47,8 +47,12 @@ class _TeamBonusPageState extends ConsumerState<TeamBonusPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: hrListPadding(context, top),
                 children: [
-                  OmniSegmented(
-                    labels: const ['Tháng này', 'Tháng trước'],
+                  OmniPillFilter(
+                    padding: EdgeInsets.zero,
+                    items: const [
+                      OmniPillFilterItem('Tháng này'),
+                      OmniPillFilterItem('Tháng trước'),
+                    ],
                     index: _tab,
                     onChanged: (i) => setState(() => _tab = i),
                   ),

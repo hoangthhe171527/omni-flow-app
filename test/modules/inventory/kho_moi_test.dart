@@ -300,6 +300,8 @@ void main() {
 
     testWidgets('Hàng mới: tồn · giữ · về, "Còn n" hoặc "Hết"', (t) async {
       await pump(t);
+      await t.ensureVisible(find.text('Hàng mới'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Hàng mới'));
       await t.pumpAndSettle();
       expect(find.text('Giá trị tồn'), findsOneWidget);

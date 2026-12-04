@@ -403,10 +403,14 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
         ],
         child: total == 0 ? null : _Bar(value: seen / total),
       ),
-      OmniSegmented(
+      OmniPillFilter(
         key: const ValueKey('kho-count-tabs'),
-        labels: [for (final s in segs) s.$2],
-        counts: [pending, seen, missing],
+        padding: EdgeInsets.zero,
+        items: [
+          OmniPillFilterItem(segs[0].$2, tally: pending),
+          OmniPillFilterItem(segs[1].$2, tally: seen),
+          OmniPillFilterItem(segs[2].$2, count: missing),
+        ],
         index: segs.indexWhere((s) => s.$1 == _seg),
         onChanged: (i) => setState(() => _seg = segs[i].$1),
       ),

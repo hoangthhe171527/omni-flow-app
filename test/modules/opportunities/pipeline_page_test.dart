@@ -69,7 +69,7 @@ void main() {
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Bộ lọc'));
+    await tester.tap(find.byKey(const Key('opportunity-filter-lead')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('opportunity-filter-menu')), findsOneWidget);
     await tester.tap(find.text('Chỉ cơ hội của tôi'));
@@ -77,6 +77,28 @@ void main() {
 
     expect(api.calls.last.mine, isTrue);
     expect(api.summaryMine.last, isTrue);
+  });
+
+  testWidgets('viên "Lọc · 1" + viên ✕ gỡ lọc (duyệt 04/12/2026)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host());
+    await tester.pumpAndSettle();
+    // Không còn nút lọc trong ô tìm của màn Cơ hội.
+    expect(find.bySemanticsLabel('Bộ lọc'), findsNothing);
+    await tester.tap(find.byKey(const Key('opportunity-filter-lead')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chỉ cơ hội của tôi'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Lọc, đang lọc 1'), findsOneWidget);
+    final chip = find.byKey(const Key('opportunity-active-mine'));
+    expect(chip, findsOneWidget);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    expect(chip, findsNothing);
+    expect(api.calls.last.mine, isFalse);
   });
 
   testWidgets('cuộn tới cuối danh sách → tải trang 2', (tester) async {
@@ -98,7 +120,7 @@ void main() {
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.bySemanticsLabel('Bộ lọc'));
+    await tester.tap(find.byKey(const Key('opportunity-filter-lead')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bán lẻ'));
     await tester.pumpAndSettle();

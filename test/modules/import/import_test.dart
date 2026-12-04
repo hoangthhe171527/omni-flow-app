@@ -174,12 +174,14 @@ void main() {
 
     testWidgets('chip chặng lọc và đếm đúng', (t) async {
       await pump(t);
-      expect(find.text('Tất cả 3'), findsOneWidget);
-      expect(find.text('Trên tàu 1'), findsOneWidget);
-      expect(find.text('Thông quan 0'), findsOneWidget);
-      await t.ensureVisible(find.text('Trên tàu 1'));
+      // Viên thuốc: nhãn + số xám (nhãn trợ năng "Trên tàu, 1").
+      expect(find.bySemanticsLabel('Tất cả, 3'), findsOneWidget);
+      expect(find.bySemanticsLabel('Trên tàu, 1'), findsOneWidget);
+      expect(find.bySemanticsLabel('Thông quan, 0'), findsOneWidget);
+      final onShip = find.byKey(const ValueKey('nk-stage-on_board'));
+      await t.ensureVisible(onShip);
       await t.pumpAndSettle();
-      await t.tap(find.text('Trên tàu 1'));
+      await t.tap(onShip);
       await t.pumpAndSettle();
       expect(find.text('EP 64'), findsOneWidget);
       expect(find.text('EP 63B'), findsNothing);

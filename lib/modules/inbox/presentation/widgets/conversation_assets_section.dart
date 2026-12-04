@@ -49,14 +49,12 @@ class _ConversationAssetsSectionState extends State<ConversationAssetsSection> {
           padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
           child: Column(
             children: [
-              OmniSegmented(
-                // Số đếm cạnh nhãn, không ghép vào chữ (spec phong cách iOS
-                // §3.4).
-                labels: const ['Ảnh', 'Tệp', 'Link'],
-                counts: [
-                  assets.media.length,
-                  assets.files.length,
-                  links.length,
+              OmniPillFilter(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                items: [
+                  OmniPillFilterItem('Ảnh', tally: assets.media.length),
+                  OmniPillFilterItem('Tệp', tally: assets.files.length),
+                  OmniPillFilterItem('Link', tally: links.length),
                 ],
                 index: _tab,
                 onChanged: (value) {

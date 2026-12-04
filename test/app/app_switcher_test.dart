@@ -47,7 +47,8 @@ void main() {
         user: const SessionUser(id: 'u1', fullName: 'Lan', email: 'lan@a.vn'),
         tenant: const SessionTenant(id: 't1', name: 'Công ty Sao Mai'),
         policy: AccessPolicy(permissions),
-        features: {appShellFeature: shell},
+        // Thanh tab bật để thử ô cuối / nhấn giữ (cờ `app_tab_bar`).
+        features: {appShellFeature: shell, 'app_tab_bar': true},
         apiCapabilities: caps,
       );
 

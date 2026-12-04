@@ -104,9 +104,16 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: OmniSpacing.sm),
-                        child: OmniFilterPill(
+                        // Viên thuốc dùng chung (duyệt 04/12/2026): số đỏ
+                        // chỉ cho mục cần xử lý, còn lại số xám.
+                        child: OmniPill(
                           label: label,
-                          count: count,
+                          count: f == EpFilter.issue || f == EpFilter.check
+                              ? count
+                              : null,
+                          tally: f == EpFilter.issue || f == EpFilter.check
+                              ? null
+                              : count,
                           selected: _filter == f,
                           onTap: () => setState(() => _filter = f),
                         ),

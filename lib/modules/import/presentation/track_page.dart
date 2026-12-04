@@ -132,15 +132,16 @@ class _TrackPageState extends ConsumerState<TrackPage> {
                             children: [
                               _pill(
                                 key: 'all',
-                                label: 'Tất cả ${open.length}',
+                                label: 'Tất cả',
+                                tally: open.length,
                                 selected: _stage == null,
                                 onTap: () => setState(() => _stage = null),
                               ),
                               for (final s in _filterStages)
                                 _pill(
                                   key: s.key,
-                                  label:
-                                      '${s.short} ${open.where((l) => l.stage == s).length}',
+                                  label: s.short,
+                                  tally: open.where((l) => l.stage == s).length,
                                   selected: _stage == s,
                                   onTap: () => setState(
                                     () => _stage = _stage == s ? null : s,
@@ -225,21 +226,21 @@ class _TrackPageState extends ConsumerState<TrackPage> {
     );
   }
 
+  /// Viên thuốc lọc chặng (dùng chung với Nhắn tin, duyệt 04/12/2026).
   Widget _pill({
     required String key,
     required String label,
+    required int tally,
     required bool selected,
     required VoidCallback onTap,
   }) => Padding(
     padding: const EdgeInsets.only(right: 8),
-    child: Center(
-      widthFactor: 1,
-      child: OmniChoicePill(
-        key: ValueKey('nk-stage-$key'),
-        label: label,
-        selected: selected,
-        onTap: onTap,
-      ),
+    child: OmniPill(
+      key: ValueKey('nk-stage-$key'),
+      label: label,
+      tally: tally,
+      selected: selected,
+      onTap: onTap,
     ),
   );
 }

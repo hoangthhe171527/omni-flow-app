@@ -53,12 +53,18 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     // 27/11/2026) — tới 100 đơn không còn dựng cùng lúc trong một Column.
     final List<Widget> list = [
       SliverToBoxAdapter(
-        child: OmniSegmented(
-          labels: [for (final f in OrderListFilter.values) f.label],
-          counts: [
-            if (due == null || due.awaiting == 0) null else due.awaiting,
-            if (due == null || due.toDeliver == 0) null else due.toDeliver,
-            null,
+        // Lọc viên thuốc như Nhắn tin (duyệt 04/12/2026): số đỏ = cần xử lý.
+        child: OmniPillFilter(
+          key: const ValueKey('orders-filter'),
+          padding: EdgeInsets.zero,
+          items: [
+            OmniPillFilterItem(OrderListFilter.due.label, count: due?.awaiting),
+            OmniPillFilterItem(
+              OrderListFilter.values[1].label,
+              count: due?.toDeliver,
+            ),
+            for (final f in OrderListFilter.values.skip(2))
+              OmniPillFilterItem(f.label),
           ],
           index: OrderListFilter.values.indexOf(_filter),
           onChanged: (i) => setState(() => _filter = OrderListFilter.values[i]),
