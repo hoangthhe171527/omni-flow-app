@@ -222,7 +222,6 @@ class _Tile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: OmniType.caption.copyWith(
-                fontSize: 13,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: scheme.onSurface,
               ),
@@ -381,8 +380,7 @@ class ChatBackgroundValue extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           bg.name,
-          style: OmniType.body.copyWith(
-            fontSize: 14,
+          style: OmniType.bodySm.copyWith(
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
         ),

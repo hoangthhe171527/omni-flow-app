@@ -232,7 +232,7 @@ class ChatCallController extends StateNotifier<CallView> {
     try {
       final next = await _api.accept(c.id, deviceId);
       _log(
-        'accept ${c.id} → ${next.status} '
+        'accept ${c.id} -> ${next.status} '
         'accepted_device=${next.acceptedDeviceId}',
       );
       dispatch(CallRemote(next));

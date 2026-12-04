@@ -4,6 +4,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../../design/tokens/omni_print_type.dart';
 import '../../domain/order_slip.dart';
 
 /// Phông của phiếu: Be Vietnam Pro đóng gói sẵn trong app (đủ dấu tiếng Việt,
@@ -87,7 +88,10 @@ Future<Uint8List> _build(OrderSlip slip, OrderSlipFonts fonts, bool compress) {
               alignment: pw.Alignment.centerRight,
               child: pw.Text(
                 'Trang ${ctx.pageNumber}/${ctx.pagesCount}',
-                style: pw.TextStyle(fontSize: 7, color: _Paper.muted),
+                style: pw.TextStyle(
+                  fontSize: OmniPrintType.note,
+                  color: _Paper.muted,
+                ),
               ),
             ),
     ),
@@ -116,7 +120,7 @@ pw.Widget _header(OrderSlip s) => pw.Container(
                     s.company.toUpperCase(),
                     style: pw.TextStyle(
                       fontWeight: pw.FontWeight.bold,
-                      fontSize: 10,
+                      fontSize: OmniPrintType.company,
                       color: _Paper.ink,
                     ),
                   ),
@@ -124,7 +128,10 @@ pw.Widget _header(OrderSlip s) => pw.Container(
                     pw.SizedBox(height: 1.5),
                     pw.Text(
                       line,
-                      style: pw.TextStyle(fontSize: 7, color: _Paper.muted),
+                      style: pw.TextStyle(
+                        fontSize: OmniPrintType.note,
+                        color: _Paper.muted,
+                      ),
                     ),
                   ],
                 ],
@@ -141,14 +148,17 @@ pw.Widget _header(OrderSlip s) => pw.Container(
             'PHIẾU ĐƠN HÀNG',
             style: pw.TextStyle(
               fontWeight: pw.FontWeight.bold,
-              fontSize: 13,
+              fontSize: OmniPrintType.title,
               color: _Paper.ink,
             ),
           ),
           pw.SizedBox(height: 2),
           pw.RichText(
             text: pw.TextSpan(
-              style: pw.TextStyle(fontSize: 8, color: _Paper.muted),
+              style: pw.TextStyle(
+                fontSize: OmniPrintType.label,
+                color: _Paper.muted,
+              ),
               children: [
                 const pw.TextSpan(text: 'Mã '),
                 pw.TextSpan(
@@ -163,7 +173,10 @@ pw.Widget _header(OrderSlip s) => pw.Container(
           ),
           pw.Text(
             'Ngày ${OrderSlip.dmy(s.date)} · ${s.stage}',
-            style: pw.TextStyle(fontSize: 8, color: _Paper.muted),
+            style: pw.TextStyle(
+              fontSize: OmniPrintType.label,
+              color: _Paper.muted,
+            ),
           ),
         ],
       ),
@@ -197,7 +210,7 @@ pw.Widget _logo(OrderSlip s) {
       style: pw.TextStyle(
         color: PdfColors.white,
         fontWeight: pw.FontWeight.bold,
-        fontSize: 12,
+        fontSize: OmniPrintType.heading,
       ),
     ),
   );
@@ -206,14 +219,17 @@ pw.Widget _logo(OrderSlip s) {
 pw.Widget _customer(OrderSlip s) {
   pw.Widget label(String t) => pw.Padding(
     padding: const pw.EdgeInsets.only(right: 8, bottom: 3),
-    child: pw.Text(t, style: pw.TextStyle(fontSize: 8, color: _Paper.muted)),
+    child: pw.Text(
+      t,
+      style: pw.TextStyle(fontSize: OmniPrintType.label, color: _Paper.muted),
+    ),
   );
   pw.Widget value(String t) => pw.Padding(
     padding: const pw.EdgeInsets.only(bottom: 3),
     child: pw.Text(
       t,
       style: pw.TextStyle(
-        fontSize: 9,
+        fontSize: OmniPrintType.value,
         fontWeight: pw.FontWeight.bold,
         color: _Paper.ink,
       ),
@@ -232,11 +248,11 @@ pw.Widget _customer(OrderSlip s) {
 pw.Widget _table(OrderSlip s) {
   final priced = s.priced;
   final head = pw.TextStyle(
-    fontSize: 7.5,
+    fontSize: OmniPrintType.detail,
     fontWeight: pw.FontWeight.bold,
     color: _Paper.muted,
   );
-  final cell = pw.TextStyle(fontSize: 8.5, color: _Paper.ink);
+  final cell = pw.TextStyle(fontSize: OmniPrintType.cell, color: _Paper.ink);
   pw.Widget pad(pw.Widget c, {bool right = false}) => pw.Container(
     padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 4),
     alignment: right ? pw.Alignment.topRight : pw.Alignment.topLeft,
@@ -278,7 +294,10 @@ pw.Widget _table(OrderSlip s) {
                   if (l.detail case final d? when d.isNotEmpty)
                     pw.Text(
                       d,
-                      style: pw.TextStyle(fontSize: 7.5, color: _Paper.muted),
+                      style: pw.TextStyle(
+                        fontSize: OmniPrintType.detail,
+                        color: _Paper.muted,
+                      ),
                     ),
                 ],
               ),
@@ -303,7 +322,7 @@ pw.Widget _totals(OrderSlip s) {
         child: pw.Text(
           k,
           style: pw.TextStyle(
-            fontSize: big ? 9 : 8.5,
+            fontSize: big ? OmniPrintType.value : OmniPrintType.cell,
             color: big ? _Paper.ink : _Paper.muted,
             fontWeight: big ? pw.FontWeight.bold : null,
           ),
@@ -315,7 +334,7 @@ pw.Widget _totals(OrderSlip s) {
           v,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(
-            fontSize: big ? 11 : 8.5,
+            fontSize: big ? OmniPrintType.total : OmniPrintType.cell,
             fontWeight: pw.FontWeight.bold,
             color: _Paper.ink,
           ),
@@ -347,7 +366,7 @@ pw.Widget _signatures() {
         pw.Text(
           who,
           style: pw.TextStyle(
-            fontSize: 8.5,
+            fontSize: OmniPrintType.cell,
             fontWeight: pw.FontWeight.bold,
             color: _Paper.ink,
           ),
@@ -355,7 +374,10 @@ pw.Widget _signatures() {
         pw.SizedBox(height: 2),
         pw.Text(
           '(ký, ghi rõ họ tên)',
-          style: pw.TextStyle(fontSize: 7, color: _Paper.muted),
+          style: pw.TextStyle(
+            fontSize: OmniPrintType.note,
+            color: _Paper.muted,
+          ),
         ),
         pw.SizedBox(height: 44),
       ],

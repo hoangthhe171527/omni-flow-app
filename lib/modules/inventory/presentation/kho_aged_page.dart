@@ -156,8 +156,7 @@ class KhoAgedPage extends ConsumerWidget {
               '${InventoryFormat.number(a.units.length)}/'
               '${InventoryFormat.number(a.unitsTotal)} cây',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
+              style: OmniType.caption.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -269,9 +268,8 @@ class KhoAgeBar extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       '${_labels[i]} · ${InventoryFormat.number(n)}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.4,
+                      style: OmniType.micro.copyWith(
+                        fontWeight: FontWeight.w400,
                         color: scheme.onSurfaceVariant,
                         fontFeatures: OmniType.tabular,
                       ),

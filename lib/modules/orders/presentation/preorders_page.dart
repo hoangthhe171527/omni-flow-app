@@ -117,8 +117,7 @@ class PreordersPage extends ConsumerWidget {
                 ? null
                 : Text(
                     'dự kiến ${KhoUi.dayMonth(lot.eta)}',
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: OmniType.caption.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                       fontFeatures: OmniType.tabular,
                     ),

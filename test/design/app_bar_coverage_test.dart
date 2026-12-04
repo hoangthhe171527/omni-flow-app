@@ -32,6 +32,7 @@ void main() {
     'lib/modules/finance/presentation/finance_catalog_page.dart',
     'lib/modules/inventory/presentation/kho_stock_page.dart',
     'lib/modules/inventory/presentation/kho_lots_page.dart',
+    'lib/modules/inventory/presentation/kho_adjust_page.dart',
     'lib/modules/orders/presentation/orders_page.dart',
     'lib/modules/hr/presentation/workshop_today_page.dart',
     'lib/modules/hr/presentation/approvals_page.dart',

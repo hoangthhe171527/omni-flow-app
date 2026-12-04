@@ -22,8 +22,13 @@ void main() {
         if (line.trimLeft().startsWith('//')) continue;
         final comment = line.indexOf('//');
         final code = comment < 0 ? line : line.substring(0, comment);
-        for (final rune in code.runes) {
+        final runes = code.runes.toList();
+        for (var r = 0; r < runes.length; r++) {
+          final rune = runes[r];
           if (rune < 0x80 || have.contains(rune) || _isEmoji(rune)) continue;
+          // Ký tự theo sau bởi VS16 (U+FE0F) là emoji trình bày bằng font
+          // emoji của hệ thống, vd. "‼️" (U+203C U+FE0F) trong bảng chọn emoji.
+          if (r + 1 < runes.length && runes[r + 1] == 0xFE0F) continue;
           missing.add(
             '${entity.path.replaceAll(r'\', '/')}:${i + 1} '
             'U+${rune.toRadixString(16).toUpperCase()} '

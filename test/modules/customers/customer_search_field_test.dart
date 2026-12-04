@@ -7,8 +7,11 @@ import 'package:omni_app/modules/customers/presentation/widgets/customer_filter_
 import 'package:omni_app/security/permissions/access_scope.dart';
 import 'package:omni_app/security/permissions/resource_access.dart';
 
-/// Ô tìm khách theo bộ lọc khi bộ lọc bị đặt lại từ nơi khác (dựng lại khi
-/// quyền đổi): ô về rỗng và lượt gõ đang chờ bị huỷ, không đặt lại chữ cũ.
+/// Ô tìm của tab Khách theo thanh tìm chung (01/12/2026, PR "thanh tìm chung
+/// kiểu Messenger"): kết quả do lớp tìm của `OmniSearchScreen` dựng, ô KHÔNG
+/// đổi bộ lọc danh sách — "Huỷ" trả về đúng chỗ cuộn. Bộ lọc bị đặt lại từ nơi
+/// khác (dựng lại khi quyền đổi) thì nút lọc trong viên về "chưa lọc", và chữ
+/// đang gõ không chảy vào bộ lọc.
 void main() {
   late ProviderContainer container;
 
@@ -44,24 +47,24 @@ void main() {
   String text(WidgetTester tester, Finder field) =>
       tester.widget<TextField>(field).controller!.text;
 
-  testWidgets('bộ lọc đặt lại từ ngoài → ô tìm về rỗng', (tester) async {
+  testWidgets('gõ vào ô tìm → bộ lọc danh sách giữ nguyên', (tester) async {
     final field = await pumpRow(tester);
     await tester.enterText(field, 'lan');
     await tester.pump(const Duration(milliseconds: 400));
-    expect(container.read(customerFilterProvider).search, 'lan');
 
-    container.invalidate(customerFilterProvider);
-    await tester.pump();
+    expect(text(tester, field), 'lan');
     expect(container.read(customerFilterProvider).search, '');
-    expect(text(tester, field), '');
   });
 
-  testWidgets('đặt lại khi đang chờ gõ → lượt gõ cũ không quay lại', (
-    tester,
-  ) async {
+  testWidgets('bộ lọc đặt lại từ ngoài khi đang gõ → nút lọc về chưa lọc, '
+      'chữ gõ không vào bộ lọc', (tester) async {
     final field = await pumpRow(tester);
-    await tester.enterText(field, 'lan');
-    await tester.pump(const Duration(milliseconds: 400));
+    container
+        .read(customerFilterProvider.notifier)
+        .setQuick(CustomerQuickFilter.vip);
+    await tester.pump();
+    expect(find.byKey(const Key('customer-filter-count')), findsOneWidget);
+
     await tester.enterText(field, 'lan anh');
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -71,7 +74,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(container.read(customerFilterProvider).search, '');
-    expect(text(tester, field), '');
+    final filter = container.read(customerFilterProvider);
+    expect(filter.quick, CustomerQuickFilter.all);
+    expect(filter.search, '');
+    expect(find.byKey(const Key('customer-filter-count')), findsNothing);
   });
 }
