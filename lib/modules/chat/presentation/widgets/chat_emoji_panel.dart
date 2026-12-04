@@ -370,7 +370,7 @@ class _EmojiCell extends StatelessWidget {
         child: Text(
           emoji,
           textScaler: TextScaler.noScaling,
-          style: const TextStyle(fontSize: 28, height: 1.1),
+          style: OmniChatType.emoji,
         ),
       ),
     );

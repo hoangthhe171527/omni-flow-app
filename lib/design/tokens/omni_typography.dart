@@ -286,10 +286,11 @@ abstract final class OmniChatType {
     height: 1.4,
   );
 
-  /// Emoji trong lưới chọn của composer — một glyph để chạm, không phải chữ
-  /// để đọc, nên nằm ngoài thang trên. Cỡ này vừa một ô của lưới 8 cột trên
-  /// màn 360dp mà vẫn chạm được.
-  static const TextStyle emoji = TextStyle(fontSize: 26, height: 1.2);
+  /// Emoji trong lưới chọn của composer (`ChatEmojiPanel`) — một glyph để
+  /// chạm, không phải chữ để đọc, nên nằm ngoài thang trên. Cỡ này vừa một ô
+  /// của lưới 8 cột trên màn 360dp mà vẫn chạm được. Không theo cỡ chữ hệ
+  /// thống (nơi dùng đặt `TextScaler.noScaling`).
+  static const TextStyle emoji = TextStyle(fontSize: 28, height: 1.1);
 
   /// Emoji trên thanh cảm xúc của menu bấm giữ (`Thread.dc.html` `.rx`): một
   /// glyph trong nút 44×44.
@@ -300,6 +301,37 @@ abstract final class OmniChatType {
     fontFamily: OmniType.family,
     fontSize: 12,
     fontWeight: FontWeight.w500,
+    height: 1.4,
+  );
+}
+
+/// Màn gọi thoại toàn màn (nền tối, `CallScreen`) và sheet xin quyền micro:
+/// hai bậc lớn không có trong [OmniType]. Chữ nhỏ hơn trên các màn đó dùng
+/// thẳng [OmniType] (`bodySm`, `chip`, `caption`).
+abstract final class OmniCallType {
+  /// Tên người đang gọi giữa màn: 28/600, tối đa hai dòng.
+  static const TextStyle name = TextStyle(
+    fontFamily: OmniType.family,
+    fontSize: 28,
+    fontWeight: FontWeight.w600,
+    height: 34 / 28,
+  );
+
+  /// Trạng thái cuộc gọi dưới tên ("Đang đổ chuông…", đồng hồ): 16, số đều
+  /// để đồng hồ không nhảy.
+  static const TextStyle status = TextStyle(
+    fontFamily: OmniType.family,
+    fontSize: 16,
+    fontWeight: FontWeight.w400,
+    height: 22 / 16,
+    fontFeatures: OmniType.tabular,
+  );
+
+  /// Tiêu đề sheet "Cần micro để gọi": 18/600.
+  static const TextStyle sheetTitle = TextStyle(
+    fontFamily: OmniType.family,
+    fontSize: 18,
+    fontWeight: FontWeight.w600,
     height: 1.4,
   );
 }

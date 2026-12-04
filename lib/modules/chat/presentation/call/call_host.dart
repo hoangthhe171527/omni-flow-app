@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../design/tokens/tokens.dart';
 import '../../application/call/call_controller.dart';
 import '../../application/call/call_providers.dart';
 import '../../domain/call_log.dart';
@@ -173,11 +174,10 @@ class _CallBarSlot extends StatelessWidget {
                           label(now),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: OmniType.bodySm.copyWith(
                             color: Colors.white,
-                            fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontFeatures: OmniType.tabular,
                           ),
                         ),
                       ),
@@ -257,17 +257,14 @@ class CallMicSheet extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     'Cần micro để gọi',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
+                    style: OmniCallType.sheetTitle.copyWith(
                       color: scheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Cài đặt → Viomni → Micro',
-                    style: TextStyle(
-                      fontSize: 14,
+                    'Cài đặt › Viomni › Micro',
+                    style: OmniType.bodySm.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),

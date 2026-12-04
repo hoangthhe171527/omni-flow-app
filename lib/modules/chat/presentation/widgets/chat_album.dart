@@ -228,15 +228,14 @@ class _AlbumTile extends StatelessWidget {
               color: badge,
               borderRadius: BorderRadius.circular(999),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(LucideIcons.play, size: 10, color: Colors.white),
-                SizedBox(width: 3),
+                const Icon(LucideIcons.play, size: 10, color: Colors.white),
+                const SizedBox(width: 3),
                 Text(
                   'Video',
-                  style: TextStyle(
-                    fontSize: 11.5,
+                  style: OmniChatType.meta.copyWith(
                     fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
@@ -290,15 +289,13 @@ class _AlbumTile extends StatelessWidget {
                         ),
                         if (!narrow) ...[
                           const SizedBox(width: 5),
-                          const Flexible(
+                          Flexible(
                             child: Text(
                               'Thử lại',
                               maxLines: 1,
                               softWrap: false,
                               overflow: TextOverflow.fade,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                              style: OmniType.overline.copyWith(
                                 color: Colors.white,
                               ),
                             ),
@@ -337,11 +334,7 @@ class _AlbumTile extends StatelessWidget {
               child: Text(
                 '+$more',
                 key: const Key('chat-album-more'),
-                style: OmniType.title.copyWith(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                ),
+                style: OmniType.largeTitle.copyWith(color: Colors.white),
               ),
             ),
           ),

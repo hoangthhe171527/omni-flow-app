@@ -704,7 +704,13 @@ void _searchFieldTests() {
         ),
       );
       await t.pumpAndSettle();
-      expect(t.getSize(find.byType(TextField)).height, 44);
+      // Thanh tìm chung 01/12/2026: ô nhập thu gọn nằm trong viên 38, hàng
+      // chạm của ô (OmniSearchField) cao 44 — đo hàng, không đo TextField.
+      expect(t.getSize(find.byType(OmniSearchField)).height, 44);
+      expect(
+        t.getSize(find.byKey(const ValueKey('omni-search-pill'))).height,
+        38,
+      );
       await t.enterText(find.byType(TextField), 'Việc của tôi');
       await t.pump(const Duration(milliseconds: 400));
       await t.pumpAndSettle();

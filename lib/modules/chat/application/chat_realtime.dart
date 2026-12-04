@@ -240,7 +240,7 @@ class _CallChannel implements CallSignal {
     _forced++;
     debugPrint(
       '[call] $_name chưa ký sau ${subscribeDeadline.inSeconds} s '
-      '(socket=${c.status.value.name} paused=${c.isPaused}) → ép nối lại '
+      '(socket=${c.status.value.name} paused=${c.isPaused}) -> ép nối lại '
       'socket (lần $_forced)',
     );
     unawaited(c.reconnect());

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../design/components/components.dart';
+import '../../../../design/tokens/tokens.dart';
 import '../../application/call/call_controller.dart';
 import '../../domain/call_log.dart';
 import '../../domain/call_machine.dart';
@@ -161,12 +162,7 @@ class ChatCallScreen extends StatelessWidget {
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 28,
-                          height: 34 / 28,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: OmniCallType.name.copyWith(color: Colors.white),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -250,12 +246,7 @@ class ChatCallScreen extends StatelessWidget {
     text,
     key: const Key('chat-call-status'),
     textAlign: TextAlign.center,
-    style: const TextStyle(
-      color: CallColors.status,
-      fontSize: 16,
-      height: 22 / 16,
-      fontFeatures: [FontFeature.tabularFigures()],
-    ),
+    style: OmniCallType.status.copyWith(color: CallColors.status),
   );
 }
 
@@ -280,11 +271,9 @@ class _ReconnectPill extends StatelessWidget {
         const SizedBox(width: 8),
         Text(
           'Đang kết nối lại… $seconds s',
-          style: const TextStyle(
+          style: OmniType.chip.copyWith(
             color: CallColors.warnInk,
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            fontFeatures: [FontFeature.tabularFigures()],
+            fontFeatures: OmniType.tabular,
           ),
         ),
       ],
@@ -344,7 +333,7 @@ class _CallKey extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: CallColors.label, fontSize: 13),
+                style: OmniType.caption.copyWith(color: CallColors.label),
               ),
             ],
           ),

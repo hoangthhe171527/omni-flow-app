@@ -238,7 +238,7 @@ void main() {
     await t.pump();
     expect(find.byKey(const Key('chat-call-mic-sheet')), findsOneWidget);
     expect(find.text('Cần micro để gọi'), findsOneWidget);
-    expect(find.text('Cài đặt → Viomni → Micro'), findsOneWidget);
+    expect(find.text('Cài đặt › Viomni › Micro'), findsOneWidget);
     expect(api.log.where((l) => l.startsWith('start')), isEmpty);
     await t.tap(find.byKey(const Key('chat-call-mic-settings')));
     await t.pump();
