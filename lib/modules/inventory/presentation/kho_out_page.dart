@@ -17,7 +17,8 @@ import 'widgets/kho_moi_ui.dart';
 
 /// Hàng đã giao — Kho mới (web `/kho/out`, `OutPage`): mỗi dòng của phiếu
 /// xuất XK (cây + hàng mới chung danh sách) trong 30 · 90 · 365 ngày; ô tổng
-/// gộp ở server (trừ cây khách đã trả); giá vốn, lãi chỉ khi có `kho.cost`.
+/// gộp ở server (trừ cây khách đã trả), số chính là tiền bán; lãi chỉ khi
+/// có `kho.cost`.
 /// Chạm cây mở chi tiết cây Kho mới. Danh sách nạp 100 phiếu mới nhất — vượt
 /// thì báo thiếu, không cắt lặng.
 ///
@@ -145,6 +146,9 @@ class _KhoOutPageState extends ConsumerState<KhoOutPage> {
     bool dot4,
   ) {
     final s = out.summary;
+    final units = s.qty > 0
+        ? '${KhoUi.units(s.units)} + ${InventoryFormat.number(s.qty)}'
+        : KhoUi.units(s.units);
     // Server trả cả phiếu có ít nhất một dòng khớp: dòng khác lô / loại của
     // phiếu đó bỏ ở đây.
     final kinds = query.kindId == null ? null : _kindTree(meta, query.kindId!);
@@ -209,14 +213,15 @@ class _KhoOutPageState extends ConsumerState<KhoOutPage> {
           OmniTotalCard(
             key: const ValueKey('kho-out-total'),
             label: 'Đã giao',
-            trailingLabel: '${InventoryFormat.number(s.orders)} đơn',
-            // Cây + hàng mới (chiếc) — không cộng chung một đơn vị.
-            amount: s.qty > 0
-                ? '${KhoUi.units(s.units)} + ${InventoryFormat.number(s.qty)}'
-                : KhoUi.units(s.units),
+            // Số chính là tiền bán (artifact app-0412 › Đã giao, duyệt
+            // 04/12/2026); số cây + chiếc (không cộng chung một đơn vị) lùi
+            // về chữ nhỏ bên phải. API không gửi giá bán → số cây làm số
+            // chính như cũ.
+            trailingLabel: s.price == null
+                ? '${InventoryFormat.number(s.orders)} đơn'
+                : units,
+            amount: s.price == null ? units : KhoUi.vnd(s.price),
             stats: [
-              if (s.price != null)
-                OmniTotalStat(value: KhoUi.vnd(s.price), label: 'Giá bán'),
               if (perms.cost && s.profit != null)
                 OmniTotalStat(
                   value: KhoUi.vnd(s.profit),
