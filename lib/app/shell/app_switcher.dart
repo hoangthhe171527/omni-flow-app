@@ -46,6 +46,7 @@ Future<void> showAppDrawer(
   required String currentApp,
   required String? currentRoute,
   required AppSwitchActions actions,
+  bool shortcuts = false,
 }) async {
   final navigator = Navigator.of(context, rootNavigator: true);
   if (identical(_drawerOn, navigator) && navigator.mounted) return;
@@ -62,6 +63,7 @@ Future<void> showAppDrawer(
         currentApp: currentApp,
         currentRoute: currentRoute,
         actions: actions,
+        shortcuts: shortcuts,
       ),
       transitionBuilder: (_, animation, _, child) => SlideTransition(
         position: Tween(begin: const Offset(-1, 0), end: Offset.zero).animate(
@@ -137,11 +139,19 @@ class AppDrawerPanel extends ConsumerStatefulWidget {
     required this.currentApp,
     required this.currentRoute,
     required this.actions,
+    this.shortcuts = false,
   });
 
   final String currentApp;
   final String? currentRoute;
   final AppSwitchActions actions;
+
+  /// Lối tắt Bàn làm việc + Nhắn tin đầu ngăn (thanh tab ẩn, duyệt
+  /// 04/12/2026) — trước đây là tab của Bàn làm việc.
+  final bool shortcuts;
+
+  /// Route của Bàn làm việc đưa lên lối tắt.
+  static const shortcutRoutes = ['dashboard.home', 'chat.list'];
 
   /// Bề ngang ngăn so với màn (artifact: ~75%), tối đa [maxWidth].
   static const double widthFactor = .75;
@@ -229,6 +239,11 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
             ),
         ],
       ),
+      if (_shortcuts(layout, app) case final rows? when !_grid)
+        OmniGroupSection(
+          key: const ValueKey('app-drawer-shortcuts'),
+          children: rows,
+        ),
       if (_grid) ...[
         const OmniGroupHeader(title: 'Ứng dụng'),
         _AppGrid(
@@ -326,6 +341,28 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
     );
   }
 
+  /// Dòng lối tắt của Bàn làm việc; null khi không bật hoặc đang ở chính Bàn
+  /// làm việc (mục đã có trong "Chức năng").
+  List<Widget>? _shortcuts(AppShellLayout layout, ShellApp shown) {
+    if (!widget.shortcuts || shown.key == homeAppKey) return null;
+    final home = layout.byKey(homeAppKey);
+    if (home == null) return null;
+    final rows = [
+      for (final route in AppDrawerPanel.shortcutRoutes)
+        for (final item in home.all)
+          if (item.entry.routeName == route)
+            _featureRow(home, item, widget.currentRoute),
+    ];
+    return rows.isEmpty ? null : rows;
+  }
+
+  /// Chấm đỏ cuối dòng khi mục có huy hiệu (thay chấm trên thanh tab).
+  Widget? _dot(ShellItem item) {
+    final badge = item.entry.badge;
+    if (badge == null || ref.watch(badge) <= 0) return null;
+    return const OmniUnreadDot(ring: false, excludeSemantics: true);
+  }
+
   Widget _featureRow(ShellApp app, ShellItem item, String? route) {
     final entry = item.entry;
     if (item.isWeb) {
@@ -350,6 +387,7 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
       title: entry.label,
       icon: entry.icon,
       selected: selected,
+      trailing: _dot(item),
       chevron: false,
       onTap: selected
           ? _close

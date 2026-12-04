@@ -41,74 +41,65 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     _picked.clear();
   });
 
+  /// Sheet Lọc dùng chung (viên chọn trong sheet, duyệt 04/12/2026 artifact
+  /// app-0412 › Sheet Lọc): Loại + Tân trang. Áp khi bấm nút đáy.
   Future<void> _openFilters(KhoMeta meta) async {
     final f = ref.read(khoStockFilterProvider);
-    final pick = await showOmniSheet<String>(
+    final sel = await showOmniFilterSheet(
       context: context,
-      builder: (sheet) => OmniSheetBody(
-        header: OmniSheetHeader(
-          title: 'Lọc',
-          trailing: f.kindId != null || f.work != null
-              ? TextButton(
-                  key: const ValueKey('kho-filter-clear'),
-                  onPressed: () => Navigator.of(sheet).pop('clear'),
-                  child: const Text('Bỏ lọc'),
-                )
-              : null,
-        ),
-        children: [
-          OmniGroupSection(
-            dividerIndent: 14,
-            children: [
-              OmniGroupRow(
-                key: const ValueKey('kho-filter-kind'),
-                title: 'Loại',
-                value: meta.kindName(f.kindId) ?? 'Tất cả',
-                onTap: () => Navigator.of(sheet).pop('kind'),
-              ),
-              if (_tab != KhoStockTab.items)
-                OmniGroupRow(
-                  key: const ValueKey('kho-filter-work'),
-                  title: 'Tân trang',
-                  value: f.work?.label ?? 'Tất cả',
-                  onTap: () => Navigator.of(sheet).pop('work'),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-    if (!mounted) return;
-    switch (pick) {
-      case 'clear':
-        _filter.update((f) => (q: f.q, kindId: null, work: null));
-      case 'kind':
-        final r = await showInvOptions<String>(
-          context: context,
+      groups: [
+        OmniFilterGroup(
+          id: 'kind',
           title: 'Loại',
-          allLabel: 'Tất cả',
-          selected: f.kindId,
           options: [
             for (final k in meta.kinds)
-              if (k.byQty == (_tab == KhoStockTab.items)) (k.id, k.name),
+              if (k.byQty == (_tab == KhoStockTab.items))
+                OmniFilterOption(k.id, k.name),
           ],
-        );
-        if (r != null) {
-          _filter.update((f) => (q: f.q, kindId: r.value, work: f.work));
-        }
-      case 'work':
-        final r = await showInvOptions<KhoWork>(
-          context: context,
-          title: 'Tân trang',
-          allLabel: 'Tất cả',
-          selected: f.work,
-          options: [for (final w in KhoWork.values) (w, w.label)],
-        );
-        if (r != null) {
-          _filter.update((f) => (q: f.q, kindId: f.kindId, work: r.value));
-        }
-    }
+        ),
+        if (_tab != KhoStockTab.items)
+          OmniFilterGroup(
+            id: 'work',
+            title: 'Tân trang',
+            options: [
+              for (final w in KhoWork.values) OmniFilterOption(w.name, w.label),
+            ],
+          ),
+      ],
+      initial: {
+        if (f.kindId case final k?) 'kind': {k},
+        if (f.work case final w?) 'work': {w.name},
+      },
+    );
+    if (sel == null || !mounted) return;
+    final kind = sel['kind']?.firstOrNull;
+    final work = sel['work']?.firstOrNull;
+    _filter.update(
+      (f) => (
+        q: f.q,
+        kindId: kind,
+        work: work == null ? null : KhoWork.values.byName(work),
+      ),
+    );
   }
+
+  /// Giá trị đang lọc → viên mực có ✕ (hàng dưới hàng viên).
+  List<OmniActiveFilter> _active(KhoStockFilter f, KhoMeta meta) => [
+    if (f.kindId case final k?)
+      (
+        label: meta.kindName(k) ?? 'Loại',
+        key: const ValueKey('kho-active-kind'),
+        onRemove: () =>
+            _filter.update((f) => (q: f.q, kindId: null, work: f.work)),
+      ),
+    if (f.work case final w?)
+      (
+        label: w.label,
+        key: const ValueKey('kho-active-work'),
+        onRemove: () =>
+            _filter.update((f) => (q: f.q, kindId: f.kindId, work: null)),
+      ),
+  ];
 
   Future<void> _sell(List<KhoUnit> units, KhoMeta meta) async {
     final ok = await openSellSheet(
@@ -158,23 +149,50 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         SliverToBoxAdapter(child: _pendingBanner(pending)),
         const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
       ],
-      SliverToBoxAdapter(child: _hero(summary, perms)),
-      const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
+      // Lọc viên thuốc (duyệt 04/12/2026, artifact app-0412 › Tồn kho): viên
+      // đầu "Lọc · N" mở sheet, rồi phân đoạn; giá trị đang lọc ở hàng dưới.
       SliverToBoxAdapter(
-        child: OmniSegmented(
+        child: OmniPillFilter(
           key: const ValueKey('kho-stock-tabs'),
-          labels: [for (final t in KhoStockTab.values) t.label],
-          counts: [
-            summary?.available,
-            summary?.reserved,
-            // Số mã đang hiện (có tồn hoặc sắp về), khớp danh sách bên dưới.
-            ref.watch(khoItemsProvider).valueOrNull?.where(_shownItem).length ??
-                summary?.itemModels,
+          padding: EdgeInsets.zero,
+          leading: OmniFilterLeadPill(
+            key: const ValueKey('kho-stock-filter'),
+            count: filters,
+            onTap: () => _openFilters(meta),
+          ),
+          items: [
+            OmniPillFilterItem(
+              KhoStockTab.available.label,
+              tally: summary?.available,
+            ),
+            OmniPillFilterItem(
+              KhoStockTab.reserved.label,
+              tally: summary?.reserved,
+            ),
+            OmniPillFilterItem(
+              KhoStockTab.items.label,
+              // Số mã đang hiện (có tồn hoặc sắp về), khớp danh sách dưới.
+              tally:
+                  ref
+                      .watch(khoItemsProvider)
+                      .valueOrNull
+                      ?.where(_shownItem)
+                      .length ??
+                  summary?.itemModels,
+            ),
           ],
           index: _tab.index,
           onChanged: (i) => _setTab(KhoStockTab.values[i]),
         ),
       ),
+      SliverToBoxAdapter(
+        child: OmniActiveFilterRow(
+          filters: _active(f, meta),
+          padding: EdgeInsets.zero,
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
+      SliverToBoxAdapter(child: _hero(summary, perms)),
       const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
       ...(_tab == KhoStockTab.items
           ? _itemSlivers(meta, canSell, filters)
@@ -214,9 +232,6 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           initialValue: f.q,
           onChanged: (v) =>
               _filter.update((f) => (q: v, kindId: f.kindId, work: f.work)),
-          onFilter: () => _openFilters(meta),
-          activeFilters: filters,
-          filterKey: const ValueKey('kho-stock-filter'),
         ),
       ),
       body: OmniDockLayer(

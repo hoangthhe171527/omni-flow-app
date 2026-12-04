@@ -131,6 +131,13 @@ class AppShell extends ConsumerWidget {
     }
     final appMode = layout != null && app != null;
     final multiApp = appMode && layout.entries.length > 1;
+    // Thanh tab dưới (cờ `app_tab_bar`, duyệt 04/12/2026): mặc định TẮT —
+    // chỉ dùng ngăn menu ☰. Khoá thiếu (API cũ) cũng là tắt. Chỉ áp trong
+    // khung ứng dụng: không có khung thì không có ngăn, thanh tab giữ nguyên.
+    final tabBarOn = ref.watch(
+      sessionProvider.select((s) => s.features[tabBarFeature] == true),
+    );
+    final hideTabs = appMode && !tabBarOn;
 
     // Chuyển nhanh (duyệt 01/12/2026): ngăn chức năng + sheet Chọn ứng dụng.
     final actions = AppSwitchActions(
@@ -153,6 +160,7 @@ class AppShell extends ConsumerWidget {
           currentApp: app.key,
           currentRoute: currentRoute,
           actions: actions,
+          shortcuts: hideTabs,
         ),
       );
     }
@@ -203,6 +211,18 @@ class AppShell extends ConsumerWidget {
                     : (ref.read(sessionProvider).tenant?.name ?? app.name),
                 title: title,
                 onOpen: openDrawer,
+                menu: hideTabs
+                    ? _ShellMenuButton(
+                        badges: [
+                          for (final item in [
+                            ...app.all,
+                            ...?layout.byKey(homeAppKey)?.all,
+                          ])
+                            ?item.entry.badge,
+                        ],
+                        onTap: openDrawer,
+                      )
+                    : null,
               ),
               // Stack cố định (dải mép chỉ thêm / bớt ở trên) để đổi màn
               // gốc ↔ màn đẩy vào không dựng lại các branch.
@@ -245,6 +265,10 @@ class AppShell extends ConsumerWidget {
             ),
           );
         }
+
+        // Thanh tab ẩn: không phủ gì lên đáy — nút + và khay đáy tự hạ xuống
+        // sát vùng an toàn (`ShellBarInset.of` = 0).
+        if (hideTabs) return Scaffold(body: body);
 
         final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
         return ShellBarInset(
@@ -348,6 +372,60 @@ class _EdgeSwipeOpenerState extends State<_EdgeSwipeOpener> {
       if ((d.primaryVelocity ?? 0) > 300) _fire();
     },
   );
+}
+
+/// Khoá cờ công ty bật thanh tab dưới (API `app_tab_bar`, mặc định tắt).
+const tabBarFeature = 'app_tab_bar';
+
+/// Nút ☰ đầu màn gốc khi thanh tab ẩn (artifact app-0412): mở ngăn chức năng,
+/// chấm đỏ khi một mục bất kỳ của ứng dụng (hoặc lối tắt Bàn làm việc) có huy
+/// hiệu — thay chấm trên thanh tab.
+class _ShellMenuButton extends ConsumerWidget {
+  const _ShellMenuButton({required this.badges, required this.onTap});
+
+  final List<ProviderListenable<int>> badges;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final alert = badges.any((b) => ref.watch(b) > 0);
+    return Semantics(
+      button: true,
+      label: alert ? 'Mở menu, có mục cần xử lý' : 'Mở menu',
+      excludeSemantics: true,
+      child: InkResponse(
+        key: const ValueKey('shell-menu-button'),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        radius: 22,
+        child: SizedBox(
+          width: 44,
+          height: 44,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Icon(
+                LucideIcons.menu,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+              if (alert)
+                const Positioned(
+                  top: 9,
+                  right: 8,
+                  child: OmniUnreadDot(
+                    key: ValueKey('shell-menu-dot'),
+                    excludeSemantics: true,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Huy hiệu số trên một mục điều hướng, đúng giọng của mục đó.

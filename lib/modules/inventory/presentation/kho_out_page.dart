@@ -89,9 +89,10 @@ class _KhoOutPageState extends ConsumerState<KhoOutPage> {
           ShellBarInset.coveredBottom(context) + 24,
         ),
         children: [
-          OmniSegmented(
+          OmniPillFilter(
             key: const ValueKey('kho-out-period'),
-            labels: [for (final d in _periods) '$d ngày'],
+            padding: EdgeInsets.zero,
+            items: [for (final d in _periods) OmniPillFilterItem('$d ngày')],
             index: _periods.indexOf(_days),
             onChanged: (i) => setState(() => _days = _periods[i]),
           ),

@@ -24,7 +24,12 @@ import 'widgets/stage_strip.dart';
 /// Cột là giai đoạn THẬT của quy trình tenant (`/pipelines`), không phải danh
 /// sách cố định.
 class OpportunitiesSegment extends ConsumerStatefulWidget {
-  const OpportunitiesSegment({super.key});
+  const OpportunitiesSegment({super.key, this.onOpenFilters});
+
+  /// Có thì đầu dải giai đoạn là viên "Lọc · N" (mở bộ lọc tại viên) và giá
+  /// trị đang lọc thành viên ✕ ở hàng dưới (màn Cơ hội, duyệt 04/12/2026).
+  /// Null (đoạn Cơ hội trong tab Khách) = bộ lọc vẫn ở nút trong ô tìm.
+  final ValueChanged<Rect>? onOpenFilters;
 
   @override
   ConsumerState<OpportunitiesSegment> createState() =>
@@ -89,7 +94,11 @@ class _OpportunitiesSegmentState extends ConsumerState<OpportunitiesSegment> {
                           'Thêm giai đoạn cho quy trình bán hàng trên web.',
                     ),
                   )
-                : _Body(pipeline: pipeline, controller: _scrollController),
+                : _Body(
+                    pipeline: pipeline,
+                    controller: _scrollController,
+                    onOpenFilters: widget.onOpenFilters,
+                  ),
           ),
         ],
       ),
@@ -98,10 +107,45 @@ class _OpportunitiesSegmentState extends ConsumerState<OpportunitiesSegment> {
 }
 
 class _Body extends ConsumerWidget {
-  const _Body({required this.pipeline, required this.controller});
+  const _Body({
+    required this.pipeline,
+    required this.controller,
+    this.onOpenFilters,
+  });
 
   final PipelineDef pipeline;
   final ScrollController controller;
+  final ValueChanged<Rect>? onOpenFilters;
+
+  /// Giá trị bộ lọc đang áp → viên ✕ (gỡ đúng giá trị đó).
+  List<OmniActiveFilter> _activeFilters(WidgetRef ref, PipelineDef pipeline) {
+    final access = ref.watch(opportunityAccessProvider);
+    final defaultMine = access.readScope == AccessScope.own;
+    final mine = ref.watch(pipelineMineProvider);
+    return [
+      if (ref.watch(selectedPipelineProvider) != null)
+        (
+          label: pipeline.label,
+          key: const Key('opportunity-active-pipeline'),
+          onRemove: () =>
+              ref.read(selectedPipelineProvider.notifier).state = null,
+        ),
+      if (mine != defaultMine)
+        (
+          label: mine ? 'Của tôi' : 'Mọi người',
+          key: const Key('opportunity-active-mine'),
+          onRemove: () =>
+              ref.read(pipelineMineProvider.notifier).state = defaultMine,
+        ),
+      if (ref.watch(segmentClosedProvider))
+        (
+          label: 'Đã đóng',
+          key: const Key('opportunity-active-closed'),
+          onRemove: () =>
+              ref.read(segmentClosedProvider.notifier).state = false,
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -177,7 +221,22 @@ class _Body extends ConsumerWidget {
         itemCount: 2 + tail,
         itemBuilder: (context, index) {
           if (index == 0) {
-            return StageStrip(
+            final strip = StageStrip(
+              leading: onOpenFilters == null
+                  ? null
+                  : Builder(
+                      builder: (pill) => OmniFilterLeadPill(
+                        key: const Key('opportunity-filter-lead'),
+                        count: opportunityFilterCount(ref),
+                        onTap: () {
+                          final box = pill.findRenderObject() as RenderBox?;
+                          if (box == null || !box.hasSize) return;
+                          onOpenFilters!(
+                            box.localToGlobal(Offset.zero) & box.size,
+                          );
+                        },
+                      ),
+                    ),
               stages: closed ? closedStages : pipeline.openStages,
               summary: summary,
               // Chip "Tất cả" chỉ khi xem giai đoạn mở; đã đóng luôn nhắm
@@ -190,6 +249,14 @@ class _Body extends ConsumerWidget {
                 if (closed && code == null) return;
                 ref.read(segmentStageProvider.notifier).state = code;
               },
+            );
+            if (onOpenFilters == null) return strip;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                strip,
+                OmniActiveFilterRow(filters: _activeFilters(ref, pipeline)),
+              ],
             );
           }
           if (index == 1 && !closed && stage == null && summary != null) {
@@ -387,10 +454,14 @@ class OpportunitySearchRow extends ConsumerWidget
     super.key,
     required this.filtersOpen,
     required this.onOpenFilters,
+    this.showFilter = true,
   });
 
   final bool filtersOpen;
   final ValueChanged<Rect> onOpenFilters;
+
+  /// false = không có nút lọc trong ô (bộ lọc ở viên "Lọc · N" đầu dải).
+  final bool showFilter;
 
   @override
   // Nằm trong viên kính của OmniTopBar: cao 44, lề ngang nhỏ.
@@ -410,20 +481,23 @@ class OpportunitySearchRow extends ConsumerWidget
         (closed ? 1 : 0) +
         (searching ? 1 : 0);
 
-    // Nút lọc nằm trong viên thuốc của ô (thanh tìm chung 01/12/2026).
+    // Nút lọc nằm trong viên thuốc của ô (thanh tìm chung 01/12/2026); màn
+    // Cơ hội đưa bộ lọc ra viên "Lọc · N" đầu dải (duyệt 04/12/2026).
     return _SearchField(
-      filter: Builder(
-        builder: (buttonContext) => _FilterButton(
-          open: filtersOpen,
-          count: count,
-          onTap: () {
-            HapticFeedback.selectionClick();
-            final box = buttonContext.findRenderObject() as RenderBox?;
-            if (box == null || !box.hasSize) return;
-            onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
-          },
-        ),
-      ),
+      filter: !showFilter
+          ? null
+          : Builder(
+              builder: (buttonContext) => _FilterButton(
+                open: filtersOpen,
+                count: count,
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  final box = buttonContext.findRenderObject() as RenderBox?;
+                  if (box == null || !box.hasSize) return;
+                  onOpenFilters(box.localToGlobal(Offset.zero) & box.size);
+                },
+              ),
+            ),
     );
   }
 }
@@ -432,7 +506,7 @@ class OpportunitySearchRow extends ConsumerWidget
 class _SearchField extends ConsumerWidget {
   const _SearchField({required this.filter});
 
-  final Widget filter;
+  final Widget? filter;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => OmniSearchField(
@@ -443,6 +517,15 @@ class _SearchField extends ConsumerWidget {
     value: ref.watch(pipelineSearchProvider),
     onChanged: (v) => ref.read(pipelineSearchProvider.notifier).state = v,
   );
+}
+
+/// Số bộ lọc đang áp của Cơ hội (không tính ô tìm): người, quy trình, đã đóng.
+int opportunityFilterCount(WidgetRef ref) {
+  final access = ref.watch(opportunityAccessProvider);
+  final defaultMine = access.readScope == AccessScope.own;
+  return (ref.watch(pipelineMineProvider) != defaultMine ? 1 : 0) +
+      (ref.watch(selectedPipelineProvider) != null ? 1 : 0) +
+      (ref.watch(segmentClosedProvider) ? 1 : 0);
 }
 
 class _FilterButton extends StatelessWidget {

@@ -105,10 +105,14 @@ class _KhoLotsPageState extends ConsumerState<KhoLotsPage> {
           ShellBarInset.coveredBottom(context) + 24,
         ),
         children: [
-          OmniSegmented(
+          OmniPillFilter(
             key: const ValueKey('kho-lots-tabs'),
-            labels: const ['Tất cả', 'Đang về', 'Chờ chốt'],
-            counts: [null, coming.length, waitingN],
+            padding: EdgeInsets.zero,
+            items: [
+              const OmniPillFilterItem('Tất cả'),
+              OmniPillFilterItem('Đang về', tally: coming.length),
+              OmniPillFilterItem('Chờ chốt', count: waitingN),
+            ],
             index: _tab.index,
             onChanged: (i) => setState(() => _tab = _Tab.values[i]),
           ),

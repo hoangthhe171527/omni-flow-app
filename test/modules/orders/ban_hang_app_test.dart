@@ -129,6 +129,9 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
+      // Hàng viên thuốc cuộn ngang: viên cuối có thể nằm ngoài 390.
+      await t.ensureVisible(find.text('Tất cả'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Tất cả'));
       await t.pumpAndSettle();
     }
@@ -173,8 +176,8 @@ void main() {
       );
       await pumpList(t, api);
 
-      expect(find.bySemanticsLabel('Cần thu 1'), findsOneWidget);
-      expect(find.bySemanticsLabel('Cần giao 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Cần thu, 1'), findsOneWidget);
+      expect(find.bySemanticsLabel('Cần giao, 2'), findsOneWidget);
       expect(find.text('Sẵn sàng giao'), findsOneWidget);
       expect(find.text('Đã chốt'), findsOneWidget);
       expect(find.text('DH-2412 · 1 cây · hẹn 05/12'), findsOneWidget);

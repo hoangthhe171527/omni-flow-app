@@ -411,18 +411,18 @@ class _BucketBar extends StatelessWidget {
   Widget build(BuildContext context) {
     const buckets = TaskBucket.forMyWork;
 
-    return OmniTabStrip(
+    // Lọc viên thuốc như Nhắn tin (duyệt 04/12/2026): Quá hạn mang số đỏ,
+    // nhóm khác số xám.
+    return OmniPillFilter(
       // Thanh trên đã chừa lề hai bên.
       padding: EdgeInsets.zero,
-      selected: buckets.indexOf(selected),
-      onSelected: (i) => onSelect(buckets[i]),
-      tabs: [
+      index: buckets.indexOf(selected),
+      onChanged: (i) => onSelect(buckets[i]),
+      items: [
         for (final bucket in buckets)
-          OmniTab(
-            label: bucket.label,
-            count: counts[bucket],
-            alert: bucket == TaskBucket.overdue,
-          ),
+          bucket == TaskBucket.overdue
+              ? OmniPillFilterItem(bucket.label, count: counts[bucket])
+              : OmniPillFilterItem(bucket.label, tally: counts[bucket]),
       ],
     );
   }

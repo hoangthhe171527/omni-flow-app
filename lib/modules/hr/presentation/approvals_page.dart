@@ -65,12 +65,11 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: hrListPadding(context, top),
                 children: [
-                  OmniSegmented(
-                    // Số đếm qua `counts`, không ghép vào nhãn (spec §3.4).
-                    labels: const ['Chờ duyệt', 'Đã xử lý'],
-                    counts: [
-                      if (pending.isEmpty) null else pending.length,
-                      null,
+                  OmniPillFilter(
+                    padding: EdgeInsets.zero,
+                    items: [
+                      OmniPillFilterItem('Chờ duyệt', count: pending.length),
+                      const OmniPillFilterItem('Đã xử lý'),
                     ],
                     index: _tab,
                     onChanged: (i) => setState(() => _tab = i),

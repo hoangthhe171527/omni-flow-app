@@ -116,10 +116,12 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         searchBottom: false,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(44),
-          child: OmniSegmented(
-            // Số đếm cạnh nhãn, không ghép vào chữ (spec phong cách iOS §3.4).
-            labels: const ['Tất cả', 'Chưa đọc'],
-            counts: [null, unreadCount],
+          // Lọc viên thuốc như Nhắn tin (duyệt 04/12/2026).
+          child: OmniPillFilter(
+            items: [
+              const OmniPillFilterItem('Tất cả'),
+              OmniPillFilterItem('Chưa đọc', count: unreadCount),
+            ],
             index: unreadOnly ? 1 : 0,
             onChanged: (i) =>
                 ref.read(notificationUnreadOnlyProvider.notifier).state =

@@ -389,12 +389,14 @@ class _NotificationDropState extends ConsumerState<_NotificationDrop> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 2),
-                  child: OmniSegmented(
+                  padding: const EdgeInsets.fromLTRB(0, 0, 0, 2),
+                  child: OmniPillFilter(
                     key: const ValueKey('notification-drop-filter'),
-                    compact: true,
-                    labels: const ['Tất cả', 'Chưa đọc'],
-                    counts: [null, unreadCount > 0 ? unreadCount : null],
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    items: [
+                      const OmniPillFilterItem('Tất cả'),
+                      OmniPillFilterItem('Chưa đọc', count: unreadCount),
+                    ],
                     index: _unreadOnly ? 1 : 0,
                     onChanged: (i) => setState(() => _unreadOnly = i == 1),
                   ),

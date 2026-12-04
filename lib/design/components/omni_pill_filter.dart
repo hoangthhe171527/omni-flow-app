@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../platform/omni_motion_scope.dart';
 import '../tokens/tokens.dart';
 
 /// Một viên trong [OmniPillFilter]. [count] > 0 thì hiện huy hiệu số đỏ nhạt —
-/// chỉ dùng cho mục "cần xử lý" (Chưa đọc), không đếm cho mọi viên.
+/// chỉ dùng cho mục "cần xử lý" (Chưa đọc), không đếm cho mọi viên. [tally]
+/// là số thường (xám, không huy hiệu) cho mục chỉ để biết, vd "Còn bán 24".
 class OmniPillFilterItem {
-  const OmniPillFilterItem(this.label, {this.count, this.key});
+  const OmniPillFilterItem(this.label, {this.count, this.tally, this.key});
 
   final String label;
   final int? count;
+  final int? tally;
   final Key? key;
 }
 
@@ -29,12 +32,21 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
     required this.index,
     required this.onChanged,
     this.semanticsLabel = 'Lọc',
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+    this.leading,
   });
 
   final List<OmniPillFilterItem> items;
   final int index;
   final ValueChanged<int> onChanged;
   final String semanticsLabel;
+
+  /// Đệm hai đầu hàng cuộn. Đặt trong danh sách đã có lề 16 → [EdgeInsets.zero].
+  final EdgeInsetsGeometry padding;
+
+  /// Viên đứng đầu hàng, trước các viên chọn một — thường là
+  /// [OmniFilterLeadPill] "Lọc · N" mở sheet lọc nhiều chiều (duyệt 04/12/2026).
+  final Widget? leading;
 
   static const double height = 44;
 
@@ -47,19 +59,24 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
       container: true,
       label: semanticsLabel,
       child: SizedBox(
+        width: double.infinity,
         height: height,
+        // Hàng luôn bắt đầu từ trái, kể cả khi nằm trong vùng căn giữa (đáy
+        // thanh trên).
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: padding,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (leading case final lead?) ...[lead, const SizedBox(width: 8)],
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 OmniPill(
                   key: items[i].key,
                   label: items[i].label,
                   count: items[i].count,
+                  tally: items[i].tally,
                   selected: i == index,
                   onTap: () {
                     if (i == index) return;
@@ -83,11 +100,15 @@ class OmniPill extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.count,
+    this.tally,
   });
 
   final String label;
   final bool selected;
   final int? count;
+
+  /// Số thường (xám / mờ trên viên chọn), không phải huy hiệu.
+  final int? tally;
   final VoidCallback onTap;
 
   @override
@@ -101,11 +122,16 @@ class OmniPill extends StatelessWidget {
         ? theme.scaffoldBackgroundColor
         : scheme.onSurface;
     final n = count ?? 0;
+    final t = tally;
 
     return Semantics(
       button: true,
       selected: selected,
-      label: n > 0 ? '$label, $n' : label,
+      label: n > 0
+          ? '$label, $n'
+          : t != null
+          ? '$label, $t'
+          : label,
       excludeSemantics: true,
       child: InkWell(
         onTap: () {
@@ -141,6 +167,18 @@ class OmniPill extends StatelessWidget {
                   if (n > 0) ...[
                     const SizedBox(width: 6),
                     OmniPillCount(count: n, onInk: selected),
+                  ] else if (t != null) ...[
+                    const SizedBox(width: 5),
+                    Text(
+                      '$t',
+                      style: OmniType.chip.copyWith(
+                        fontSize: 12,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: OmniType.tabular,
+                        color: foreground.withValues(alpha: .62),
+                      ),
+                    ),
                   ],
                 ],
               ),
@@ -245,6 +283,164 @@ class OmniPillFilterEmpty extends StatelessWidget {
             child: Text(actionLabel),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Viên đầu hàng "Lọc · N" (duyệt 04/12/2026, artifact app-0412 › Tồn kho): mở
+/// sheet lọc nhiều chiều. Đang lọc ([count] > 0) → nền xanh nhạt chữ xanh.
+class OmniFilterLeadPill extends StatelessWidget {
+  const OmniFilterLeadPill({
+    super.key,
+    required this.count,
+    required this.onTap,
+    this.label = 'Lọc',
+  });
+
+  final int count;
+  final VoidCallback onTap;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final active = count > 0;
+    final dark = theme.brightness == Brightness.dark;
+    final bg = active
+        ? (dark ? OmniColors.darkInfoSoft : OmniColors.infoSoft)
+        : scheme.surfaceContainerHighest;
+    final fg = active
+        ? (dark ? OmniColors.darkInfoText : OmniColors.infoText)
+        : scheme.onSurface;
+    final text = active ? '$label · $count' : label;
+    return Semantics(
+      button: true,
+      label: active ? '$label, đang lọc $count' : label,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        customBorder: const StadiumBorder(),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 34),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: OmniRadius.pillAll,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.slidersHorizontal, size: 16, color: fg),
+                  const SizedBox(width: 5),
+                  Text(
+                    text,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: OmniType.chip.copyWith(
+                      color: fg,
+                      height: 1.2,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: OmniType.tabular,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Một giá trị đang lọc: viên mực có ✕ (chạm để gỡ).
+typedef OmniActiveFilter = ({String label, VoidCallback onRemove, Key? key});
+
+/// Hàng viên "đang lọc" dưới hàng viên chọn (duyệt 04/12/2026): mỗi giá trị
+/// của sheet Lọc thành một viên mực có ✕. Rỗng → không chiếm chỗ.
+class OmniActiveFilterRow extends StatelessWidget {
+  const OmniActiveFilterRow({
+    super.key,
+    required this.filters,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16),
+  });
+
+  final List<OmniActiveFilter> filters;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    if (filters.isEmpty) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final bg = theme.colorScheme.onSurface;
+    final fg = theme.scaffoldBackgroundColor;
+    return SizedBox(
+      height: OmniPillFilter.height,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: padding,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < filters.length; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'Bỏ lọc ${filters[i].label}',
+                excludeSemantics: true,
+                child: InkWell(
+                  key: filters[i].key,
+                  onTap: filters[i].onRemove,
+                  customBorder: const StadiumBorder(),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 34),
+                        padding: const EdgeInsets.fromLTRB(14, 4, 10, 4),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: OmniRadius.pillAll,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              filters[i].label,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: OmniType.chip.copyWith(
+                                color: fg,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Icon(
+                              LucideIcons.x,
+                              size: 14,
+                              color: fg.withValues(alpha: .7),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

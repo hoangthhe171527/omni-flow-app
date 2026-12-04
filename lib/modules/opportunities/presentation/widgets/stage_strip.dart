@@ -39,7 +39,11 @@ class StageStrip extends StatelessWidget {
     required this.onSelected,
     this.showAll = true,
     this.allCount,
+    this.leading,
   });
+
+  /// Viên đầu dải (vd "Lọc · N", duyệt 04/12/2026); null = không có.
+  final Widget? leading;
 
   /// Các giai đoạn hiện trên dải (mở, hoặc đóng khi xem "Đã đóng").
   final List<PipelineStageDef> stages;
@@ -64,13 +68,14 @@ class StageStrip extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Row(
         children: [
+          if (leading case final lead?) ...[lead, const SizedBox(width: 8)],
           if (showAll)
             _StageChip(
               label: 'Tất cả',
               count: allCount,
               semanticsLabel: 'Tất cả, ${allCount ?? 0} cơ hội',
               selected: selected == null,
-              // Rung nhẹ đã có trong OmniFilterPill.
+              // Rung nhẹ đã có trong OmniPill.
               onTap: () => onSelected(null),
             ),
           for (final stage in stages)
@@ -89,7 +94,7 @@ class StageStrip extends StatelessWidget {
   }
 }
 
-/// Chip lọc giai đoạn = [OmniFilterPill] (viên mực đặc khi chọn — D12),
+/// Chip lọc giai đoạn = [OmniPill] của Nhắn tin (duyệt 04/12/2026; số xám),
 /// giữ nhãn trợ năng "tên, n cơ hội".
 class _StageChip extends StatelessWidget {
   const _StageChip({
@@ -116,9 +121,9 @@ class _StageChip extends StatelessWidget {
         label: semanticsLabel,
         onTap: onTap,
         excludeSemantics: true,
-        child: OmniFilterPill(
+        child: OmniPill(
           label: label,
-          count: count,
+          tally: count,
           selected: selected,
           onTap: onTap,
         ),

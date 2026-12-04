@@ -16,6 +16,7 @@ class AppTitleLeading extends StatelessWidget {
     required this.appName,
     required this.title,
     this.onOpen,
+    this.menu,
   });
 
   final String appKey;
@@ -24,6 +25,10 @@ class AppTitleLeading extends StatelessWidget {
 
   /// `null` = chỉ chữ (không có ngăn để mở).
   final VoidCallback? onOpen;
+
+  /// Nút ☰ đứng trước khối (khi thanh tab dưới ẩn — cờ `app_tab_bar` tắt,
+  /// duyệt 04/12/2026): mở cùng ngăn, mang chấm đỏ "cần xử lý".
+  final Widget? menu;
 
   @override
   Widget build(BuildContext context) {
@@ -95,7 +100,20 @@ class AppTitleLeading extends StatelessWidget {
       ],
     );
     if (onOpen == null) return content;
+    final menu = this.menu;
+    if (menu != null) {
+      return Row(
+        children: [
+          menu,
+          const SizedBox(width: OmniSpacing.xxs),
+          Flexible(child: _button(content, onOpen)),
+        ],
+      );
+    }
+    return _button(content, onOpen);
+  }
 
+  Widget _button(Widget content, VoidCallback onOpen) {
     void open() {
       HapticFeedback.selectionClick();
       onOpen();

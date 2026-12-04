@@ -143,9 +143,13 @@ class _KpiEvidencePageState extends ConsumerState<KpiEvidencePage> {
         child: goal == null ? null : KpiBar(pct: goal.pct),
       ),
       const SizedBox(height: OmniSpacing.md),
-      OmniSegmented(
-        labels: const ['Tất cả', 'Cộng', 'Đảo'],
-        counts: [rows.length, plus.length, minus.length],
+      OmniPillFilter(
+        padding: EdgeInsets.zero,
+        items: [
+          OmniPillFilterItem('Tất cả', tally: rows.length),
+          OmniPillFilterItem('Cộng', tally: plus.length),
+          OmniPillFilterItem('Đảo', tally: minus.length),
+        ],
         index: _filter,
         onChanged: (i) => setState(() => _filter = i),
       ),

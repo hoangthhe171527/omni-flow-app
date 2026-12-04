@@ -229,11 +229,11 @@ void main() {
   ) async {
     final api = await pumpList(t);
     // Số đếm vẽ riêng cạnh nhãn; trình đọc màn hình nghe "Cần thu 2".
-    expect(find.bySemanticsLabel('Cần thu 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cần thu, 2'), findsOneWidget);
     expect(find.text('Còn phải thu'), findsOneWidget);
     expect(find.text('2 đơn'), findsOneWidget);
     expect(find.text('261.500.000 ₫'), findsOneWidget);
-    expect(find.bySemanticsLabel('Cần giao 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cần giao, 3'), findsOneWidget);
     // Đơn đã thu đủ không nằm trong "Cần thu".
     expect(find.text('Lê Thu Hà'), findsNothing);
 

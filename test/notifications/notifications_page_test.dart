@@ -152,7 +152,7 @@ void main() {
     // Đầu nhóm chữ HOA (spec phong cách iOS §3.4).
     expect(find.text('HÔM NAY'), findsOneWidget);
     expect(find.text('TRƯỚC ĐÓ'), findsOneWidget);
-    expect(find.bySemanticsLabel('Chưa đọc 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Chưa đọc, 2'), findsOneWidget);
     // Tin nhắn không hiển thị trong phần chuông thông báo.
     expect(find.text('Tin nhan bi an khoi chuong'), findsNothing);
   });
@@ -234,7 +234,7 @@ void main() {
 
   testWidgets('Chưa đọc trống → "Bạn đã đọc hết thông báo"', (t) async {
     await pump(t, emptyWhenUnreadOnly: true);
-    await t.tap(find.bySemanticsLabel('Chưa đọc 2'));
+    await t.tap(find.bySemanticsLabel('Chưa đọc, 2'));
     await t.pumpAndSettle();
     expect(find.text('Bạn đã đọc hết thông báo'), findsOneWidget);
   });
