@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import '../../../core/utils/json.dart';
+import '../utils/json.dart';
 
 /// Thông tin công ty in trên phiếu (treo D #49): `GET /tenant/profile`. Nhập
 /// trên web (Cài đặt › Công ty); app chỉ đọc để in. Mọi trường có thể trống.

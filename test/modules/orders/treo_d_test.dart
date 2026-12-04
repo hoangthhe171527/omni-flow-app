@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
+import 'package:omni_app/design/print/print_paper.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
@@ -278,11 +279,11 @@ void main() {
   });
 
   group('Phiếu in', () {
-    OrderSlipFonts fonts() {
+    PrintFonts fonts() {
       pw.Font font(String f) => pw.Font.ttf(
         ByteData.sublistView(File('assets/fonts/$f').readAsBytesSync()),
       );
-      return OrderSlipFonts(
+      return PrintFonts(
         base: font('BeVietnamPro-Regular.ttf'),
         bold: font('BeVietnamPro-SemiBold.ttf'),
       );

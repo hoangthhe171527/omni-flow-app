@@ -7,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:omni_app/core/network/api_client.dart';
-import 'package:omni_app/modules/orders/application/orders_providers.dart';
-import 'package:omni_app/modules/orders/domain/company_profile.dart';
+import 'package:omni_app/core/print/company_brand.dart';
+import 'package:omni_app/design/print/print_paper.dart';
 import 'package:omni_app/modules/orders/domain/order_slip.dart';
 import 'package:omni_app/modules/orders/presentation/print/order_slip_pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -22,11 +22,11 @@ void main() {
     ),
   );
 
-  OrderSlipFonts fonts() {
+  PrintFonts fonts() {
     pw.Font font(String f) => pw.Font.ttf(
       ByteData.sublistView(File('assets/fonts/$f').readAsBytesSync()),
     );
-    return OrderSlipFonts(
+    return PrintFonts(
       base: font('BeVietnamPro-Regular.ttf'),
       bold: font('BeVietnamPro-SemiBold.ttf'),
     );

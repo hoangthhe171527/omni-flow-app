@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
+import '../../../core/print/company_profile.dart';
 import '../../inventory/inventory.dart';
-import 'company_profile.dart';
 import 'order_lines.dart';
 import 'order_units.dart';
 
