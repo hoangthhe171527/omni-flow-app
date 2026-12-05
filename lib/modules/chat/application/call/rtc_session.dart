@@ -24,7 +24,10 @@ class RtcSession {
 
   static const iceBatch = Duration(milliseconds: 100);
   static const offerRetry = Duration(seconds: 2);
-  static const offerRetryMax = 5;
+
+  /// ~20 s: máy nhận từ CallKit có thể mất tới ~10 s mới ký được kênh
+  /// (socket tạm ngắt / chết lặng phải nối lại).
+  static const offerRetryMax = 10;
 
   /// Người gọi (tạo offer) hay người nhận (trả answer).
   final bool caller;
@@ -38,6 +41,11 @@ class RtcSession {
   late CallPeer _pc;
   Future<void>? _micAdded;
   final _pendingIce = <Map<String, dynamic>>[];
+
+  /// Mọi ICE cục bộ của kết nối hiện tại. Whisper chỉ tới người ĐANG ở kênh:
+  /// bên kia ký kênh muộn (nhận từ CallKit) thì mất gói ICE đầu → người gọi
+  /// gửi lại cả danh sách khi có answer (lúc đó chắc chắn bên kia đã ở kênh).
+  final _localIce = <Map<String, dynamic>>[];
   final _remoteQueue = <Map<String, dynamic>>[];
   Timer? _iceTimer;
   Timer? _offerTimer;
@@ -51,9 +59,11 @@ class RtcSession {
 
   CallPeer _build() {
     final pc = audio.createPeer(iceServers);
+    _localIce.clear();
     _micAdded = pc.addMic(mic);
     pc.onIceCandidate = (c) {
-      if (_closed) return;
+      if (_closed || !identical(pc, _pc)) return;
+      _localIce.add(c);
       _pendingIce.add(c);
       _iceTimer ??= Timer(iceBatch, _flushIce);
     };
@@ -76,6 +86,8 @@ class RtcSession {
   Future<void> offer({bool iceRestart = false}) async {
     if (!_caller || _closed) return;
     await _micAdded;
+    // ICE restart đổi ufrag: ứng viên cũ vô dụng, chỉ gửi lại bộ mới.
+    if (iceRestart) _localIce.clear();
     final sdp = await _pc.createOffer(iceRestart: iceRestart);
     if (_closed) return;
     _answered = false;
@@ -140,6 +152,7 @@ class RtcSession {
         _peerDevice ??= from;
         await _pc.setRemote('answer', sdp);
         await _drainRemoteIce();
+        _resendLocalIce();
       case 'ice':
         final list = data['candidates'];
         if (list is! List) return;
@@ -153,6 +166,19 @@ class RtcSession {
           }
         }
     }
+  }
+
+  /// Gửi lại mọi ICE đã gom (gói đang chờ gom cũng nằm trong đó). Bên kia
+  /// thêm trùng ứng viên là vô hại.
+  void _resendLocalIce() {
+    if (_closed || _localIce.isEmpty) return;
+    _iceTimer?.cancel();
+    _iceTimer = null;
+    _pendingIce.clear();
+    send('ice', {
+      'candidates': List<Map<String, dynamic>>.of(_localIce),
+      'from_device': deviceId,
+    });
   }
 
   Future<void> _drainRemoteIce() async {
