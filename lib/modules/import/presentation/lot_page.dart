@@ -6,18 +6,18 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../inventory/application/kho_moi_providers.dart';
 import '../../inventory/domain/inventory_models.dart';
-import '../../inventory/presentation/widgets/money_keypad_sheet.dart';
-import '../../inventory/routes.dart';
+import '../../inventory/inventory.dart' show InventoryRoutes, showMoneyKeypad;
+import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
-import '../data/nk_api.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
+import '../routes.dart';
+import 'widgets/nk_fields.dart';
 
 /// Chi tiết lô nhập khẩu — MÀN ĐẨY thay khay lô (artifact "Nhập khẩu trên
 /// app", duyệt 05/12/2026): Còn trả NCC là số chính; Hành trình; Tiền của lô
-/// (Thanh toán, Tờ khai); Cược vỏ container (ghi, hoàn, xoá); Việc theo quy
+/// (Thanh toán lô → màn NK-B, Tờ khai); Cược vỏ container (ghi, hoàn, xoá); Việc theo quy
 /// trình; lối sang lô Kho (cây, chứng từ, chốt giá vốn).
 ///
 /// Mỗi thay đổi ghi NGAY (một dòng một lần gửi), không gom "Lưu" như khay cũ:
@@ -40,17 +40,16 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
   NkLot? _localFor;
   bool _busy = false;
 
-  Future<void> _write(Future<NkLot> Function(NkApi api) run) async {
+  Future<void> _write(Future<NkLot> Function(NkActions a) run) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final next = await run(ref.read(nkApiProvider));
+      final next = await run(ref.read(nkActionsProvider));
       if (!mounted) return;
       setState(() {
         _localFor = ref.read(nkLotProvider(widget.lotId)).valueOrNull;
         _local = next;
       });
-      bumpNk(ref);
     } on Object catch (e) {
       if (mounted) showOmniToast(context, _message(e));
     } finally {
@@ -100,7 +99,7 @@ class _Body extends ConsumerWidget {
 
   final NkLot lot;
   final bool busy;
-  final Future<void> Function(Future<NkLot> Function(NkApi api) run) write;
+  final Future<void> Function(Future<NkLot> Function(NkActions a) run) write;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -172,7 +171,10 @@ class _Body extends ConsumerWidget {
                         '${l.costCount} khoản',
                         if (l.costOpen > 0) 'còn ${l.costOpen}',
                       ].join(' · '),
-                onTap: () => _openKhoLot(context),
+                onTap: () => GoRouter.of(context).pushNamed(
+                  ImportRoutes.pay,
+                  pathParameters: {'lotId': lot.id},
+                ),
               ),
               OmniGroupRow(
                 key: const ValueKey('nk-lot-customs'),
@@ -325,7 +327,7 @@ class _Edit {
   final BuildContext context;
   final WidgetRef ref;
   final NkLot lot;
-  final Future<void> Function(Future<NkLot> Function(NkApi api) run) write;
+  final Future<void> Function(Future<NkLot> Function(NkActions a) run) write;
 
   Future<void> _ship(Map<String, Object?> changes) =>
       write((api) => api.updateShip(lot.id, changes));
@@ -700,14 +702,14 @@ class _DepositSheetState extends ConsumerState<_DepositSheet> {
               key: const ValueKey('nk-deposit-amount'),
               title: 'Số tiền',
               value: _amount > 0 ? _vnd(_amount) : null,
-              trailing: _amount > 0 ? null : const _AddText(),
+              trailing: _amount > 0 ? null : const NkAddText(),
               onTap: _pickAmount,
             ),
             OmniGroupRow(
               key: const ValueKey('nk-deposit-holder'),
               title: 'Bên giữ cược',
               value: _holder,
-              trailing: _holder == null ? const _AddText() : null,
+              trailing: _holder == null ? const NkAddText() : null,
               onTap: () async {
                 final v = await showOmniPrompt(
                   context: context,
@@ -722,14 +724,14 @@ class _DepositSheetState extends ConsumerState<_DepositSheet> {
                 }
               },
             ),
-            _DateRow(
+            NkDateRow(
               keyName: 'nk-deposit-date',
               title: 'Ngày cược',
               value: _date,
               today: widget.today,
               onPicked: (v) => setState(() => _date = v),
             ),
-            _AccountRow(
+            NkAccountRow(
               keyName: 'nk-deposit-account',
               title: 'Chi từ tài khoản',
               account: _account,
@@ -739,7 +741,7 @@ class _DepositSheetState extends ConsumerState<_DepositSheet> {
               key: const ValueKey('nk-deposit-note'),
               title: 'Ghi chú',
               value: _note,
-              trailing: _note == null ? const _AddText() : null,
+              trailing: _note == null ? const NkAddText() : null,
               onTap: () async {
                 final v = await showOmniPrompt(
                   context: context,
@@ -879,14 +881,14 @@ class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
         ),
         OmniGroupSection(
           children: [
-            _DateRow(
+            NkDateRow(
               keyName: 'nk-return-date',
               title: 'Ngày hoàn',
               value: _date,
               today: widget.today,
               onPicked: (v) => setState(() => _date = v),
             ),
-            _AccountRow(
+            NkAccountRow(
               keyName: 'nk-return-account',
               title: 'Vào tài khoản',
               account: _account,
@@ -897,7 +899,7 @@ class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
                 key: const ValueKey('nk-return-reason'),
                 title: 'Lý do trừ',
                 value: _reason,
-                trailing: _reason == null ? const _AddText() : null,
+                trailing: _reason == null ? const NkAddText() : null,
                 onTap: () async {
                   final v = await showOmniPrompt(
                     context: context,
@@ -930,108 +932,6 @@ class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
       ],
     );
   }
-}
-
-/// "Thêm" màu hành động cho ô trống sửa được.
-class _AddText extends StatelessWidget {
-  const _AddText();
-
-  @override
-  Widget build(BuildContext context) => Text(
-    'Thêm',
-    style: OmniType.body.copyWith(
-      color: Theme.of(context).colorScheme.primary,
-      fontWeight: FontWeight.w600,
-    ),
-  );
-}
-
-class _DateRow extends StatelessWidget {
-  const _DateRow({
-    required this.keyName,
-    required this.title,
-    required this.value,
-    required this.today,
-    required this.onPicked,
-  });
-
-  final String keyName;
-  final String title;
-  final String value;
-  final String today;
-  final ValueChanged<String> onPicked;
-
-  @override
-  Widget build(BuildContext context) => OmniGroupRow(
-    key: ValueKey(keyName),
-    title: title,
-    value: value == today
-        ? 'Hôm nay, ${NkFormat.dayMonth(value)}'
-        : NkFormat.date(value),
-    onTap: () async {
-      final now = NkFormat.parse(today) ?? DateTime.now();
-      final d = await pickOmniDate(
-        context: context,
-        initialDate: NkFormat.parse(value) ?? now,
-        firstDate: DateTime(now.year - 2),
-        lastDate: DateTime(now.year + 1, 12, 31),
-        helpText: title,
-      );
-      if (d != null) onPicked(NkFormat.ymd(d));
-    },
-  );
-}
-
-/// Chọn tài khoản tiền (`GET /kho/money-accounts`); không tải được → không
-/// chọn, API nhận thiếu (Sổ quỹ để "Chưa chọn").
-class _AccountRow extends ConsumerWidget {
-  const _AccountRow({
-    required this.keyName,
-    required this.title,
-    required this.account,
-    required this.onPicked,
-  });
-
-  final String keyName;
-  final String title;
-  final MoneyAccount? account;
-  final ValueChanged<MoneyAccount?> onPicked;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => OmniGroupRow(
-    key: ValueKey(keyName),
-    title: title,
-    value: account?.name ?? 'Chưa chọn',
-    onTap: () async {
-      final all = await khoMoneyAccounts(ref);
-      if (!context.mounted) return;
-      if (all.isEmpty) {
-        showOmniToast(context, 'Chưa có tài khoản tiền để chọn.');
-        return;
-      }
-      final picked = await showOmniSheet<MoneyAccount>(
-        context: context,
-        builder: (sheet) => OmniSheetBody(
-          header: OmniSheetHeader(title: title),
-          children: [
-            OmniGroupSection(
-              children: [
-                for (final a in all)
-                  OmniGroupRow(
-                    key: ValueKey('$keyName-${a.id}'),
-                    title: a.name,
-                    selected: a.id == account?.id,
-                    chevron: false,
-                    onTap: () => Navigator.of(sheet).pop(a),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      );
-      if (picked != null) onPicked(picked);
-    },
-  );
 }
 
 /// Một việc quy trình: ô đánh dấu + tên + dòng nhỏ (tự động / ngày đánh dấu).

@@ -6,6 +6,7 @@ import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/nk_models.dart';
 import 'presentation/lot_page.dart';
+import 'presentation/pay_page.dart';
 import 'presentation/track_page.dart';
 import 'routes.dart';
 
@@ -43,6 +44,15 @@ class ImportModule extends OmniModule {
           access: _read,
           builder: (_, state) =>
               NkLotPage(lotId: state.pathParameters['lotId'] ?? ''),
+          children: [
+            ModuleRoute(
+              path: ImportRoutes.payPath,
+              name: ImportRoutes.pay,
+              access: _read,
+              builder: (_, state) =>
+                  NkPayPage(lotId: state.pathParameters['lotId'] ?? ''),
+            ),
+          ],
         ),
       ],
     ),

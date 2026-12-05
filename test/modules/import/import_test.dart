@@ -11,6 +11,7 @@ import 'package:omni_app/modules/import/data/nk_api.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/presentation/lot_page.dart';
+import 'package:omni_app/modules/import/presentation/pay_page.dart';
 import 'package:omni_app/modules/import/presentation/track_page.dart';
 import 'package:omni_app/modules/import/routes.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
@@ -148,6 +149,74 @@ class FakeNkApi extends NkApi {
     );
   }
 
+  final costAdds = <(String, Map<String, Object?>)>[];
+  final costEdits = <(String, String, Map<String, Object?>)>[];
+  final costDeletes = <String>[];
+  bool failCost = false;
+
+  @override
+  Future<NkLot> addCost(String lotId, Map<String, Object?> body) async {
+    if (failCost) throw StateError('x');
+    costAdds.add((lotId, body));
+    final l = byId[lotId]!;
+    return byId[lotId] = _copy(
+      l,
+      costs: [
+        ...l.costs,
+        NkCost(
+          cid: 'new',
+          name: body['name']! as String,
+          jpy: (body['jpy'] as int?) ?? 0,
+          vnd: (body['vnd'] as int?) ?? 0,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> updateCost(
+    String lotId,
+    String cid,
+    Map<String, Object?> changes,
+  ) async {
+    if (failCost) throw StateError('x');
+    costEdits.add((lotId, cid, changes));
+    final l = byId[lotId]!;
+    return byId[lotId] = _copy(
+      l,
+      costs: [
+        for (final c in l.costs)
+          c.cid != cid
+              ? c
+              : NkCost(
+                  cid: c.cid,
+                  name: c.name,
+                  jpy: c.jpy,
+                  vnd: (changes['vnd'] as int?) ?? c.vnd,
+                  status: changes['status'] == 'paid'
+                      ? NkCostStatus.paid
+                      : c.status,
+                  date: (changes['date'] as String?) ?? c.date,
+                  dueDate: c.dueDate,
+                  cat: c.cat,
+                ),
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> deleteCost(String lotId, String cid) async {
+    costDeletes.add(cid);
+    final l = byId[lotId]!;
+    return byId[lotId] = _copy(
+      l,
+      costs: [
+        for (final c in l.costs)
+          if (c.cid != cid) c,
+      ],
+    );
+  }
+
   @override
   Future<NkLot> deleteDeposit(String lotId, String depositId) async {
     deleted.add(depositId);
@@ -168,6 +237,7 @@ NkLot _copy(
   String? seal,
   String? forwarderId,
   List<NkDeposit>? deposits,
+  List<NkCost>? costs,
 }) => NkLot(
   id: l.id,
   code: l.code,
@@ -193,8 +263,7 @@ NkLot _copy(
   paidYen: l.paidYen,
   deposits: deposits ?? l.deposits,
   customsStatus: l.customsStatus,
-  costCount: l.costCount,
-  costOpen: l.costOpen,
+  costs: costs ?? l.costs,
 );
 
 /// Tài khoản tiền giả cho Ghi cược / Hoàn cược.
@@ -264,8 +333,33 @@ final _lots = [
     dueYen: -50000,
     rate: 186,
     goodsYen: 4200000,
-    costCount: 3,
-    costOpen: 1,
+    costs: [
+      NkCost(
+        cid: 'k1',
+        name: 'Đặt cọc 30%',
+        jpy: 1440000,
+        vnd: 233856000,
+        status: NkCostStatus.paid,
+        date: '2026-11-12',
+        cat: 'goods',
+      ),
+      NkCost(
+        cid: 'k2',
+        name: 'Còn lại khi nhận B/L',
+        jpy: 1250000,
+        dueDate: '2026-12-08',
+        cat: 'goods',
+      ),
+      NkCost(
+        cid: 'k3',
+        name: 'Bảng kê Sao Mai',
+        vnd: 5000000,
+        status: NkCostStatus.paid,
+        date: '2026-11-28',
+        cat: 'service',
+        lock: NkCostLock.bill,
+      ),
+    ],
     customsStatus: 'declared',
     deposits: [
       NkDeposit(
@@ -301,7 +395,14 @@ final _lots = [
 ];
 
 void main() {
-  const full = NkPerms(read: true, write: true, money: true, createLot: true);
+  const full = NkPerms(
+    read: true,
+    write: true,
+    money: true,
+    createLot: true,
+    payEdit: true,
+    files: true,
+  );
 
   Future<FakeNkApi> pump(
     WidgetTester t, {
@@ -324,6 +425,14 @@ void main() {
               path: ImportRoutes.lotPath,
               name: ImportRoutes.lot,
               builder: (_, s) => NkLotPage(lotId: s.pathParameters['lotId']!),
+              routes: [
+                GoRoute(
+                  path: ImportRoutes.payPath,
+                  name: ImportRoutes.pay,
+                  builder: (_, s) =>
+                      NkPayPage(lotId: s.pathParameters['lotId']!),
+                ),
+              ],
             ),
           ],
         ),
@@ -671,6 +780,146 @@ void main() {
       expect(find.byKey(const ValueKey('nk-deposit-add')), findsNothing);
       await tapKey(t, 'nk-deposit-d1');
       expect(find.text('Hoàn cược'), findsNothing);
+    });
+  });
+
+  group('Thanh toán lô (NK-B)', () {
+    Future<FakeNkApi> openPay(WidgetTester t, {NkPerms perms = full}) async {
+      final api = await pump(t, perms: perms);
+      await t.tap(find.text('EP 64'));
+      await t.pumpAndSettle();
+      await tapKey(t, 'nk-lot-pay');
+      expect(find.text('Thanh toán lô'), findsWidgets);
+      expect(find.byKey(const ValueKey('nk-pay-hero')), findsOneWidget);
+      return api;
+    }
+
+    Future<void> tapSegment(WidgetTester t, String key, String label) async {
+      await t.tap(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.text(label),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('số chính, hai nhóm có tổng, khoản ¥ đã trả có tỉ lệ', (
+      t,
+    ) async {
+      await openPay(t);
+      expect(find.text('Trả trước NCC'), findsOneWidget);
+      expect(find.text('50.000 ¥'), findsOneWidget);
+      expect(find.text('1 khoản chưa trả'), findsOneWidget);
+      expect(find.text('2.690.000 ¥'), findsOneWidget, reason: 'tổng ¥');
+      expect(find.text('5.000.000đ'), findsWidgets);
+      expect(find.text('Trả 12/11 · 162,40 đ/¥'), findsOneWidget);
+      expect(find.text('Hạn 08/12'), findsOneWidget);
+      expect(find.text('Trả 28/11 · Từ bảng kê'), findsOneWidget);
+    });
+
+    testWidgets('khoản từ bảng kê: không mở khay, báo sửa ở đâu', (t) async {
+      final api = await openPay(t);
+      await tapKey(t, 'nk-cost-k3');
+      expect(find.byKey(const ValueKey('nk-cost-save')), findsNothing);
+      expect(find.text('Sửa ở Bảng kê của đại lý.'), findsOneWidget);
+      expect(api.costEdits, isEmpty);
+    });
+
+    testWidgets('Chưa trả → Đã trả: ngày hôm nay, tài khoản, số đ → chỉ gửi '
+        'trường đổi; đọc lại thấy Đã trả', (t) async {
+      final api = await openPay(t);
+      await tapKey(t, 'nk-cost-k2');
+      final save = find.byKey(const ValueKey('nk-cost-save'));
+      expect(
+        t.widget<FilledButton>(save).onPressed,
+        isNull,
+        reason: 'chưa đổi',
+      );
+      expect(find.text('≈ 232.500.000đ theo 186,00 đ/¥'), findsOneWidget);
+      await tapSegment(t, 'nk-cost-status', 'Đã trả');
+      expect(find.text('Hôm nay, 30/11'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('nk-cost-vnd')));
+      await t.pumpAndSettle();
+      await typeMoney(t, '230000000');
+      expect(find.text('Đã trả 230.000.000đ · 184,00 đ/¥'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('nk-cost-account')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('nk-cost-account-a1')));
+      await t.pumpAndSettle();
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(api.costEdits.single.$2, 'k2');
+      expect(api.costEdits.single.$3, {
+        'vnd': 230000000,
+        'status': 'paid',
+        'date': '2026-11-30',
+        'account_id': 'a1',
+      });
+      expect(find.text('Đã trả hết'), findsOneWidget);
+    });
+
+    testWidgets('thêm khoản chi phí: tên + số tiền → POST đủ, dòng mới hiện', (
+      t,
+    ) async {
+      final api = await openPay(t);
+      await tapKey(t, 'nk-pay-add');
+      await tapSegment(t, 'nk-cost-kind', 'Chi phí ₫');
+      final save = find.byKey(const ValueKey('nk-cost-save'));
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.tap(find.byKey(const ValueKey('nk-cost-name')));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('nk-cost-name-input')),
+        'Cước biển',
+      );
+      await t.pump();
+      await t.tap(find.text('Xong'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('nk-cost-amount')));
+      await t.pumpAndSettle();
+      await typeMoney(t, '18500000');
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(api.costAdds.single.$2, {
+        'name': 'Cước biển',
+        'vnd': 18500000,
+        'status': 'planned',
+      });
+      expect(find.byKey(const ValueKey('nk-cost-new')), findsOneWidget);
+    });
+
+    testWidgets('xoá khoản: hỏi lại rồi xoá', (t) async {
+      final api = await openPay(t);
+      await tapKey(t, 'nk-cost-k2');
+      await tapKey(t, 'nk-cost-delete');
+      expect(find.text('Xoá khoản "Còn lại khi nhận B/L"?'), findsOneWidget);
+      await t.tap(find.text('Xoá khoản').last);
+      await t.pumpAndSettle();
+      expect(api.costDeletes, ['k2']);
+      expect(find.byKey(const ValueKey('nk-cost-k2')), findsNothing);
+    });
+
+    testWidgets('ghi lỗi: ở lại màn, báo lỗi', (t) async {
+      final api = await openPay(t);
+      api.failCost = true;
+      await tapKey(t, 'nk-cost-k2');
+      await tapSegment(t, 'nk-cost-status', 'Đã trả');
+      await t.tap(find.byKey(const ValueKey('nk-cost-save')));
+      await t.pumpAndSettle();
+      expect(find.text('Không lưu được. Thử lại sau.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('nk-pay-hero')), findsOneWidget);
+    });
+
+    testWidgets('chỉ xem tiền (thiếu kho.write / finance.expenses): không +, '
+        'không mở khay', (t) async {
+      await openPay(
+        t,
+        perms: const NkPerms(read: true, write: true, money: true),
+      );
+      expect(find.byKey(const ValueKey('nk-pay-add')), findsNothing);
+      await tapKey(t, 'nk-cost-k2');
+      expect(find.byKey(const ValueKey('nk-cost-save')), findsNothing);
     });
   });
 

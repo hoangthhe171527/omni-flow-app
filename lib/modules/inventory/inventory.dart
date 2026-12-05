@@ -25,6 +25,9 @@ export 'presentation/widgets/inventory_ui.dart'
 export 'domain/kho_lot_models.dart' show KhoLotStage;
 export 'presentation/widgets/kho_moi_ui.dart' show KhoUi;
 export 'presentation/widgets/money_keypad_sheet.dart' show showMoneyKeypad;
+// Tệp kèm khoản lô của Nhập khẩu (NK-B): chọn, tải, mở, dòng tệp.
+export 'presentation/widgets/kho_files_ui.dart'
+    show KhoFileRow, openKhoFile, pickAndUploadKhoFile, showKhoFileSource;
 export 'presentation/widgets/pick_order_units_sheet.dart' show pickOrderUnits;
 export 'presentation/widgets/remove_from_order.dart'
     show confirmRemoveFromOrder;

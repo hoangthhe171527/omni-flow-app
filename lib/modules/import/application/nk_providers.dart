@@ -15,6 +15,8 @@ class NkPerms {
     required this.write,
     this.money = false,
     this.createLot = false,
+    this.payEdit = false,
+    this.files = false,
   });
 
   final bool read;
@@ -25,6 +27,13 @@ class NkPerms {
 
   /// Tạo lô mới (`kho.write`).
   final bool createLot;
+
+  /// Sửa khoản thanh toán của lô: `kho.cost` VÀ (`kho.write` HOẶC
+  /// `finance.expenses`) — cùng cổng route `/kho/lots/{id}/costs`.
+  final bool payEdit;
+
+  /// Tải tệp kèm (`POST /kho/files`: `kho.write` | `kho.adjust` | `nk.write`).
+  final bool files;
 }
 
 final nkPermsProvider = Provider<NkPerms>((ref) {
@@ -41,13 +50,18 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
     write: write,
     money: write && s.policy.can('kho.cost'),
     createLot: read && s.policy.can('kho.write'),
+    payEdit:
+        read &&
+        s.policy.can('kho.cost') &&
+        (s.policy.can('kho.write') || s.policy.can('finance.expenses')),
+    files:
+        read &&
+        (write || s.policy.can('kho.write') || s.policy.can('kho.adjust')),
   );
 });
 
 /// Đổi khi app Nhập khẩu ghi — các provider dưới đọc lại.
 final nkRevisionProvider = StateProvider<int>((ref) => 0);
-
-void bumpNk(WidgetRef ref) => ref.read(nkRevisionProvider.notifier).state++;
 
 /// Hôm nay theo giờ Việt Nam, `YYYY-MM-DD` (test ghi đè để cố định ngày).
 final nkTodayProvider = Provider<String>((ref) => NkFormat.ymd(VnTime.now()));
