@@ -168,9 +168,19 @@ void main() {
       await t.pump();
       signal.deliver('answer', {'sdp': 'a', 'from_device': 'web-lan'});
       await t.pump();
-      await t.pump();
+      await t.pump(const Duration(seconds: 2));
+      // Bên kia đã nhận, chưa có tiếng: "Đang kết nối…" + vòng nhịp, chưa
+      // có đồng hồ.
+      expect(find.text('Đang kết nối…'), findsOneWidget);
+      expect(
+        find.byKey(const Key('chat-call-connecting-ring')),
+        findsOneWidget,
+      );
+      expect(find.textContaining(RegExp(r'^\d+:\d\d$')), findsNothing);
       audio.peer.link?.call(PeerLinkState.connected);
       await t.pump(const Duration(seconds: 3));
+      expect(find.text('Đang kết nối…'), findsNothing);
+      expect(find.byKey(const Key('chat-call-connecting-ring')), findsNothing);
       expect(find.byKey(const Key('chat-call-status')), findsOneWidget);
       expect(
         find.textContaining(RegExp(r'^\d+:\d\d(:\d\d)?$')),
@@ -209,7 +219,10 @@ void main() {
     await t.pump();
     await t.pump();
     expect(api.log, contains('accept:c1:$myDevice'));
-    expect(find.text('Đang kết nối…'), findsNothing);
+    // Máy chủ đã nhận nhưng chưa có tiếng: chưa chạy đồng hồ (như web).
+    expect(find.text('Đang kết nối…'), findsOneWidget);
+    expect(find.text('0:00'), findsNothing);
+    expect(find.byKey(const Key('chat-call-connecting-ring')), findsOneWidget);
 
     remote.add(callOf(id: 'c2', caller: peerId, callee: meId));
     await t.pump();

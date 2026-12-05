@@ -20,6 +20,9 @@ abstract final class CallColors {
   static const answer = Color(0xFF1E9E4A);
   static const label = Color(0xFFD1D1D6);
   static const status = Color(0xFFAEAEB2);
+
+  /// Vòng nhịp quanh ảnh đại diện khi "Đang kết nối…".
+  static const ring = Color(0x47FFFFFF);
   static const warnFill = Color(0xFF3A2E0F);
   static const warnInk = Color(0xFFFFD60A);
 
@@ -70,7 +73,9 @@ String? callStatusText(CallState s) => switch (s.phase) {
   CallPhase.dialing => 'Đang gọi…',
   CallPhase.ringing => 'Đổ chuông…',
   CallPhase.incoming => 'Cuộc gọi thoại · Viomni',
-  CallPhase.connecting => s.answeredAt == null ? 'Đang kết nối…' : null,
+  // Chưa có tiếng thì chưa chạy đồng hồ (như web), kể cả khi máy chủ đã
+  // ghi nhận Nhận máy — đồng hồ chỉ chạy khi WebRTC đã thông.
+  CallPhase.connecting => 'Đang kết nối…',
   CallPhase.active || CallPhase.reconnecting => null,
   CallPhase.micBlocked => 'Cần micro để gọi',
   CallPhase.elsewhere => 'Đang nói ở máy khác',
@@ -116,10 +121,11 @@ class ChatCallScreen extends StatelessWidget {
         : 'Đồng nghiệp';
     final incoming = s.phase == CallPhase.incoming;
     final ended = s.phase == CallPhase.ended;
+    // Đồng hồ tính từ lúc Nhận (answeredAt, như web và tin "Cuộc gọi thoại
+    // · 0:23") nhưng chỉ hiện khi đã có tiếng.
     final ticking =
-        s.phase == CallPhase.active ||
-        s.phase == CallPhase.reconnecting ||
-        (s.phase == CallPhase.connecting && s.answeredAt != null);
+        s.phase == CallPhase.active || s.phase == CallPhase.reconnecting;
+    final connecting = s.phase == CallPhase.connecting;
 
     return Material(
       key: const Key('chat-call-screen'),
@@ -153,7 +159,14 @@ class ChatCallScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     const SizedBox(height: 72),
-                    OmniAvatar(name: name, imageUrl: s.peer?.avatar, size: 112),
+                    _ConnectingRing(
+                      active: connecting,
+                      child: OmniAvatar(
+                        name: name,
+                        imageUrl: s.peer?.avatar,
+                        size: 112,
+                      ),
+                    ),
                     const SizedBox(height: 18),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -247,6 +260,122 @@ class ChatCallScreen extends StatelessWidget {
     key: const Key('chat-call-status'),
     textAlign: TextAlign.center,
     style: OmniCallType.status.copyWith(color: CallColors.status),
+  );
+}
+
+/// Hai vòng nhịp lan ra quanh ảnh đại diện khi đang kết nối: app vẫn đang
+/// làm việc, chưa treo. Máy bật giảm chuyển động → một vòng đứng yên.
+/// Kích thước cố định (không đẩy bố cục khi bật / tắt).
+class _ConnectingRing extends StatefulWidget {
+  const _ConnectingRing({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_ConnectingRing> createState() => _ConnectingRingState();
+}
+
+class _ConnectingRingState extends State<_ConnectingRing>
+    with SingleTickerProviderStateMixin {
+  static const _period = Duration(milliseconds: 1800);
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: _period,
+  );
+
+  bool _still(BuildContext context) => MediaQuery.disableAnimationsOf(context);
+
+  void _sync() {
+    final run = widget.active && !_still(context);
+    if (run && !_c.isAnimating) {
+      _c.repeat();
+    } else if (!run && _c.isAnimating) {
+      _c.stop();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_ConnectingRing old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final still = _still(context);
+    return SizedBox(
+      width: 112,
+      height: 112,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          if (widget.active)
+            Positioned.fill(
+              key: const Key('chat-call-connecting-ring'),
+              child: ExcludeSemantics(
+                child: still
+                    ? const Stack(
+                        clipBehavior: Clip.none,
+                        children: [_Ring(t: 0, opacity: .6)],
+                      )
+                    : AnimatedBuilder(
+                        animation: _c,
+                        builder: (_, _) => Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            _Ring(t: _c.value),
+                            _Ring(t: (_c.value + .5) % 1),
+                          ],
+                        ),
+                      ),
+              ),
+            ),
+          widget.child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Một vòng ở tiến độ [t] (0 → 1): lan từ sát viền ra 1.28×, mờ dần.
+class _Ring extends StatelessWidget {
+  const _Ring({required this.t, this.opacity});
+
+  final double t;
+  final double? opacity;
+
+  @override
+  Widget build(BuildContext context) => Positioned.fill(
+    child: IgnorePointer(
+      child: Transform.scale(
+        scale: 1.1 + .18 * Curves.easeOut.transform(t),
+        child: Opacity(
+          opacity: opacity ?? (1 - t),
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.fromBorderSide(
+                BorderSide(color: CallColors.ring, width: 2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 
