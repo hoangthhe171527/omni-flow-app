@@ -73,6 +73,10 @@ class ChatCallController extends StateNotifier<CallView> {
 
   static const heartbeatEvery = Duration(seconds: 10);
   static const reconnectLimit = Duration(seconds: 15);
+
+  /// "Đang kết nối" lâu nhất: báo hiệu thất lạc thì WebRTC không bao giờ
+  /// thông — không để đồng hồ chạy mãi trong im lặng.
+  static const connectLimit = Duration(seconds: 30);
   static const endedClose = Duration(seconds: 2);
 
   final ChatCallApi _api;
@@ -97,6 +101,7 @@ class ChatCallController extends StateNotifier<CallView> {
   String? _mineCallId;
   Timer? _heartbeat;
   Timer? _reconnectTimer;
+  Timer? _connectTimer;
   Timer? _closeTimer;
   bool _disposed = false;
 
@@ -398,9 +403,22 @@ class ChatCallController extends StateNotifier<CallView> {
       _reconnectTimer?.cancel();
       _reconnectTimer = null;
     }
+    if (next.phase == CallPhase.connecting &&
+        prev.phase != CallPhase.connecting) {
+      _connectTimer?.cancel();
+      _connectTimer = Timer(
+        connectLimit,
+        () => dispatch(const CallNetworkTimeout()),
+      );
+    }
+    if (prev.phase == CallPhase.connecting &&
+        next.phase != CallPhase.connecting) {
+      _connectTimer?.cancel();
+      _connectTimer = null;
+    }
     if (e is CallNetworkTimeout && c != null) {
       _log(
-        'end ${c.id} (network: kết nối lại quá ${reconnectLimit.inSeconds} s)',
+        'end ${c.id} (network: ${prev.phase == CallPhase.connecting ? 'kết nối quá ${connectLimit.inSeconds} s' : 'kết nối lại quá ${reconnectLimit.inSeconds} s'})',
       );
       unawaited(_quiet(_api.end(c.id, reason: 'network')));
     }
@@ -524,6 +542,8 @@ class ChatCallController extends StateNotifier<CallView> {
     _heartbeat = null;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _connectTimer?.cancel();
+    _connectTimer = null;
     _session?.close();
     _session = null;
     _signal?.leave();

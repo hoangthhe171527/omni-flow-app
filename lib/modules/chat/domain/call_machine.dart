@@ -174,6 +174,8 @@ class CallRtc extends CallEvent {
   final RtcLink link;
 }
 
+/// Quá hạn chờ âm thanh: kết nối lại quá 15 s, hoặc "Đang kết nối" quá 30 s
+/// mà WebRTC chưa thông (báo hiệu thất lạc) → kết thúc "Mất kết nối".
 class CallNetworkTimeout extends CallEvent {
   const CallNetworkTimeout();
 }
@@ -491,7 +493,8 @@ CallState reduceCall(CallState s, CallEvent e, CallCtx ctx) {
       return s;
 
     case CallNetworkTimeout():
-      return s.phase == CallPhase.reconnecting
+      return s.phase == CallPhase.reconnecting ||
+              s.phase == CallPhase.connecting
           ? _ended(s, CallOutcome.network, ctx.now)
           : s;
 

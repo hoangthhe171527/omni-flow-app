@@ -135,7 +135,78 @@ void main() {
     expect(c.state.muted, isFalse);
   });
 
-  callTest('offer gửi lại mỗi 2 s tới khi có answer (tối đa 5)', (t) async {
+  callTest('bên kia ký kênh muộn: có answer thì người gọi gửi lại MỌI ICE', (
+    t,
+  ) async {
+    final c = build();
+    await settle(t);
+    await c.dial('r1', peer);
+    await settle(t);
+    remote.add(callOf(status: 'active', accepted: 'web-lan'));
+    await settle(t);
+    final p = audio.peer;
+    p.ice?.call({'candidate': 'a', 'sdpMid': '0', 'sdpMLineIndex': 0});
+    await settle(t, const Duration(milliseconds: 150));
+    p.ice?.call({'candidate': 'b', 'sdpMid': '0', 'sdpMLineIndex': 0});
+    await settle(t, const Duration(milliseconds: 150));
+    expect(signal.names.where((n) => n == 'ice'), hasLength(2));
+    signal.sent.clear();
+
+    signal.deliver('answer', {'sdp': 'a1', 'from_device': 'web-lan'});
+    await settle(t);
+    expect(signal.names, ['ice']);
+    final all = signal.sent.single.$2['candidates'] as List;
+    expect([for (final x in all) (x as Map)['candidate']], ['a', 'b']);
+    expect(signal.sent.single.$2['from_device'], myDevice);
+
+    // answer lặp không gửi lại lần nữa.
+    signal.deliver('answer', {'sdp': 'a1', 'from_device': 'web-lan'});
+    await settle(t);
+    expect(signal.names, ['ice']);
+  });
+
+  callTest(
+    'offer lặp tới 10 lần (~20 s) cho máy nhận từ CallKit ký kênh muộn',
+    (t) async {
+      final c = build();
+      await settle(t);
+      await c.dial('r1', peer);
+      await settle(t);
+      remote.add(callOf(status: 'active', accepted: 'web-lan'));
+      await settle(t);
+      for (var i = 0; i < 12; i++) {
+        await settle(t, RtcSession.offerRetry);
+      }
+      expect(signal.names.where((n) => n == 'offer'), hasLength(10));
+    },
+  );
+
+  callTest('"Đang kết nối" quá 30 s mà WebRTC chưa thông → end network', (
+    t,
+  ) async {
+    final c = build();
+    await settle(t);
+    await c.dial('r1', peer);
+    await settle(t);
+    remote.add(callOf(status: 'active', accepted: 'web-lan'));
+    await settle(t);
+    expect(c.call.phase, CallPhase.connecting);
+    await settle(t, const Duration(seconds: 29));
+    expect(c.call.phase, CallPhase.connecting);
+    await settle(t, const Duration(seconds: 2));
+    expect(c.call.phase, CallPhase.ended);
+    expect(c.call.outcome, CallOutcome.network);
+    expect(api.log, contains('end:c1:network'));
+  });
+
+  callTest('thông trước 30 s → Đang nói, không kết thúc', (t) async {
+    final c = await talking(t);
+    await settle(t, const Duration(seconds: 40));
+    expect(c.call.phase, CallPhase.active);
+    expect(api.log, isNot(contains('end:c1:network')));
+  });
+
+  callTest('offer gửi lại mỗi 2 s tới khi có answer', (t) async {
     final c = build();
     await settle(t);
     await c.dial('r1', peer);
