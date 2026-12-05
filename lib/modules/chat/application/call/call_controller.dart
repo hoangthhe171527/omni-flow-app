@@ -469,7 +469,15 @@ class ChatCallController extends StateNotifier<CallView> {
       dispatch(const CallFail(ChatCallError.failed));
       return;
     }
-    unawaited(_audio.setSpeaker(state.speaker).catchError((_) {}));
+    // Nhận từ CallKit: iOS trao phiên âm thanh qua CallKit (AppDelegate bật
+    // chế độ tay cho WebRTC). setSpeaker(false) của flutter_webrtc tự gọi
+    // setActive(YES) — giành phiên với CallKit → câm. Bỏ lượt đặt loa đầu;
+    // người dùng bấm Loa sau đó vẫn đổi được.
+    final systemAudio = _bridge.systemOwnsAudio(c.id);
+    _log('đặt loa lúc vào cuộc: ${systemAudio ? 'bỏ (CallKit giữ)' : 'có'}');
+    if (!systemAudio) {
+      unawaited(_audio.setSpeaker(state.speaker).catchError((_) {}));
+    }
     final session = RtcSession(
       caller: caller,
       deviceId: deviceId,

@@ -101,6 +101,13 @@ import WebRTC
   // (cùng máy trạng thái với Đợt 2), nên ở đây xác nhận hành động ngay.
 
   func onAccept(_ call: Call, _ action: CXAnswerCallAction) {
+    // Nhận trên màn CallKit (app ở nền / khoá màn): iOS chỉ trao phiên âm
+    // thanh ở didActivateAudioSession. Không bật chế độ tay thì WebRTC tự mở
+    // micro + loa NGAY khi Dart dựng cuộc — lúc đó iOS chưa cho, mở hỏng và
+    // không thử lại → cuộc vẫn nối, vẫn đếm giờ mà câm cả hai chiều. Chế độ
+    // tay: WebRTC chờ isAudioEnabled = true (đặt ở didActivateAudioSession).
+    // Đặt trước fulfill: sự kiện "Nhận" tới Dart sau dòng này.
+    manualCallKitAudio(true)
     action.fulfill()
   }
 
@@ -110,15 +117,21 @@ import WebRTC
 
   func onEnd(_ call: Call, _ action: CXEndCallAction) {
     action.fulfill()
+    // Cuộc kết thúc trước khi CallKit kịp bật âm thanh (không có
+    // didDeactivate): trả WebRTC về tự quản cho cuộc gọi trong app sau này.
+    manualCallKitAudio(false)
   }
 
   func onTimeOut(_ call: Call) {}
 
   /// CallKit bật / tắt phiên âm thanh → báo WebRTC (flutter_webrtc) dùng
-  /// đúng phiên đó (README của flutter_callkit_incoming, mục WebRTC).
+  /// đúng phiên đó và mở / đóng micro + loa (README của
+  /// flutter_callkit_incoming, mục WebRTC).
   func didActivateAudioSession(_ audioSession: AVAudioSession) {
     #if canImport(WebRTC)
-    RTCAudioSession.sharedInstance().audioSessionDidActivate(audioSession)
+    let rtc = RTCAudioSession.sharedInstance()
+    rtc.audioSessionDidActivate(audioSession)
+    rtc.isAudioEnabled = true
     #endif
   }
 
@@ -126,7 +139,23 @@ import WebRTC
     #if canImport(WebRTC)
     RTCAudioSession.sharedInstance().audioSessionDidDeactivate(audioSession)
     #endif
+    manualCallKitAudio(false)
   }
 
-  func providerDidReset() {}
+  func providerDidReset() {
+    manualCallKitAudio(false)
+  }
+
+  /// `true`: WebRTC chờ CallKit bật phiên âm thanh. `false`: WebRTC tự quản
+  /// (cuộc gọi khi app đang mở không qua CallKit — giữ như cũ).
+  private func manualCallKitAudio(_ on: Bool) {
+    #if canImport(WebRTC)
+    let rtc = RTCAudioSession.sharedInstance()
+    rtc.useManualAudio = on
+    rtc.isAudioEnabled = false
+    NSLog("[call] CallKit manual audio = \(on)")
+    #else
+    NSLog("[call] WebRTC không import được trong Runner: CallKit sẽ câm")
+    #endif
+  }
 }
