@@ -10,10 +10,21 @@ import '../domain/nk_models.dart';
 /// `kho.read` (lô nằm ở `/kho/lots`), cờ `kho_moi` + `nhap_khau` và khả năng
 /// API `nhap_khau`.
 class NkPerms {
-  const NkPerms({required this.read, required this.write});
+  const NkPerms({
+    required this.read,
+    required this.write,
+    this.money = false,
+    this.createLot = false,
+  });
 
   final bool read;
   final bool write;
+
+  /// Ghi tiền của lô — cược, tờ khai, bảng kê (`nk.write` + `kho.cost`).
+  final bool money;
+
+  /// Tạo lô mới (`kho.write`).
+  final bool createLot;
 }
 
 final nkPermsProvider = Provider<NkPerms>((ref) {
@@ -24,7 +35,13 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
       s.featureEnabled(NkPermissions.feature);
   final read =
       on && s.policy.can(NkPermissions.read) && s.policy.can('kho.read');
-  return NkPerms(read: read, write: read && s.policy.can(NkPermissions.write));
+  final write = read && s.policy.can(NkPermissions.write);
+  return NkPerms(
+    read: read,
+    write: write,
+    money: write && s.policy.can('kho.cost'),
+    createLot: read && s.policy.can('kho.write'),
+  );
 });
 
 /// Đổi khi app Nhập khẩu ghi — các provider dưới đọc lại.
@@ -39,6 +56,15 @@ final nkLotsProvider = FutureProvider.autoDispose<List<NkLot>>((ref) async {
   ref.watch(nkRevisionProvider);
   if (!ref.watch(nkPermsProvider).read) return const [];
   return ref.watch(nkApiProvider).listLots();
+});
+
+/// Một lô đủ dữ liệu cho màn Chi tiết lô.
+final nkLotProvider = FutureProvider.autoDispose.family<NkLot, String>((
+  ref,
+  id,
+) async {
+  ref.watch(nkRevisionProvider);
+  return ref.watch(nkApiProvider).lot(id);
 });
 
 final nkStepsProvider = FutureProvider.autoDispose<List<NkStep>>((ref) async {

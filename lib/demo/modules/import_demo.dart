@@ -2,7 +2,8 @@ import '../demo_backend.dart';
 
 /// Máy chủ demo của **Nhập khẩu** (`GET /kho/lots`, `/nk/*`): dữ liệu khớp
 /// artifact NK-2b (VVbw) — EP 63B trễ hẹn ở cảng, EP 64 trên tàu WAN HAI 316…
-/// Có trạng thái trong RAM: đổi chặng, ghi ngày, tick việc đều đổi dữ liệu.
+/// Có trạng thái trong RAM: đổi chặng, ghi ngày, tick việc, ghi / hoàn cược,
+/// Lô mới đều đổi dữ liệu. Tiền lô (NK-A): EP 64 trả trước, EP 63B còn trả.
 
 const _steps = [
   {
@@ -121,6 +122,10 @@ Map<String, dynamic> _lot(
   String? forwarder,
   String? receivedAt,
   List<String> manual = const [],
+  Map<String, Object?> money = const {},
+  List<Map<String, dynamic>> deposits = const [],
+  List<Map<String, dynamic>> costs = const [],
+  String? customs,
 }) => {
   'id': id,
   'code': code,
@@ -145,7 +150,11 @@ Map<String, dynamic> _lot(
   'proc_done': [
     for (final k in manual) {'key': k, 'at': '2026-11-26'},
   ],
-  'totals': {'units': units},
+  'totals': {'units': units, ...money},
+  'deposits': [...deposits],
+  'costs': costs,
+  'customs': {'status': ?customs},
+  'closed': false,
 };
 
 final _lots = <Map<String, dynamic>>[
@@ -161,6 +170,23 @@ final _lots = <Map<String, dynamic>>[
     port: 'Cát Lái',
     forwarder: 'fw-saomai',
     manual: ['s1|Sale Contract', 's2|Commercial Invoice'],
+    money: {'goods_yen': 2860000, 'paid_yen': 2000000, 'due_yen': 860000},
+    costs: [
+      {'status': 'paid'},
+      {'status': 'open'},
+    ],
+    customs: 'declared',
+    deposits: [
+      {
+        'id': 'dp-1',
+        'amount': 6000000,
+        'date': '2026-11-29',
+        'holder': 'Sao Mai Logistics',
+        'note': 'Cont 40HC',
+        'status': 'held',
+        'returned': 0,
+      },
+    ],
   ),
   _lot(
     'nk-64',
@@ -174,6 +200,11 @@ final _lots = <Map<String, dynamic>>[
     bl: 'WHLC 0234',
     container: 'TGHU 812 004 1',
     forwarder: 'fw-saomai',
+    money: {'goods_yen': 4950000, 'paid_yen': 5000000, 'due_yen': -50000},
+    costs: [
+      {'status': 'paid'},
+      {'status': 'paid'},
+    ],
     manual: [
       's1|Sale Contract',
       's2|Ghi khoản thanh toán tiền hàng',
@@ -226,8 +257,93 @@ Map<String, dynamic> _present(Map<String, dynamic> l) => {
   'proc': _proc(l),
 };
 
+Map<String, dynamic>? _find(DemoRequest req) =>
+    _lots.where((l) => l['id'] == req.params['id']).firstOrNull;
+
+var _seq = 1;
+
 void registerImportDemo(DemoRoutes r) {
   r.get('/kho/lots', (_) => ok([for (final l in _lots) _present(l)]));
+  r.get('/kho/lots/{id}', (req) {
+    final lot = _find(req);
+    return lot == null ? notFound() : ok(_present(lot));
+  });
+  r.post('/kho/lots', (req) {
+    final code = (req.json['code'] as String? ?? '').trim();
+    if (code.isEmpty) return unprocessable('Nhập mã lô.');
+    if (_lots.any((l) => l['code'] == code)) {
+      return unprocessable('Mã lô đã có.');
+    }
+    final lot = _lot(
+      'nk-new-${_seq++}',
+      code,
+      'ordered',
+      'Tokyo Gakki',
+      0,
+      eta: req.json['eta'] as String?,
+    );
+    _lots.insert(0, lot);
+    return created(_present(lot));
+  });
+  r.get(
+    '/kho/suppliers',
+    (_) => ok([
+      {'id': 'sp-tokyo', 'code': 'TG', 'name': 'Tokyo Gakki'},
+      {'id': 'sp-osaka', 'code': 'OP', 'name': 'Osaka Piano Trade'},
+      {'id': 'sp-kyushu', 'code': 'KM', 'name': 'Kyushu Musical'},
+    ]),
+  );
+  r.get(
+    '/kho/money-accounts',
+    (_) => ok([
+      {'id': 'ma-vcb', 'name': 'Vietcombank'},
+      {'id': 'ma-cash', 'name': 'Tiền mặt'},
+    ]),
+  );
+  r.post('/nk/lots/{id}/deposits', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final amount = req.json['amount'];
+    if (amount is! int || amount < 1) return unprocessable('Nhập số tiền.');
+    (lot['deposits'] as List).add({
+      'id': 'dp-${_seq++}',
+      'amount': amount,
+      'date': req.json['date'],
+      'holder': req.json['holder'],
+      'note': req.json['note'],
+      'account_id': req.json['account_id'],
+      'status': 'held',
+      'returned': 0,
+    });
+    return created(_present(lot));
+  });
+  r.post('/nk/lots/{id}/deposits/{dep}/return', (req) {
+    final lot = _find(req);
+    final dep = (lot?['deposits'] as List?)
+        ?.cast<Map<String, dynamic>>()
+        .where((d) => d['id'] == req.params['dep'])
+        .firstOrNull;
+    if (lot == null || dep == null) return notFound();
+    if (dep['status'] == 'returned') return unprocessable('Cược đã hoàn.');
+    final back = req.json['returned'];
+    if (back is! int || back < 0 || back > (dep['amount'] as int)) {
+      return unprocessable('Số hoàn không quá số cược.');
+    }
+    dep
+      ..['status'] = 'returned'
+      ..['returned'] = back
+      ..['returned_at'] = req.json['date']
+      ..['reason'] = req.json['reason'];
+    return ok(_present(lot));
+  });
+  r.delete('/nk/lots/{id}/deposits/{dep}', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    (lot['deposits'] as List).removeWhere(
+      (d) => (d as Map)['id'] == req.params['dep'] && d['status'] == 'held',
+    );
+    return ok(_present(lot));
+  });
   r.get('/nk/settings', (_) => ok({'vat_into_cost': true, 'process': _steps}));
   r.get(
     '/nk/forwarders',
