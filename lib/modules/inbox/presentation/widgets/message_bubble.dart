@@ -369,9 +369,11 @@ class MessageBubble extends StatelessWidget {
                         GestureDetector(
                           behavior: HitTestBehavior.translucent,
                           onTap: toggle,
-                          child: onReact == null
-                              ? content
-                              : _BubbleDoubleTap(child: content),
+                          child: _BubbleArea(
+                            child: onReact == null
+                                ? content
+                                : _BubbleDoubleTap(child: content),
+                          ),
                         ),
                         // Cảm xúc của KHÁCH: vòng tròn ở góc bong bóng. Cảm xúc
                         // nội bộ của đội là viên riêng bên dưới — hai thứ không
@@ -597,6 +599,32 @@ class _BubbleDoubleTap extends StatelessWidget {
   );
 }
 
+/// Đánh dấu vùng CHÍNH bong bóng cho [_ReplySwipe]: vuốt ngang chỉ là "trả
+/// lời" khi ngón tay đặt lên bong bóng; vuốt ở khoảng trống cạnh tin đi tiếp
+/// lên màn = quay lại (duyệt 05/12/2026, giống Nhắn tin).
+class _BubbleArea extends StatelessWidget {
+  const _BubbleArea({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => KeyedSubtree(
+    key: context.findAncestorStateOfType<_ReplySwipeState>()?._bubbleKey,
+    child: child,
+  );
+}
+
+/// Kéo ngang chỉ nhận ngón tay đặt trong [allow] (vùng bong bóng).
+class _BubbleDragRecognizer extends HorizontalDragGestureRecognizer {
+  _BubbleDragRecognizer({required this.allow});
+
+  final bool Function(Offset globalPosition) allow;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) =>
+      allow(event.position) && super.isPointerAllowed(event);
+}
+
 class _ReplySwipe extends StatefulWidget {
   const _ReplySwipe({
     required this.child,
@@ -636,6 +664,7 @@ class _ReplySwipeState extends State<_ReplySwipe>
   static const _maxDistance = 88.0;
 
   AnimationController? _controller;
+  final _bubbleKey = GlobalKey();
   double _distance = 0;
   double _drag = 0;
   double _releaseStart = 0;
@@ -800,6 +829,14 @@ class _ReplySwipeState extends State<_ReplySwipe>
     );
   }
 
+  /// Ngón tay nằm trên bong bóng? Chưa dựng được vùng (lần vẽ đầu) thì cho
+  /// qua, giữ hành vi cũ.
+  bool _onBubble(Offset global) {
+    final box = _bubbleKey.currentContext?.findRenderObject();
+    if (box is! RenderBox || !box.hasSize || !box.attached) return true;
+    return (box.localToGlobal(Offset.zero) & box.size).contains(global);
+  }
+
   Widget _gestures(double direction, double progress) {
     return RawGestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -815,11 +852,9 @@ class _ReplySwipeState extends State<_ReplySwipe>
               (recognizer) => recognizer.onLongPress = _showActions,
             ),
         if (widget.onReply != null)
-          HorizontalDragGestureRecognizer:
-              GestureRecognizerFactoryWithHandlers<
-                HorizontalDragGestureRecognizer
-              >(
-                HorizontalDragGestureRecognizer.new,
+          _BubbleDragRecognizer:
+              GestureRecognizerFactoryWithHandlers<_BubbleDragRecognizer>(
+                () => _BubbleDragRecognizer(allow: _onBubble),
                 (recognizer) => recognizer
                   ..onUpdate = _onDragUpdate
                   ..onEnd = _onDragEnd

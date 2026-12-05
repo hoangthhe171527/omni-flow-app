@@ -372,6 +372,21 @@ void main() {
     await closeThread(tester);
   });
 
+  // Duyệt 05/12/2026: vuốt KHOẢNG TRỐNG cạnh tin không phải trả lời — cử chỉ
+  // đi tiếp lên màn (quay lại), như Nhắn tin.
+  testWidgets('vuốt khoảng trống cạnh tin không trả lời', (tester) async {
+    api.history = [_serverMessage('m1', 'Chào shop')];
+    await openThread(tester);
+    final bubble = tester.getRect(inBubble('Chào shop'));
+    final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final empty = Offset((bubble.right + width) / 2, bubble.center.dy);
+    expect(empty.dx, greaterThan(bubble.right + 40));
+    await tester.dragFrom(empty, const Offset(200, 0));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('Chào shop'), findsOneWidget);
+    await closeThread(tester);
+  });
+
   testWidgets('bấm ảnh vẫn mở trình xem ảnh', (tester) async {
     api.history = [
       _serverMessage('m1', 'Ảnh đàn', images: ['a.jpg']),

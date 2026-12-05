@@ -189,12 +189,10 @@ class AppShell extends ConsumerWidget {
       });
     }
 
-    // Vuốt từ mép trái mở ngăn: CHỈ iOS (Android để mép cho cử chỉ Quay lại)
-    // và CHỈ ở màn gốc tab (màn đẩy vào dùng mép để quay lại).
-    final edgeSwipe =
-        appMode &&
-        Theme.of(context).platform == TargetPlatform.iOS &&
-        _atTabRoot(context);
+    // Vuốt phải Ở GIỮA màn mở ngăn (duyệt 05/12/2026), cả iOS lẫn Android
+    // (mép màn Android vẫn là cử chỉ Quay lại của hệ thống). CHỈ ở màn gốc
+    // tab: màn đẩy vào dùng vuốt để quay lại ([SwipeBack]).
+    final swipeOpen = appMode && _atTabRoot(context);
 
     // Đầu thanh trên của màn gốc: nút ứng dụng (ô màu + tên + ⌄) mở ngăn chức
     // năng. Chỉ một ô thì vẫn mở ngăn (danh sách chức năng), không có lưới.
@@ -224,20 +222,14 @@ class AppShell extends ConsumerWidget {
                       )
                     : null,
               ),
-              // Stack cố định (dải mép chỉ thêm / bớt ở trên) để đổi màn
+              // Bọc LÀM TỔ TIÊN, không phủ lớp lên trên: kéo ngang của widget
+              // con (chip cuộn, PageView, dòng vuốt) thắng trước, chỉ vuốt vào
+              // khoảng trống mới mở ngăn. Luôn dựng (chỉ bật / tắt) để đổi màn
               // gốc ↔ màn đẩy vào không dựng lại các branch.
-              child: Stack(
-                children: [
-                  navigationShell,
-                  if (edgeSwipe)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      bottom: 0,
-                      width: _EdgeSwipeOpener.width,
-                      child: _EdgeSwipeOpener(onOpen: openDrawer),
-                    ),
-                ],
+              child: _SwipeOpener(
+                enabled: swipeOpen,
+                onOpen: openDrawer,
+                child: navigationShell,
               ),
             ),
           );
@@ -330,21 +322,27 @@ bool _atTabRoot(BuildContext context) {
   return leaves == 1;
 }
 
-/// Dải mép trái (iOS, màn gốc tab): kéo sang phải quá [_threshold] — hoặc
-/// hất nhanh — là mở ngăn chức năng. Chạm thường đi xuyên xuống màn.
-class _EdgeSwipeOpener extends StatefulWidget {
-  const _EdgeSwipeOpener({required this.onOpen});
+/// Vuốt phải ở màn gốc tab: kéo quá [_threshold] — hoặc hất nhanh — là mở
+/// ngăn chức năng. Chạm thường và kéo dọc đi xuyên xuống màn.
+class _SwipeOpener extends StatefulWidget {
+  const _SwipeOpener({
+    required this.enabled,
+    required this.onOpen,
+    required this.child,
+  });
 
+  final bool enabled;
   final VoidCallback onOpen;
+  final Widget child;
 
-  static const double width = 20;
-  static const double _threshold = 24;
+  static const double _threshold = 56;
+  static const double _fling = 500;
 
   @override
-  State<_EdgeSwipeOpener> createState() => _EdgeSwipeOpenerState();
+  State<_SwipeOpener> createState() => _SwipeOpenerState();
 }
 
-class _EdgeSwipeOpenerState extends State<_EdgeSwipeOpener> {
+class _SwipeOpenerState extends State<_SwipeOpener> {
   double _dx = 0;
   bool _fired = false;
 
@@ -357,20 +355,27 @@ class _EdgeSwipeOpenerState extends State<_EdgeSwipeOpener> {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-    key: const ValueKey('app-drawer-edge'),
+    key: const ValueKey('app-drawer-swipe'),
     behavior: HitTestBehavior.translucent,
     excludeFromSemantics: true,
-    onHorizontalDragStart: (_) {
-      _dx = 0;
-      _fired = false;
-    },
-    onHorizontalDragUpdate: (d) {
-      _dx += d.delta.dx;
-      if (_dx > _EdgeSwipeOpener._threshold) _fire();
-    },
-    onHorizontalDragEnd: (d) {
-      if ((d.primaryVelocity ?? 0) > 300) _fire();
-    },
+    onHorizontalDragStart: !widget.enabled
+        ? null
+        : (_) {
+            _dx = 0;
+            _fired = false;
+          },
+    onHorizontalDragUpdate: !widget.enabled
+        ? null
+        : (d) {
+            _dx += d.delta.dx;
+            if (_dx > _SwipeOpener._threshold) _fire();
+          },
+    onHorizontalDragEnd: !widget.enabled
+        ? null
+        : (d) {
+            if ((d.primaryVelocity ?? 0) > _SwipeOpener._fling) _fire();
+          },
+    child: widget.child,
   );
 }
 

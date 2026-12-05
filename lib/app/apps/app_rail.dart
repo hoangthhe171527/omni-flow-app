@@ -1,0 +1,163 @@
+import 'package:flutter/widgets.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import 'app_shell_layout.dart';
+
+/// Cột nhóm của ngăn menu (duyệt 05/12/2026, artifact "Menu app theo web"):
+/// cùng luật với cột tính năng của web (`omni-flow/src/config/app-rail.ts`).
+///
+/// - Kho gộp ba nhóm như web: Hàng hoá · Nhập hàng · Xuất & kiểm.
+/// - Nhân sự gộp ba nhóm CHỈ trên app (web 6 mục nên giữ phẳng): Của tôi ·
+///   Công · KPI và lương.
+/// - Nhóm chỉ còn một trang thấy được (quyền hẹp) thành ô thường.
+/// - Báo cáo: nhiều mục là nhóm "Báo cáo", một mục là ô lẻ; cả hai có vạch
+///   kẻ phía trên.
+/// - Mục cài đặt riêng của ứng dụng chỉ ở web (khung app đã bỏ từ trước).
+class RailEntry {
+  const RailEntry({
+    required this.key,
+    required this.label,
+    required this.icon,
+    required this.items,
+    this.divider = false,
+  });
+
+  /// `group:<id>` cho nhóm, khoá mục cho ô lẻ.
+  final String key;
+  final String label;
+  final IconData icon;
+
+  /// Trang của ô: một trang = ô lẻ (chạm là mở), nhiều trang = nhóm (chạm
+  /// là hiện cột trang).
+  final List<ShellItem> items;
+
+  /// Vạch kẻ phía trên ô (trước Báo cáo).
+  final bool divider;
+
+  bool get isGroup => items.length > 1;
+
+  ShellItem get single => items.first;
+
+  bool contains(String? routeName) =>
+      routeName != null && items.any((i) => i.entry.routeName == routeName);
+}
+
+class _Group {
+  const _Group(this.id, this.label, this.icon, this.keys);
+
+  final String id;
+  final String label;
+  final IconData icon;
+
+  /// Khoá mục theo thứ tự trang trong nhóm (khoá web).
+  final List<String> keys;
+}
+
+/// Nhóm theo ứng dụng. Kho chép `STOCK_GROUPS` của web.
+const _groupsByApp = <String, List<_Group>>{
+  'stock': [
+    _Group('goods', 'Hàng hoá', LucideIcons.warehouse, [
+      'kho_stock',
+      'kho_new_goods',
+      'kho_catalog',
+    ]),
+    _Group('inbound', 'Nhập hàng', LucideIcons.arrowDownToLine, [
+      'kho_in',
+      'kho_purchases',
+      'kho_lots',
+      'kho_suppliers',
+      'kho_costs',
+    ]),
+    _Group('outbound', 'Xuất & kiểm', LucideIcons.scanLine, [
+      'kho_moves',
+      'kho_counts',
+      'kho_adjust',
+      'kho_out',
+      'kho_returns',
+    ]),
+  ],
+  'hr': [
+    _Group('mine', 'Của tôi', LucideIcons.userRound, [
+      'hr_clock',
+      'hr_payslip',
+      'hr_requests',
+    ]),
+    _Group('work', 'Công', LucideIcons.calendarCheck, [
+      'hr_timesheet',
+      'hr_workshop_today',
+      'hr_approvals',
+    ]),
+    _Group('pay', 'KPI và lương', LucideIcons.award, [
+      'hr_kpi',
+      'kpi',
+      'hr_payroll',
+      'hr_staff',
+    ]),
+  ],
+};
+
+/// Mục có thuộc khoá [key] của nhóm không: đúng khoá, hoặc cùng màn với khoá
+/// đó (Kho cũ `inventory_stock` và Kho mới `kho_stock` mở cùng một màn —
+/// khung giữ khoá đứng trước).
+bool _matches(ShellItem item, String key) {
+  if (item.key == key) return true;
+  final route = appItemSpecs[key]?.routeName;
+  return route != null && route == item.entry.routeName;
+}
+
+/// Các ô của cột nhóm cho [app], theo thứ tự bản khai báo.
+List<RailEntry> railEntriesOf(ShellApp app) {
+  final groups = _groupsByApp[app.key] ?? const <_Group>[];
+  final out = <RailEntry>[];
+  final placed = <String>{};
+  for (final item in app.items) {
+    if (placed.contains(item.key)) continue;
+    final group = groups
+        .where((g) => g.keys.any((k) => _matches(item, k)))
+        .firstOrNull;
+    if (group == null) {
+      placed.add(item.key);
+      out.add(_single(item));
+      continue;
+    }
+    final pages = <ShellItem>[
+      for (final k in group.keys)
+        for (final i in app.items)
+          if (_matches(i, k) && !placed.contains(i.key)) i,
+    ];
+    final unique = <String, ShellItem>{for (final p in pages) p.key: p};
+    placed.addAll(unique.keys);
+    out.add(
+      unique.length == 1
+          ? _single(unique.values.first)
+          : RailEntry(
+              key: 'group:${group.id}',
+              label: group.label,
+              icon: group.icon,
+              items: unique.values.toList(),
+            ),
+    );
+  }
+  if (app.reports.length > 1) {
+    out.add(
+      RailEntry(
+        key: 'group:reports',
+        label: 'Báo cáo',
+        icon: LucideIcons.chartColumn,
+        items: app.reports,
+        divider: true,
+      ),
+    );
+  } else if (app.reports.length == 1) {
+    out.add(_single(app.reports.single, divider: true));
+  }
+  return out;
+}
+
+RailEntry _single(ShellItem item, {bool divider = false}) => RailEntry(
+  key: item.key,
+  label: item.entry.label,
+  icon: item.entry.icon,
+  items: [item],
+  divider: divider,
+);

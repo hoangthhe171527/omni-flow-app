@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -19,6 +18,7 @@ import '../shell/splash_page.dart';
 import 'access_boundary.dart';
 import 'session_refresh.dart';
 import 'shell_routes.dart';
+import 'swipe_back.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -150,10 +150,15 @@ Page<void> _adaptivePage(
   GoRouterState state,
   Widget child,
 ) {
+  // Vuốt ngang giữa màn để quay lại (duyệt 05/12/2026): iOS theo ngón tay,
+  // Android kéo qua ngưỡng — xem [SwipeBack].
   if (isApple(context)) {
-    return CupertinoPage<void>(key: state.pageKey, child: child);
+    return OmniCupertinoPage<void>(key: state.pageKey, child: child);
   }
-  return MaterialPage<void>(key: state.pageKey, child: child);
+  return MaterialPage<void>(
+    key: state.pageKey,
+    child: SwipeBack(child: child),
+  );
 }
 
 /// [tabRoot]: gốc của một branch nằm TRONG shell, nên bỏ qua
