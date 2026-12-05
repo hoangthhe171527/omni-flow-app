@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/device/installation_id.dart';
 import '../../../../security/session/session_controller.dart';
+import '../../data/android_call_lock_screen.dart';
 import '../../data/callkit_system_call_ui.dart';
 import '../../data/chat_call_api.dart';
 import '../../data/webrtc_call_audio.dart';
@@ -51,6 +52,11 @@ final chatCallRingerProvider = Provider<CallRinger>((ref) {
 /// ghi đè bằng [NoSystemCallUi] hoặc bản giả.
 final chatSystemCallUiProvider = Provider<SystemCallUi>(
   (ref) => const CallKitSystemCallUi(),
+);
+
+/// Android: màn gọi hiện trên màn khoá khi đang mở to. Bài kiểm ghi đè.
+final chatCallLockScreenProvider = Provider<CallLockScreen>(
+  (ref) => const AndroidCallLockScreen(),
 );
 
 /// Bộ điều phối màn hệ thống ↔ controller (gọi thoại Đợt 3). Sống suốt
