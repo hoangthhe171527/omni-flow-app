@@ -152,7 +152,9 @@ Map<String, dynamic> _lot(
   ],
   'totals': {'units': units, ...money},
   'deposits': [...deposits],
-  'costs': costs,
+  'costs': [
+    for (final c in costs) {...c},
+  ],
   'customs': {'status': ?customs},
   'closed': false,
 };
@@ -172,8 +174,36 @@ final _lots = <Map<String, dynamic>>[
     manual: ['s1|Sale Contract', 's2|Commercial Invoice'],
     money: {'goods_yen': 2860000, 'paid_yen': 2000000, 'due_yen': 860000},
     costs: [
-      {'status': 'paid'},
-      {'status': 'open'},
+      _cost(
+        'c63-1',
+        'Tiền hàng theo invoice',
+        jpy: 2000000,
+        vnd: 326000000,
+        paid: '2026-11-20',
+        cat: 'goods',
+      ),
+      _cost(
+        'c63-2',
+        'Tiền hàng còn lại',
+        jpy: 860000,
+        due: '2026-12-08',
+        cat: 'goods',
+      ),
+      _cost(
+        'c63-3',
+        'Thuế nhập khẩu',
+        vnd: 14200000,
+        cat: 'duty',
+        src: 'customs:duty',
+      ),
+      _cost(
+        'c63-4',
+        'Phí trừ cược vỏ container',
+        vnd: 800000,
+        paid: '2026-12-03',
+        cat: 'port',
+        dep: 'dp-1',
+      ),
     ],
     customs: 'declared',
     deposits: [
@@ -202,8 +232,44 @@ final _lots = <Map<String, dynamic>>[
     forwarder: 'fw-saomai',
     money: {'goods_yen': 4950000, 'paid_yen': 5000000, 'due_yen': -50000},
     costs: [
-      {'status': 'paid'},
-      {'status': 'paid'},
+      _cost(
+        'c64-1',
+        'Đặt cọc 30%',
+        jpy: 1440000,
+        vnd: 233856000,
+        paid: '2026-11-12',
+        cat: 'goods',
+      ),
+      _cost(
+        'c64-2',
+        'Đợt 2',
+        jpy: 3560000,
+        vnd: 580636000,
+        paid: '2026-11-26',
+        cat: 'goods',
+      ),
+      _cost(
+        'c64-3',
+        'Cước biển (FOB)',
+        vnd: 18500000,
+        due: '2026-12-10',
+        cat: 'sea',
+      ),
+      _cost(
+        'c64-4',
+        'Thuế NK + VAT',
+        vnd: 22800000,
+        cat: 'vat',
+        src: 'customs:vat',
+      ),
+      _cost(
+        'c64-5',
+        'Bảng kê Sao Mai',
+        vnd: 5000000,
+        paid: '2026-12-02',
+        cat: 'service',
+        bill: 'bk-1',
+      ),
     ],
     manual: [
       's1|Sale Contract',
@@ -257,6 +323,71 @@ Map<String, dynamic> _present(Map<String, dynamic> l) => {
   'proc': _proc(l),
 };
 
+Map<String, dynamic> _cost(
+  String cid,
+  String name, {
+  int jpy = 0,
+  int vnd = 0,
+  String? paid,
+  String? due,
+  String? cat,
+  String? src,
+  String? dep,
+  String? bill,
+}) => {
+  'cid': cid,
+  'name': name,
+  'jpy': jpy,
+  'vnd': vnd,
+  'status': paid == null ? 'planned' : 'paid',
+  'date': paid,
+  'due_date': due,
+  'account_id': null,
+  'refund': false,
+  'cat': cat,
+  'files': const <Object>[],
+  'src': ?src,
+  'dep_id': ?dep,
+  'bill_id': ?bill,
+};
+
+/// Ghi một khoản như API: Đã trả phải có ngày, không sau hôm nay (demo
+/// 05/12/2026). Trả câu lỗi hoặc null.
+String? _applyCost(Map<String, dynamic> c, Map<String, dynamic> body) {
+  for (final k in const [
+    'name',
+    'jpy',
+    'vnd',
+    'status',
+    'date',
+    'due_date',
+    'account_id',
+    'files',
+  ]) {
+    if (body.containsKey(k)) c[k] = body[k];
+  }
+  if (c['status'] == 'paid') {
+    final d = c['date'];
+    if (d is! String || d.isEmpty) return 'Khoản Đã trả cần ngày trả.';
+    if (d.compareTo('2026-12-05') > 0) return 'Ngày trả chưa tới.';
+  }
+  if ((c['name'] as String? ?? '').trim().isEmpty) return 'Nhập tên khoản.';
+  return null;
+}
+
+void _retotal(Map<String, dynamic> lot) {
+  final totals = lot['totals'] as Map<String, dynamic>;
+  if (!totals.containsKey('due_yen')) return;
+  // Tiền hàng theo danh sách đặt giữ nguyên; đã trả = tổng ¥ khoản Đã trả.
+  var paid = 0;
+  for (final c in (lot['costs'] as List).cast<Map<String, dynamic>>()) {
+    if (c['status'] == 'paid') paid += (c['jpy'] as num? ?? 0).toInt();
+  }
+  totals
+    ..['paid_yen'] = paid
+    ..['due_yen'] = (totals['goods_yen'] as num).toInt() - paid;
+}
+
 Map<String, dynamic>? _find(DemoRequest req) =>
     _lots.where((l) => l['id'] == req.params['id']).firstOrNull;
 
@@ -300,6 +431,39 @@ void registerImportDemo(DemoRoutes r) {
       {'id': 'ma-cash', 'name': 'Tiền mặt'},
     ]),
   );
+  r.post('/kho/lots/{id}/costs', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final c = _cost('c-${_seq++}', '');
+    final err = _applyCost(c, req.json);
+    if (err != null) return unprocessable(err);
+    (lot['costs'] as List).add(c);
+    _retotal(lot);
+    return created(_present(lot));
+  });
+  r.put('/kho/lots/{id}/costs/{cid}', (req) {
+    final lot = _find(req);
+    final c = (lot?['costs'] as List?)
+        ?.cast<Map<String, dynamic>>()
+        .where((c) => c['cid'] == req.params['cid'])
+        .firstOrNull;
+    if (lot == null || c == null) return notFound();
+    final copy = {...c};
+    final err = _applyCost(copy, req.json);
+    if (err != null) return unprocessable(err);
+    c.addAll(copy);
+    _retotal(lot);
+    return ok(_present(lot));
+  });
+  r.delete('/kho/lots/{id}/costs/{cid}', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    (lot['costs'] as List).removeWhere(
+      (c) => (c as Map)['cid'] == req.params['cid'],
+    );
+    _retotal(lot);
+    return ok(_present(lot));
+  });
   r.post('/nk/lots/{id}/deposits', (req) {
     final lot = _find(req);
     if (lot == null) return notFound();

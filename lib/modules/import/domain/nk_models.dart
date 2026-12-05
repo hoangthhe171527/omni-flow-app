@@ -1,4 +1,5 @@
 import '../../../core/utils/json.dart';
+import '../../inventory/domain/kho_files.dart';
 
 /// Quyền + cờ + khả năng API của app Nhập khẩu (API `modules/Kho` NK-1).
 abstract final class NkPermissions {
@@ -125,8 +126,7 @@ class NkLot {
     this.paidYen,
     this.deposits = const [],
     this.customsStatus,
-    this.costCount = 0,
-    this.costOpen = 0,
+    this.costs = const [],
   });
 
   factory NkLot.fromJson(Map<String, dynamic> j) {
@@ -165,11 +165,7 @@ class NkLot {
       customsStatus: j['customs'] is Map
           ? (j['customs'] as Map)['status'] as String?
           : null,
-      costCount: j.mapList('costs').length,
-      costOpen: j
-          .mapList('costs')
-          .where((c) => c.str('status') != 'paid')
-          .length,
+      costs: j.mapList('costs').map(NkCost.fromJson).toList(),
     );
   }
 
@@ -214,9 +210,12 @@ class NkLot {
   /// Tờ khai: `none` | `declared` | `cleared` | null (chưa có tờ khai).
   final String? customsStatus;
 
+  /// Khoản chi + tiền hàng của lô (`lot.costs`) — rỗng khi thiếu `kho.cost`.
+  final List<NkCost> costs;
+
   /// Số khoản chi của lô / số khoản chưa trả (Dự kiến, Chưa trả).
-  final int costCount;
-  final int costOpen;
+  int get costCount => costs.length;
+  int get costOpen => costs.where((c) => c.open).length;
 
   /// Thấy được tiền của lô (API chỉ gửi khi có `kho.cost`).
   bool get hasMoney => dueYen != null;
@@ -308,4 +307,112 @@ class NkDeposit {
 
   /// Phần bị trừ khi hoàn (thành khoản chi của lô).
   int get deducted => held ? 0 : amount - (returned ?? amount);
+}
+
+/// Trạng thái một khoản của lô (API `planned | unpaid | paid`). App chỉ đặt
+/// Chưa trả (`planned`, như web) hoặc Đã trả.
+enum NkCostStatus {
+  planned('planned'),
+  unpaid('unpaid'),
+  paid('paid');
+
+  const NkCostStatus(this.wire);
+  final String wire;
+
+  static NkCostStatus parse(Object? raw) =>
+      values.where((s) => s.wire == raw).firstOrNull ?? planned;
+}
+
+/// Khoản bị khoá trên trang thanh toán (web `lockOf`): sửa ở chỗ sinh ra nó.
+enum NkCostLock {
+  bill('Từ bảng kê', 'Sửa ở Bảng kê của đại lý.'),
+  deposit('Từ cược vỏ', 'Sửa ở Cược vỏ container của lô.'),
+  split('Chia nhiều lô', 'Sửa khoản chia nhiều lô trên web.');
+
+  const NkCostLock(this.label, this.hint);
+
+  /// Dòng nhỏ dưới tên khoản.
+  final String label;
+
+  /// Câu báo khi chạm khoản khoá.
+  final String hint;
+}
+
+/// Một khoản của lô (`lot.costs[]`): tiền hàng NCC (¥, kèm số ₫ đã trả) hoặc
+/// chi phí (₫). Thứ tự giữ như API trả.
+class NkCost {
+  const NkCost({
+    required this.cid,
+    required this.name,
+    this.jpy = 0,
+    this.vnd = 0,
+    this.status = NkCostStatus.planned,
+    this.date,
+    this.dueDate,
+    this.accountId,
+    this.refund = false,
+    this.note,
+    this.cat,
+    this.src,
+    this.lock,
+    this.files = const [],
+  });
+
+  factory NkCost.fromJson(Map<String, dynamic> j) => NkCost(
+    cid: j.strOr('cid', ''),
+    name: j.strOr('name', ''),
+    jpy: j.dbl('jpy')?.round() ?? 0,
+    vnd: j.dbl('vnd')?.round() ?? 0,
+    status: NkCostStatus.parse(j['status']),
+    date: j.str('date'),
+    dueDate: j.str('due_date'),
+    accountId: j.str('account_id'),
+    refund: j.flag('refund'),
+    note: j.str('note'),
+    cat: j.str('cat'),
+    src: j.str('src'),
+    lock: (j.str('bill_id') ?? '').isNotEmpty
+        ? NkCostLock.bill
+        : (j.str('dep_id') ?? '').isNotEmpty
+        ? NkCostLock.deposit
+        : j['split'] != null && j['split'] != false
+        ? NkCostLock.split
+        : null,
+    files: j.mapList('files').map(KhoFile.fromJson).toList(),
+  );
+
+  final String cid;
+  final String name;
+
+  /// Số ¥ (tiền hàng NCC); 0 = khoản ₫.
+  final int jpy;
+
+  /// Số ₫: chi phí, hoặc số ₫ đã trả cho khoản ¥.
+  final int vnd;
+  final NkCostStatus status;
+
+  /// Ngày trả (khoản Đã trả), `YYYY-MM-DD`.
+  final String? date;
+
+  /// Hạn trả (khoản chưa trả).
+  final String? dueDate;
+  final String? accountId;
+
+  /// Giảm giá / hoàn tiền của NCC (số âm khi cộng).
+  final bool refund;
+  final String? note;
+  final String? cat;
+
+  /// Nguồn sinh khoản (`customs:duty`… = từ tờ khai).
+  final String? src;
+  final NkCostLock? lock;
+  final List<KhoFile> files;
+
+  bool get yen => jpy > 0 || cat == 'goods';
+  bool get paid => status == NkCostStatus.paid;
+  bool get open => !paid;
+  bool get fromCustoms => src?.startsWith('customs') ?? false;
+
+  /// Tỉ lệ thực trả ₫/¥ của khoản ¥ đã trả.
+  double? get rate => yen && paid && jpy > 0 && vnd > 0 ? vnd / jpy : null;
 }

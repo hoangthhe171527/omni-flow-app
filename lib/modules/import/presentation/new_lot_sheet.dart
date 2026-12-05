@@ -7,7 +7,7 @@ import '../../../design/tokens/tokens.dart';
 import '../../inventory/application/kho_moi_providers.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../application/nk_providers.dart';
-import '../data/nk_api.dart';
+import '../application/nk_actions.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 
@@ -100,7 +100,7 @@ class _NewLotSheetState extends ConsumerState<_NewLotSheet> {
     setState(() => _saving = true);
     try {
       final lot = await ref
-          .read(nkApiProvider)
+          .read(nkActionsProvider)
           .createLot(code: _code, supplierId: _supplier!.id, eta: _eta);
       if (mounted) Navigator.of(context).pop(lot);
     } on Object catch (e) {
