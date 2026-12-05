@@ -159,6 +159,9 @@ const appItemSpecs = <String, AppItemSpec>{
   // Nhập khẩu (docs/nhap-khau NK-2b): app có Theo dõi lô; Quy trình, Hải quan
   // mở trên web tới khi có màn app.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
+  // Lô hàng, Nhà cung cấp của Nhập khẩu = màn của Kho (web cũng vậy).
+  'nk_lots': _khoLots,
+  'nk_suppliers': _khoSuppliers,
   'nk_process': AppItemSpec(
     'web:nk_process',
     label: 'Quy trình nhập khẩu',

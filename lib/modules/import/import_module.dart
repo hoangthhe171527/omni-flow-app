@@ -5,12 +5,12 @@ import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/nk_models.dart';
+import 'presentation/lot_page.dart';
 import 'presentation/track_page.dart';
 import 'routes.dart';
 
-/// Phân hệ **Nhập khẩu** trên app (docs/nhap-khau NK-2b): Theo dõi lô + khay
-/// lô. Quy trình, Hải quan mở trên web (dòng "mở trên web" trong "Thêm" của
-/// khung ứng dụng — `appItemSpecs`).
+/// Phân hệ **Nhập khẩu** trên app: Theo dõi lô + Chi tiết lô (màn đẩy, đợt
+/// NK-A 05/12/2026). Mục chưa có màn app mở trên web (`appItemSpecs`).
 class ImportModule extends OmniModule {
   const ImportModule();
 
@@ -36,6 +36,15 @@ class ImportModule extends OmniModule {
       access: _read,
       builder: (_, state) =>
           TrackPage(openLotId: state.uri.queryParameters['lot']),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.lotPath,
+          name: ImportRoutes.lot,
+          access: _read,
+          builder: (_, state) =>
+              NkLotPage(lotId: state.pathParameters['lotId'] ?? ''),
+        ),
+      ],
     ),
   ];
 

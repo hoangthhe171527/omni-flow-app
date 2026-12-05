@@ -23,6 +23,75 @@ class NkApi {
     return res.list.map(NkLot.fromJson).toList();
   }
 
+  /// Một lô đủ dữ liệu (cược, tờ khai, khoản chi) — `GET /kho/lots/{id}`.
+  Future<NkLot> lot(String id) async {
+    final res = await _api.get('/kho/lots/${_e(id)}');
+    return NkLot.fromJson(res.object);
+  }
+
+  /// Lô mới (`POST /kho/lots`, `kho.write`): mã + nhà cung cấp; cây thêm sau.
+  Future<NkLot> createLot({
+    required String code,
+    required String supplierId,
+    String? eta,
+  }) async {
+    final res = await _api.post(
+      '/kho/lots',
+      body: {'code': code, 'supplier_id': supplierId, 'eta': ?eta},
+    );
+    return NkLot.fromJson(res.object);
+  }
+
+  /// Ghi cược vỏ (`POST /nk/lots/{id}/deposits`, `nk.write` + `kho.cost`).
+  Future<NkLot> addDeposit(
+    String lotId, {
+    required int amount,
+    required String date,
+    String? holder,
+    String? accountId,
+    String? note,
+  }) async {
+    final res = await _api.post(
+      '/nk/lots/${_e(lotId)}/deposits',
+      body: {
+        'amount': amount,
+        'date': date,
+        'holder': ?holder,
+        'account_id': ?accountId,
+        'note': ?note,
+      },
+    );
+    return NkLot.fromJson(res.object);
+  }
+
+  /// Hoàn cược: [returned] ≤ số cược, phần trừ thành khoản chi của lô.
+  Future<NkLot> returnDeposit(
+    String lotId,
+    String depositId, {
+    required int returned,
+    required String date,
+    String? accountId,
+    String? reason,
+  }) async {
+    final res = await _api.post(
+      '/nk/lots/${_e(lotId)}/deposits/${_e(depositId)}/return',
+      body: {
+        'returned': returned,
+        'date': date,
+        'account_id': ?accountId,
+        'reason': ?reason,
+      },
+    );
+    return NkLot.fromJson(res.object);
+  }
+
+  Future<NkLot> deleteDeposit(String lotId, String depositId) async {
+    final res = await _api.delete(
+      '/nk/lots/${_e(lotId)}/deposits/${_e(depositId)}',
+    );
+    return NkLot.fromJson(res.object);
+  }
+
   Future<List<NkStep>> process() async {
     final res = await _api.get('/nk/settings');
     return res.object.mapList('process').map(NkStep.fromJson).toList();

@@ -3,8 +3,11 @@ import '../demo_seed.dart';
 
 /// Quyền của vai quản trị (chép danh sách từ `/auth/context` của API).
 const _permissions = <String>[
-  // Nhập khẩu (NK-2b): lô đọc ở /kho/lots.
+  // Nhập khẩu (NK-2b): lô đọc ở /kho/lots; tiền lô + cược cần kho.cost, Lô
+  // mới cần kho.write (NK-A).
   'kho.read',
+  'kho.write',
+  'kho.cost',
   // Nhắn tin nội bộ (CN-3).
   'chat.use',
   'nk.read',

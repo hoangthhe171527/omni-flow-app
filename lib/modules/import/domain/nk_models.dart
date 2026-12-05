@@ -119,6 +119,14 @@ class NkLot {
     this.proc = const NkProc(),
     this.dueYen,
     this.rate,
+    this.supplierId,
+    this.closed = false,
+    this.goodsYen,
+    this.paidYen,
+    this.deposits = const [],
+    this.customsStatus,
+    this.costCount = 0,
+    this.costOpen = 0,
   });
 
   factory NkLot.fromJson(Map<String, dynamic> j) {
@@ -149,6 +157,19 @@ class NkLot {
           : const NkProc(),
       dueYen: totals.dbl('due_yen'),
       rate: j.dbl('applied_rate') ?? j.dbl('rate'),
+      supplierId: j.str('supplier_id'),
+      closed: j.flag('closed'),
+      goodsYen: totals.dbl('goods_yen'),
+      paidYen: totals.dbl('paid_yen'),
+      deposits: j.mapList('deposits').map(NkDeposit.fromJson).toList(),
+      customsStatus: j['customs'] is Map
+          ? (j['customs'] as Map)['status'] as String?
+          : null,
+      costCount: j.mapList('costs').length,
+      costOpen: j
+          .mapList('costs')
+          .where((c) => c.str('status') != 'paid')
+          .length,
     );
   }
 
@@ -177,6 +198,31 @@ class NkLot {
 
   /// Tỉ lệ tạm ₫/¥ của lô — null khi thiếu `kho.cost`.
   final double? rate;
+
+  final String? supplierId;
+
+  /// Đã chốt giá vốn. Lô về kho chưa chốt = "Chờ chốt".
+  final bool closed;
+
+  /// Tiền hàng ¥ theo danh sách đặt / đã trả NCC ¥ — null khi thiếu `kho.cost`.
+  final double? goodsYen;
+  final double? paidYen;
+
+  /// Cược vỏ container (`lot.deposits`) — rỗng khi thiếu `kho.cost`.
+  final List<NkDeposit> deposits;
+
+  /// Tờ khai: `none` | `declared` | `cleared` | null (chưa có tờ khai).
+  final String? customsStatus;
+
+  /// Số khoản chi của lô / số khoản chưa trả (Dự kiến, Chưa trả).
+  final int costCount;
+  final int costOpen;
+
+  /// Thấy được tiền của lô (API chỉ gửi khi có `kho.cost`).
+  bool get hasMoney => dueYen != null;
+
+  /// Về kho, chưa chốt giá vốn.
+  bool get awaitingClose => stage == NkStage.received && !closed;
 
   /// Trễ hẹn: chưa về kho và ETA đã qua (giống web `isLate`).
   bool lateOn(String today) =>
@@ -214,4 +260,52 @@ class NkForwarder {
   final String id;
   final String name;
   final bool off;
+}
+
+/// Cược vỏ container của lô (`lot.deposits[]`, ₫). Hoàn cược: số hoàn ≤ số
+/// cược; phần trừ API ghi thành khoản chi của lô.
+class NkDeposit {
+  const NkDeposit({
+    required this.id,
+    required this.amount,
+    required this.date,
+    required this.held,
+    this.holder,
+    this.note,
+    this.accountId,
+    this.returned,
+    this.returnedAt,
+    this.reason,
+  });
+
+  factory NkDeposit.fromJson(Map<String, dynamic> j) => NkDeposit(
+    id: j.strOr('id', ''),
+    amount: j.intOr('amount'),
+    date: j.strOr('date', ''),
+    held: j.str('status') != 'returned',
+    holder: j.str('holder'),
+    note: j.str('note'),
+    accountId: j.str('account_id'),
+    returned: j['returned'] is num ? (j['returned'] as num).round() : null,
+    returnedAt: j.str('returned_at'),
+    reason: j.str('reason'),
+  );
+
+  final String id;
+  final int amount;
+
+  /// Ngày đặt cược `YYYY-MM-DD`.
+  final String date;
+
+  /// Còn giữ (chưa hoàn).
+  final bool held;
+  final String? holder;
+  final String? note;
+  final String? accountId;
+  final int? returned;
+  final String? returnedAt;
+  final String? reason;
+
+  /// Phần bị trừ khi hoàn (thành khoản chi của lô).
+  int get deducted => held ? 0 : amount - (returned ?? amount);
 }
