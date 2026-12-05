@@ -323,3 +323,11 @@ class FakeSystemCallUi implements SystemCallUi {
   @override
   Future<String?> voipToken() async => null;
 }
+
+/// Màn khoá Android giả: ghi lần bật / tắt.
+class FakeCallLockScreen implements CallLockScreen {
+  final log = <bool>[];
+
+  @override
+  Future<void> showOverLock(bool on) async => log.add(on);
+}

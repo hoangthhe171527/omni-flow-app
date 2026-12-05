@@ -108,6 +108,19 @@ abstract interface class CallIncomingBridge {
   bool systemOwnsAudio(String callId);
 }
 
+/// Android: cho màn gọi hiện trên màn khoá. Chỉ bật khi màn gọi đang mở to
+/// (che hết app) — thu nhỏ / hết cuộc thì tắt, app không lộ khi máy khoá.
+abstract interface class CallLockScreen {
+  Future<void> showOverLock(bool on);
+}
+
+class NoCallLockScreen implements CallLockScreen {
+  const NoCallLockScreen();
+
+  @override
+  Future<void> showOverLock(bool on) async {}
+}
+
 class NoCallIncomingBridge implements CallIncomingBridge {
   const NoCallIncomingBridge();
 

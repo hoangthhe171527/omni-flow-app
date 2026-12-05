@@ -9,6 +9,7 @@ import '../../application/call/call_controller.dart';
 import '../../application/call/call_providers.dart';
 import '../../domain/call_log.dart';
 import '../../domain/call_machine.dart';
+import '../../domain/call_ports.dart';
 import 'call_screen.dart';
 
 /// Vỏ gọi thoại, gắn MỘT lần ở vỏ app (trên router): màn gọi toàn màn hình,
@@ -34,9 +35,21 @@ class _ChatCallHostState extends ConsumerState<ChatCallHost>
     WidgetsBinding.instance.addObserver(this);
   }
 
+  /// Đang cho màn gọi hiện trên màn khoá (Android).
+  bool _overLock = false;
+  CallLockScreen? _lock;
+
+  /// Bật khi màn gọi mở to (che hết app), tắt khi thu nhỏ / hết cuộc.
+  void _syncOverLock(bool screen) {
+    if (screen == _overLock) return;
+    _overLock = screen;
+    unawaited(_lock!.showOverLock(screen).catchError((Object _) {}));
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_overLock) unawaited(_lock?.showOverLock(false));
     super.dispose();
   }
 
@@ -69,6 +82,8 @@ class _ChatCallHostState extends ConsumerState<ChatCallHost>
                 phase != CallPhase.idle &&
                 phase != CallPhase.micBlocked));
     final micSheet = phase == CallPhase.micBlocked && view.state.micFor != null;
+    _lock = ref.watch(chatCallLockScreenProvider);
+    _syncOverLock(screen);
 
     final top = MediaQuery.paddingOf(context).top;
     return Stack(
