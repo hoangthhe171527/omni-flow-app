@@ -395,24 +395,25 @@ void main() {
         expect(find.byKey(const ValueKey('shell-menu-button')), findsNothing);
       });
 
-      testWidgets('☰ mở ngăn: mục có việc mang chấm, có lối tắt Bàn làm việc', (
-        tester,
-      ) async {
+      // Ngăn hai cột (duyệt 05/12/2026): chấm ở ô nhóm của cột trái và ở
+      // dòng trang của cột phải.
+      testWidgets('☰ mở ngăn: nhóm và mục có việc mang chấm', (tester) async {
         await bootStock(tester);
         await tester.tap(find.byKey(const ValueKey('shell-menu-button')));
         await settle(tester);
         expect(find.byKey(const ValueKey('app-drawer')), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('app-drawer-shortcuts')),
-          findsOneWidget,
+        Finder dotIn(String key) => find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(OmniUnreadDot),
         );
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('app-drawer-item-kho_adjust')),
-            matching: find.byType(OmniUnreadDot),
-          ),
-          findsOneWidget,
+        expect(dotIn('app-drawer-group-outbound'), findsOneWidget);
+        expect(dotIn('app-drawer-group-inbound'), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey('app-drawer-group-outbound')),
         );
+        await settle(tester);
+        expect(dotIn('app-drawer-item-kho_adjust'), findsOneWidget);
+        expect(dotIn('app-drawer-item-inventory_reservations'), findsNothing);
       });
 
       testWidgets('bấm ☰ hai lần nhanh: chỉ một ngăn', (tester) async {
