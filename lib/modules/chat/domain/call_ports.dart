@@ -101,10 +101,18 @@ abstract interface class CallIncomingBridge {
 
   /// Cuộc kết thúc (mọi kết cục): đóng mọi thứ hệ thống còn giữ.
   void ended(String callId);
+
+  /// Cuộc đã Nhận TỪ màn hệ thống: CallKit giữ phiên âm thanh → app không tự
+  /// bật / cấu hình lại phiên lúc bắt đầu nói (giành phiên với CallKit làm
+  /// WebRTC câm cả hai chiều).
+  bool systemOwnsAudio(String callId);
 }
 
 class NoCallIncomingBridge implements CallIncomingBridge {
   const NoCallIncomingBridge();
+
+  @override
+  bool systemOwnsAudio(String callId) => false;
 
   @override
   bool shownInApp(ChatCall call) => false;

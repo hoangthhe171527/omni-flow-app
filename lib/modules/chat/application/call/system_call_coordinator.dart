@@ -136,6 +136,9 @@ class SystemCallCoordinator implements CallIncomingBridge {
   }
 
   @override
+  bool systemOwnsAudio(String callId) => _accepted.contains(callId);
+
+  @override
   void ended(String callId) {
     if (_accepted.contains(callId) || _ringing.contains(callId)) {
       _endQuiet(callId);

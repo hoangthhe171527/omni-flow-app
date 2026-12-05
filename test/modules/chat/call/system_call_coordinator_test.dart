@@ -16,6 +16,7 @@ import 'call_fakes.dart';
 void main() {
   late FakeCallApi api;
   late FakeRinger ringer;
+  late FakeAudio audio;
   late FakeSystemCallUi ui;
   late StreamController<ChatCall> remote;
   late SystemCallCoordinator co;
@@ -35,6 +36,7 @@ void main() {
   ChatCallController build() {
     api = FakeCallApi();
     ringer = FakeRinger();
+    audio = FakeAudio();
     ui = FakeSystemCallUi();
     remote = StreamController<ChatCall>.broadcast();
     foreground = false;
@@ -46,7 +48,7 @@ void main() {
     );
     final c = ChatCallController(
       api: api,
-      audio: FakeAudio(),
+      audio: audio,
       meId: meId,
       deviceId: myDevice,
       remote: remote.stream,
@@ -142,6 +144,33 @@ void main() {
     ui.emit(const SystemCallEnded('c1'));
     await settle(t);
     expect(api.log, isNot(contains('end:c1:hangup')));
+  });
+
+  callTest('Nhận ở CallKit → không tự đặt loa (setActive giành phiên âm thanh '
+      'với CallKit làm câm cả hai chiều)', (t) async {
+    build();
+    await settle(t);
+    api.activeCall = incoming();
+    ui.emit(const SystemCallShown('c1'));
+    await settle(t);
+    ui.emit(const SystemCallAccepted('c1'));
+    await settle(t);
+    expect(audio.peers, isNotEmpty, reason: 'WebRTC đã dựng');
+    expect(audio.speaker, isEmpty);
+  });
+
+  callTest('Nhận trong app (không qua CallKit) → vẫn đặt loa trong như cũ', (
+    t,
+  ) async {
+    final c = build();
+    await settle(t);
+    foreground = true;
+    remote.add(incoming());
+    await settle(t);
+    await c.accept();
+    await settle(t);
+    expect(audio.peers, isNotEmpty);
+    expect(audio.speaker, [false]);
   });
 
   callTest('Nhận khi máy khác đã nhận (409 answered_elsewhere) → đóng CallKit '
