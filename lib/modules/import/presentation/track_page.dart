@@ -47,7 +47,6 @@ class _TrackPageState extends ConsumerState<TrackPage> {
   Future<void> _create() async {
     final lot = await showNkNewLotSheet(context);
     if (lot == null || !mounted) return;
-    bumpNk(ref);
     _open(lot);
   }
 

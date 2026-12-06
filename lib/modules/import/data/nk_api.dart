@@ -92,6 +92,31 @@ class NkApi {
     return NkLot.fromJson(res.object);
   }
 
+  /// Thêm khoản của lô (`POST /kho/lots/{id}/costs`; `kho.cost` + `kho.write`
+  /// hoặc `finance.expenses`).
+  Future<NkLot> addCost(String lotId, Map<String, Object?> body) async {
+    final res = await _api.post('/kho/lots/${_e(lotId)}/costs', body: body);
+    return NkLot.fromJson(res.object);
+  }
+
+  /// Sửa một khoản: chỉ gửi trường đổi; `files` thay cả danh sách.
+  Future<NkLot> updateCost(
+    String lotId,
+    String cid,
+    Map<String, Object?> changes,
+  ) async {
+    final res = await _api.put(
+      '/kho/lots/${_e(lotId)}/costs/${_e(cid)}',
+      body: changes,
+    );
+    return NkLot.fromJson(res.object);
+  }
+
+  Future<NkLot> deleteCost(String lotId, String cid) async {
+    final res = await _api.delete('/kho/lots/${_e(lotId)}/costs/${_e(cid)}');
+    return NkLot.fromJson(res.object);
+  }
+
   Future<List<NkStep>> process() async {
     final res = await _api.get('/nk/settings');
     return res.object.mapList('process').map(NkStep.fromJson).toList();

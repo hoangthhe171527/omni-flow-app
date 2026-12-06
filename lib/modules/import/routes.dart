@@ -8,4 +8,8 @@ abstract final class ImportRoutes {
   /// Chi tiết lô (màn đẩy, artifact NK 05/12/2026) — con của Theo dõi lô.
   static const lot = 'import.lot';
   static const lotPath = ':lotId';
+
+  /// Thanh toán lô (NK-B): danh sách khoản + khay sửa — con của Chi tiết lô.
+  static const pay = 'import.lot.pay';
+  static const payPath = 'pay';
 }
