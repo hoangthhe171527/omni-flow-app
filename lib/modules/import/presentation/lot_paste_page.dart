@@ -98,7 +98,7 @@ class _NkLotPastePageState extends State<NkLotPastePage> {
               dupOf == null ? 'đã có trong tồn kho' : 'trùng dòng ${dupOf + 1}',
             ].join(' · ')
           : showUpdate && old != null && old.yen != it.yen
-          ? '${it.serial} · ${old.yen == null ? '—' : NkFormat.yen(old.yen!)} → '
+          ? '${it.serial} · ${old.yen == null ? '—' : NkFormat.yen(old.yen!)} thành '
                 '${it.yen == null ? '—' : NkFormat.yen(it.yen!)}'
           : [it.serial ?? 'Chưa có serial', ?it.color].join(' · ');
       return OmniMoneyRow(

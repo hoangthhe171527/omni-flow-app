@@ -10,6 +10,7 @@ export 'omni_avatar.dart';
 export 'omni_backdrop.dart';
 export 'omni_brand.dart';
 export 'omni_card.dart';
+export 'omni_check.dart';
 export 'omni_collapsible_card.dart';
 export 'omni_conversation_row.dart';
 export 'omni_dashed_box.dart';

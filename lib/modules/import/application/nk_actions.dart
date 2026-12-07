@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../inventory/domain/kho_files.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../../inventory/inventory.dart' show inventoryRevisionProvider;
 import '../data/nk_api.dart';
 import '../domain/nk_lot_grid.dart';
+import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart';
 import 'nk_providers.dart';
 
@@ -44,6 +46,60 @@ class NkActions {
 
   /// Xoá lô (`DELETE /kho/lots/{id}`): 422 `errors.id` = lý do chặn.
   Future<void> deleteLot(String id) => _bumpAll(_api.deleteLot(id));
+
+  // ---------------- nhận hàng · ngày nhận · chốt (NK-3) ----------------
+
+  /// Nhập kho (`POST /kho/lots/{id}/receive`, idempotency).
+  Future<NkReceiveResult> receive(String id, Map<String, Object?> body) =>
+      _bumpAll(_api.receive(id, body));
+
+  Future<KhoLot> setReceivedAt(String id, String date) =>
+      _bumpAll(_api.setReceivedAt(id, date));
+
+  Future<KhoLot> unreceive(String id) => _bumpAll(_api.unreceive(id));
+
+  Future<KhoLot> reopen(String id, String? note) =>
+      _bumpAll(_api.reopen(id, note));
+
+  Future<KhoLot> close(
+    String id, {
+    required double rate,
+    String? overrideReason,
+  }) => _bumpAll(_api.close(id, rate: rate, overrideReason: overrideReason));
+
+  /// Thay cả danh sách tệp của lô.
+  Future<KhoLot> saveFiles(String id, List<KhoFile> files) =>
+      _bumpAll(_api.saveFiles(id, files));
+
+  /// Mở bán trước: mức (`presale_mode`) hoặc sale được bán (`presale_sales`)
+  /// — `PUT /kho/lots/{id}` chỉ gửi khoá đổi.
+  Future<KhoLot> setPresale(String id, Map<String, Object?> body) =>
+      _bumpAll(_api.updateLot(id, body));
+
+  // ---------------- đặt trước ----------------
+
+  /// Đơn của cây đặt trước (chỉ đọc).
+  Future<NkPreOrder> preOrder(String orderId) => _api.preOrder(orderId);
+
+  Future<void> repricePre(
+    String orderId,
+    String lineId, {
+    required int price,
+    String? note,
+  }) => _bumpAll(_api.repricePre(orderId, lineId, price: price, note: note));
+
+  /// Bỏ đặt trước: đơn còn mở → gỡ dòng chờ; đơn huỷ / mất → gỡ đặt trước mồ
+  /// côi của cây (web `LotPreEditDialog.release`).
+  Future<void> releasePre({
+    required String lotId,
+    required String iid,
+    NkPreOrder? order,
+    NkPendingLine? line,
+  }) => _bumpAll(
+    order != null && !order.cancelled && line != null
+        ? _api.removePreLine(order.id, line.lineId)
+        : _api.releasePre(lotId, iid),
+  );
 
   /// Danh mục hàng cho "Điền theo danh mục" (chỉ đọc).
   Future<List<NkCatalogRef>> catalog() => _api.catalog();

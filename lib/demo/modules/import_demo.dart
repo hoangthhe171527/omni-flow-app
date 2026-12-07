@@ -136,14 +136,24 @@ Map<String, dynamic> _lot(
   String? invoice,
   List<Map<String, dynamic>> items = const [],
   List<Map<String, dynamic>> news = const [],
+  bool closed = false,
+  double? closedRate,
+  List<Map<String, dynamic>> files = const [],
+  String presaleMode = 'none',
 }) => {
   'id': id,
   'code': code,
   'supplier_name': supplier,
   'supplier_id': _supplierIds[supplier],
   'invoice': ?invoice,
-  'presale_mode': 'none',
+  'presale_mode': presaleMode,
+  'presale_sales': <String>[],
+  'files': [
+    for (final f in files) {...f},
+  ],
   'rate': 186.0,
+  'applied_rate': 186.0,
+  'closed_rate': ?closedRate,
   'items': [
     for (final i in items) {...i},
   ],
@@ -192,7 +202,7 @@ Map<String, dynamic> _lot(
     for (final c in costs) {...c},
   ],
   'customs': {'status': ?customs},
-  'closed': false,
+  'closed': closed,
 };
 
 final _lots = <Map<String, dynamic>>[
@@ -219,6 +229,23 @@ final _lots = <Map<String, dynamic>>[
       {'stage': 'at_port', 'at': '2026-11-28'},
     ],
     manual: ['s1|Sale Contract', 's2|Commercial Invoice'],
+    // NK-3: cây để Nhập kho (một cây khách đã đặt trước).
+    items: [
+      _item('i63b-1', 'U1H', '4410031', color: 'Đen', yen: 126000),
+      _item('i63b-2', 'U3H', '2076971', color: 'Đen', yen: 168000),
+      _item('i63b-3', 'KS-2F', '', brand: 'KAWAI', yen: 98000),
+      _item('i63b-4', 'U1H', '4415218', color: 'Đen', yen: 124000),
+    ],
+    files: [
+      _file(
+        'f63b-1',
+        'Contract TG-2610.pdf',
+        'contract',
+        1258291,
+        '2026-10-20',
+      ),
+      _file('f63b-2', 'INV-KM-2611.pdf', 'invoice', 430080, '2026-11-26'),
+    ],
     money: {'goods_yen': 2860000, 'paid_yen': 2000000, 'due_yen': 860000},
     costs: [
       _cost(
@@ -353,8 +380,21 @@ final _lots = <Map<String, dynamic>>[
     orderedAt: '2026-12-02',
     invoice: 'TG-2612-19',
     inco: 'FOB',
+    pre: 1,
+    presaleMode: 'sales',
     items: [
-      _item('i66-1', 'U1H', '4410031', color: 'Đen', yen: 126000, rt: 28900000),
+      {
+        ..._item(
+          'i66-1',
+          'U1H',
+          '4410038',
+          color: 'Đen',
+          yen: 126000,
+          rt: 28900000,
+        ),
+        'ws': 27500000,
+        'pre': {'order_id': 'dh-148', 'customer_id': 'kh-1', 'price': 28900000},
+      },
       _item('i66-2', 'U3H', '2076971', color: 'Đen', yen: 168000, rt: 35500000),
       _item('i66-3', 'U3H', '5302211', color: 'Nâu', yen: 158000),
       _item('i66-4', 'KS-2F', '', brand: 'KAWAI', color: 'Đen', yen: 98000),
@@ -381,9 +421,55 @@ final _lots = <Map<String, dynamic>>[
     'Tokyo Gakki',
     30,
     eta: '2026-11-25',
+    etd: '2026-11-08',
     receivedAt: '2026-11-28',
     forwarder: 'fw-vinatrans',
+    invoice: 'TG-2611-02',
     reclose: const {'reason': 'deposit', 'at': '2026-12-02'},
+    // NK-3: biên bản kiểm đếm (một cây khác list, một cây báo thiếu) + chốt.
+    items: [
+      {
+        ..._item('i63-1', 'U1H', '4402211', yen: 126000),
+        'status': 'received',
+        'unit_id': 'u-63-1',
+      },
+      {
+        ..._item('i63-2', 'U3H', '2071180', yen: 168000),
+        'status': 'received',
+        'unit_id': 'u-63-2',
+      },
+      {
+        ..._item('i63-3', 'K-300', 'F118421', brand: 'KAWAI', yen: 150000),
+        'status': 'received',
+        'unit_id': 'u-63-3',
+        'actual': {'model': 'K-300', 'serial': 'F118424'},
+      },
+      {..._item('i63-4', 'U1H', '4402290', yen: 120000), 'status': 'missing'},
+    ],
+    money: {
+      'goods_yen': 564000,
+      'paid_yen': 564000,
+      'due_yen': 0,
+      'received_yen': 444000,
+      'cost_basis_vnd': 94350000,
+      'suggested_rate': 212.5,
+      'per_unit_vnd': 0,
+      'received': 3,
+      'missing': 1,
+      // Một khoản chưa trả → chốt phải ghi đè (artifact nk-close-override).
+      'planned_costs': 1,
+      'planned_vnd': 3200000,
+      'yen_without_vnd': 0,
+    },
+    costs: [
+      _cost(
+        'c63-1',
+        'Phí lưu bãi Vinatrans',
+        vnd: 3200000,
+        due: '2026-12-10',
+        cat: 'port',
+      ),
+    ],
   ),
   _lot(
     'nk-58',
@@ -392,6 +478,9 @@ final _lots = <Map<String, dynamic>>[
     'Kyushu Musical',
     24,
     receivedAt: '2026-09-20',
+    closed: true,
+    closedRate: 209.8,
+    money: {'goods_yen': 3200000, 'paid_yen': 3200000, 'due_yen': 0},
   ),
 ];
 
@@ -463,6 +552,45 @@ Map<String, dynamic> _item(
   'pre': null,
   'status': 'pending',
   'extra': false,
+};
+
+Map<String, dynamic> _file(
+  String id,
+  String name,
+  String type,
+  int size,
+  String at,
+) => {
+  'id': id,
+  'name': name,
+  'url': 'https://example.com/demo/$id',
+  'mime_type': name.endsWith('.pdf')
+      ? 'application/pdf'
+      : 'application/octet-stream',
+  'size': size,
+  'uploaded_at': '${at}T02:00:00Z',
+  'type': type,
+};
+
+/// Đơn đặt trước demo (`GET /orders/{id}`, hộp Sửa đặt trước).
+final _orders = <String, Map<String, dynamic>>{
+  'dh-148': {
+    'id': 'dh-148',
+    'code': 'DH-2026-0148',
+    'customer_name': 'Nguyễn Văn An',
+    'owner_name': 'Trần Minh',
+    'status': 'confirmed',
+    'pending_lines': [
+      {
+        'line_id': 'ln-148-1',
+        'kind': 'lot',
+        'lot_id': 'nk-66',
+        'iid': 'i66-1',
+        'name': 'YAMAHA U1H',
+        'qty': 1,
+      },
+    ],
+  },
 };
 
 String _serialKey(Object? s) =>
@@ -1084,4 +1212,290 @@ void registerImportDemo(DemoRoutes r) {
     lot['proc_done'] = list;
     return ok(_present(lot));
   });
+
+  // ---------------- NK-3: nhận hàng, ngày nhận, chốt, tệp, đặt trước ----------------
+  r.post('/kho/lots/{id}/receive', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final body = req.json;
+    final date = '${body['date'] ?? ''}';
+    final dateErr = _dateError(date);
+    if (dateErr != null) return _fieldError('date', dateErr);
+    final extras = [
+      for (final x in (body['extras'] as List? ?? const [])) Map.of(x as Map),
+    ];
+    for (var n = 0; n < extras.length; n++) {
+      if ('${extras[n]['model'] ?? ''}'.trim().isEmpty) {
+        return _fieldError('extras.$n.model', 'Nhập model cây thừa');
+      }
+      final yen = extras[n]['yen'];
+      if (yen is! num || yen < 1) {
+        return _fieldError(
+          'extras.$n.yen',
+          'Nhập giá yên thoả thuận cho cây thừa',
+        );
+      }
+    }
+    final supplementary = lot['status'] == 'received';
+    final ticked = {
+      for (final t in (body['items'] as List? ?? const []))
+        (t as Map)['iid']: t,
+    };
+    final items = (lot['items'] as List).cast<Map<String, dynamic>>();
+    final news = (lot['news'] as List).cast<Map<String, dynamic>>();
+    final picked = items.where(
+      (i) =>
+          (i['status'] == 'pending' || i['status'] == 'missing') &&
+          ticked.containsKey(i['iid']),
+    );
+    final newsLeft = !supplementary && news.any((n) => n['received_qty'] == 0);
+    if (picked.isEmpty && extras.isEmpty && !newsLeft) {
+      return _fieldError(
+        'items',
+        'Chưa chọn cây hay hàng mới nào để nhập kho.',
+      );
+    }
+    for (final i in items) {
+      if (i['status'] != 'pending' && i['status'] != 'missing') continue;
+      final t = ticked[i['iid']];
+      if (t == null) {
+        if (!supplementary) i['status'] = 'missing';
+        continue;
+      }
+      final model = '${t['model'] ?? ''}'.trim();
+      final serial = t.containsKey('serial') ? '${t['serial'] ?? ''}' : null;
+      if ((model.isNotEmpty && model != i['model']) ||
+          (serial != null && serial != i['serial'])) {
+        i['actual'] = {
+          'model': model.isNotEmpty ? model : i['model'],
+          'serial': serial ?? i['serial'],
+        };
+      }
+      i
+        ..['status'] = 'received'
+        ..['unit_id'] = 'u-${_seq++}';
+    }
+    for (final x in extras) {
+      items.add({
+        ..._item(
+          'i-${_seq++}',
+          '${x['model']}',
+          '${x['serial'] ?? ''}',
+          brand: '${x['brand'] ?? ''}',
+          kind: '${x['kind_id'] ?? 'k-up'}',
+          yen: (x['yen'] as num).toInt(),
+        ),
+        'status': 'received',
+        'extra': true,
+        'note': x['note'],
+        'unit_id': 'u-${_seq++}',
+      });
+    }
+    if (!supplementary) {
+      for (final n in news) {
+        n['received_qty'] = n['qty'];
+      }
+      lot
+        ..['status'] = 'received'
+        ..['stage'] = 'received'
+        ..['received_at'] = date;
+      (lot['ship'] as Map)['stage'] = 'received';
+    }
+    _recount(lot);
+    return ok({
+      'lot': _present(lot),
+      'doc': {'code': 'LO-${2600 + _seq++}'},
+      'skipped': const <Object>[],
+    });
+  });
+  r.put('/kho/lots/{id}/received-at', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final date = '${req.json['date'] ?? ''}';
+    final old = '${lot['received_at'] ?? ''}';
+    final err =
+        _dateError(date) ??
+        (old.length >= 7 && old.substring(0, 7).compareTo(_lockedThrough) <= 0
+            ? _lockedText
+            : null);
+    if (err != null) return _fieldError('date', err);
+    lot['received_at'] = date;
+    return ok(_present(lot));
+  });
+  r.post('/kho/lots/{id}/unreceive', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    if (lot['status'] != 'received') return unprocessable('Lô chưa về kho.');
+    final items = (lot['items'] as List).cast<Map<String, dynamic>>()
+      ..removeWhere((i) => i['extra'] == true);
+    for (final i in items) {
+      i
+        ..['status'] = 'pending'
+        ..remove('unit_id')
+        ..remove('actual');
+    }
+    for (final n in (lot['news'] as List).cast<Map<String, dynamic>>()) {
+      n['received_qty'] = 0;
+    }
+    lot
+      ..['status'] = 'in_transit'
+      ..['stage'] = 'clearing'
+      ..['received_at'] = null
+      ..['closed'] = false
+      ..['reclose'] = null;
+    (lot['ship'] as Map)['stage'] = 'clearing';
+    _recount(lot);
+    return ok(_present(lot));
+  });
+  r.post('/kho/lots/{id}/reopen', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    if (lot['closed'] != true) return unprocessable('Lô chưa chốt giá vốn.');
+    lot
+      ..['closed'] = false
+      ..['reclose'] = {
+        'reason': 'manual',
+        'note': req.json['note'],
+        'at': _today(),
+        'closed_rate': lot['closed_rate'],
+      };
+    return ok(_present(lot));
+  });
+  r.post('/kho/lots/{id}/close', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    if (lot['status'] != 'received') {
+      return _fieldError('rate', 'Lô chưa về kho.');
+    }
+    final rate = req.json['rate'];
+    if (rate is! num || rate <= 0) {
+      return _fieldError('rate', 'Nhập tỉ lệ lớn hơn 0.');
+    }
+    final totals = lot['totals'] as Map<String, dynamic>;
+    final due = (totals['due_yen'] as num?) ?? 0;
+    final planned = (lot['costs'] as List).where(
+      (c) => (c as Map)['status'] != 'paid',
+    );
+    final reason = '${req.json['override_reason'] ?? ''}'.trim();
+    if ((due > 0 || planned.isNotEmpty) && reason.isEmpty) {
+      return _fieldError(
+        'override_reason',
+        'Lô còn nợ NCC hoặc còn khoản chưa trả: bật ghi đè và nhập lý do.',
+      );
+    }
+    lot
+      ..['closed'] = true
+      ..['closed_rate'] = rate
+      ..['reclose'] = null;
+    if (reason.isNotEmpty) lot['close_override'] = {'reason': reason};
+    return ok({
+      'lot': _present(lot),
+      'doc': {'code': 'CG-${2600 + _seq++}'},
+      'orders': {
+        'updated': 0,
+        'skipped_locked': const <Object>[],
+        'failed': const <Object>[],
+      },
+    });
+  });
+  r.put('/kho/lots/{id}/files', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final files = req.json['files'];
+    if (files is! List) return _fieldError('files', 'Thiếu danh sách tệp.');
+    if (files.length > 20) {
+      return _fieldError('files', 'Mỗi lô kèm tối đa 20 tệp.');
+    }
+    lot['files'] = [for (final f in files) Map<String, dynamic>.from(f as Map)];
+    return ok(_present(lot));
+  });
+  r.post('/kho/files', (req) {
+    final id = 'up-${_seq++}';
+    return created(_file(id, 'tep-$id.pdf', 'other', 245760, _today()));
+  });
+  r.delete('/kho/lots/{id}/items/{iid}/pre', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    _releasePre(lot, req.params['iid']);
+    return ok(_present(lot));
+  });
+  r.get('/orders/{id}', (req) {
+    final o = _orders[req.params['id']];
+    return o == null ? notFound() : ok(o);
+  });
+  r.patch('/orders/{id}/lines/{lineId}/price', (req) {
+    final o = _orders[req.params['id']];
+    final line = (o?['pending_lines'] as List?)
+        ?.cast<Map<String, dynamic>>()
+        .where((l) => l['line_id'] == req.params['lineId'])
+        .firstOrNull;
+    if (o == null || line == null) return notFound();
+    final price = req.json['unit_price'];
+    if (price is! num || price < 1) {
+      return _fieldError('unit_price', 'Nhập giá bán lớn hơn 0.');
+    }
+    final lot = _lots.where((l) => l['id'] == line['lot_id']).firstOrNull;
+    final item = (lot?['items'] as List?)
+        ?.cast<Map<String, dynamic>>()
+        .where((i) => i['iid'] == line['iid'])
+        .firstOrNull;
+    if (item?['pre'] case final Map<String, dynamic> pre) {
+      pre['price'] = price.toInt();
+    }
+    return ok(o);
+  });
+  r.delete('/orders/{id}/lines/{lineId}', (req) {
+    final o = _orders[req.params['id']];
+    final lines = (o?['pending_lines'] as List?)?.cast<Map<String, dynamic>>();
+    final line = lines
+        ?.where((l) => l['line_id'] == req.params['lineId'])
+        .firstOrNull;
+    if (o == null || line == null) return notFound();
+    lines!.remove(line);
+    final lot = _lots.where((l) => l['id'] == line['lot_id']).firstOrNull;
+    if (lot != null) _releasePre(lot, line['iid'] as String?);
+    return ok(o);
+  });
+}
+
+/// Hôm nay của máy (demo), `YYYY-MM-DD`.
+String _today() {
+  final d = DateTime.now();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year}-${two(d.month)}-${two(d.day)}';
+}
+
+const _lockedText =
+    'Sổ đã khóa đến hết tháng 10/2026. Nhờ admin mở khóa ở Tài chính › Khóa '
+    'sổ nếu cần sửa.';
+
+/// Ngày nhận như API (`KhoRules::pastDate` + khoá sổ): có ngày, không sau hôm
+/// nay, không trong tháng đã khoá.
+String? _dateError(String date) {
+  if (date.length < 10) return 'Chọn ngày nhận hàng.';
+  if (date.compareTo(_today()) > 0) {
+    return 'Ngày nhận hàng không được sau hôm nay.';
+  }
+  if (date.substring(0, 7).compareTo(_lockedThrough) <= 0) return _lockedText;
+  return null;
+}
+
+/// Đếm lại cây của lô sau khi nhận / bỏ nhận.
+void _recount(Map<String, dynamic> lot) {
+  final items = (lot['items'] as List).cast<Map<String, dynamic>>();
+  (lot['totals'] as Map<String, dynamic>)
+    ..['units'] = items.length
+    ..['received'] = items.where((i) => i['status'] == 'received').length
+    ..['missing'] = items.where((i) => i['status'] == 'missing').length;
+}
+
+/// Gỡ đặt trước của một cây (cây mở bán lại).
+void _releasePre(Map<String, dynamic> lot, String? iid) {
+  for (final i in (lot['items'] as List).cast<Map<String, dynamic>>()) {
+    if (i['iid'] == iid && i['pre'] != null) {
+      i['pre'] = null;
+      final totals = lot['totals'] as Map<String, dynamic>;
+      totals['pre'] = (((totals['pre'] as num?) ?? 1) - 1).clamp(0, 1 << 20);
+    }
+  }
 }

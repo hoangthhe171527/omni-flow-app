@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
+import '../../inventory/domain/kho_files.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../domain/nk_history.dart';
 import '../domain/nk_lot_grid.dart';
+import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart';
 import '../domain/nk_pay.dart';
 
@@ -95,6 +97,121 @@ class NkApi {
       await _api.send('DELETE', path, headers: headers);
     });
   }
+
+  /// Lệnh ghi lô Kho có khoá chống gửi lặp; [parse] đọc `data`.
+  Future<T> _khoWrite<T>(
+    String method,
+    String path,
+    Object? body,
+    T Function(Map<String, dynamic> data) parse,
+  ) =>
+      _keys.run(IdempotencyKeys.signature(method, path, body), (headers) async {
+        final res = await _api.send(method, path, body: body, headers: headers);
+        return parse(res.object);
+      });
+
+  // ---------------- nhận hàng, ngày nhận, mở chốt, chốt (NK-3) ----------------
+
+  /// Nhập kho (`POST /kho/lots/{id}/receive`, `kho.write`, `idempotency`):
+  /// thân dựng bởi `nkReceiveBody`. 422 `date` (sau hôm nay / tháng khoá
+  /// sổ), `extras.N.model|yen`, `items` (không có gì để nhận).
+  Future<NkReceiveResult> receive(String id, Map<String, Object?> body) =>
+      _khoWrite('POST', '/kho/lots/${_e(id)}/receive', body, (d) {
+        final doc = d['doc'] is Map ? d.child('doc') : null;
+        return (
+          lot: KhoLot.fromJson(d.child('lot')),
+          docCode: doc?.str('code'),
+          skipped: [
+            for (final s in d.mapList('skipped')) s.strOr('serial', ''),
+          ],
+        );
+      });
+
+  /// Sửa ngày nhận (`PUT /kho/lots/{id}/received-at`, `kho.close`): 422
+  /// `date` khi sau hôm nay hoặc tháng cũ / mới đã khoá sổ.
+  Future<KhoLot> setReceivedAt(String id, String date) => _khoWrite(
+    'PUT',
+    '/kho/lots/${_e(id)}/received-at',
+    {'date': date},
+    KhoLot.fromJson,
+  );
+
+  /// Bỏ nhập kho (`POST /kho/lots/{id}/unreceive`, `kho.close`): cây rời tồn
+  /// kho, phiếu nhận + phiếu chốt bị huỷ. Hàng mới đang giữ cho đơn → 422.
+  Future<KhoLot> unreceive(String id) =>
+      _khoWrite('POST', '/kho/lots/${_e(id)}/unreceive', null, KhoLot.fromJson);
+
+  /// Mở chốt giá vốn (`POST /kho/lots/{id}/reopen`, `kho.close` + `kho.cost`):
+  /// [note] ≤ 300 ký tự, lưu trên lô.
+  Future<KhoLot> reopen(String id, String? note) => _khoWrite(
+    'POST',
+    '/kho/lots/${_e(id)}/reopen',
+    {'note': note},
+    KhoLot.fromJson,
+  );
+
+  /// Chốt giá vốn (`POST /kho/lots/{id}/close`, `kho.close` + `kho.cost`):
+  /// lô còn nợ / khoản chưa trả cần [overrideReason] (422 `override_reason`);
+  /// lô chưa về kho → 422 `rate`.
+  Future<KhoLot> close(
+    String id, {
+    required double rate,
+    String? overrideReason,
+  }) {
+    final reason = overrideReason?.trim();
+    return _khoWrite('POST', '/kho/lots/${_e(id)}/close', {
+      'rate': rate,
+      if (reason != null && reason.isNotEmpty) 'override_reason': reason,
+    }, (d) => KhoLot.fromJson(d.child('lot')));
+  }
+
+  /// Thay cả danh sách tệp của lô (`PUT /kho/lots/{id}/files`, `kho.write` |
+  /// `nk.write`; ≤ 20 tệp).
+  Future<KhoLot> saveFiles(String id, List<KhoFile> files) =>
+      _khoWrite('PUT', '/kho/lots/${_e(id)}/files', {
+        'files': [for (final f in files) f.toJson()],
+      }, KhoLot.fromJson);
+
+  // ---------------- đặt trước (NK-3) ----------------
+
+  /// Đơn của một cây đặt trước (`GET /orders/{id}`): mã, khách, dòng chờ.
+  Future<NkPreOrder> preOrder(String orderId) async =>
+      NkPreOrder.fromJson((await _api.get('/orders/${_e(orderId)}')).object);
+
+  /// Sửa giá cây đặt trước (`PATCH /orders/{id}/lines/{lineId}/price`,
+  /// `orders.write` + `inventory.reserve`): `unit_price` ≥ 1, ghi chú ≤ 200.
+  Future<void> repricePre(
+    String orderId,
+    String lineId, {
+    required int price,
+    String? note,
+  }) async {
+    final path = '/orders/${_e(orderId)}/lines/${_e(lineId)}/price';
+    final body = {'unit_price': price, 'note': note};
+    await _keys.run(IdempotencyKeys.signature('PATCH', path, body), (
+      headers,
+    ) async {
+      await _api.send('PATCH', path, body: body, headers: headers);
+    });
+  }
+
+  /// Bỏ đặt trước khi đơn còn mở: gỡ dòng chờ khỏi đơn (`DELETE
+  /// /orders/{id}/lines/{lineId}`) — cây mở bán lại trong lô.
+  Future<void> removePreLine(String orderId, String lineId) async {
+    final path = '/orders/${_e(orderId)}/lines/${_e(lineId)}';
+    await _keys.run(IdempotencyKeys.signature('DELETE', path), (headers) async {
+      await _api.send('DELETE', path, headers: headers);
+    });
+  }
+
+  /// Bỏ đặt trước mồ côi (đơn đã huỷ / không còn): `DELETE
+  /// /kho/lots/{id}/items/{iid}/pre` (`kho.write`).
+  Future<KhoLot> releasePre(String lotId, String iid) => _khoWrite(
+    'DELETE',
+    '/kho/lots/${_e(lotId)}/items/${_e(iid)}/pre',
+    null,
+    KhoLot.fromJson,
+  );
 
   /// Danh mục hàng (`GET /kho/catalog`, `kho.read`) — "Điền theo danh mục".
   Future<List<NkCatalogRef>> catalog() async {

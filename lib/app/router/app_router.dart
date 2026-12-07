@@ -102,6 +102,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                       child: route.builder(context, state),
                     ),
                   ),
+                  // Màn con của bản sao (Chi tiết lô dưới Lô hàng Nhập khẩu,
+                  // NK-3) ở lại trong branch này: mở theo đường dẫn tương đối
+                  // thì thanh tab giữ đúng mục. Tên đổi theo bản sao để không
+                  // trùng route gốc.
+                  routes: [
+                    for (final child in route.children)
+                      _toGoRoute(child, rootKey, rename: appTabCloneName),
+                  ],
                 ),
               ],
             ),
@@ -164,17 +172,21 @@ Page<void> _adaptivePage(
 /// [tabRoot]: gốc của một branch nằm TRONG shell, nên bỏ qua
 /// `rootNavigator` (Sổ chi phí, Thông báo… khai báo mở toàn màn khi còn là
 /// mục phụ; go_router không cho gốc branch đặt navigator cha khác).
+///
+/// [rename]: đổi tên route (cả cây con) — cây con của bản sao tab.
 GoRoute _toGoRoute(
   ModuleRoute route,
   GlobalKey<NavigatorState> rootKey, {
   bool tabRoot = false,
+  String Function(String name)? rename,
 }) {
+  final name = rename == null ? route.name : rename(route.name);
   if (route.redirectTo case final to?) {
-    return GoRoute(path: route.path, name: route.name, redirect: (_, _) => to);
+    return GoRoute(path: route.path, name: name, redirect: (_, _) => to);
   }
   return GoRoute(
     path: route.path,
-    name: route.name,
+    name: name,
     parentNavigatorKey: route.rootNavigator && !tabRoot ? rootKey : null,
     pageBuilder: (context, state) => _adaptivePage(
       context,
@@ -184,7 +196,10 @@ GoRoute _toGoRoute(
         child: route.builder(context, state),
       ),
     ),
-    routes: [for (final child in route.children) _toGoRoute(child, rootKey)],
+    routes: [
+      for (final child in route.children)
+        _toGoRoute(child, rootKey, rename: rename),
+    ],
   );
 }
 

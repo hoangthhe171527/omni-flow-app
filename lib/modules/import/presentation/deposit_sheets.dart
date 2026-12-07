@@ -357,7 +357,7 @@ class _DepositReturnSheetState extends ConsumerState<_DepositReturnSheet>
           key: const ValueKey('nk-return-amount'),
           text: NkFormat.vnd(_returned),
           caption: _cut > 0
-              ? 'Bị trừ ${NkFormat.vnd(_cut)} → Phí trừ cược vỏ container'
+              ? 'Bị trừ ${NkFormat.vnd(_cut)} thành Phí trừ cược vỏ container'
               : 'Số tiền nhận lại (₫)',
           semanticsLabel: 'Số tiền nhận lại ${NkFormat.vnd(_returned)}',
           error: _errors['returned'],

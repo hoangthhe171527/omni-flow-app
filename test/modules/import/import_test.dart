@@ -235,7 +235,9 @@ void main() {
       expect(api.procs, isEmpty);
     });
 
-    testWidgets('lô Về cảng: nút đáy "Mở lô để nhận hàng" → lô Kho', (t) async {
+    testWidgets('lô Về cảng: nút đáy "Nhập kho" → màn Nhập kho (NK-3)', (
+      t,
+    ) async {
       await openLot(t, code: 'EP 63B');
       expect(
         find.text('Cược vỏ container'),
@@ -243,7 +245,8 @@ void main() {
         reason: 'không tiền',
       );
       await tapKey(t, 'nk-lot-receive');
-      expect(find.text('Lô Kho l63b'), findsOneWidget);
+      expect(find.byKey(const ValueKey('nk-recv-save')), findsOneWidget);
+      expect(lastRouter.state.matchedLocation, '/t/l63b/receive');
     });
 
     testWidgets('lô Về cảng thiếu kho.write: không có nút nhận hàng', (
@@ -367,7 +370,7 @@ void main() {
         await tapSegment(t, 'nk-return-mode', 'Bị trừ');
         await typeMoney(t, '4500000', clear: 7);
         expect(
-          find.text('Bị trừ 500.000đ → Phí trừ cược vỏ container'),
+          find.text('Bị trừ 500.000đ thành Phí trừ cược vỏ container'),
           findsOneWidget,
         );
         expect(

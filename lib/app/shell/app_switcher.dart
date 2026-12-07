@@ -691,8 +691,7 @@ class _RailCell extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
-                              style: OmniType.micro.copyWith(
-                                fontSize: 11.5,
+                              style: OmniType.switcherTile.copyWith(
                                 height: 1.2,
                                 fontWeight: selected
                                     ? FontWeight.w600
@@ -749,8 +748,7 @@ class _PaneTitle extends StatelessWidget {
       header: true,
       child: Text(
         text,
-        style: OmniType.title.copyWith(
-          fontSize: 22,
+        style: OmniType.switcherHeading.copyWith(
           fontWeight: FontWeight.w700,
           color: Theme.of(context).colorScheme.onSurface,
         ),
@@ -823,8 +821,7 @@ class _PaneRow extends StatelessWidget {
                             title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: OmniType.body.copyWith(
-                              fontSize: 16,
+                            style: OmniType.switcherItem.copyWith(
                               fontWeight: selected
                                   ? FontWeight.w600
                                   : FontWeight.w400,

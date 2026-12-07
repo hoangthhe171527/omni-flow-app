@@ -16,6 +16,7 @@ import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_lot_form.dart';
 import '../domain/nk_lot_grid.dart';
+import 'lot_ops_sheets.dart';
 import 'lot_paste_page.dart';
 import 'widgets/nk_fields.dart';
 
@@ -95,19 +96,34 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
   // ---------------- sửa một dòng ----------------
 
   Future<void> _editItem(int n, NkKinds kinds, bool cost) async {
+    // Cây khách đã đặt trước (lô đã lưu): thẻ có dòng "Đặt trước" mở hộp Sửa
+    // đặt trước (artifact nk-pre-edit) — giá bán, ghi chú, bỏ đặt trước.
+    final row = _d.items[n];
+    final perms = ref.read(nkPermsProvider);
+    final pre = !_isDraft && row.hasPre && row.iid != null
+        ? _lot?.items.where((i) => i.iid == row.iid && i.hasPre).firstOrNull
+        : null;
+    var wantPre = false;
     final res = await showOmniSheet<_RowEdit<NkItemRow>>(
       context: context,
       expand: true,
       builder: (_) => _ItemSheet(
-        row: _d.items[n],
+        row: row,
         index: n,
         count: _d.items.length,
         dupOf: nkDuplicateOf(_d.items, n),
-        taken: _taken.contains(nkSerialKey(_d.items[n].serial)),
+        taken: _taken.contains(nkSerialKey(row.serial)),
         kinds: kinds,
         cost: cost,
+        onPre: pre != null && (perms.preEdit || perms.lotWrite)
+            ? () => wantPre = true
+            : null,
       ),
     );
+    if (wantPre && pre != null && mounted) {
+      await _editPre(pre);
+      return;
+    }
     if (res == null || !mounted) return;
     final items = [..._d.items];
     if (res.delete) {
@@ -125,6 +141,21 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
     items[n] = res.row;
     final to = res.moveTo;
     _setItems(to == null ? items : nkMoveRowTo(items, n, to));
+  }
+
+  /// Hộp Sửa đặt trước; bỏ đặt trước xong thì dòng hết nhãn "Đặt trước" (cả
+  /// bản gốc — không tính là sửa chưa lưu).
+  Future<void> _editPre(KhoLotItem item) async {
+    final lot = _lot;
+    if (lot == null) return;
+    final released = await showNkPreEditSheet(context, lot: lot, item: item);
+    if (released != true || !mounted) return;
+    NkItemRow clear(NkItemRow r) =>
+        r.iid == item.iid ? r.copyWith(hasPre: false) : r;
+    setState(() {
+      _d = _d.copyWith(items: [for (final r in _d.items) clear(r)]);
+      _origItems = [for (final r in _origItems) clear(r)];
+    });
   }
 
   Future<void> _editNews(int n, NkKinds kinds, bool cost) async {
@@ -481,10 +512,10 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
       title: c.label,
       options: c.numeric
           ? const [
-              (1, 'Sắp xếp A → Z (nhỏ đến lớn)'),
-              (-1, 'Sắp xếp Z → A (lớn đến nhỏ)'),
+              (1, 'Sắp xếp A–Z (nhỏ đến lớn)'),
+              (-1, 'Sắp xếp Z–A (lớn đến nhỏ)'),
             ]
-          : const [(1, 'Sắp xếp A → Z'), (-1, 'Sắp xếp Z → A')],
+          : const [(1, 'Sắp xếp A–Z'), (-1, 'Sắp xếp Z–A')],
     );
     if (dir?.value == null || !mounted) return;
     final label = {
@@ -914,6 +945,7 @@ class _ItemSheet extends StatefulWidget {
     this.dupOf,
     this.taken = false,
     this.isNew = false,
+    this.onPre,
   });
 
   final NkItemRow row;
@@ -924,6 +956,9 @@ class _ItemSheet extends StatefulWidget {
   final NkKinds kinds;
   final bool cost;
   final bool isNew;
+
+  /// Cây đặt trước: dòng "Đặt trước · Sửa" đóng thẻ rồi mở hộp Sửa đặt trước.
+  final VoidCallback? onPre;
 
   @override
   State<_ItemSheet> createState() => _ItemSheetState();
@@ -1013,6 +1048,26 @@ class _ItemSheetState extends State<_ItemSheet> {
         ],
       ),
       children: [
+        if (widget.onPre case final onPre?) ...[
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-item-pre'),
+                title: 'Đặt trước',
+                subtitle: 'Giá bán, ghi chú, bỏ đặt trước',
+                trailing: const OmniStatusLabel(
+                  label: 'Đặt trước',
+                  tone: OmniTone.info,
+                ),
+                onTap: () {
+                  onPre();
+                  Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.sheetGap),
+        ],
         OmniGroupSection(
           children: [
             OmniGroupRow(

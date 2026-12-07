@@ -24,6 +24,25 @@ abstract final class ImportRoutes {
   static const history = 'import.lot.history';
   static const historyPath = 'history';
 
+  /// Nhập kho (artifact nk-receive, NK-3) — con của Chi tiết lô.
+  static const receive = 'import.lot.receive';
+  static const receivePath = 'receive';
+
+  /// Tệp đính kèm của lô (artifact nk-lot-files) — con của Chi tiết lô.
+  static const lotFiles = 'import.lot.files';
+  static const lotFilesPath = 'files';
+
+  /// Biên bản kiểm đếm / Danh sách gốc (artifact nk-print) — con của Chi tiết
+  /// lô. `?mode=list` mở Danh sách gốc.
+  static const lotPrint = 'import.lot.print';
+  static const lotPrintPath = 'print';
+
+  /// Cây con Chi tiết lô dưới Lô hàng (`/import/lots/:lotId/…`): cùng màn,
+  /// cùng đường dẫn con với nhánh Theo dõi; tên khác để không trùng. Màn đẩy
+  /// màn con theo ĐƯỜNG DẪN TƯƠNG ĐỐI (`nkPushSub`) nên đứng ở tab nào thì
+  /// giữ tab đó (bản sao tab `/a/import/lots` cũng vậy).
+  static const lotsBranch = 'import.lots.';
+
   /// Lô hàng của Nhập khẩu (artifact nk-lots · nk-filter): cùng màn danh sách
   /// với Lô hàng của Kho (`KhoLotsView`), chạm lô mở Chi tiết lô.
   static const lots = 'import.lots';

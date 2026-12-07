@@ -1,11 +1,17 @@
+import 'package:flutter/foundation.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/module/module_route.dart';
 import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
+import 'domain/nk_lot_ops.dart';
 import 'domain/nk_models.dart';
 import 'presentation/history_page.dart';
+import 'presentation/lot_files_page.dart';
+import 'presentation/lot_print_page.dart';
+import 'presentation/receive_page.dart';
 import 'presentation/lot_form_page.dart';
 import 'presentation/lot_items_page.dart';
 import 'presentation/lots_page.dart';
@@ -17,7 +23,8 @@ import 'routes.dart';
 
 /// Phân hệ **Nhập khẩu** trên app: Theo dõi lô + Chi tiết lô + Lịch sử +
 /// Thanh toán lô + Sửa khoản (NK-1, artifact 07/12/2026); Lô hàng + Lô hàng
-/// mới / Sửa lô + Hàng của lô (NK-2). Mục web chưa có màn
+/// mới / Sửa lô + Hàng của lô (NK-2); Nhập kho, Tệp đính kèm, Bản in, ⋯ của
+/// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3). Mục web chưa có màn
 /// app thì ẩn (`appItemSpecs`), các PR sau bật.
 class ImportModule extends OmniModule {
   const ImportModule();
@@ -43,14 +50,9 @@ class ImportModule extends OmniModule {
 
   @override
   List<ModuleRoute> routes() => [
-    // NK-2 (artifact nk-lots · nk-lot-new · nk-lot-items): route riêng ở gốc,
-    // `new` khai trước `:lotId` để không bị hiểu là mã lô.
-    ModuleRoute(
-      path: ImportRoutes.lotsPath,
-      name: ImportRoutes.lots,
-      access: _lotsRead,
-      builder: (_, _) => const NkLotsPage(),
-    ),
+    // NK-2 (artifact nk-lot-new · nk-lot-items): route riêng ở gốc, khai
+    // TRƯỚC Lô hàng — `/import/lots/new`, `/import/lots/:lotId/edit|items`
+    // không bị cây Chi tiết lô dưới Lô hàng (`/import/lots/:lotId`) bắt mất.
     ModuleRoute(
       path: ImportRoutes.lotNewPath,
       name: ImportRoutes.lotNew,
@@ -71,51 +73,90 @@ class ImportModule extends OmniModule {
       builder: (_, state) =>
           NkLotItemsPage(lotId: state.pathParameters['lotId'] ?? ''),
     ),
+    // Lô hàng (artifact nk-lots): chạm lô mở Chi tiết lô NGAY dưới nhánh này
+    // (NK-3) — thanh tab giữ "Lô hàng", không nhảy sang "Theo dõi".
+    ModuleRoute(
+      path: ImportRoutes.lotsPath,
+      name: ImportRoutes.lots,
+      access: _lotsRead,
+      builder: (_, _) => const NkLotsPage(),
+      children: [lotTree(ImportRoutes.lotsBranch)],
+    ),
     ModuleRoute(
       path: ImportRoutes.trackPath,
       name: ImportRoutes.track,
       access: _read,
       builder: (_, state) =>
           TrackPage(openLotId: state.uri.queryParameters['lot']),
+      children: [lotTree()],
+    ),
+  ];
+
+  /// Cây Chi tiết lô (`:lotId` › Thanh toán › Sửa khoản, Lịch sử, Nhập kho,
+  /// Tệp đính kèm, Bản in). [prefix] khác rỗng: bản dưới Lô hàng, tên route
+  /// `import.lots.<…>` (đường dẫn con giống hệt).
+  @visibleForTesting
+  static ModuleRoute lotTree([String prefix = '']) {
+    String n(String name) =>
+        prefix.isEmpty ? name : '$prefix${name.substring('import.'.length)}';
+    String id(GoRouterState s) => s.pathParameters['lotId'] ?? '';
+    return ModuleRoute(
+      path: ImportRoutes.lotPath,
+      name: n(ImportRoutes.lot),
+      access: _read,
+      builder: (_, state) => NkLotPage(lotId: id(state)),
       children: [
         ModuleRoute(
-          path: ImportRoutes.lotPath,
-          name: ImportRoutes.lot,
+          path: ImportRoutes.payPath,
+          name: n(ImportRoutes.pay),
           access: _read,
-          builder: (_, state) =>
-              NkLotPage(lotId: state.pathParameters['lotId'] ?? ''),
+          builder: (_, state) => NkPayPage(lotId: id(state)),
           children: [
             ModuleRoute(
-              path: ImportRoutes.payPath,
-              name: ImportRoutes.pay,
+              path: ImportRoutes.payLinePath,
+              name: n(ImportRoutes.payLine),
               access: _read,
-              builder: (_, state) =>
-                  NkPayPage(lotId: state.pathParameters['lotId'] ?? ''),
-              children: [
-                ModuleRoute(
-                  path: ImportRoutes.payLinePath,
-                  name: ImportRoutes.payLine,
-                  access: _read,
-                  builder: (_, state) => NkPayLinePage(
-                    lotId: state.pathParameters['lotId'] ?? '',
-                    cid: state.pathParameters['cid'] ?? ImportRoutes.newCost,
-                    preset: NkCostPreset.fromQuery(state.uri.queryParameters),
-                  ),
-                ),
-              ],
-            ),
-            ModuleRoute(
-              path: ImportRoutes.historyPath,
-              name: ImportRoutes.history,
-              access: _read,
-              builder: (_, state) =>
-                  NkHistoryPage(lotId: state.pathParameters['lotId'] ?? ''),
+              builder: (_, state) => NkPayLinePage(
+                lotId: id(state),
+                cid: state.pathParameters['cid'] ?? ImportRoutes.newCost,
+                preset: NkCostPreset.fromQuery(state.uri.queryParameters),
+              ),
             ),
           ],
         ),
+        ModuleRoute(
+          path: ImportRoutes.historyPath,
+          name: n(ImportRoutes.history),
+          access: _read,
+          builder: (_, state) => NkHistoryPage(lotId: id(state)),
+        ),
+        // Nhập kho cần `kho.write` (`POST /kho/lots/{id}/receive`).
+        ModuleRoute(
+          path: ImportRoutes.receivePath,
+          name: n(ImportRoutes.receive),
+          access: _lotWrite,
+          builder: (_, state) => NkReceivePage(lotId: id(state)),
+        ),
+        ModuleRoute(
+          path: ImportRoutes.lotFilesPath,
+          name: n(ImportRoutes.lotFiles),
+          access: _read,
+          builder: (_, state) => NkLotFilesPage(lotId: id(state)),
+        ),
+        ModuleRoute(
+          path: ImportRoutes.lotPrintPath,
+          name: n(ImportRoutes.lotPrint),
+          access: _read,
+          builder: (_, state) => NkLotPrintPage(
+            lotId: id(state),
+            mode: state.uri.queryParameters['mode'] == 'list'
+                ? NkPrintMode.list
+                : NkPrintMode.count,
+          ),
+        ),
       ],
-    ),
-  ];
+    );
+  }
 
   @override
   List<ModuleNavEntry> navEntries() => const [

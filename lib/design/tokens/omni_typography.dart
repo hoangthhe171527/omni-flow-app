@@ -173,6 +173,12 @@ abstract final class OmniType {
     height: 1.4,
   );
 
+  /// Ngăn chuyển ứng dụng (`app_switcher.dart`): nhãn ô ứng dụng 11,5, đầu
+  /// ngăn 22, dòng chức năng 16 — giữ đúng cỡ cũ, chỉ dời về token.
+  static final TextStyle switcherTile = micro.copyWith(fontSize: 11.5);
+  static final TextStyle switcherHeading = title.copyWith(fontSize: 22);
+  static final TextStyle switcherItem = body.copyWith(fontSize: 16);
+
   /// Chữ trong chip lọc và nút phân đoạn: 14, độ đậm đổi theo trạng thái chọn
   /// qua copyWith.
   static const TextStyle chip = TextStyle(

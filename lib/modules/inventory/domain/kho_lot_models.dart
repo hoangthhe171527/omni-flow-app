@@ -69,10 +69,14 @@ class KhoLotItem {
     this.invoiceYen,
     this.ws,
     this.retailOnly = false,
+    this.actualModel,
+    this.actualSerial,
+    this.note,
   });
 
   factory KhoLotItem.fromJson(Map<String, dynamic> j) {
     final pre = j['pre'] is Map ? j.child('pre') : null;
+    final actual = j['actual'] is Map ? j.child('actual') : null;
     return KhoLotItem(
       iid: j.strOr('iid', ''),
       brand: j.strOr('brand', ''),
@@ -94,6 +98,9 @@ class KhoLotItem {
       invoiceYen: j.dbl('invoice_yen'),
       ws: j.dbl('ws'),
       retailOnly: j.flag('retail_only'),
+      actualModel: actual?.str('model'),
+      actualSerial: actual?['serial']?.toString(),
+      note: j.str('note'),
     );
   }
 
@@ -134,6 +141,16 @@ class KhoLotItem {
 
   /// Dành bán lẻ (không hiện với khách đại lý).
   final bool retailOnly;
+
+  /// Model / serial thực tế lúc nhận khi khác list (`actual`) — "Khác list".
+  final String? actualModel;
+  final String? actualSerial;
+
+  /// Ghi chú của cây (cây thừa ngoài list).
+  final String? note;
+
+  /// Nhận khác list (đổi model / serial lúc nhập kho).
+  bool get differs => actualModel != null || actualSerial != null;
 
   String get name => [brand, model].where((s) => s.isNotEmpty).join(' ');
 }
@@ -267,6 +284,9 @@ class KhoLotTotals {
     this.perUnitVnd,
     this.plannedVnd,
     this.nextDue,
+    this.receivedYen,
+    this.perUnitShare,
+    this.yenWithoutVnd = 0,
   });
 
   factory KhoLotTotals.fromJson(Map<String, dynamic> j) => KhoLotTotals(
@@ -287,6 +307,9 @@ class KhoLotTotals {
     perUnitVnd: j.dbl('per_unit_vnd'),
     plannedVnd: j.dbl('planned_vnd'),
     nextDue: j.str('next_due'),
+    receivedYen: j.dbl('received_yen'),
+    perUnitShare: j.dbl('per_unit_share'),
+    yenWithoutVnd: j.intOr('yen_without_vnd'),
   );
 
   final int units;
@@ -312,6 +335,15 @@ class KhoLotTotals {
   final double? perUnitVnd;
   final double? plannedVnd;
   final String? nextDue;
+
+  /// ¥ của hàng đã nhận (cây + hàng mới) — mẫu số tỉ lệ chốt.
+  final double? receivedYen;
+
+  /// Phần chi phí chia đều cho mỗi cây / chiếc (ước giá vốn một cây).
+  final double? perUnitShare;
+
+  /// Khoản Đã trả có ¥ mà chưa ghi số ₫ — chặn chốt (API `close_yen_no_vnd`).
+  final int yenWithoutVnd;
 }
 
 /// Một lô (`GET /kho/lots`, `/kho/lots/{id}`).
@@ -351,6 +383,7 @@ class KhoLot {
     this.presaleMode,
     this.reclose = false,
     this.forwarderName,
+    this.presaleSales = const [],
   });
 
   factory KhoLot.fromJson(Map<String, dynamic> j) {
@@ -396,6 +429,13 @@ class KhoLot {
       presaleMode: j.str('presale_mode'),
       reclose: j['reclose'] is Map,
       forwarderName: ship.str('forwarder_name'),
+      presaleSales: [
+        for (final x
+            in j['presale_sales'] is List
+                ? j['presale_sales'] as List
+                : const [])
+          if (x is String && x.isNotEmpty) x,
+      ],
     );
   }
 
@@ -457,6 +497,9 @@ class KhoLot {
 
   /// Đại lý hải quan (`ship.forwarder_name`).
   final String? forwarderName;
+
+  /// Sale được bán trước lô (membership id); rỗng = mọi sale (mức `sales`).
+  final List<String> presaleSales;
 
   /// Chặng: API trả `stage`; bản cũ chưa có thì suy từ trạng thái (web
   /// `lotStage`).

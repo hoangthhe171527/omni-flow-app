@@ -11,17 +11,25 @@ import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 import '../routes.dart';
+import '../../inventory/domain/kho_lot_models.dart';
+import '../domain/nk_lot_form.dart' show nkPresaleModes;
 import 'deposit_sheets.dart';
 import 'lot_form_page.dart';
+import 'lot_ops_sheets.dart';
 import 'widgets/nk_fields.dart';
+import 'widgets/nk_nav.dart';
 
 /// Chi tiết lô nhập khẩu — màn đẩy (artifact nk-lot, duyệt 07/12/2026): Còn
 /// trả NCC là số chính; băng "Lô cần chốt lại giá vốn"; quy trình GỌN (bước
 /// hiện tại + việc sót của bước trước, "Cả N bước" mở đủ); Hành trình (ghép
 /// ETD · ETA · ATA, Tàu · B/L, Container · seal, Đại lý · cảng, Ghi chú); Tiền
 /// của lô (Thanh toán lô, Tờ khai, Phí dịch vụ hải quan); Cược vỏ container;
-/// Lô Kho (cây, Lịch sử); nút đáy "Mở lô để nhận hàng" khi lô Về cảng / Thông
-/// quan (NK-3 làm màn nhận hàng — tạm mở lô Kho).
+/// Lô Kho (cây, Mở bán trước, Tệp đính kèm, Lịch sử); nút đáy "Nhập kho" khi
+/// lô Về cảng / Thông quan ("Nhập kho bổ sung N cây" khi lô đã về còn cây báo
+/// thiếu), "Chốt giá vốn" / "Chốt lại giá vốn" khi lô về kho chưa chốt. ⋯ của
+/// lô (artifact nk-lot-more, NK-3): lô chưa về — Sửa, Xóa lô; lô đã về — Sửa,
+/// Xem cây trong Tồn kho, Biên bản kiểm đếm, Sửa ngày nhận, Mở chốt giá vốn,
+/// Bỏ nhập kho (đỏ, cuối).
 ///
 /// Mỗi thay đổi ghi NGAY (một dòng một lần gửi), không gom "Lưu".
 class NkLotPage extends ConsumerStatefulWidget {
@@ -60,9 +68,38 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
     }
   }
 
-  /// ⋯ của lô chưa về kho (artifact nk-lot-more, phần NK-2): Sửa chi tiết
-  /// lô · Xóa lô (`kho.settings`) — Xóa lô mở form để hỏi lại như web.
-  Future<void> _more(NkLot lot, NkPerms perms) async {
+  /// ⋯ của lô (artifact nk-lot-more): ≤ 7 mục, phá huỷ cuối màu đỏ; mục chỉ
+  /// hiện khi đủ quyền API. Lô chưa về: Sửa chi tiết lô · Xóa lô
+  /// (`kho.settings`, mở form để hỏi lại như web). Lô đã về: thêm Xem cây
+  /// trong Tồn kho · Biên bản kiểm đếm · Sửa ngày nhận (`kho.close`) · Mở chốt
+  /// giá vốn (`kho.close` + `kho.cost`, lô đã chốt) · Bỏ nhập kho (`kho.close`).
+  List<(String, IconData, String, bool)> _moreItems(
+    NkLot lot,
+    KhoLot? kho,
+    NkPerms perms,
+  ) {
+    final received = lot.stage == NkStage.received;
+    return [
+      if (perms.lotWrite)
+        ('edit', LucideIcons.pencil, 'Sửa chi tiết lô', false),
+      if (!received && perms.settings)
+        ('delete', LucideIcons.trash2, 'Xóa lô', true),
+      if (received && kho != null) ...[
+        ('stock', LucideIcons.package, 'Xem cây của lô trong Tồn kho', false),
+        if (kho.items.isNotEmpty)
+          ('print', LucideIcons.printer, 'Biên bản kiểm đếm', false),
+        if (perms.close)
+          ('rcvdate', LucideIcons.calendarDays, 'Sửa ngày nhận', false),
+        if (perms.closeCost && kho.closed)
+          ('reopen', LucideIcons.lockOpen, 'Mở chốt giá vốn', false),
+        if (perms.close)
+          ('unreceive', LucideIcons.packageX, 'Bỏ nhập kho', true),
+      ],
+    ];
+  }
+
+  Future<void> _more(NkLot lot, KhoLot? kho, NkPerms perms) async {
+    final items = _moreItems(lot, kho, perms);
     final pick = await showOmniSheet<String>(
       context: context,
       builder: (sheet) => OmniSheetBody(
@@ -70,32 +107,45 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
         children: [
           OmniGroupSection(
             children: [
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-more-edit'),
-                icon: LucideIcons.pencil,
-                title: 'Sửa chi tiết lô',
-                onTap: () => Navigator.of(sheet).pop('edit'),
-              ),
-              if (perms.settings)
+              for (final (key, icon, title, red) in items)
                 OmniGroupRow(
-                  key: const ValueKey('nk-lot-more-delete'),
-                  icon: LucideIcons.trash2,
-                  title: 'Xóa lô',
-                  destructive: true,
-                  onTap: () => Navigator.of(sheet).pop('edit'),
+                  key: ValueKey('nk-lot-more-$key'),
+                  icon: icon,
+                  title: title,
+                  destructive: red,
+                  chevron: !red,
+                  onTap: () => Navigator.of(sheet).pop(key),
                 ),
             ],
           ),
         ],
       ),
     );
-    if (pick != 'edit' || !mounted) return;
-    final res = await GoRouter.of(context).pushNamed<Object?>(
-      ImportRoutes.lotEdit,
-      pathParameters: {'lotId': lot.id},
-    );
-    if (res == nkLotDeleted && mounted) Navigator.of(context).maybePop();
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case 'edit' || 'delete':
+        final res = await GoRouter.of(context).pushNamed<Object?>(
+          ImportRoutes.lotEdit,
+          pathParameters: {'lotId': lot.id},
+        );
+        if (res == nkLotDeleted && mounted) Navigator.of(context).maybePop();
+      case 'stock':
+        await GoRouter.of(context).pushNamed(
+          InventoryRoutes.khoLotPart,
+          pathParameters: {'lotId': lot.id, 'part': 'units'},
+        );
+      case 'print':
+        await nkPushSub<void>(context, ImportRoutes.lotPrintPath);
+      case 'rcvdate':
+        await showNkReceivedAtSheet(context, lot: kho!);
+      case 'reopen':
+        await showNkReopenSheet(context, lot: kho!);
+      case 'unreceive':
+        await confirmNkUnreceive(context, ref, lot: kho!);
+    }
   }
+
+  Future<void> _close(KhoLot kho) => showNkCloseSheet(context, lot: kho);
 
   void _openKhoLot(NkLot lot) => GoRouter.of(
     context,
@@ -121,19 +171,46 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
       );
     }
     final perms = ref.watch(nkPermsProvider);
-    // Nhận hàng cần `kho.write` (POST /kho/lots/{id}/receive).
-    final dock = lot.toReceive && perms.createLot
+    // Lô dạng Kho (cây, tệp, mở bán trước, tổng để chốt) — cùng `GET
+    // /kho/lots/{id}`; chưa tải xong thì các mục cần nó tạm ẩn.
+    final kho = ref.watch(nkKhoLotProvider(widget.lotId)).valueOrNull;
+    final received = lot.stage == NkStage.received;
+    final missing = kho?.totals.missing ?? 0;
+    // Nhận hàng cần `kho.write` (POST /kho/lots/{id}/receive): lô ở cảng /
+    // thông quan có hàng, hoặc lô đã về còn cây báo thiếu (web `canReceive`).
+    final canReceive =
+        perms.createLot &&
+        (received
+            ? missing > 0
+            : lot.toReceive &&
+                  (kho == null || kho.items.length + kho.news.length > 0));
+    final canClose = received && !lot.closed && perms.closeCost && kho != null;
+    final dock = canReceive
         ? OmniBottomDock(
             key: const ValueKey('nk-lot-dock'),
-            action: OmniTintedButtons(
-              child: FilledButton(
-                key: const ValueKey('nk-lot-receive'),
-                onPressed: () => _openKhoLot(lot),
-                child: const Text('Mở lô để nhận hàng'),
+            action: FilledButton(
+              key: const ValueKey('nk-lot-receive'),
+              onPressed: _busy
+                  ? null
+                  : () => nkPushSub<void>(context, ImportRoutes.receivePath),
+              child: Text(
+                received ? 'Nhập kho bổ sung $missing cây' : 'Nhập kho',
+              ),
+            ),
+          )
+        : canClose
+        ? OmniBottomDock(
+            key: const ValueKey('nk-lot-dock'),
+            action: FilledButton(
+              key: const ValueKey('nk-lot-close'),
+              onPressed: _busy ? null : () => _close(kho),
+              child: Text(
+                lot.reclose != null ? 'Chốt lại giá vốn' : 'Chốt giá vốn',
               ),
             ),
           )
         : null;
+    final moreItems = _moreItems(lot, kho, perms);
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Lô ${lot.code}',
@@ -142,13 +219,13 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           if (lot.units > 0) '${NkFormat.number(lot.units)} cây',
         ].join(' · '),
         actions: [
-          if (perms.lotWrite && lot.stage != NkStage.received)
+          if (moreItems.isNotEmpty)
             IconButton(
               key: const ValueKey('nk-lot-more'),
               tooltip: 'Thêm thao tác',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: () => _more(lot, perms),
+              onPressed: () => _more(lot, kho, perms),
               icon: Icon(
                 LucideIcons.ellipsis,
                 size: OmniIconSize.md,
@@ -163,6 +240,8 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           onRefresh: () => ref.refresh(nkLotProvider(widget.lotId).future),
           child: _Body(
             lot: lot,
+            kho: kho,
+            onClose: canClose ? () => _close(kho) : null,
             busy: _busy,
             write: _write,
             keep: _keep,
@@ -184,6 +263,8 @@ typedef _Write = Future<void> Function(Future<NkLot> Function(NkActions a) run);
 class _Body extends ConsumerWidget {
   const _Body({
     required this.lot,
+    required this.kho,
+    required this.onClose,
     required this.busy,
     required this.write,
     required this.keep,
@@ -194,6 +275,13 @@ class _Body extends ConsumerWidget {
   });
 
   final NkLot lot;
+
+  /// Lô dạng Kho (null khi chưa tải).
+  final KhoLot? kho;
+
+  /// "Chốt lại giá vốn" ở băng Cần chốt lại (null = không đủ quyền / chưa
+  /// tải).
+  final VoidCallback? onClose;
   final bool busy;
   final _Write write;
   final ValueChanged<NkLot> keep;
@@ -232,6 +320,8 @@ class _Body extends ConsumerWidget {
             key: const ValueKey('nk-lot-reclose'),
             tone: OmniBannerTone.warning,
             title: 'Lô cần chốt lại giá vốn',
+            actionLabel: onClose == null ? null : 'Chốt lại giá vốn',
+            onAction: onClose,
             message: [
               r.reasonLabel,
               if (r.at != null) 'mở chốt ${NkFormat.date(r.at!)}',
@@ -324,10 +414,7 @@ class _Body extends ConsumerWidget {
                         '${l.costCount} khoản',
                         if (l.costOpen > 0) '${l.costOpen} dự kiến',
                       ].join(' · '),
-                onTap: () => GoRouter.of(context).pushNamed(
-                  ImportRoutes.pay,
-                  pathParameters: {'lotId': lot.id},
-                ),
+                onTap: () => nkPushSub<void>(context, ImportRoutes.payPath),
               ),
               OmniGroupRow(
                 key: const ValueKey('nk-lot-customs'),
@@ -398,20 +485,37 @@ class _Body extends ConsumerWidget {
               ].join(' · '),
               // Lô chưa về kho: Hàng của lô (sửa cây, dán Excel — NK-2); đã về:
               // cây trong lô Kho.
-              onTap: l.stage == NkStage.received
+              onTap: received
                   ? openKhoLot
                   : () => GoRouter.of(context).pushNamed(
                       ImportRoutes.lotItems,
                       pathParameters: {'lotId': lot.id},
                     ),
             ),
+            if (!received && kho != null)
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-presale'),
+                title: 'Mở bán trước',
+                value: nkPresaleModes[kho!.presaleMode ?? 'none'] ?? 'Không mở',
+                chevron: perms.lotWrite,
+                onTap: perms.lotWrite && !busy
+                    ? () => showNkPresaleSheet(context, lot: kho!)
+                    : null,
+              ),
+            if (kho != null && (perms.lotFiles || kho!.files.isNotEmpty))
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-files'),
+                title: 'Tệp đính kèm',
+                value: kho!.files.isEmpty
+                    ? 'Chưa có'
+                    : '${kho!.files.length} tệp',
+                onTap: () =>
+                    nkPushSub<void>(context, ImportRoutes.lotFilesPath),
+              ),
             OmniGroupRow(
               key: const ValueKey('nk-lot-history'),
               title: 'Lịch sử',
-              onTap: () => GoRouter.of(context).pushNamed(
-                ImportRoutes.history,
-                pathParameters: {'lotId': lot.id},
-              ),
+              onTap: () => nkPushSub<void>(context, ImportRoutes.historyPath),
             ),
           ],
         ),
