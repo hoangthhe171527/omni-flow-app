@@ -9,6 +9,12 @@ abstract final class NkFormat {
 
   static String number(num n) => _number.format(n.round());
 
+  /// Tiền đồng đủ số: `12.500.000đ`.
+  static String vnd(num n) => '${number(n)}đ';
+
+  /// Tiền yên đủ số: `1.250.000 ¥`.
+  static String yen(num n) => '${number(n)} ¥';
+
   /// Tỉ lệ ₫/¥ hai số lẻ (quyết định #20): `186,00`.
   static String rate(num n) {
     final p = n.toStringAsFixed(2).split('.');

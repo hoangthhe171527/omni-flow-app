@@ -127,6 +127,16 @@ class NkLot {
     this.deposits = const [],
     this.customsStatus,
     this.costs = const [],
+    this.note,
+    this.shipLog = const [],
+    this.orderedAt,
+    this.reclose,
+    this.invoiceYen,
+    this.payRows = const [],
+    this.inco,
+    this.forwarderName,
+    this.newsQty = 0,
+    this.preCount = 0,
   });
 
   factory NkLot.fromJson(Map<String, dynamic> j) {
@@ -166,6 +176,27 @@ class NkLot {
           ? (j['customs'] as Map)['status'] as String?
           : null,
       costs: j.mapList('costs').map(NkCost.fromJson).toList(),
+      note: ship.str('note'),
+      shipLog: [
+        for (final e in ship.mapList('log'))
+          if (e.str('stage') case final st?)
+            (stage: NkStage.of(st), at: e.strOr('at', '')),
+      ],
+      orderedAt: _day(j.str('ordered_at')),
+      reclose: j['reclose'] is Map
+          ? NkReclose.fromJson(Map<String, dynamic>.from(j['reclose'] as Map))
+          : null,
+      invoiceYen: j['invoice_yen'] is num
+          ? (j['invoice_yen'] as num).round()
+          : null,
+      payRows: [
+        for (final r in j.mapList('pay_rows'))
+          if (r.str('name') case final n?) (name: n, yen: r.flag('yen')),
+      ],
+      inco: j.str('inco'),
+      forwarderName: ship.str('forwarder_name'),
+      newsQty: totals.intOr('news_qty'),
+      preCount: totals.intOr('pre'),
     );
   }
 
@@ -213,6 +244,35 @@ class NkLot {
   /// Khoản chi + tiền hàng của lô (`lot.costs`) — rỗng khi thiếu `kho.cost`.
   final List<NkCost> costs;
 
+  /// Ghi chú hành trình (`ship.note`, ≤ 1000 ký tự — `NkShipRequest`).
+  final String? note;
+
+  /// Các lần đổi chặng (`ship.log`) — mốc của Lịch sử lô.
+  final List<({NkStage stage, String at})> shipLog;
+
+  /// Ngày đặt hàng `YYYY-MM-DD`.
+  final String? orderedAt;
+
+  /// "Lô cần chốt lại giá vốn" (API NK-08): lô đã chốt bị mở chốt.
+  final NkReclose? reclose;
+
+  /// Giá trên invoice ¥ của cả lô (NK-22) — null khi chưa nhập / thiếu
+  /// `kho.cost`.
+  final int? invoiceYen;
+
+  /// Thứ tự dòng của Thanh toán lô, lưu theo lô (`pay_rows`, NK-16).
+  final List<({String name, bool yen})> payRows;
+
+  /// Điều kiện giao (EXW, FCA, FOB, CFR…) — quyết định dòng thêm ở Thanh toán.
+  final String? inco;
+
+  /// Tên đại lý hải quan (chỉ ở `GET /kho/lots`).
+  final String? forwarderName;
+
+  /// Số chiếc hàng mới đi chung lô / số cây khách đã đặt trước.
+  final int newsQty;
+  final int preCount;
+
   /// Số khoản chi của lô / số khoản chưa trả (Dự kiến, Chưa trả).
   int get costCount => costs.length;
   int get costOpen => costs.where((c) => c.open).length;
@@ -227,8 +287,71 @@ class NkLot {
   bool lateOn(String today) =>
       stage != NkStage.received && eta != null && eta!.compareTo(today) < 0;
 
+  /// Số ngày trễ so với ETA (web `lateDays`); 0 = không trễ.
+  int lateDays(String today) {
+    if (!lateOn(today)) return 0;
+    final a = DateTime.tryParse(eta!);
+    final b = DateTime.tryParse(today);
+    if (a == null || b == null) return 0;
+    return DateTime.utc(
+      b.year,
+      b.month,
+      b.day,
+    ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
+  }
+
+  /// Lô đang ở cảng / thông quan: nhận hàng vào kho được (web `toReceive`).
+  bool get toReceive => stage == NkStage.atPort || stage == NkStage.clearing;
+
   static String? _day(String? v) =>
       v == null || v.length < 10 ? v : v.substring(0, 10);
+}
+
+/// "Lô cần chốt lại giá vốn" (`lot.reclose`). [reason] ∈ cost, deposit, bill,
+/// split, receive, manual, regroup — nhãn theo web `kho.json reclose.reason`.
+class NkReclose {
+  const NkReclose({required this.reason, this.note, this.at, this.closedRate});
+
+  factory NkReclose.fromJson(Map<String, dynamic> j) => NkReclose(
+    reason: j.strOr('reason', 'manual'),
+    note: j.str('note'),
+    at: j.str('at'),
+    closedRate: j.dbl('closed_rate'),
+  );
+
+  final String reason;
+  final String? note;
+  final String? at;
+  final double? closedRate;
+
+  static const _labels = {
+    'cost': 'Khoản chi của lô vừa đổi',
+    'deposit': 'Hoàn cược vỏ container bị trừ',
+    'bill': 'Bảng kê phí đại lý vừa đổi',
+    'split': 'Khoản chi chia nhiều lô vừa đổi',
+    'receive': 'Vừa nhận bổ sung cây',
+    'manual': 'Đã mở chốt giá vốn',
+    'regroup': 'Khoản chi vừa được xếp lại nhóm (thuế NK / VAT)',
+  };
+
+  String get reasonLabel => _labels[reason] ?? _labels['manual']!;
+}
+
+/// Phí dịch vụ hải quan của một lô (`forwarder.stats.fee_by_lot[lotId]`):
+/// phần bảng kê + trạng thái; [status] null = chưa có bảng kê.
+class NkServiceFee {
+  const NkServiceFee({this.vnd = 0, this.status});
+
+  factory NkServiceFee.fromJson(Map<String, dynamic> j) =>
+      NkServiceFee(vnd: j.intOr('vnd'), status: j.str('status'));
+
+  final int vnd;
+
+  /// `paid` | `planned` | null.
+  final String? status;
+
+  bool get billed => status != null;
+  bool get paid => status == 'paid';
 }
 
 /// Một bước quy trình (`GET /nk/settings` → `process`).
@@ -248,17 +371,35 @@ class NkStep {
 
 /// Đại lý hải quan (`GET /nk/forwarders`). [off] = ngừng dùng: không chọn mới.
 class NkForwarder {
-  const NkForwarder({required this.id, required this.name, this.off = false});
+  const NkForwarder({
+    required this.id,
+    required this.name,
+    this.off = false,
+    this.feeByLot = const {},
+  });
 
-  factory NkForwarder.fromJson(Map<String, dynamic> j) => NkForwarder(
-    id: j.strOr('id', ''),
-    name: j.str('short') ?? j.strOr('name', ''),
-    off: j.flag('off'),
-  );
+  factory NkForwarder.fromJson(Map<String, dynamic> j) {
+    final fees = j.child('stats').child('fee_by_lot');
+    return NkForwarder(
+      id: j.strOr('id', ''),
+      name: j.str('short') ?? j.strOr('name', ''),
+      off: j.flag('off'),
+      feeByLot: {
+        for (final e in fees.entries)
+          if (e.value is Map)
+            e.key: NkServiceFee.fromJson(
+              Map<String, dynamic>.from(e.value as Map),
+            ),
+      },
+    );
+  }
 
   final String id;
   final String name;
   final bool off;
+
+  /// Phí dịch vụ hải quan theo lô (thiếu `kho.cost` thì API bỏ).
+  final Map<String, NkServiceFee> feeByLot;
 }
 
 /// Cược vỏ container của lô (`lot.deposits[]`, ₫). Hoàn cược: số hoàn ≤ số
@@ -310,7 +451,7 @@ class NkDeposit {
 }
 
 /// Trạng thái một khoản của lô (API `planned | unpaid | paid`). App chỉ đặt
-/// Chưa trả (`planned`, như web) hoặc Đã trả.
+/// Dự kiến (`planned`, như web) hoặc Đã trả.
 enum NkCostStatus {
   planned('planned'),
   unpaid('unpaid'),
@@ -325,9 +466,18 @@ enum NkCostStatus {
 
 /// Khoản bị khoá trên trang thanh toán (web `lockOf`): sửa ở chỗ sinh ra nó.
 enum NkCostLock {
-  bill('Từ bảng kê', 'Sửa ở Bảng kê của đại lý.'),
-  deposit('Từ cược vỏ', 'Sửa ở Cược vỏ container của lô.'),
-  split('Chia nhiều lô', 'Sửa khoản chia nhiều lô trên web.');
+  bill(
+    'Theo bảng kê phí của đại lý',
+    'Theo bảng kê phí của đại lý. Sửa, ghi trả hoặc xoá ở hồ sơ đại lý.',
+  ),
+  deposit(
+    'Trừ từ tiền cược container',
+    'Trừ từ tiền cược container. Sửa ở mục Cược của lô.',
+  ),
+  split(
+    'Phần của khoản chia nhiều lô',
+    'Khoản chia nhiều lô. Sửa cả nhóm ở trang lô.',
+  );
 
   const NkCostLock(this.label, this.hint);
 
@@ -356,6 +506,9 @@ class NkCost {
     this.src,
     this.lock,
     this.files = const [],
+    this.vi = 0,
+    this.remindDays,
+    this.alloc = 'yen',
   });
 
   factory NkCost.fromJson(Map<String, dynamic> j) => NkCost(
@@ -379,6 +532,11 @@ class NkCost {
         ? NkCostLock.split
         : null,
     files: j.mapList('files').map(KhoFile.fromJson).toList(),
+    vi: j.dbl('vi')?.round() ?? 0,
+    remindDays: j['remind_days'] is num
+        ? (j['remind_days'] as num).toInt()
+        : null,
+    alloc: j.str('alloc') == 'per_unit' ? 'per_unit' : 'yen',
   );
 
   final String cid;
@@ -408,6 +566,15 @@ class NkCost {
   final NkCostLock? lock;
   final List<KhoFile> files;
 
+  /// VAT đầu vào gồm trong số ₫ (NK-14) — > 0 thì vào Hóa đơn đầu vào.
+  final int vi;
+
+  /// Nhắc trước hạn N ngày (null = mặc định 2 của API).
+  final int? remindDays;
+
+  /// Cách chia vào giá vốn cây: `yen` (theo giá ¥) | `per_unit` (đều theo cây).
+  final String alloc;
+
   bool get yen => jpy > 0 || cat == 'goods';
   bool get paid => status == NkCostStatus.paid;
   bool get open => !paid;
@@ -415,4 +582,13 @@ class NkCost {
 
   /// Tỉ lệ thực trả ₫/¥ của khoản ¥ đã trả.
   double? get rate => yen && paid && jpy > 0 && vnd > 0 ? vnd / jpy : null;
+
+  /// Đã trả trong tháng đã khoá sổ (`/kho/meta` `locked_through` = `YYYY-MM`):
+  /// chỉ xem — API chặn sửa / xoá (web `inLockedMonth`).
+  bool lockedBy(String? lockedThrough) =>
+      lockedThrough != null &&
+      lockedThrough.isNotEmpty &&
+      paid &&
+      (date ?? '').length >= 7 &&
+      date!.substring(0, 7).compareTo(lockedThrough) <= 0;
 }

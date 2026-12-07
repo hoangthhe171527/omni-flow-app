@@ -202,6 +202,7 @@ class OmniGroupRow extends StatelessWidget {
     this.accent = false,
     this.maxTitleLines = 2,
     this.semanticsLabel,
+    this.error,
   });
 
   /// Dòng "+ Thêm …" chuẩn.
@@ -219,7 +220,8 @@ class OmniGroupRow extends StatelessWidget {
        selected = false,
        destructive = false,
        accent = true,
-       maxTitleLines = 2;
+       maxTitleLines = 2,
+       error = null;
 
   final String title;
   final String? subtitle;
@@ -240,6 +242,10 @@ class OmniGroupRow extends StatelessWidget {
   final bool accent;
   final int maxTitleLines;
   final String? semanticsLabel;
+
+  /// Lỗi của ô (422 `errors.<field>` của API): chữ đỏ dưới tiêu đề, đọc kèm
+  /// nhãn trợ năng. Lỗi nằm đúng dưới ô, không chỉ ở toast.
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
@@ -303,6 +309,14 @@ class OmniGroupRow extends StatelessWidget {
                           style: OmniType.caption.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
+                        ),
+                      ),
+                    if (error case final err? when err.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          err,
+                          style: OmniType.caption.copyWith(color: danger),
                         ),
                       ),
                   ],

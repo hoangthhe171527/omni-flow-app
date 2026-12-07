@@ -1,33 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../inventory/application/kho_moi_providers.dart';
-import '../../inventory/domain/inventory_models.dart';
-import '../../inventory/inventory.dart'
-    show
-        KhoFileRow,
-        openKhoFile,
-        pickAndUploadKhoFile,
-        showInvOptions,
-        showKhoFileSource,
-        showMoneyKeypad;
+import '../../inventory/inventory.dart' show showMoneyKeypad;
 import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
+import '../domain/nk_pay.dart';
+import '../routes.dart';
+import 'pay_line_page.dart';
 import 'widgets/nk_fields.dart';
 
-/// Thanh toán lô (NK-B, artifact "Nhập khẩu trên app" duyệt 05/12/2026 › Thanh
-/// toán lô + Sửa khoản): Còn trả NCC là số chính; Tiền hàng NCC (¥) và Chi phí
-/// (₫) theo khoản; chạm một khoản mở khay sửa, + thêm khoản.
-///
-/// Khác web: không kéo thả đổi thứ tự, không lưới mẫu (`pay_rows`) — app sửa
-/// TỪNG khoản (`PUT /kho/lots/{id}/costs/{cid}`), lưu khi bấm Lưu của khay.
-/// Khoản từ bảng kê / cược / chia nhiều lô chỉ xem (web `lockOf`).
+/// Thanh toán lô (artifact nk-pay · nk-pay-add · nk-pay-states, duyệt
+/// 07/12/2026; web `lot-pay-page.tsx` + `pay-grid.ts`): Cần thanh toán là số
+/// chính; ô "Giá trên invoice (¥)"; dòng mẫu `PAY_ROWS` + dòng theo điều kiện
+/// giao; Tiền hàng NCC (¥) và Chi phí (₫) với nhãn Đã trả / Dự kiến; tổng chân
+/// "Đã trả X · dự kiến Y"; "Chưa nhập" cho dòng mẫu chưa có số. Chạm khoản mở
+/// màn Sửa khoản (màn đẩy); khoản khoá (bảng kê, trừ cược, chia nhiều lô) chỉ
+/// báo nơi sửa; khoản đã trả trong tháng khoá sổ chỉ xem.
 class NkPayPage extends ConsumerStatefulWidget {
   const NkPayPage({super.key, required this.lotId});
 
@@ -41,6 +35,10 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
   NkLot? _local;
   NkLot? _localFor;
   bool _busy = false;
+  bool _allBlank = false;
+
+  /// Dòng mẫu chưa nhập hiện sẵn (artifact: 3 dòng + "Hiện thêm N").
+  static const _blankShown = 3;
 
   Future<void> _write(Future<NkLot> Function(NkActions a) run) async {
     if (_busy) return;
@@ -53,39 +51,119 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
         _local = next;
       });
     } on Object catch (e) {
-      if (mounted) {
-        showOmniToast(
-          context,
-          e is AppException && e.message.trim().isNotEmpty
-              ? e.message
-              : 'Không lưu được. Thử lại sau.',
-        );
-      }
+      if (!mounted) return;
+      final field = nkFieldErrors(e)['invoice_yen'];
+      showOmniToast(context, field ?? nkErrorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _open(NkLot lot, NkCost? cost) async {
-    final perms = ref.read(nkPermsProvider);
-    final result = await showOmniSheet<_CostResult>(
+  void _line(NkLot lot, {String? cid, NkCostPreset? preset}) =>
+      GoRouter.of(context).pushNamed(
+        ImportRoutes.payLine,
+        pathParameters: {'lotId': lot.id, 'cid': cid ?? ImportRoutes.newCost},
+        queryParameters: preset?.toQuery() ?? const {},
+      );
+
+  Future<void> _add(NkLot lot, List<NkPayRow> rows) async {
+    final outName = nextOutsideName(rows);
+    final kind = await showOmniSheet<String>(
       context: context,
-      guardInput: true,
-      builder: (_) => _CostSheet(
-        lot: lot,
-        cost: cost,
-        today: ref.read(nkTodayProvider),
-        canFiles: perms.files,
+      builder: (sheet) => OmniSheetBody(
+        header: OmniSheetHeader(
+          title: 'Thêm khoản',
+          subtitle: 'Lô ${lot.code}',
+        ),
+        children: [
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-pay-add-out'),
+                icon: LucideIcons.japaneseYen,
+                title: 'Thanh toán ngoài',
+                subtitle: '$outName · ¥',
+                onTap: () => Navigator.of(sheet).pop('out'),
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-pay-add-other'),
+                icon: LucideIcons.receipt,
+                title: 'Khoản khác',
+                subtitle: 'Chi phí của lô · ₫',
+                onTap: () => Navigator.of(sheet).pop('other'),
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-pay-add-ref'),
+                icon: LucideIcons.undo2,
+                title: 'Giảm giá, hoàn tiền',
+                subtitle: 'NCC giảm giá (¥) hoặc hoàn tiền (₫)',
+                onTap: () => Navigator.of(sheet).pop('ref'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
-    if (result == null) return;
-    if (cost == null) {
-      await _write((a) => a.addCost(lot.id, result.body));
-    } else if (result.delete) {
-      await _write((a) => a.deleteCost(lot.id, cost.cid));
-    } else if (result.body.isNotEmpty) {
-      await _write((a) => a.updateCost(lot.id, cost.cid, result.body));
+    if (kind == null || !mounted) return;
+    _line(
+      lot,
+      preset: switch (kind) {
+        'out' => NkCostPreset(name: outName, yen: true, cat: 'goods'),
+        'ref' => const NkCostPreset(
+          name: 'Nhà cung cấp giảm giá, hoàn tiền',
+          yen: true,
+          refund: true,
+        ),
+        _ => const NkCostPreset(),
+      },
+    );
+  }
+
+  Future<void> _editInvoice(NkLot lot) async {
+    final v = await showMoneyKeypad(
+      context: context,
+      title: 'Giá trên invoice (¥)',
+      subtitle: 'Phần tiền hàng ghi trên invoice',
+      initial: lot.invoiceYen,
+      unit: ' ¥',
+    );
+    if (v == null || !mounted) return;
+    final next = v == 0 ? null : v;
+    if (next == lot.invoiceYen) return;
+    await _write(
+      (a) => a.saveCostGrid(
+        lot.id,
+        cids: [for (final c in lot.costs) c.cid],
+        setInvoice: true,
+        invoiceYen: next,
+      ),
+    );
+  }
+
+  Future<void> _tap(NkLot lot, NkPayRow r, String? locked) async {
+    final c = r.cost;
+    if (c == null) {
+      _line(
+        lot,
+        preset: NkCostPreset(name: r.name, yen: r.yen, cat: r.cat),
+      );
+      return;
     }
+    if (c.lock case final lock?) {
+      showOmniToast(context, lock.hint);
+      return;
+    }
+    if (c.lockedBy(locked)) {
+      await showNkNotice(
+        context,
+        title: 'Tháng ${nkMonthOf(locked!)} đã khoá sổ.',
+        message:
+            'Khoản đã trả trong tháng này chỉ xem. Muốn sửa, nhờ kế toán mở '
+            'khoá tháng ở Tài chính.',
+      );
+      return;
+    }
+    _line(lot, cid: c.cid);
   }
 
   @override
@@ -108,6 +186,8 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
       );
     }
     final perms = ref.watch(nkPermsProvider);
+    final tpl = ref.watch(nkPayTemplateProvider).valueOrNull;
+    final rows = buildPayRows(lot, tpl);
     final edit = perms.payEdit && !_busy;
     return Scaffold(
       appBar: OmniAppBar(
@@ -118,7 +198,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
             IconButton(
               key: const ValueKey('nk-pay-add'),
               tooltip: 'Thêm khoản',
-              onPressed: edit ? () => _open(lot, null) : null,
+              onPressed: edit ? () => _add(lot, rows) : null,
               icon: const Icon(LucideIcons.plus),
             ),
         ],
@@ -126,32 +206,57 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
       body: !lot.hasMoney
           ? const OmniEmptyState(
               icon: LucideIcons.lock,
-              title: 'Chưa có quyền xem tiền của lô',
+              title: 'Cần quyền xem giá vốn để xem số tiền.',
             )
-          : _body(context, lot, edit),
+          : RefreshIndicator.adaptive(
+              onRefresh: () => ref.refresh(nkLotProvider(widget.lotId).future),
+              child: _body(context, lot, rows, edit, perms),
+            ),
     );
   }
 
-  Widget _body(BuildContext context, NkLot lot, bool edit) {
+  Widget _body(
+    BuildContext context,
+    NkLot lot,
+    List<NkPayRow> rows,
+    bool edit,
+    NkPerms perms,
+  ) {
+    final locked = ref.watch(nkLockedThroughProvider);
+    final fx = ref.watch(nkFxRateProvider).valueOrNull;
+    final estRate = fx ?? lastYenPayRate(lot.costs);
     final goods = [
-      for (final c in lot.costs)
-        if (c.yen) c,
+      for (final r in rows)
+        if (r.filled && r.yenRow) r,
     ];
     final fees = [
-      for (final c in lot.costs)
-        if (!c.yen) c,
+      for (final r in rows)
+        if (r.filled && !r.yenRow) r,
     ];
-    int sum(Iterable<NkCost> cs, int Function(NkCost) of) =>
-        cs.fold(0, (s, c) => s + (c.refund ? -of(c) : of(c)));
+    final blank = [
+      for (final r in rows)
+        if (!r.filled) r,
+    ];
+    final shownBlank = _allBlank ? blank : blank.take(_blankShown).toList();
+    final tot = NkPayTotals.of(rows);
+    int sum(Iterable<NkPayRow> rs, int Function(NkCost) of) =>
+        rs.fold(0, (s, r) => s + (r.cost!.refund ? -of(r.cost!) : of(r.cost!)));
+    final lockedMonth =
+        locked != null && lot.costs.any((c) => c.lockedBy(locked));
+    final scheme = Theme.of(context).colorScheme;
 
-    VoidCallback? tapOf(NkCost c) {
-      if (c.lock case final lock?) {
-        return () => showOmniToast(context, lock.hint);
-      }
-      return edit ? () => _open(lot, c) : null;
-    }
+    Widget costRow(NkPayRow r) => _CostRow(
+      key: ValueKey('nk-cost-${r.cost!.cid}'),
+      row: r,
+      locked: locked,
+      estRate: estRate,
+      onTap: edit || r.cost!.lock != null || r.cost!.lockedBy(locked)
+          ? () => _tap(lot, r, locked)
+          : null,
+    );
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         16,
         4,
@@ -160,18 +265,44 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
       ),
       children: [
         _hero(lot),
+        if (perms.payGrid) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-pay-invoice'),
+                title: 'Giá trên invoice (¥)',
+                value: lot.invoiceYen == null
+                    ? (edit ? null : 'Chưa có')
+                    : NkFormat.yen(lot.invoiceYen!),
+                trailing: lot.invoiceYen == null && edit
+                    ? const NkAddText()
+                    : null,
+                onTap: edit ? () => _editInvoice(lot) : null,
+              ),
+            ],
+          ),
+        ],
+        if (lockedMonth) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniBanner(
+            key: const ValueKey('nk-pay-locked'),
+            tone: OmniBannerTone.warning,
+            icon: LucideIcons.lock,
+            title: 'Tháng ${nkMonthOf(locked)} đã khoá sổ.',
+            message:
+                'Khoản đã trả trong tháng này chỉ xem. Các khoản khác vẫn sửa '
+                'được. Muốn sửa khoản đã khoá, nhờ kế toán mở khoá tháng ở Tài '
+                'chính.',
+          ),
+        ],
         const SizedBox(height: OmniGroupSection.gap),
         OmniGroupSection(
           key: const ValueKey('nk-pay-goods'),
           title: 'Tiền hàng NCC',
-          trailingTitle: _Sum('${NkFormat.number(sum(goods, (c) => c.jpy))} ¥'),
+          trailingTitle: _Sum(NkFormat.yen(sum(goods, (c) => c.jpy))),
           children: [
-            for (final c in goods)
-              _CostRow(
-                key: ValueKey('nk-cost-${c.cid}'),
-                cost: c,
-                onTap: tapOf(c),
-              ),
+            for (final r in goods) costRow(r),
             if (goods.isEmpty)
               const OmniGroupRow(title: 'Chưa có khoản', chevron: false),
           ],
@@ -180,44 +311,108 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
         OmniGroupSection(
           key: const ValueKey('nk-pay-fees'),
           title: 'Chi phí',
-          trailingTitle: _Sum(_vnd(sum(fees, (c) => c.vnd))),
+          trailingTitle: _Sum(NkFormat.vnd(sum(fees, (c) => c.vnd))),
           children: [
-            for (final c in fees)
-              _CostRow(
-                key: ValueKey('nk-cost-${c.cid}'),
-                cost: c,
-                onTap: tapOf(c),
-              ),
+            for (final r in fees) costRow(r),
             if (fees.isEmpty)
               const OmniGroupRow(title: 'Chưa có khoản', chevron: false),
           ],
         ),
+        Padding(
+          key: const ValueKey('nk-pay-total'),
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Text(
+            tot.count == 0
+                ? 'Chưa có khoản nào'
+                : 'Tổng chi phí ${NkFormat.vnd(tot.vnd)}\n'
+                      'Đã trả ${NkFormat.vnd(tot.paidVnd)} · dự kiến '
+                      '${NkFormat.vnd(tot.openVnd)}',
+            style: OmniType.caption.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+        ),
+        if (blank.isNotEmpty) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            key: const ValueKey('nk-pay-blank'),
+            title: 'Chưa nhập',
+            trailingTitle: blank.length > _blankShown
+                ? TextButton(
+                    key: const ValueKey('nk-pay-blank-more'),
+                    onPressed: () => setState(() => _allBlank = !_allBlank),
+                    child: Text(
+                      _allBlank
+                          ? 'Thu gọn'
+                          : 'Hiện thêm ${blank.length - _blankShown}',
+                    ),
+                  )
+                : null,
+            children: [
+              for (final r in shownBlank)
+                OmniGroupRow(
+                  key: ValueKey('nk-blank-${r.name}'),
+                  title: r.name,
+                  subtitle: r.inco == null
+                      ? null
+                      : 'Thêm vì lô mua theo ${r.inco}',
+                  value: r.cat == 'duty' || r.cat == 'vat'
+                      ? 'Từ tờ khai'
+                      : null,
+                  trailing: edit && r.cat != 'duty' && r.cat != 'vat'
+                      ? const NkAddText()
+                      : null,
+                  chevron: false,
+                  onTap: edit ? () => _tap(lot, r, locked) : null,
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
 
+  /// Cần thanh toán (web `pay.sum.need`): còn nợ NCC là số chính; dòng nhỏ:
+  /// đợt tiền hàng sắp tới hạn.
   Widget _hero(NkLot l) {
     final due = l.dueYen!;
-    final open = l.costOpen;
+    final next = [
+      for (final c in l.costs)
+        if (!c.paid && c.yen && c.dueDate != null) c,
+    ]..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
+    final lan = next.isEmpty
+        ? null
+        : RegExp(r'lần\s*(\d+)').firstMatch(next.first.name)?.group(1);
+    final trailing = next.isNotEmpty
+        ? [
+            if (lan != null) 'Lần $lan',
+            'hạn ${NkFormat.dayMonth(next.first.dueDate!)}',
+          ].join(' · ')
+        : l.costOpen > 0
+        ? '${l.costOpen} khoản dự kiến'
+        : null;
     return OmniTotalCard(
       key: const ValueKey('nk-pay-hero'),
-      label: due < 0 ? 'Trả trước NCC' : 'Còn trả NCC',
-      trailingLabel: open > 0 ? '$open khoản chưa trả' : 'Đã trả hết',
-      amount: due == 0 ? 'Đã trả đủ' : '${NkFormat.number(due.abs())} ¥',
+      label: 'Cần thanh toán',
+      trailingLabel: trailing,
+      amount: due > 0
+          ? NkFormat.yen(due)
+          : due < 0
+          ? 'Trả trước ${NkFormat.yen(-due)}'
+          : 'Đã trả đủ',
       stats: [
         if (l.goodsYen case final g?)
-          OmniTotalStat(value: '${NkFormat.number(g)} ¥', label: 'Tiền hàng'),
+          OmniTotalStat(value: NkFormat.yen(g), label: 'Tiền hàng'),
         if (l.paidYen case final p?)
-          OmniTotalStat(value: '${NkFormat.number(p)} ¥', label: 'Đã trả NCC'),
+          OmniTotalStat(value: NkFormat.yen(p), label: 'Đã trả NCC'),
         if (l.rate case final r?)
-          OmniTotalStat(value: NkFormat.rate(r), label: 'Tỉ lệ'),
+          OmniTotalStat(value: NkFormat.rate(r), label: 'Tỉ lệ tạm tính'),
       ],
     );
   }
 }
-
-String _vnd(num n) => '${NkFormat.number(n)}đ';
-String _yenText(num n) => '${NkFormat.number(n)} ¥';
 
 class _Sum extends StatelessWidget {
   const _Sum(this.text);
@@ -235,41 +430,66 @@ class _Sum extends StatelessWidget {
   );
 }
 
-/// Một khoản: tên; dòng nhỏ (ngày trả · tỉ lệ / hạn / nguồn / tệp); số tiền +
-/// nhãn trạng thái bên phải.
+/// Một khoản: tên; dòng nhỏ (ngày trả · số ₫ · tệp / hạn / nguồn / khoá sổ /
+/// ước ₫); số tiền + nhãn Đã trả / Dự kiến bên phải; khoản khoá có ổ khoá.
 class _CostRow extends StatelessWidget {
-  const _CostRow({super.key, required this.cost, required this.onTap});
+  const _CostRow({
+    super.key,
+    required this.row,
+    required this.locked,
+    required this.estRate,
+    required this.onTap,
+  });
 
-  final NkCost cost;
+  final NkPayRow row;
+  final String? locked;
+  final double? estRate;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final c = cost;
-    final amount = c.yen ? _yenText(c.jpy) : _vnd(c.vnd);
+    final c = row.cost!;
+    final scheme = Theme.of(context).colorScheme;
+    final yen = row.yenRow;
+    final amount = yen ? NkFormat.yen(c.jpy) : NkFormat.vnd(c.vnd);
+    final monthLocked = c.lockedBy(locked);
+    final est = yen
+        ? estVnd(
+            jpy: c.jpy,
+            vnd: c.vnd,
+            paid: c.paid,
+            refund: c.refund,
+            rate: estRate,
+          )
+        : null;
     final sub = [
       if (c.paid && c.date != null) 'Trả ${NkFormat.dayMonth(c.date!)}',
-      if (c.rate case final r?) '${NkFormat.rate(r)} đ/¥',
+      if (yen && c.paid && c.vnd > 0) NkFormat.vnd(c.vnd),
+      if (monthLocked) 'đã khoá sổ',
       if (!c.paid && c.dueDate != null) 'Hạn ${NkFormat.dayMonth(c.dueDate!)}',
+      if (row.inco != null) 'thêm vì mua theo ${row.inco}',
       if (c.lock case final l?) l.label,
       if (c.lock == null && c.fromCustoms) 'Từ tờ khai',
+      if (est != null)
+        '≈ ${NkFormat.vnd(est)} theo tỉ giá lần trả gần nhất '
+            '${NkFormat.rate(estRate!)}',
       if (c.files.isNotEmpty) '${c.files.length} tệp',
     ].join(' · ');
     final (label, tone) = c.paid
         ? ('Đã trả', OmniTone.success)
-        : c.fromCustoms && c.status == NkCostStatus.planned
-        ? ('Dự kiến', OmniTone.neutral)
-        : ('Chưa trả', OmniTone.warning);
+        : ('Dự kiến', OmniTone.warning);
+    final ro = c.lock != null || monthLocked;
     return OmniGroupRow(
-      title: c.refund ? '${c.name} (hoàn)' : c.name,
+      title: c.name,
       subtitle: sub.isEmpty ? null : sub,
-      chevron: onTap != null,
+      chevron: onTap != null && !ro,
       onTap: onTap,
       semanticsLabel: [
         c.name,
         '${c.refund ? 'trừ ' : ''}$amount',
         if (sub.isNotEmpty) sub,
         label,
+        if (ro) 'đã khoá',
       ].join(', '),
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -278,18 +498,18 @@ class _CostRow extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (c.lock != null) ...[
+              if (ro) ...[
                 Icon(
                   LucideIcons.lock,
-                  size: 13,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  size: OmniIconSize.xs,
+                  color: scheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 4),
               ],
               Text(
                 '${c.refund ? '−' : ''}$amount',
                 style: OmniType.bodyStrong.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
+                  color: scheme.onSurface,
                   fontFeatures: OmniType.tabular,
                 ),
               ),
@@ -299,385 +519,6 @@ class _CostRow extends StatelessWidget {
           OmniStatusLabel(label: label, tone: tone),
         ],
       ),
-    );
-  }
-}
-
-class _CostResult {
-  const _CostResult(this.body, {this.delete = false});
-
-  /// Khoản mới: thân `POST`; khoản có sẵn: chỉ trường đã đổi.
-  final Map<String, Object?> body;
-  final bool delete;
-}
-
-/// Khay sửa / thêm một khoản (artifact "Sửa khoản"): số tiền là số chính
-/// (chạm mở bàn phím), Chưa trả | Đã trả, ngày trả + tài khoản (Đã trả) hoặc
-/// hạn trả (Chưa trả), số ₫ đã trả cho khoản ¥, tệp đính kèm, Xoá khoản.
-class _CostSheet extends ConsumerStatefulWidget {
-  const _CostSheet({
-    required this.lot,
-    required this.cost,
-    required this.today,
-    required this.canFiles,
-  });
-
-  final NkLot lot;
-  final NkCost? cost;
-  final String today;
-  final bool canFiles;
-
-  @override
-  ConsumerState<_CostSheet> createState() => _CostSheetState();
-}
-
-class _CostSheetState extends ConsumerState<_CostSheet> {
-  late final NkCost? _orig = widget.cost;
-  late String _name = _orig?.name ?? '';
-  late bool _yen = _orig?.yen ?? true;
-  late int _amount = _orig == null ? 0 : (_yen ? _orig.jpy : _orig.vnd);
-  late int _vndPaid = _orig != null && _orig.yen ? _orig.vnd : 0;
-  late bool _paid = _orig?.paid ?? false;
-  late String _date = _orig?.date ?? widget.today;
-  late String? _due = _orig?.dueDate;
-  MoneyAccount? _account;
-  late String? _accountId = _orig?.accountId;
-  late List<KhoFile> _files = [...?_orig?.files];
-  bool _uploading = false;
-
-  bool get _isNew => _orig == null;
-
-  @override
-  void initState() {
-    super.initState();
-    if (_accountId != null) {
-      khoMoneyAccounts(ref).then((all) {
-        if (!mounted) return;
-        setState(
-          () => _account = all.where((a) => a.id == _accountId).firstOrNull,
-        );
-      });
-    }
-  }
-
-  /// Giá trị hiện tại theo từng trường API (khoản ₫ không gửi `jpy`).
-  Map<String, Object?> _current() => {
-    'name': _name.trim(),
-    if (_yen) 'jpy': _amount,
-    'vnd': _yen ? _vndPaid : _amount,
-    'status': _paid ? 'paid' : 'planned',
-    'date': _paid ? _date : _orig?.date,
-    'due_date': _paid ? _orig?.dueDate : _due,
-    'account_id': _paid ? _accountId : _orig?.accountId,
-    'files': [for (final f in _files) f.toJson()],
-  };
-
-  Map<String, Object?> _original(NkCost c) => {
-    'name': c.name,
-    if (c.yen) 'jpy': c.jpy,
-    'vnd': c.vnd,
-    'status': c.paid ? 'paid' : 'planned',
-    'date': c.date,
-    'due_date': c.dueDate,
-    'account_id': c.accountId,
-    'files': [for (final f in c.files) f.toJson()],
-  };
-
-  Map<String, Object?> _changes() {
-    final cur = _current();
-    final c = _orig;
-    if (c == null) {
-      return {
-        for (final e in cur.entries)
-          if (e.value != null &&
-              !(e.key == 'files' && (e.value! as List).isEmpty))
-            e.key: e.value,
-      };
-    }
-    final old = _original(c);
-    String norm(Object? v) => v is List
-        ? v.map((f) => (f as Map)['url']).join('|')
-        : (v ?? '').toString();
-    return {
-      for (final e in cur.entries)
-        if (norm(e.value) != norm(old[e.key])) e.key: e.value,
-    };
-  }
-
-  bool get _valid =>
-      _name.trim().isNotEmpty &&
-      _amount > 0 &&
-      (!_paid || _date.isNotEmpty) &&
-      !_uploading;
-
-  Future<void> _pickAmount() async {
-    final v = await showMoneyKeypad(
-      context: context,
-      title: _yen ? 'Số tiền ¥' : 'Số tiền',
-      initial: _amount,
-      unit: _yen ? ' ¥' : 'đ',
-    );
-    if (v != null && mounted) setState(() => _amount = v);
-  }
-
-  Future<void> _pickVndPaid() async {
-    final v = await showMoneyKeypad(
-      context: context,
-      title: 'Số đ đã trả',
-      subtitle: _yenText(_amount),
-      initial: _vndPaid,
-    );
-    if (v != null && mounted) setState(() => _vndPaid = v);
-  }
-
-  Future<void> _pickName() async {
-    final v = await showOmniPrompt(
-      context: context,
-      title: 'Tên khoản',
-      confirmLabel: 'Xong',
-      hintText: _yen ? 'Tiền hàng đợt 2' : 'Cước biển',
-      initialValue: _name,
-      maxLength: 160,
-      fieldKey: const ValueKey('nk-cost-name-input'),
-    );
-    if (v != null && mounted) setState(() => _name = v.trim());
-  }
-
-  Future<void> _pickDue() async {
-    final now = NkFormat.parse(widget.today) ?? DateTime.now();
-    final d = await pickOmniDate(
-      context: context,
-      initialDate: NkFormat.parse(_due) ?? now,
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 2, 12, 31),
-      helpText: 'Hạn trả',
-    );
-    if (d != null && mounted) setState(() => _due = NkFormat.ymd(d));
-  }
-
-  Future<void> _addFile() async {
-    final source = await showKhoFileSource(context);
-    if (source == null || !mounted) return;
-    setState(() => _uploading = true);
-    final f = await pickAndUploadKhoFile(context, ref, source);
-    if (!mounted) return;
-    setState(() {
-      _uploading = false;
-      if (f != null) _files = [..._files, f];
-    });
-  }
-
-  Future<void> _fileTap(KhoFile f) async {
-    if (!widget.canFiles) return openKhoFile(context, f);
-    final pick = await showInvOptions<String>(
-      context: context,
-      title: f.name,
-      options: const [('open', 'Mở tệp'), ('remove', 'Gỡ khỏi khoản')],
-    );
-    if (!mounted) return;
-    switch (pick?.value) {
-      case 'open':
-        await openKhoFile(context, f);
-      case 'remove':
-        setState(
-          () => _files = [
-            for (final x in _files)
-              if (x != f) x,
-          ],
-        );
-    }
-  }
-
-  Future<void> _delete() async {
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Xoá khoản "${_orig!.name}"?',
-      message: _orig.paid
-          ? 'Khoản đã trả: số dư tài khoản đổi theo.'
-          : 'Khoản biến mất khỏi lô.',
-      confirmLabel: 'Xoá khoản',
-      destructive: true,
-    );
-    if (ok && mounted) {
-      Navigator.of(context).pop(const _CostResult({}, delete: true));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final rate = widget.lot.rate;
-    final hint = !_yen || _amount == 0
-        ? null
-        : _paid && _vndPaid > 0
-        ? 'Đã trả ${_vnd(_vndPaid)} · ${NkFormat.rate(_vndPaid / _amount)} đ/¥'
-        : rate != null
-        ? '≈ ${_vnd((_amount * rate).round())} theo ${NkFormat.rate(rate)} đ/¥'
-        : null;
-    final changes = _changes();
-    return OmniSheetBody(
-      header: OmniSheetHeader(
-        title: _isNew ? 'Khoản mới' : _orig!.name,
-        subtitle:
-            '${_yen ? 'Tiền hàng NCC' : 'Chi phí'} · Lô ${widget.lot.code}',
-      ),
-      footer: FilledButton(
-        key: const ValueKey('nk-cost-save'),
-        onPressed: _valid && (_isNew || changes.isNotEmpty)
-            ? () => Navigator.of(context).pop(_CostResult(changes))
-            : null,
-        child: Text(_isNew ? 'Thêm khoản' : 'Lưu'),
-      ),
-      children: [
-        if (_isNew) ...[
-          OmniSegmented(
-            key: const ValueKey('nk-cost-kind'),
-            labels: const ['Tiền hàng ¥', 'Chi phí ₫'],
-            index: _yen ? 0 : 1,
-            onChanged: (i) => setState(() {
-              _yen = i == 0;
-              _vndPaid = 0;
-            }),
-          ),
-          const SizedBox(height: OmniSpacing.md),
-          OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                key: const ValueKey('nk-cost-name'),
-                title: 'Tên khoản',
-                value: _name.isEmpty ? null : _name,
-                trailing: _name.isEmpty ? const NkAddText() : null,
-                onTap: _pickName,
-              ),
-            ],
-          ),
-        ],
-        Semantics(
-          button: true,
-          label: 'Số tiền ${_yen ? _yenText(_amount) : _vnd(_amount)}',
-          excludeSemantics: true,
-          child: InkWell(
-            key: const ValueKey('nk-cost-amount'),
-            onTap: _pickAmount,
-            borderRadius: BorderRadius.circular(OmniRadius.xl),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: OmniSpacing.lg),
-              child: Column(
-                children: [
-                  Text(
-                    _amount == 0
-                        ? 'Nhập số tiền'
-                        : (_yen ? _yenText(_amount) : _vnd(_amount)),
-                    style: (_amount == 0 ? OmniType.title : OmniType.moneyHero)
-                        .copyWith(
-                          color: _amount == 0
-                              ? scheme.primary
-                              : scheme.onSurface,
-                        ),
-                  ),
-                  if (hint != null)
-                    Text(
-                      hint,
-                      key: const ValueKey('nk-cost-hint'),
-                      style: OmniType.caption.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontFeatures: OmniType.tabular,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        OmniSegmented(
-          key: const ValueKey('nk-cost-status'),
-          labels: const ['Chưa trả', 'Đã trả'],
-          index: _paid ? 1 : 0,
-          onChanged: (i) => setState(() {
-            _paid = i == 1;
-            // Ngày trả mặc định hôm nay; ngày cũ sau hôm nay không hợp lệ.
-            if (_paid && (_date.isEmpty || _date.compareTo(widget.today) > 0)) {
-              _date = widget.today;
-            }
-          }),
-        ),
-        const SizedBox(height: OmniSpacing.md),
-        OmniGroupSection(
-          children: [
-            if (_paid) ...[
-              NkDateRow(
-                keyName: 'nk-cost-date',
-                title: 'Ngày trả',
-                value: _date,
-                today: widget.today,
-                notAfterToday: true,
-                onPicked: (v) => setState(() => _date = v),
-              ),
-              if (_yen)
-                OmniGroupRow(
-                  key: const ValueKey('nk-cost-vnd'),
-                  title: 'Số đ đã trả',
-                  value: _vndPaid > 0 ? _vnd(_vndPaid) : null,
-                  trailing: _vndPaid > 0 ? null : const NkAddText(),
-                  onTap: _pickVndPaid,
-                ),
-              NkAccountRow(
-                keyName: 'nk-cost-account',
-                title: 'Từ tài khoản',
-                account: _account,
-                onPicked: (a) => setState(() {
-                  _account = a;
-                  _accountId = a?.id;
-                }),
-              ),
-            ] else
-              OmniGroupRow(
-                key: const ValueKey('nk-cost-due'),
-                title: 'Hạn trả',
-                value: _due == null ? null : NkFormat.date(_due!),
-                trailing: _due == null ? const NkAddText() : null,
-                onTap: _pickDue,
-              ),
-          ],
-        ),
-        if (_files.isNotEmpty || widget.canFiles) ...[
-          const SizedBox(height: OmniGroupSection.sheetGap),
-          OmniGroupSection(
-            key: const ValueKey('nk-cost-files'),
-            title: 'Tệp đính kèm · ${_files.length}',
-            trailingTitle: widget.canFiles
-                ? TextButton(
-                    key: const ValueKey('nk-cost-file-add'),
-                    onPressed: _uploading ? null : _addFile,
-                    child: Text(_uploading ? 'Đang tải…' : 'Thêm'),
-                  )
-                : null,
-            children: [
-              for (final f in _files)
-                KhoFileRow(
-                  key: ValueKey('nk-cost-file-${f.id.isEmpty ? f.url : f.id}'),
-                  file: f,
-                  onTap: () => _fileTap(f),
-                ),
-              if (_files.isEmpty)
-                const OmniGroupRow(title: 'Chưa có tệp', chevron: false),
-            ],
-          ),
-        ],
-        if (!_isNew) ...[
-          const SizedBox(height: OmniSpacing.sm),
-          Center(
-            child: TextButton(
-              key: const ValueKey('nk-cost-delete'),
-              onPressed: _delete,
-              style: TextButton.styleFrom(
-                foregroundColor: OmniColors.dangerTextOf(context),
-              ),
-              child: const Text('Xoá khoản'),
-            ),
-          ),
-        ],
-      ],
     );
   }
 }

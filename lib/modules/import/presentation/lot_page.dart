@@ -3,26 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../inventory/domain/inventory_models.dart';
-import '../../inventory/inventory.dart' show InventoryRoutes, showMoneyKeypad;
+import '../../inventory/inventory.dart' show InventoryRoutes;
 import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 import '../routes.dart';
+import 'deposit_sheets.dart';
 import 'widgets/nk_fields.dart';
 
-/// Chi tiết lô nhập khẩu — MÀN ĐẨY thay khay lô (artifact "Nhập khẩu trên
-/// app", duyệt 05/12/2026): Còn trả NCC là số chính; Hành trình; Tiền của lô
-/// (Thanh toán lô → màn NK-B, Tờ khai); Cược vỏ container (ghi, hoàn, xoá); Việc theo quy
-/// trình; lối sang lô Kho (cây, chứng từ, chốt giá vốn).
+/// Chi tiết lô nhập khẩu — màn đẩy (artifact nk-lot, duyệt 07/12/2026): Còn
+/// trả NCC là số chính; băng "Lô cần chốt lại giá vốn"; quy trình GỌN (bước
+/// hiện tại + việc sót của bước trước, "Cả N bước" mở đủ); Hành trình (ghép
+/// ETD · ETA · ATA, Tàu · B/L, Container · seal, Đại lý · cảng, Ghi chú); Tiền
+/// của lô (Thanh toán lô, Tờ khai, Phí dịch vụ hải quan); Cược vỏ container;
+/// Lô Kho (cây, Lịch sử); nút đáy "Mở lô để nhận hàng" khi lô Về cảng / Thông
+/// quan (NK-3 làm màn nhận hàng — tạm mở lô Kho).
 ///
-/// Mỗi thay đổi ghi NGAY (một dòng một lần gửi), không gom "Lưu" như khay cũ:
-/// trên màn đẩy không có chỗ cho nút Lưu chung, và rời màn mất thay đổi là
-/// kiểu lỗi người dùng không thấy.
+/// Mỗi thay đổi ghi NGAY (một dòng một lần gửi), không gom "Lưu".
 class NkLotPage extends ConsumerStatefulWidget {
   const NkLotPage({super.key, required this.lotId});
 
@@ -39,28 +39,29 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
   /// Giá trị provider lúc ghi: provider đổi khác giá trị này là đã tải lại.
   NkLot? _localFor;
   bool _busy = false;
+  bool _allSteps = false;
+
+  void _keep(NkLot next) => setState(() {
+    _localFor = ref.read(nkLotProvider(widget.lotId)).valueOrNull;
+    _local = next;
+  });
 
   Future<void> _write(Future<NkLot> Function(NkActions a) run) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
       final next = await run(ref.read(nkActionsProvider));
-      if (!mounted) return;
-      setState(() {
-        _localFor = ref.read(nkLotProvider(widget.lotId)).valueOrNull;
-        _local = next;
-      });
+      if (mounted) _keep(next);
     } on Object catch (e) {
-      if (mounted) showOmniToast(context, _message(e));
+      if (mounted) showOmniToast(context, nkErrorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  static String _message(Object e) =>
-      e is AppException && e.message.trim().isNotEmpty
-      ? e.message
-      : 'Không lưu được. Thử lại sau.';
+  void _openKhoLot(NkLot lot) => GoRouter.of(
+    context,
+  ).pushNamed(InventoryRoutes.khoLot, pathParameters: {'lotId': lot.id});
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +82,20 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
         ),
       );
     }
+    final perms = ref.watch(nkPermsProvider);
+    // Nhận hàng cần `kho.write` (POST /kho/lots/{id}/receive).
+    final dock = lot.toReceive && perms.createLot
+        ? OmniBottomDock(
+            key: const ValueKey('nk-lot-dock'),
+            action: OmniTintedButtons(
+              child: FilledButton(
+                key: const ValueKey('nk-lot-receive'),
+                onPressed: () => _openKhoLot(lot),
+                child: const Text('Mở lô để nhận hàng'),
+              ),
+            ),
+          )
+        : null;
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Lô ${lot.code}',
@@ -89,17 +104,50 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           if (lot.units > 0) '${NkFormat.number(lot.units)} cây',
         ].join(' · '),
       ),
-      body: _Body(lot: lot, busy: _busy, write: _write),
+      body: OmniDockLayer(
+        dock: dock,
+        body: RefreshIndicator.adaptive(
+          onRefresh: () => ref.refresh(nkLotProvider(widget.lotId).future),
+          child: _Body(
+            lot: lot,
+            busy: _busy,
+            write: _write,
+            keep: _keep,
+            allSteps: _allSteps,
+            onAllSteps: () => setState(() => _allSteps = !_allSteps),
+            bottom: dock == null
+                ? OmniFabLayer.listBottom(context, hasFab: false)
+                : OmniDockLayer.listBottom(context),
+            openKhoLot: () => _openKhoLot(lot),
+          ),
+        ),
+      ),
     );
   }
 }
 
+typedef _Write = Future<void> Function(Future<NkLot> Function(NkActions a) run);
+
 class _Body extends ConsumerWidget {
-  const _Body({required this.lot, required this.busy, required this.write});
+  const _Body({
+    required this.lot,
+    required this.busy,
+    required this.write,
+    required this.keep,
+    required this.allSteps,
+    required this.onAllSteps,
+    required this.bottom,
+    required this.openKhoLot,
+  });
 
   final NkLot lot;
   final bool busy;
-  final Future<void> Function(Future<NkLot> Function(NkActions a) run) write;
+  final _Write write;
+  final ValueChanged<NkLot> keep;
+  final bool allSteps;
+  final VoidCallback onAllSteps;
+  final double bottom;
+  final VoidCallback openKhoLot;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -110,20 +158,39 @@ class _Body extends ConsumerWidget {
     final w = perms.write && !busy;
     final l = lot;
     final received = l.stage == NkStage.received;
-    final fwdName = l.forwarderId == null
+    final fwd = l.forwarderId == null
         ? null
-        : fwds.where((f) => f.id == l.forwarderId).firstOrNull?.name;
+        : fwds.where((f) => f.id == l.forwarderId).firstOrNull;
+    final fwdName = fwd?.name ?? l.forwarderName;
     final edit = _Edit(context, ref, lot, write);
+    String day(String? v) => v == null ? '—' : NkFormat.dayMonth(v);
+    String join(List<String?> parts) => parts.every((p) => p == null)
+        ? ''
+        : parts.map((p) => p ?? '—').join(' · ');
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(
-        16,
-        4,
-        16,
-        OmniFabLayer.listBottom(context, hasFab: false),
-      ),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(16, 4, 16, bottom),
       children: [
-        _hero(context, l),
+        _hero(l),
+        if (l.reclose case final r?) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniBanner(
+            key: const ValueKey('nk-lot-reclose'),
+            tone: OmniBannerTone.warning,
+            title: 'Lô cần chốt lại giá vốn',
+            message: [
+              r.reasonLabel,
+              if (r.at != null) 'mở chốt ${NkFormat.date(r.at!)}',
+              if (r.closedRate case final rate?)
+                'Tỉ lệ đã chốt trước: ${NkFormat.rate(rate)}',
+            ].join(' · '),
+          ),
+        ],
+        if (l.proc.items.isNotEmpty) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          ..._proc(steps, w),
+        ],
         const SizedBox(height: OmniGroupSection.gap),
         OmniGroupSection(
           title: 'Hành trình',
@@ -135,25 +202,58 @@ class _Body extends ConsumerWidget {
               onTap: w && !received ? edit.stage : null,
               chevron: w && !received,
             ),
-            edit.dateRow('etd', 'ETD', 'Ngày xuất cảng (ETD)', l.etd, w),
-            edit.dateRow('eta', 'ETA', 'Dự kiến về (ETA)', l.eta, w),
-            edit.dateRow('ata', 'ATA', 'Về cảng thực tế (ATA)', l.ata, w),
-            edit.textRow('vessel', 'Tàu, chuyến', l.vessel, w, max: 120),
-            edit.textRow('bl', 'Vận đơn (B/L)', l.bl, w),
-            edit.textRow('port', 'Cảng đến', l.port, w, max: 80),
+            edit.valueRow(
+              key: 'dates',
+              title: 'ETD · ETA · ATA',
+              value: join([
+                l.etd == null ? null : day(l.etd),
+                l.eta == null ? null : day(l.eta),
+                l.ata == null ? null : day(l.ata),
+              ]),
+              w: w,
+              onTap: () => edit.parts('ETD · ETA · ATA', [
+                ('etd', 'Ngày xuất cảng (ETD)', day(l.etd)),
+                ('eta', 'Ngày dự kiến về (ETA)', day(l.eta)),
+                ('ata', 'Ngày về cảng thực tế (ATA)', day(l.ata)),
+              ], fwds),
+            ),
+            edit.valueRow(
+              key: 'vessel',
+              title: 'Tàu · B/L',
+              value: join([l.vessel, l.bl]),
+              w: w,
+              onTap: () => edit.parts('Tàu · B/L', [
+                ('vessel', 'Tên tàu, chuyến', l.vessel ?? '—'),
+                ('bl', 'Số vận đơn (B/L)', l.bl ?? '—'),
+              ], fwds),
+            ),
             edit.valueRow(
               key: 'container',
               title: 'Container · seal',
-              value: [?l.container, ?l.seal].join(' · '),
+              value: join([l.container, l.seal]),
               w: w,
-              onTap: edit.container,
+              onTap: () => edit.parts('Container · seal', [
+                ('container', 'Số container', l.container ?? '—'),
+                ('seal', 'Số seal', l.seal ?? '—'),
+              ], fwds),
             ),
             edit.valueRow(
               key: 'forwarder',
-              title: 'Đại lý hải quan',
-              value: fwdName ?? '',
+              title: 'Đại lý · cảng',
+              value: join([fwdName, l.port]),
               w: w,
-              onTap: () => edit.forwarder(fwds),
+              onTap: () => edit.parts('Đại lý · cảng', [
+                ('forwarder_id', 'Đại lý hải quan', fwdName ?? 'Chưa gán'),
+                ('port', 'Cảng đến', l.port ?? '—'),
+              ], fwds),
+            ),
+            edit.valueRow(
+              key: 'note',
+              title: 'Ghi chú',
+              value: l.note ?? '',
+              w: w,
+              onTap: () =>
+                  edit.text('note', 'Ghi chú', l.note, maxLength: 1000),
             ),
           ],
         ),
@@ -169,7 +269,7 @@ class _Body extends ConsumerWidget {
                     ? 'Chưa có khoản'
                     : [
                         '${l.costCount} khoản',
-                        if (l.costOpen > 0) 'còn ${l.costOpen}',
+                        if (l.costOpen > 0) '${l.costOpen} dự kiến',
                       ].join(' · '),
                 onTap: () => GoRouter.of(context).pushNamed(
                   ImportRoutes.pay,
@@ -192,6 +292,19 @@ class _Body extends ConsumerWidget {
                   },
                 ),
               ),
+              if (fwd != null)
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-fee'),
+                  title: 'Phí dịch vụ hải quan',
+                  chevron: false,
+                  value: switch (fwd.feeByLot[l.id]) {
+                    final f? when f.billed => [
+                      NkFormat.vnd(f.vnd),
+                      f.paid ? 'Đã trả' : 'Còn nợ',
+                    ].join(' · '),
+                    _ => 'Chờ đại lý báo phí',
+                  },
+                ),
             ],
           ),
           const SizedBox(height: OmniGroupSection.gap),
@@ -201,7 +314,7 @@ class _Body extends ConsumerWidget {
             trailingTitle: perms.money && !busy
                 ? TextButton(
                     key: const ValueKey('nk-deposit-add'),
-                    onPressed: edit.addDeposit,
+                    onPressed: () => _addDeposit(context, ref, fwdName),
                     child: const Text('Thêm'),
                   )
                 : null,
@@ -211,51 +324,34 @@ class _Body extends ConsumerWidget {
                   key: ValueKey('nk-deposit-${d.id}'),
                   deposit: d,
                   onTap: perms.money && !busy && d.held
-                      ? () => edit.returnDeposit(d)
+                      ? () => _returnDeposit(context, ref, d)
                       : null,
                 ),
               if (l.deposits.isEmpty)
-                const OmniGroupRow(title: 'Chưa có cược', chevron: false),
+                const OmniGroupRow(title: 'Lô chưa có cược.', chevron: false),
             ],
           ),
         ],
-        if (l.proc.items.isNotEmpty) ...[
-          const SizedBox(height: OmniGroupSection.gap),
-          for (final (i, step) in _stepsOf(steps, l.proc.items).indexed) ...[
-            if (i > 0) const SizedBox(height: OmniGroupSection.sheetGap),
-            OmniGroupSection(
-              key: ValueKey('nk-lot-step-${step.id}'),
-              title: [
-                if (i == 0)
-                  'Việc theo quy trình · ${l.proc.done}/${l.proc.total}',
-                '${i + 1}. ${step.name}',
-                if (step.id == l.proc.currentStep) 'đang ở bước này',
-              ].join(' · '),
-              children: [
-                for (final item in l.proc.items)
-                  if (item.stepId == step.id)
-                    _ProcRow(
-                      key: ValueKey('nk-proc-${item.key}'),
-                      item: item,
-                      onTap: w && !item.auto
-                          ? () => write(
-                              (api) => api.markProc(l.id, item.key, !item.done),
-                            )
-                          : null,
-                    ),
-              ],
-            ),
-          ],
-        ],
         const SizedBox(height: OmniGroupSection.gap),
         OmniGroupSection(
-          title: 'Khác',
+          title: 'Lô Kho',
           children: [
             OmniGroupRow(
               key: const ValueKey('nk-lot-open-kho'),
-              title: 'Cây, chứng từ, chốt giá vốn',
-              value: 'Mở lô',
-              onTap: () => _openKhoLot(context),
+              title: 'Cây trong lô',
+              value: [
+                NkFormat.number(l.units),
+                if (l.preCount > 0) 'đặt trước ${l.preCount}',
+              ].join(' · '),
+              onTap: openKhoLot,
+            ),
+            OmniGroupRow(
+              key: const ValueKey('nk-lot-history'),
+              title: 'Lịch sử',
+              onTap: () => GoRouter.of(context).pushNamed(
+                ImportRoutes.history,
+                pathParameters: {'lotId': lot.id},
+              ),
             ),
           ],
         ),
@@ -263,18 +359,45 @@ class _Body extends ConsumerWidget {
     );
   }
 
+  Future<void> _addDeposit(
+    BuildContext context,
+    WidgetRef ref,
+    String? holder,
+  ) async {
+    final next = await showNkDepositAddSheet(
+      context,
+      lot: lot,
+      today: ref.read(nkTodayProvider),
+      holder: holder,
+    );
+    if (next != null) keep(next);
+  }
+
+  Future<void> _returnDeposit(
+    BuildContext context,
+    WidgetRef ref,
+    NkDeposit d,
+  ) async {
+    final next = await showNkDepositReturnSheet(
+      context,
+      lot: lot,
+      deposit: d,
+      today: ref.read(nkTodayProvider),
+    );
+    if (next != null) keep(next);
+  }
+
   /// Còn trả NCC là số chính (artifact); thiếu `kho.cost` thì chặng + việc.
-  Widget _hero(BuildContext context, NkLot l) {
+  Widget _hero(NkLot l) {
     final date = l.stage == NkStage.received ? l.receivedAt : l.eta;
     final where = [
       l.stage.short,
-      if (date != null)
-        '${l.stage == NkStage.received ? 'về kho' : 'về'} ${NkFormat.dayMonth(date)}',
+      if (date != null) NkFormat.dayMonth(date),
     ].join(' · ');
     final procStat = OmniTotalStat(
       key: const ValueKey('nk-lot-proc'),
       value: '${l.proc.done}/${l.proc.total}',
-      label: 'Việc xong',
+      label: 'Việc đã xong',
     );
     if (!l.hasMoney) {
       return OmniTotalCard(
@@ -290,20 +413,87 @@ class _Body extends ConsumerWidget {
       key: const ValueKey('nk-lot-hero'),
       label: due < 0 ? 'Trả trước NCC' : 'Còn trả NCC',
       trailingLabel: where,
-      amount: due == 0 ? 'Đã trả đủ' : '${NkFormat.number(due.abs())} ¥',
+      amount: due == 0 ? 'Đã trả đủ' : NkFormat.yen(due.abs()),
       stats: [
         if (l.goodsYen case final g?)
-          OmniTotalStat(value: '${NkFormat.number(g)} ¥', label: 'Tiền hàng'),
+          OmniTotalStat(value: NkFormat.yen(g), label: 'Tiền hàng'),
         if (l.rate case final r?)
-          OmniTotalStat(value: NkFormat.rate(r), label: 'Tỉ lệ tạm'),
+          OmniTotalStat(value: NkFormat.rate(r), label: 'Tỉ lệ tạm tính'),
         procStat,
       ],
     );
   }
 
-  void _openKhoLot(BuildContext context) => GoRouter.of(
-    context,
-  ).pushNamed(InventoryRoutes.khoLot, pathParameters: {'lotId': lot.id});
+  /// Quy trình gọn (artifact): bước hiện tại + việc còn sót của bước trước
+  /// (đỏ "Sót · bước k"); "Cả N bước" mở đủ các bước như trước.
+  List<Widget> _proc(List<NkStep> settings, bool w) {
+    final l = lot;
+    final steps = _stepsOf(settings, l.proc.items);
+    final at = steps.indexWhere((s) => s.id == l.proc.currentStep);
+    int stepNo(String stepId) => steps.indexWhere((s) => s.id == stepId) + 1;
+    Widget row(NkProcItem item) => _ProcRow(
+      key: ValueKey('nk-proc-${item.key}'),
+      item: item,
+      missingStep: l.proc.missing.contains(item.key)
+          ? stepNo(item.stepId)
+          : null,
+      onTap: w && !item.auto
+          ? () => write((api) => api.markProc(l.id, item.key, !item.done))
+          : null,
+    );
+    final toggle = TextButton(
+      key: const ValueKey('nk-lot-proc-all'),
+      onPressed: onAllSteps,
+      child: Text(allSteps ? 'Thu gọn' : 'Cả ${steps.length} bước'),
+    );
+    if (!allSteps) {
+      final current = at >= 0 ? steps[at] : null;
+      final missing = [
+        for (final i in l.proc.items)
+          if (l.proc.missing.contains(i.key)) i,
+      ];
+      final now = [
+        for (final i in l.proc.items)
+          if (current != null && i.stepId == current.id) i,
+      ];
+      return [
+        OmniGroupSection(
+          key: const ValueKey('nk-lot-proc-now'),
+          title: current == null
+              ? 'Việc theo quy trình · ${l.proc.done}/${l.proc.total}'
+              : 'Bước ${at + 1} · ${current.name}',
+          trailingTitle: toggle,
+          children: [
+            for (final i in missing) row(i),
+            for (final i in now)
+              if (!missing.contains(i)) row(i),
+            if (missing.isEmpty && now.isEmpty)
+              const OmniGroupRow(
+                title: 'Không còn việc ở bước này',
+                chevron: false,
+              ),
+          ],
+        ),
+      ];
+    }
+    return [
+      for (final (i, step) in steps.indexed) ...[
+        if (i > 0) const SizedBox(height: OmniGroupSection.sheetGap),
+        OmniGroupSection(
+          key: ValueKey('nk-lot-step-${step.id}'),
+          title: [
+            '${i + 1}. ${step.name}',
+            if (step.id == l.proc.currentStep) 'đang ở bước này',
+          ].join(' · '),
+          trailingTitle: i == 0 ? toggle : null,
+          children: [
+            for (final item in l.proc.items)
+              if (item.stepId == step.id) row(item),
+          ],
+        ),
+      ],
+    ];
+  }
 
   /// Bước có việc trên lô, theo thứ tự quy trình; bước không còn trong cài đặt
   /// (đã đổi tên) vẫn hiện bằng mã bước.
@@ -320,14 +510,15 @@ class _Body extends ConsumerWidget {
   }
 }
 
-/// Sửa từng dòng của chi tiết lô — mỗi lần chọn là một lần ghi.
+/// Sửa từng dòng của chi tiết lô — mỗi lần chọn là một lần ghi
+/// (`PUT /nk/lots/{id}/ship`, tên khoá đúng `NkShipRequest`).
 class _Edit {
   _Edit(this.context, this.ref, this.lot, this.write);
 
   final BuildContext context;
   final WidgetRef ref;
   final NkLot lot;
-  final Future<void> Function(Future<NkLot> Function(NkActions a) run) write;
+  final _Write write;
 
   Future<void> _ship(Map<String, Object?> changes) =>
       write((api) => api.updateShip(lot.id, changes));
@@ -357,6 +548,55 @@ class _Edit {
     );
     if (picked != null && picked != lot.stage) {
       await _ship({'stage': picked.key});
+    }
+  }
+
+  /// Dòng ghép nhiều ô (ETD · ETA · ATA…): chọn ô rồi sửa ô đó.
+  Future<void> parts(
+    String title,
+    List<(String, String, String)> fields,
+    List<NkForwarder> fwds,
+  ) async {
+    final key = await showOmniSheet<String>(
+      context: context,
+      builder: (sheet) => OmniSheetBody(
+        header: OmniSheetHeader(title: title),
+        children: [
+          OmniGroupSection(
+            children: [
+              for (final (k, label, value) in fields)
+                OmniGroupRow(
+                  key: ValueKey('nk-lot-pick-$k'),
+                  title: label,
+                  value: value,
+                  onTap: () => Navigator.of(sheet).pop(k),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (key == null || !context.mounted) return;
+    final label = fields.firstWhere((f) => f.$1 == key).$2;
+    switch (key) {
+      case 'etd':
+        await date('etd', label, lot.etd);
+      case 'eta':
+        await date('eta', label, lot.eta);
+      case 'ata':
+        await date('ata', label, lot.ata);
+      case 'vessel':
+        await text('vessel', label, lot.vessel, maxLength: 120);
+      case 'bl':
+        await text('bl', label, lot.bl);
+      case 'container':
+        await text('container', label, lot.container, maxLength: 40);
+      case 'seal':
+        await text('seal', label, lot.seal, maxLength: 40);
+      case 'port':
+        await text('port', label, lot.port, maxLength: 80);
+      case 'forwarder_id':
+        await forwarder(fwds);
     }
   }
 
@@ -395,40 +635,6 @@ class _Edit {
     if (next != original) await _ship({key: next});
   }
 
-  Future<void> container() async {
-    final key = await showOmniSheet<String>(
-      context: context,
-      builder: (sheet) => OmniSheetBody(
-        header: const OmniSheetHeader(title: 'Container · seal'),
-        children: [
-          OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-pick-container'),
-                title: 'Container',
-                value: lot.container ?? 'Thêm',
-                onTap: () => Navigator.of(sheet).pop('container'),
-              ),
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-pick-seal'),
-                title: 'Seal',
-                value: lot.seal ?? 'Thêm',
-                onTap: () => Navigator.of(sheet).pop('seal'),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-    if (key == null || !context.mounted) return;
-    await text(
-      key,
-      key == 'seal' ? 'Seal' : 'Container',
-      key == 'seal' ? lot.seal : lot.container,
-      maxLength: 40,
-    );
-  }
-
   Future<void> forwarder(List<NkForwarder> all) async {
     const none = '';
     final current = lot.forwarderId;
@@ -450,7 +656,7 @@ class _Edit {
                   ),
               OmniGroupRow(
                 key: const ValueKey('nk-lot-fwd-none'),
-                title: 'Chưa chọn',
+                title: 'Chưa gán',
                 selected: current == null,
                 chevron: false,
                 onTap: () => Navigator.of(sheet).pop(none),
@@ -479,102 +685,15 @@ class _Edit {
       key: ValueKey('nk-lot-$key'),
       title: title,
       value: empty ? (w ? null : 'Chưa có') : value,
-      trailing: empty && w
-          ? Text(
-              'Thêm',
-              style: OmniType.body.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            )
-          : null,
+      trailing: empty && w ? const NkAddText() : null,
       onTap: w ? onTap : null,
       chevron: w && !empty,
     );
   }
-
-  Widget dateRow(
-    String key,
-    String title,
-    String label,
-    String? original,
-    bool w,
-  ) => valueRow(
-    key: key,
-    title: title,
-    value: original == null ? '' : NkFormat.date(original),
-    w: w,
-    onTap: () => date(key, label, original),
-  );
-
-  Widget textRow(
-    String key,
-    String title,
-    String? original,
-    bool w, {
-    int max = 60,
-  }) => valueRow(
-    key: key,
-    title: title,
-    value: original ?? '',
-    w: w,
-    onTap: () => text(key, title, original, maxLength: max),
-  );
-
-  Future<void> addDeposit() async {
-    final fwds =
-        ref.read(nkForwardersProvider).valueOrNull ?? const <NkForwarder>[];
-    final holder = lot.forwarderId == null
-        ? null
-        : fwds.where((f) => f.id == lot.forwarderId).firstOrNull?.name;
-    final input = await showOmniSheet<_DepositInput>(
-      context: context,
-      builder: (_) => _DepositSheet(
-        lotCode: lot.code,
-        today: ref.read(nkTodayProvider),
-        holder: holder,
-      ),
-    );
-    if (input == null) return;
-    await write(
-      (api) => api.addDeposit(
-        lot.id,
-        amount: input.amount,
-        date: input.date,
-        holder: input.holder,
-        accountId: input.accountId,
-        note: input.note,
-      ),
-    );
-  }
-
-  Future<void> returnDeposit(NkDeposit d) async {
-    final input = await showOmniSheet<_ReturnInput>(
-      context: context,
-      builder: (_) =>
-          _ReturnSheet(deposit: d, today: ref.read(nkTodayProvider)),
-    );
-    if (input == null) return;
-    if (input.delete) {
-      await write((api) => api.deleteDeposit(lot.id, d.id));
-      return;
-    }
-    await write(
-      (api) => api.returnDeposit(
-        lot.id,
-        d.id,
-        returned: input.returned,
-        date: input.date,
-        accountId: input.accountId,
-        reason: input.reason,
-      ),
-    );
-  }
 }
 
-String _vnd(num n) => '${NkFormat.number(n)}đ';
-
-/// Một cược: đơn vị giữ · ngày; số tiền; container / ghi chú; nhãn trạng thái.
+/// Một cược: bên giữ · ngày; số tiền; ghi chú / hoàn, trừ; nhãn Chờ hoàn /
+/// Đã hoàn (web `dep.status`).
 class _DepositRow extends StatelessWidget {
   const _DepositRow({super.key, required this.deposit, required this.onTap});
 
@@ -588,9 +707,10 @@ class _DepositRow extends StatelessWidget {
     final sub = d.held
         ? d.note
         : [
-            'Hoàn ${_vnd(d.returned ?? 0)}',
-            if (d.deducted > 0) 'trừ ${_vnd(d.deducted)}',
+            'Hoàn ${NkFormat.vnd(d.returned ?? 0)}',
+            if (d.deducted > 0) 'trừ ${NkFormat.vnd(d.deducted)}',
           ].join(' · ');
+    final status = d.held ? 'Chờ hoàn' : 'Đã hoàn';
     return OmniGroupRow(
       title: title,
       subtitle: sub,
@@ -598,16 +718,16 @@ class _DepositRow extends StatelessWidget {
       onTap: onTap,
       semanticsLabel: [
         'Cược $title',
-        _vnd(d.amount),
+        NkFormat.vnd(d.amount),
         ?sub,
-        d.held ? 'chưa hoàn' : 'đã hoàn',
+        status,
       ].join(', '),
       trailing: Column(
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _vnd(d.amount),
+            NkFormat.vnd(d.amount),
             style: OmniType.bodyStrong.copyWith(
               color: Theme.of(context).colorScheme.onSurface,
               fontFeatures: OmniType.tabular,
@@ -615,7 +735,7 @@ class _DepositRow extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           OmniStatusLabel(
-            label: d.held ? 'Chưa hoàn' : 'Đã hoàn',
+            label: status,
             tone: d.held ? OmniTone.warning : OmniTone.success,
           ),
         ],
@@ -624,322 +744,19 @@ class _DepositRow extends StatelessWidget {
   }
 }
 
-class _DepositInput {
-  const _DepositInput({
-    required this.amount,
-    required this.date,
-    this.holder,
-    this.accountId,
-    this.note,
-  });
-
-  final int amount;
-  final String date;
-  final String? holder;
-  final String? accountId;
-  final String? note;
-}
-
-/// Ghi cược vỏ: số tiền (bàn phím số), đơn vị giữ (mặc định đại lý của lô),
-/// ngày, tài khoản chi, ghi chú. Nút nêu việc + số tiền.
-class _DepositSheet extends ConsumerStatefulWidget {
-  const _DepositSheet({
-    required this.lotCode,
-    required this.today,
-    required this.holder,
-  });
-
-  final String lotCode;
-  final String today;
-  final String? holder;
-
-  @override
-  ConsumerState<_DepositSheet> createState() => _DepositSheetState();
-}
-
-class _DepositSheetState extends ConsumerState<_DepositSheet> {
-  int _amount = 0;
-  late String _date = widget.today;
-  late String? _holder = widget.holder;
-  MoneyAccount? _account;
-  String? _note;
-
-  Future<void> _pickAmount() async {
-    final v = await showMoneyKeypad(
-      context: context,
-      title: 'Số tiền cược',
-      initial: _amount,
-    );
-    if (v != null && mounted) setState(() => _amount = v);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return OmniSheetBody(
-      header: OmniSheetHeader(
-        title: 'Cược vỏ container',
-        subtitle: 'Lô ${widget.lotCode}',
-      ),
-      footer: FilledButton(
-        key: const ValueKey('nk-deposit-save'),
-        onPressed: _amount > 0
-            ? () => Navigator.of(context).pop(
-                _DepositInput(
-                  amount: _amount,
-                  date: _date,
-                  holder: _holder,
-                  accountId: _account?.id,
-                  note: _note,
-                ),
-              )
-            : null,
-        child: Text(_amount > 0 ? 'Ghi cược · ${_vnd(_amount)}' : 'Ghi cược'),
-      ),
-      children: [
-        OmniGroupSection(
-          children: [
-            OmniGroupRow(
-              key: const ValueKey('nk-deposit-amount'),
-              title: 'Số tiền',
-              value: _amount > 0 ? _vnd(_amount) : null,
-              trailing: _amount > 0 ? null : const NkAddText(),
-              onTap: _pickAmount,
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-deposit-holder'),
-              title: 'Bên giữ cược',
-              value: _holder,
-              trailing: _holder == null ? const NkAddText() : null,
-              onTap: () async {
-                final v = await showOmniPrompt(
-                  context: context,
-                  title: 'Bên giữ cược',
-                  confirmLabel: 'Xong',
-                  initialValue: _holder ?? '',
-                  maxLength: 120,
-                  optional: true,
-                );
-                if (v != null && mounted) {
-                  setState(() => _holder = v.trim().isEmpty ? null : v.trim());
-                }
-              },
-            ),
-            NkDateRow(
-              keyName: 'nk-deposit-date',
-              title: 'Ngày cược',
-              value: _date,
-              today: widget.today,
-              onPicked: (v) => setState(() => _date = v),
-            ),
-            NkAccountRow(
-              keyName: 'nk-deposit-account',
-              title: 'Chi từ tài khoản',
-              account: _account,
-              onPicked: (a) => setState(() => _account = a),
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-deposit-note'),
-              title: 'Ghi chú',
-              value: _note,
-              trailing: _note == null ? const NkAddText() : null,
-              onTap: () async {
-                final v = await showOmniPrompt(
-                  context: context,
-                  title: 'Ghi chú',
-                  confirmLabel: 'Xong',
-                  initialValue: _note ?? '',
-                  maxLength: 500,
-                  optional: true,
-                );
-                if (v != null && mounted) {
-                  setState(() => _note = v.trim().isEmpty ? null : v.trim());
-                }
-              },
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _ReturnInput {
-  const _ReturnInput({
-    this.returned = 0,
-    this.date = '',
-    this.accountId,
-    this.reason,
-    this.delete = false,
-  });
-
-  final int returned;
-  final String date;
-  final String? accountId;
-  final String? reason;
-  final bool delete;
-}
-
-/// Hoàn cược (artifact): số hoàn là số chính, phần trừ thành khoản chi của
-/// lô; nút nêu việc + số tiền. "Xoá cược" (ghi nhầm) hỏi lại trước.
-class _ReturnSheet extends ConsumerStatefulWidget {
-  const _ReturnSheet({required this.deposit, required this.today});
-
-  final NkDeposit deposit;
-  final String today;
-
-  @override
-  ConsumerState<_ReturnSheet> createState() => _ReturnSheetState();
-}
-
-class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
-  late int _returned = widget.deposit.amount;
-  late String _date = widget.today;
-  MoneyAccount? _account;
-  String? _reason;
-
-  int get _deducted => widget.deposit.amount - _returned;
-
-  Future<void> _pickAmount() async {
-    final v = await showMoneyKeypad(
-      context: context,
-      title: 'Số tiền hoàn',
-      subtitle: 'Cược ${_vnd(widget.deposit.amount)}',
-      initial: _returned,
-    );
-    if (v == null || !mounted) return;
-    if (v > widget.deposit.amount) {
-      showOmniToast(context, 'Số hoàn không quá số cược.');
-      return;
-    }
-    setState(() => _returned = v);
-  }
-
-  Future<void> _delete() async {
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Xoá cược ${_vnd(widget.deposit.amount)}?',
-      message: 'Dùng khi ghi nhầm. Cược đã hoàn thì không xoá được.',
-      confirmLabel: 'Xoá cược',
-      destructive: true,
-    );
-    if (ok && mounted) {
-      Navigator.of(context).pop(const _ReturnInput(delete: true));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final d = widget.deposit;
-    return OmniSheetBody(
-      header: OmniSheetHeader(
-        title: 'Hoàn cược',
-        subtitle: [?d.holder, 'cược ${_vnd(d.amount)}'].join(' · '),
-      ),
-      footer: FilledButton(
-        key: const ValueKey('nk-return-save'),
-        onPressed: () => Navigator.of(context).pop(
-          _ReturnInput(
-            returned: _returned,
-            date: _date,
-            accountId: _account?.id,
-            reason: _deducted > 0 ? _reason : null,
-          ),
-        ),
-        child: Text('Ghi hoàn · ${_vnd(_returned)}'),
-      ),
-      children: [
-        Semantics(
-          button: true,
-          label: 'Số tiền hoàn ${_vnd(_returned)}',
-          excludeSemantics: true,
-          child: InkWell(
-            key: const ValueKey('nk-return-amount'),
-            onTap: _pickAmount,
-            borderRadius: BorderRadius.circular(OmniRadius.xl),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: OmniSpacing.lg),
-              child: Column(
-                children: [
-                  Text(
-                    _vnd(_returned),
-                    style: OmniType.moneyHero.copyWith(color: scheme.onSurface),
-                  ),
-                  if (_deducted > 0)
-                    Text(
-                      'trừ ${_vnd(_deducted)} thành khoản chi của lô',
-                      key: const ValueKey('nk-return-deducted'),
-                      style: OmniType.caption.copyWith(
-                        color: scheme.onSurfaceVariant,
-                        fontFeatures: OmniType.tabular,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        OmniGroupSection(
-          children: [
-            NkDateRow(
-              keyName: 'nk-return-date',
-              title: 'Ngày hoàn',
-              value: _date,
-              today: widget.today,
-              onPicked: (v) => setState(() => _date = v),
-            ),
-            NkAccountRow(
-              keyName: 'nk-return-account',
-              title: 'Vào tài khoản',
-              account: _account,
-              onPicked: (a) => setState(() => _account = a),
-            ),
-            if (_deducted > 0)
-              OmniGroupRow(
-                key: const ValueKey('nk-return-reason'),
-                title: 'Lý do trừ',
-                value: _reason,
-                trailing: _reason == null ? const NkAddText() : null,
-                onTap: () async {
-                  final v = await showOmniPrompt(
-                    context: context,
-                    title: 'Lý do trừ',
-                    confirmLabel: 'Xong',
-                    initialValue: _reason ?? '',
-                    maxLength: 500,
-                    optional: true,
-                  );
-                  if (v != null && mounted) {
-                    setState(
-                      () => _reason = v.trim().isEmpty ? null : v.trim(),
-                    );
-                  }
-                },
-              ),
-          ],
-        ),
-        const SizedBox(height: OmniSpacing.sm),
-        Center(
-          child: TextButton(
-            key: const ValueKey('nk-deposit-delete'),
-            onPressed: _delete,
-            style: TextButton.styleFrom(
-              foregroundColor: OmniColors.dangerTextOf(context),
-            ),
-            child: const Text('Xoá cược'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Một việc quy trình: ô đánh dấu + tên + dòng nhỏ (tự động / ngày đánh dấu).
+/// Một việc quy trình: ô đánh dấu + tên + dòng nhỏ (tự động / ngày đánh dấu);
+/// việc sót của bước trước: "Sót · bước k" đỏ bên phải.
 class _ProcRow extends StatelessWidget {
-  const _ProcRow({super.key, required this.item, required this.onTap});
+  const _ProcRow({
+    super.key,
+    required this.item,
+    required this.onTap,
+    this.missingStep,
+  });
 
   final NkProcItem item;
   final VoidCallback? onTap;
+  final int? missingStep;
 
   @override
   Widget build(BuildContext context) {
@@ -964,7 +781,9 @@ class _ProcRow extends StatelessWidget {
       mark = scheme.onPrimary;
     } else {
       fill = Colors.transparent;
-      border = OmniColors.controlBorderOf(context);
+      border = missingStep != null
+          ? OmniColors.dangerTextOf(context)
+          : OmniColors.controlBorderOf(context);
       mark = Colors.transparent;
     }
     return OmniGroupRow(
@@ -976,7 +795,17 @@ class _ProcRow extends StatelessWidget {
         item.doc,
         done ? 'đã xong' : 'chưa xong',
         if (item.auto) 'tự động từ dữ liệu lô',
+        if (missingStep case final n?) 'sót ở bước $n',
       ].join(', '),
+      trailing: missingStep == null
+          ? null
+          : Text(
+              'Sót · bước $missingStep',
+              style: OmniType.caption.copyWith(
+                color: OmniColors.dangerTextOf(context),
+                fontWeight: FontWeight.w600,
+              ),
+            ),
       leading: Container(
         width: 22,
         height: 22,

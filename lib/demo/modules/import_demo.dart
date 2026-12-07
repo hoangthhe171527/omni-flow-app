@@ -126,10 +126,21 @@ Map<String, dynamic> _lot(
   List<Map<String, dynamic>> deposits = const [],
   List<Map<String, dynamic>> costs = const [],
   String? customs,
+  String? note,
+  List<Map<String, String>> log = const [],
+  String? orderedAt,
+  Map<String, Object?>? reclose,
+  int? invoiceYen,
+  String? inco,
+  int pre = 0,
 }) => {
   'id': id,
   'code': code,
   'supplier_name': supplier,
+  'ordered_at': ?orderedAt,
+  'reclose': ?reclose,
+  'invoice_yen': ?invoiceYen,
+  'inco': ?inco,
   'status': stage == 'received'
       ? 'received'
       : (stage == 'ordered' ? 'ordered' : 'in_transit'),
@@ -146,11 +157,18 @@ Map<String, dynamic> _lot(
     'bl': bl,
     'port': port,
     'forwarder_id': forwarder,
+    'forwarder_name': switch (forwarder) {
+      'fw-saomai' => 'Sao Mai',
+      'fw-vinatrans' => 'Vinatrans',
+      _ => null,
+    },
+    'note': ?note,
+    'log': [...log],
   },
   'proc_done': [
     for (final k in manual) {'key': k, 'at': '2026-11-26'},
   ],
-  'totals': {'units': units, ...money},
+  'totals': {'units': units, 'pre': pre, ...money},
   'deposits': [...deposits],
   'costs': [
     for (final c in costs) {...c},
@@ -171,6 +189,17 @@ final _lots = <Map<String, dynamic>>[
     bl: 'KMLC 7781',
     port: 'Cát Lái',
     forwarder: 'fw-saomai',
+    note: 'Cont 40HC, hẹn kéo về kho sáng thứ Hai.',
+    orderedAt: '2026-10-20',
+    inco: 'FOB',
+    invoiceYen: 2000000,
+    pre: 3,
+    log: const [
+      {'stage': 'ordered', 'at': '2026-10-20'},
+      {'stage': 'departed', 'at': '2026-11-14'},
+      {'stage': 'on_board', 'at': '2026-11-15'},
+      {'stage': 'at_port', 'at': '2026-11-28'},
+    ],
     manual: ['s1|Sale Contract', 's2|Commercial Invoice'],
     money: {'goods_yen': 2860000, 'paid_yen': 2000000, 'due_yen': 860000},
     costs: [
@@ -234,10 +263,10 @@ final _lots = <Map<String, dynamic>>[
     costs: [
       _cost(
         'c64-1',
-        'Đặt cọc 30%',
+        'Tiền hàng thanh toán ngoài · lần 1',
         jpy: 1440000,
         vnd: 233856000,
-        paid: '2026-11-12',
+        paid: '2026-10-30',
         cat: 'goods',
       ),
       _cost(
@@ -307,6 +336,7 @@ final _lots = <Map<String, dynamic>>[
     eta: '2026-11-25',
     receivedAt: '2026-11-28',
     forwarder: 'fw-vinatrans',
+    reclose: const {'reason': 'deposit', 'at': '2026-12-02'},
   ),
   _lot(
     'nk-58',
@@ -334,6 +364,7 @@ Map<String, dynamic> _cost(
   String? src,
   String? dep,
   String? bill,
+  bool split = false,
 }) => {
   'cid': cid,
   'name': name,
@@ -349,11 +380,30 @@ Map<String, dynamic> _cost(
   'src': ?src,
   'dep_id': ?dep,
   'bill_id': ?bill,
+  if (split) 'split': {'id': 'sp-1', 'name': cid, 'amount': 0, 'by': 'yen'},
 };
 
-/// Ghi một khoản như API: Đã trả phải có ngày, không sau hôm nay (demo
-/// 05/12/2026). Trả câu lỗi hoặc null.
-String? _applyCost(Map<String, dynamic> c, Map<String, dynamic> body) {
+/// Tháng đã khoá sổ của demo (`/kho/meta` `locked_through`).
+const _lockedThrough = '2026-10';
+
+/// 422 có lỗi theo ô như API (`errors.<field>`).
+DemoResponse _fieldError(String field, String message) => DemoResponse(422, {
+  'success': false,
+  'message': message,
+  'errors': {
+    field: [message],
+  },
+});
+
+/// Ghi một khoản như API (`KhoLots::cost`, rút gọn): Đã trả phải có ngày,
+/// không sau hôm nay (demo 05/12/2026), khoản ¥ đã trả cần số ₫, tháng khoá
+/// sổ chỉ xem. Trả lỗi 422 hoặc null.
+DemoResponse? _applyCost(Map<String, dynamic> c, Map<String, dynamic> body) {
+  final prevDate = c['status'] == 'paid' ? c['date'] as String? : null;
+  if (prevDate != null &&
+      prevDate.substring(0, 7).compareTo(_lockedThrough) <= 0) {
+    return _fieldError('date', 'Sổ đã khóa đến hết tháng 10/2026.');
+  }
   for (final k in const [
     'name',
     'jpy',
@@ -361,19 +411,65 @@ String? _applyCost(Map<String, dynamic> c, Map<String, dynamic> body) {
     'status',
     'date',
     'due_date',
+    'remind_days',
     'account_id',
+    'cat',
+    'vi',
+    'alloc',
+    'refund',
     'files',
   ]) {
     if (body.containsKey(k)) c[k] = body[k];
   }
   if (c['status'] == 'paid') {
     final d = c['date'];
-    if (d is! String || d.isEmpty) return 'Khoản Đã trả cần ngày trả.';
-    if (d.compareTo('2026-12-05') > 0) return 'Ngày trả chưa tới.';
+    if (d is! String || d.isEmpty) {
+      return _fieldError('date', 'Khoản Đã trả cần ngày trả.');
+    }
+    if (d.compareTo('2026-12-05') > 0) {
+      return _fieldError('date', 'Ngày trả chưa tới.');
+    }
+    if (c['refund'] != true &&
+        (c['jpy'] as num? ?? 0) > 0 &&
+        (c['vnd'] as num? ?? 0) <= 0) {
+      return _fieldError('vnd', 'Khoản tiền Yên đã trả cần ghi số tiền đồng.');
+    }
   }
-  if ((c['name'] as String? ?? '').trim().isEmpty) return 'Nhập tên khoản.';
+  if ((c['name'] as String? ?? '').trim().isEmpty) {
+    return _fieldError('name', 'Nhập tên khoản.');
+  }
   return null;
 }
+
+/// Mẫu dòng Thanh toán lô (API `ImportRules::payTemplate`).
+const _payTemplate = {
+  'rows': [
+    {'name': 'Tiền hàng theo invoice', 'yen': true, 'cat': 'goods'},
+    {'name': 'Tiền hàng thanh toán ngoài · lần 1', 'yen': true, 'cat': 'goods'},
+    {'name': 'Tiền hàng thanh toán ngoài · lần 2', 'yen': true, 'cat': 'goods'},
+    {
+      'name': 'Phí thanh toán tiền hàng theo invoice',
+      'yen': false,
+      'cat': 'goods',
+    },
+    {'name': 'Thuế nhập khẩu', 'yen': false, 'cat': 'duty'},
+    {'name': 'VAT nhập khẩu', 'yen': false, 'cat': 'vat'},
+    {'name': 'Phí LCC', 'yen': false, 'cat': 'other'},
+    {'name': 'Phí dịch vụ hải quan', 'yen': false, 'cat': 'service'},
+    {'name': 'Chi phí Hải quan', 'yen': false, 'cat': 'customs_fee'},
+    {'name': 'Chi phí dỡ hàng', 'yen': false, 'cat': 'other'},
+  ],
+  'inco_rows': {
+    'FOB': [
+      {'name': 'Cước biển quốc tế', 'yen': false, 'cat': 'sea'},
+      {'name': 'Bảo hiểm hàng hóa', 'yen': false, 'cat': 'other'},
+    ],
+    'CFR': [
+      {'name': 'Bảo hiểm hàng hóa', 'yen': false, 'cat': 'other'},
+    ],
+  },
+  'insert_before': 'Thuế nhập khẩu',
+};
 
 void _retotal(Map<String, dynamic> lot) {
   final totals = lot['totals'] as Map<String, dynamic>;
@@ -436,7 +532,7 @@ void registerImportDemo(DemoRoutes r) {
     if (lot == null) return notFound();
     final c = _cost('c-${_seq++}', '');
     final err = _applyCost(c, req.json);
-    if (err != null) return unprocessable(err);
+    if (err != null) return err;
     (lot['costs'] as List).add(c);
     _retotal(lot);
     return created(_present(lot));
@@ -450,10 +546,85 @@ void registerImportDemo(DemoRoutes r) {
     if (lot == null || c == null) return notFound();
     final copy = {...c};
     final err = _applyCost(copy, req.json);
-    if (err != null) return unprocessable(err);
+    if (err != null) return err;
     c.addAll(copy);
     _retotal(lot);
     return ok(_present(lot));
+  });
+  // Thứ tự khoản + Giá trên invoice (NK-16): `costs` chỉ `cid` = giữ nguyên.
+  r.put('/kho/lots/{id}/costs', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final costs = (lot['costs'] as List).cast<Map<String, dynamic>>();
+    final order = [
+      for (final x in (req.json['costs'] as List? ?? const []))
+        if (x is Map) '${x['cid']}',
+    ];
+    lot['costs'] = [
+      for (final cid in order) ...costs.where((c) => c['cid'] == cid),
+      ...costs.where((c) => !order.contains(c['cid'])),
+    ];
+    if (req.json.containsKey('pay_rows')) {
+      lot['pay_rows'] = req.json['pay_rows'];
+    }
+    if (req.json.containsKey('invoice_yen')) {
+      lot['invoice_yen'] = req.json['invoice_yen'];
+    }
+    return ok(_present(lot));
+  });
+  r.get(
+    '/kho/meta',
+    (_) => ok({
+      'kinds': const <Object>[],
+      'warehouses': const <Object>[],
+      'can': const {'cost': true, 'write': true},
+      'locked_through': _lockedThrough,
+    }),
+  );
+  r.get('/nk/reports/fx/payments', (_) {
+    final pays = [
+      for (final l in _lots)
+        for (final c in (l['costs'] as List).cast<Map<String, dynamic>>())
+          if (c['status'] == 'paid' &&
+              (c['jpy'] as num) > 0 &&
+              (c['vnd'] as num) > 0)
+            {
+              'date': c['date'],
+              'lot_code': l['code'],
+              'jpy': c['jpy'],
+              'vnd': c['vnd'],
+              'rate':
+                  ((c['vnd'] as num) / (c['jpy'] as num) * 100).round() / 100,
+            },
+    ]..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
+    return ok({
+      'summary': {'count': pays.length, 'last': pays.firstOrNull},
+      'payments': pays,
+    });
+  });
+  r.get('/audit/logs', (req) {
+    final lot = _lots.where((l) => l['id'] == req.q('target_id')).firstOrNull;
+    if (lot == null) return ok(const <Object>[]);
+    return ok([
+      {
+        'id': 'au-${lot['id']}-1',
+        'action': 'created',
+        'target_type': 'kho_lot',
+        'target_id': lot['id'],
+        'payload': const <String, Object>{},
+        'created_at': '2026-10-20T01:28:00Z',
+      },
+      {
+        'id': 'au-${lot['id']}-2',
+        'action': 'updated',
+        'target_type': 'kho_lot',
+        'target_id': lot['id'],
+        'payload': const {
+          'fields': {'container': 1, 'seal': 1},
+        },
+        'created_at': '2026-12-01T02:05:00Z',
+      },
+    ]);
   });
   r.delete('/kho/lots/{id}/costs/{cid}', (req) {
     final lot = _find(req);
@@ -508,12 +679,39 @@ void registerImportDemo(DemoRoutes r) {
     );
     return ok(_present(lot));
   });
-  r.get('/nk/settings', (_) => ok({'vat_into_cost': true, 'process': _steps}));
+  r.get(
+    '/nk/settings',
+    (_) => ok({
+      'vat_into_cost': true,
+      'process': _steps,
+      'pay_template': _payTemplate,
+    }),
+  );
   r.get(
     '/nk/forwarders',
     (_) => ok([
-      {'id': 'fw-saomai', 'name': 'Sao Mai Logistics', 'short': 'Sao Mai'},
-      {'id': 'fw-vinatrans', 'name': 'Vinatrans', 'short': null},
+      {
+        'id': 'fw-saomai',
+        'name': 'Sao Mai Logistics',
+        'short': 'Sao Mai',
+        'stats': {
+          'fee_by_lot': {
+            'nk-63b': {'vnd': 0, 'status': null},
+            'nk-64': {'vnd': 5000000, 'status': 'paid'},
+            'nk-65': {'vnd': 0, 'status': null},
+          },
+        },
+      },
+      {
+        'id': 'fw-vinatrans',
+        'name': 'Vinatrans',
+        'short': null,
+        'stats': {
+          'fee_by_lot': {
+            'nk-63': {'vnd': 9200000, 'status': 'planned'},
+          },
+        },
+      },
     ]),
   );
   r.put('/nk/lots/{id}/ship', (req) {
@@ -535,10 +733,11 @@ void registerImportDemo(DemoRoutes r) {
       'bl',
       'port',
       'forwarder_id',
+      'note',
     ]) {
       if (body.containsKey(k)) ship[k] = body[k];
     }
-    for (final k in const ['eta', 'container']) {
+    for (final k in const ['eta', 'container', 'seal']) {
       if (body.containsKey(k)) lot[k] = body[k];
     }
     return ok(_present(lot));
