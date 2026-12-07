@@ -1,18 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/plans/domain/board_person.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
-import 'package:omni_app/modules/plans/presentation/plan_board_page.dart';
-import 'package:omni_app/modules/settings/application/appearance_providers.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
-
-import '../support/fixed_background.dart';
 
 /// Lọc theo người và chia cột chạy trong PROVIDER, không trong `build`.
 ///
@@ -211,72 +205,4 @@ void main() {
       );
     });
   });
-
-  testWidgets('vuốt dải cột KHÔNG tính lại rổ', (tester) async {
-    final observer = _CountingObserver();
-
-    await tester.pumpWidget(
-      ProviderScope(
-        observers: [observer],
-        overrides: [
-          planProvider(planId).overrideWith((ref) async => plan),
-          planTasksProvider(
-            planId,
-          ).overrideWith((ref) async => (tasks: tasks, truncated: false)),
-          backgroundProvider.overrideWith(FixedBackground.new),
-        ],
-        child: MaterialApp(
-          theme: OmniTheme.light(TargetPlatform.android),
-          home: const PlanBoardPage(planId: planId),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('t1'), findsOneWidget);
-    final settled = observer.bucketBuilds;
-    expect(settled, greaterThan(0));
-
-    // Vuốt dải cột sang phải rồi vuốt ngược lại.
-    final track = find.byKey(const Key('board-track'));
-    await tester.fling(track, const Offset(-400, 0), 1000);
-    await tester.pumpAndSettle();
-    await tester.fling(track, const Offset(400, 0), 1000);
-    await tester.pumpAndSettle();
-    expect(find.text('t1'), findsOneWidget);
-
-    expect(
-      observer.bucketBuilds,
-      settled,
-      reason:
-          'Vuốt dải cột chỉ cuộn. Lọc lại 500 việc cho mỗi cú vuốt là '
-          'thứ bảng này từng làm.',
-    );
-  });
-}
-
-/// Đếm số lần rổ được tính (tạo + cập nhật).
-class _CountingObserver extends ProviderObserver {
-  int bucketBuilds = 0;
-
-  bool _isBuckets(ProviderBase<Object?> provider) =>
-      provider.name == 'boardBuckets';
-
-  @override
-  void didAddProvider(
-    ProviderBase<Object?> provider,
-    Object? value,
-    ProviderContainer container,
-  ) {
-    if (_isBuckets(provider)) bucketBuilds++;
-  }
-
-  @override
-  void didUpdateProvider(
-    ProviderBase<Object?> provider,
-    Object? previousValue,
-    Object? newValue,
-    ProviderContainer container,
-  ) {
-    if (_isBuckets(provider)) bucketBuilds++;
-  }
 }

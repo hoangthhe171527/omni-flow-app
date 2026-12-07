@@ -10,6 +10,7 @@ library;
 // việc) — chỉ những tên này, không cả file `data/`.
 export 'data/tasks_api.dart' show TasksApi, TaskBucket, tasksApiProvider;
 export 'presentation/create_task_page.dart';
+export 'presentation/widgets/assign_task_sheet.dart' show showAssignTaskSheet;
 export 'presentation/widgets/due_chip.dart';
 export 'presentation/widgets/edit_sheets.dart' show showTextEditSheet;
 export 'presentation/widgets/labels_sheet.dart';

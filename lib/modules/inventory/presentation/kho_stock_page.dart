@@ -8,6 +8,8 @@ import '../../../core/sheet/sheet_file.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../plans/plans.dart';
+import '../../tasks/application/tasks_providers.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_inbound_providers.dart';
 import '../application/kho_moi_providers.dart';
@@ -262,6 +264,15 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           ),
         if (perms.adjust && picked.length == 1)
           _item('edit', LucideIcons.pencil, 'Sửa nhanh'),
+        // Đưa vào xưởng (artifact viec-dua-xuong, VIEC-1): mỗi cây một việc
+        // trong kế hoạch + nhóm việc đã chọn (`POST /tasks/from-units`).
+        if (ref.read(taskAccessProvider).canCreate)
+          _item(
+            'workshop',
+            LucideIcons.hammer,
+            'Đưa vào xưởng',
+            note: KhoUi.units(picked.length),
+          ),
         _item('export', LucideIcons.fileDown, 'Xuất Excel', enabled: !_busy),
       ],
       menuKey: const Key('kho-stock-actions-menu'),
@@ -290,6 +301,27 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
             mounted) {
           _exitSelect();
         }
+      case 'workshop':
+        final ok = await showSendToWorkshopSheet(
+          context,
+          units: [
+            for (final u in picked)
+              (
+                id: u.id,
+                label: [
+                  u.name,
+                  u.serial,
+                ].where((s) => s.isNotEmpty).join(' · '),
+                note: u.lotText,
+                busy: const {
+                  KhoWork.todo,
+                  KhoWork.doing,
+                  KhoWork.issue,
+                }.contains(u.work),
+              ),
+          ],
+        );
+        if (ok && mounted) _exitSelect();
       case 'export':
         await _export(picked, meta);
     }

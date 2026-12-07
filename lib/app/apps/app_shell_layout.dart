@@ -335,14 +335,24 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.chartBarBig,
     capabilities: [_nhapKhau],
   ),
-  // Công việc
+  // Công việc (artifact viec-menu, VIEC-1): nhóm Tân trang · Dịch vụ · Vật tư ·
+  // Dự án và tài liệu · Báo cáo như web (`app_rail.dart`). Mục chưa có màn app
+  // (Việc lẻ, Phiếu dịch vụ, Giao lắp, Vật tư, Tài liệu, Năng suất, Phân bổ,
+  // Cài đặt công việc) chưa khai ở đây nên tự ẩn — VIEC-2..8 bật dần.
+  // Đàn cơ: bảng việc của kế hoạch hệ thống (`GET /tasks/ap/project`).
+  'ap_refurb': AppItemSpec(
+    'plans.acoustic',
+    label: 'Đàn cơ',
+    icon: LucideIcons.piano,
+    selectedIcon: LucideIcons.piano,
+  ),
   'projects': AppItemSpec('plans.teams'),
   // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.
   'ep_refurb': AppItemSpec(
     'plans.electric',
     label: 'Đàn điện',
-    icon: LucideIcons.piano,
-    selectedIcon: LucideIcons.piano,
+    icon: LucideIcons.keyboard,
+    selectedIcon: LucideIcons.keyboard,
   ),
   'work_reports': AppItemSpec('plans.timeline'),
   'archived_tasks': AppItemSpec('plans.archived'),
@@ -396,6 +406,7 @@ const tabLabels = <String, String>{
   'finance.catalog': 'Danh mục',
   'channels.list': 'Kênh',
   'tasks.list': 'Việc',
+  'plans.acoustic': 'Đàn cơ',
   'plans.archived': 'Lưu trữ',
   'plans.electric': 'Đàn điện',
   'settings.notifications': 'Thông báo',

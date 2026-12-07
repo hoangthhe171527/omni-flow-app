@@ -9,9 +9,18 @@ import '../tokens/tokens.dart';
 /// chỉ dùng cho mục "cần xử lý" (Chưa đọc), không đếm cho mọi viên. [tally]
 /// là số thường (xám, không huy hiệu) cho mục chỉ để biết, vd "Còn bán 24".
 class OmniPillFilterItem {
-  const OmniPillFilterItem(this.label, {this.count, this.tally, this.key});
+  const OmniPillFilterItem(
+    this.label, {
+    this.count,
+    this.tally,
+    this.key,
+    this.leading,
+  });
 
   final String label;
+
+  /// Đầu viên (icon khoá 14, avatar 24) — đứng trước nhãn, cùng màu chữ.
+  final Widget? leading;
   final int? count;
   final int? tally;
   final Key? key;
@@ -77,6 +86,7 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
                   label: items[i].label,
                   count: items[i].count,
                   tally: items[i].tally,
+                  leading: items[i].leading,
                   selected: i == index,
                   onTap: () {
                     if (i == index) return;
@@ -101,10 +111,14 @@ class OmniPill extends StatelessWidget {
     required this.onTap,
     this.count,
     this.tally,
+    this.leading,
   });
 
   final String label;
   final bool selected;
+
+  /// Đầu viên (icon, avatar nhỏ) trước nhãn.
+  final Widget? leading;
   final int? count;
 
   /// Số thường (xám / mờ trên viên chọn), không phải huy hiệu.
@@ -154,6 +168,13 @@ class OmniPill extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (leading case final lead?) ...[
+                    IconTheme.merge(
+                      data: IconThemeData(size: 14, color: foreground),
+                      child: lead,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   Text(
                     label,
                     maxLines: 1,

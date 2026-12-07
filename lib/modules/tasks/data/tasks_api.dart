@@ -508,6 +508,15 @@ class TasksApi {
     <String, dynamic>{'start_date': startDate == null ? null : ymd(startDate)},
   );
 
+  /// Đặt cả ngày bắt đầu lẫn hạn trong MỘT lượt (Dòng thời gian, như web
+  /// `onReschedule`): hai PUT riêng lệch nhau một nhịp là có lúc bắt đầu sau
+  /// hạn. null = xoá ngày đó (bắt đầu gửi null, hạn gửi '' — như hai hàm lẻ).
+  Future<Task> setSchedule(String taskId, {DateTime? start, DateTime? due}) =>
+      _patch(taskId, <String, dynamic>{
+        'start_date': start == null ? null : ymd(start),
+        'due_date': due == null ? '' : ymd(due),
+      });
+
   /// Ghi giá trị trường tuỳ chỉnh.
   ///
   /// Server THAY CẢ MAP `custom_fields`, nên [fields] phải là map đã gộp đủ

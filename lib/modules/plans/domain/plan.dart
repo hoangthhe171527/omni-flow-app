@@ -128,6 +128,7 @@ class Plan {
     this.doneCount = 0,
     this.overdueCount = 0,
     this.isFavorite,
+    this.defaultPoints = 0,
   });
 
   factory Plan.fromJson(Map<String, dynamic> json) {
@@ -179,6 +180,8 @@ class Plan {
       isFavorite: json['is_favorite'] is bool
           ? json['is_favorite'] as bool
           : null,
+      // KPI điểm (R4): API luôn gửi khoá (`ProjectDTO`), kế hoạch cũ = 0.
+      defaultPoints: json.intOr('default_points'),
     );
   }
 
@@ -227,6 +230,9 @@ class Plan {
   /// vẽ sao hay không do khả năng `projects.favorite` của phiên quyết
   /// (`ApiCapability`), không do khoá này.
   final bool? isFavorite;
+
+  /// Điểm KPI mặc định mỗi việc (`default_points`); 0 = không dùng điểm.
+  final int defaultPoints;
 
   /// Vai của một người trong dự án này. Không có tên trong bảng thì là
   /// người xem — cùng lý do với [PlanRole.parse]. Có trong `member_ids` mà
@@ -289,5 +295,6 @@ class Plan {
     doneCount: doneCount,
     overdueCount: overdueCount,
     isFavorite: isFavorite ?? this.isFavorite,
+    defaultPoints: defaultPoints,
   );
 }

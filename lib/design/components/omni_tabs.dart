@@ -241,10 +241,13 @@ class OmniTabItem extends StatelessWidget {
 /// tự dựng là chỗ từng ghim màu quỹ đạo sáng (#14D3C8) và cao 6 — màu đó chỉ
 /// dành cho logo và đồ hoạ.
 class OmniProgressBar extends StatelessWidget {
-  const OmniProgressBar({super.key, required this.value});
+  const OmniProgressBar({super.key, required this.value, this.color});
 
   /// 0..1. Null là đang chạy không biết bao lâu.
   final double? value;
+
+  /// Màu vạch; mặc định màu chính (tiến độ theo tông trạng thái truyền vào).
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -256,7 +259,7 @@ class OmniProgressBar extends StatelessWidget {
         value: value,
         minHeight: 4,
         backgroundColor: scheme.outlineVariant,
-        valueColor: AlwaysStoppedAnimation(scheme.primary),
+        valueColor: AlwaysStoppedAnimation(color ?? scheme.primary),
       ),
     );
   }

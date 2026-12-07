@@ -11,6 +11,8 @@ import 'app_shell_layout.dart';
 ///   đủ 19 mục như web từ KHO-7 (Danh sách kho dù API để `group: settings`).
 /// - Nhập khẩu bốn nhóm như web `APP_MENU_GROUPS.import`: Tổng quan · Đơn mua
 ///   · Thông quan và vận chuyển · Báo cáo (artifact nk-menu 07/12/2026).
+/// - Công việc bốn nhóm như web `APP_MENU_GROUPS.work` (artifact viec-menu
+///   07/12/2026): Tân trang · Dịch vụ · Vật tư · Dự án và tài liệu (+ Báo cáo).
 /// - Nhân sự gộp ba nhóm CHỈ trên app (web 6 mục nên giữ phẳng): Của tôi ·
 ///   Công · KPI và lương.
 /// - Nhóm chỉ còn một trang thấy được (quyền hẹp) thành ô thường.
@@ -101,6 +103,27 @@ const _groupsByApp = <String, List<_Group>>{
     _Group('catalog', 'Danh mục', LucideIcons.layoutGrid, [
       'kho_catalog',
       'kho_warehouses',
+    ]),
+  ],
+  // Công việc (artifact viec-menu): chép `APP_MENU_GROUPS.work` của web —
+  // Tân trang · Dịch vụ · Vật tư · Dự án và tài liệu; Báo cáo vẽ ở cuối.
+  // Mục chưa có màn app tự rơi khỏi nhóm (nhóm còn một trang thành ô lẻ).
+  'work': [
+    _Group('refurb', 'Tân trang', LucideIcons.hammer, [
+      'ap_refurb',
+      'ep_refurb',
+      'loose_tasks',
+    ]),
+    _Group('services', 'Dịch vụ', LucideIcons.settings2, [
+      'work_services',
+      'work_deliveries',
+    ]),
+    _Group('materials', 'Vật tư', LucideIcons.box, ['work_materials']),
+    _Group('projects', 'Dự án và tài liệu', LucideIcons.fileText, [
+      'projects',
+      'archived_tasks',
+      'documents',
+      'drive',
     ]),
   ],
   'hr': [

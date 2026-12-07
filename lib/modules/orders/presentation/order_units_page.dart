@@ -10,6 +10,8 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
+import '../../plans/plans.dart';
+import '../../tasks/application/tasks_providers.dart';
 import '../../tasks/domain/progress_level.dart';
 import '../../tasks/routes.dart';
 import '../../inventory/inventory.dart';
@@ -154,6 +156,24 @@ class OrderUnitsPage extends ConsumerWidget {
       if (done) bumpOrders(ref);
     }
 
+    // Cây chưa vào xưởng: chạm là "Đưa vào xưởng" (artifact viec-dua-xuong,
+    // web `order-units-card` nút Đưa vào xưởng) — cần `tasks.write`.
+    final canSend = ref.watch(taskAccessProvider).canCreate;
+    Future<void> send(OrderUnit u) async {
+      final done = await showSendToWorkshopSheet(
+        context,
+        units: [
+          (
+            id: u.id,
+            label: [u.label, ?u.serial].join(' · '),
+            note: u.lotCode,
+            busy: false,
+          ),
+        ],
+      );
+      if (done) bumpOrders(ref);
+    }
+
     Future<void> removePending(OrderPendingLine l) async {
       final done = await _confirmRemovePending(context, ref, orderId, d, l);
       if (done) bumpOrders(ref);
@@ -203,6 +223,8 @@ class OrderUnitsPage extends ConsumerWidget {
                         TaskRoutes.detail,
                         pathParameters: {'id': u.taskId!},
                       )
+                    : canSend && u.bucket == OrderUnitBucket.notInShop
+                    ? () => send(u)
                     : null,
                 onRemove: canRemove && u.bucket != OrderUnitBucket.delivered
                     ? () => remove(u)

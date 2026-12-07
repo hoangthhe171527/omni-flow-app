@@ -31,6 +31,9 @@ const _pWarranty = '01900000-0000-7000-8000-00000000b002';
 const _pTet = '01900000-0000-7000-8000-00000000b003';
 const _pStore = '01900000-0000-7000-8000-00000000b004';
 
+/// Kế hoạch hệ thống Đàn cơ (`GET /tasks/ap/project`, VIEC-1).
+const _pAcoustic = '01900000-0000-7000-8000-00000000b005';
+
 String _taskId(int n) =>
     '01900000-0000-7000-8000-00000000e${n.toString().padLeft(3, '0')}';
 
@@ -124,6 +127,10 @@ class _WorkDemo {
   final _teams = <Map<String, dynamic>>[];
   final _projects = <Map<String, dynamic>>[];
   final _tasks = <Map<String, dynamic>>[];
+
+  /// Thùng rác: việc / dự án đã xoá mềm (kèm `deleted_at`).
+  final _trashedTasks = <Map<String, dynamic>>[];
+  final _trashedProjects = <Map<String, dynamic>>[];
 
   /// Lời nhắc theo id việc.
   final _reminders = <String, List<Map<String, dynamic>>>{};
@@ -241,7 +248,7 @@ class _WorkDemo {
     'member_roles': roles,
     'custom_fields': customFields,
     'is_template': false,
-    'default_points': 0,
+    'default_points': id == _pAcoustic ? 3 : 0,
     'start_date': _day(-createdDaysAgo),
     'end_date': null,
     'tenant_id': demoTenantId,
@@ -303,6 +310,28 @@ class _WorkDemo {
           },
         ],
         createdDaysAgo: 14,
+      ),
+      _seedProject(
+        id: _pAcoustic,
+        name: 'Đàn cơ',
+        description:
+            'Tân trang đàn cơ: mỗi cây một việc, đi qua các công đoạn.',
+        teamId: _teamTech,
+        cover: 'slate-1',
+        color: '#56637A',
+        sections: [
+          'Hàng chưa bán',
+          'Tháo máy',
+          'Vệ sinh',
+          'Sơn, đánh bóng',
+          'Lắp ráp',
+          'Lên dây, kiểm tra',
+        ],
+        kpiSections: {'Lắp ráp', 'Lên dây, kiểm tra'},
+        gatedSections: {'Lên dây, kiểm tra'},
+        members: [_me, _long, _anh, _ha],
+        roles: {_long: 'manager', _anh: 'member', _ha: 'member'},
+        createdDaysAgo: 40,
       ),
       _seedProject(
         id: _pStore,
@@ -831,6 +860,177 @@ class _WorkDemo {
       createdDaysAgo: 25,
       doneHoursAgo: 400,
     );
+    _seedAcoustic();
+  }
+
+  /// Bảng Đàn cơ (VIEC-1): việc gắn cây trong Kho (`unit`), công đoạn là
+  /// việc con, một cây đã giao (cột ảo "Đã giao"), một việc chưa đặt lịch.
+  void _seedAcoustic() {
+    const steps = [
+      'Tháo cơ',
+      'Kiểm tra bộ máy',
+      'Vệ sinh',
+      'Thay nỉ búa',
+      'Chỉnh búa',
+      'Sơn',
+      'Đánh bóng',
+      'Lắp ráp',
+      'Lên dây',
+      'Kiểm tra cuối',
+    ];
+    List<_Step> done(int n, String? who) => [
+      for (var i = 0; i < steps.length; i++) (steps[i], i < n, who),
+    ];
+    var n = 900;
+    void unitTask({
+      required String section,
+      required String maker,
+      required String model,
+      required String serial,
+      required int stepsDone,
+      List<String> assignees = const [],
+      int? due,
+      int? start,
+      String status = 'doing',
+      String priority = 'med',
+      String? customer,
+      String? customerId,
+      String place = 'in_shop',
+      String sale = 'available',
+      bool pinned = false,
+    }) {
+      _seed(
+        ++n,
+        title: '$maker $model · $serial',
+        project: _pAcoustic,
+        section: section,
+        status: status,
+        priority: priority,
+        assignees: assignees,
+        due: due,
+        start: start,
+        steps: done(stepsDone, assignees.firstOrNull),
+        customer: customer,
+        pinned: pinned,
+        createdDaysAgo: 12,
+      );
+      final unitId = 'unit-$serial';
+      _tasks.last
+        ..['subject'] = {'type': 'kho_unit', 'id': unitId, 'role': 'refurbish'}
+        ..['unit'] = {
+          'id': unitId,
+          'maker': maker,
+          'model': model,
+          'serial': serial,
+          'lot_code': 'NK43827',
+          'place': place,
+          'sale': sale,
+          'customer_id': ?customerId,
+          'customer_name': ?customer,
+        };
+    }
+
+    unitTask(
+      section: 's2',
+      maker: 'KAWAI',
+      model: 'KU-2',
+      serial: '1873320',
+      stepsDone: 7,
+      assignees: [_ha, _long],
+      due: -2,
+      start: -6,
+      priority: 'high',
+      customer: 'Phạm Minh Đức',
+      customerId: 'cus-pmd',
+      sale: 'sold',
+    );
+    unitTask(
+      section: 's2',
+      maker: 'YAMAHA',
+      model: 'UX3',
+      serial: '3561208',
+      stepsDone: 9,
+      assignees: [_anh],
+      due: 4,
+      start: -1,
+    );
+    unitTask(
+      section: 's2',
+      maker: 'YAMAHA',
+      model: 'U1H',
+      serial: '4410047',
+      stepsDone: 2,
+      assignees: [_long],
+      due: 2,
+      start: 0,
+      status: 'todo',
+    );
+    unitTask(
+      section: 's1',
+      maker: 'YAMAHA',
+      model: 'U3H',
+      serial: '2076958',
+      stepsDone: 0,
+      status: 'todo',
+    );
+    unitTask(
+      section: 's3',
+      maker: 'KAWAI',
+      model: 'BL-31',
+      serial: '1544087',
+      stepsDone: 3,
+      assignees: [_ha],
+      due: 7,
+      start: 1,
+    );
+    unitTask(
+      section: 's5',
+      maker: 'KAWAI',
+      model: 'K-300',
+      serial: '3340117',
+      stepsDone: 8,
+      assignees: [_ha],
+      due: -4,
+      start: -10,
+      status: 'waiting',
+      priority: 'low',
+    );
+    unitTask(
+      section: 's6',
+      maker: 'YAMAHA',
+      model: 'U1',
+      serial: '2210457',
+      stepsDone: 10,
+      assignees: [_anh],
+      due: -1,
+      start: -8,
+      status: 'done',
+      customer: 'Trường Hoa Sen',
+      customerId: 'cus-ths',
+      place: 'delivered',
+      sale: 'delivered',
+    );
+    _seed(
+      ++n,
+      title: 'Mua thêm nỉ búa Đức',
+      project: _pAcoustic,
+      section: 's5',
+      assignees: [_long],
+      createdDaysAgo: 3,
+    );
+    // Thùng rác của bảng (Khôi phục đưa về nhóm cũ).
+    _seed(
+      ++n,
+      title: 'Chụp ảnh lô NK43827 lần 2',
+      project: _pAcoustic,
+      section: 's1',
+      createdDaysAgo: 6,
+    );
+    _trashedTasks.add(
+      _tasks.removeLast()
+        ..['deleted_at'] = demoAgo(days: 3)
+        ..['deleted_by'] = _ha,
+    );
   }
 
   // ── Tra cứu ──────────────────────────────────────────────────────────────
@@ -973,6 +1173,10 @@ class _WorkDemo {
       'created_by_name': ?_nameOf(t['created_by']),
       'customer_id': ?_s(t['customer_id']),
       'customer_name': ?_s(t['customer_name']),
+      'subject': ?t['subject'],
+      'unit': ?t['unit'],
+      'deleted_at': ?_s(t['deleted_at']),
+      'deleted_by_name': ?_nameOf(t['deleted_by']),
       'order': t['order'],
       'comments_count': comments.length,
       'viewers': [
@@ -1221,6 +1425,21 @@ class _WorkDemo {
     if (body.containsKey('section_id')) {
       final to = _s(body['section_id']);
       final from = _s(t['section_id']);
+      // Cổng chất lượng (API `QualityGate`): nhóm có `requires_checklist` mà
+      // việc còn công đoạn chưa xong → 422.
+      final gated = _sectionsOf(
+        t['project_id'],
+      ).any((s) => s['id'] == to && s['requires_checklist'] == true);
+      final open = [
+        for (final c in _maps(t['checklist']))
+          if (c['done'] != true) '${c['title']}',
+      ];
+      if (to != from && gated && open.isNotEmpty) {
+        final shown = open.length <= 3
+            ? open.join(', ')
+            : '${open.take(3).join(', ')} và ${open.length - 3} công đoạn nữa';
+        return _invalid('section_id', 'Chưa qua được QC. Chưa xong: $shown');
+      }
       if (to != from) {
         t['section_id'] = to;
         _log(t, 'section_id', from: from, to: to);
@@ -1456,6 +1675,18 @@ class _WorkDemo {
       return ok({'overdue': overdue});
     });
 
+    r.get(
+      '/tasks/ap/project',
+      (req) => ok(_presentProject(_project(_pAcoustic)!)),
+    );
+    r.get('/tasks/trashed', (req) {
+      final projectId = req.q('project_id');
+      return paged(req, [
+        for (final t in _trashedTasks.reversed)
+          if (projectId == null || t['project_id'] == projectId) _present(t),
+      ], defaultPerPage: 50);
+    });
+
     r.get('/tasks', _listTasks);
 
     r.post('/tasks', (req) {
@@ -1520,7 +1751,24 @@ class _WorkDemo {
       if (t['locked'] == true) return _locked();
       _tasks.remove(t);
       _reminders.remove(t['id']);
+      _trashedTasks.add(
+        t
+          ..['deleted_at'] = _now()
+          ..['deleted_by'] = _me,
+      );
       return ok(null);
+    });
+
+    r.post('/tasks/{id}/restore', (req) {
+      final id = req.params['id'];
+      final t = _trashedTasks.where((x) => x['id'] == id).firstOrNull;
+      if (t == null) return notFound('Không tìm thấy công việc.');
+      _trashedTasks.remove(t);
+      t
+        ..remove('deleted_at')
+        ..remove('deleted_by');
+      _tasks.add(t);
+      return ok(_present(t, detail: true));
     });
 
     r.post('/tasks/{id}/claim', (req) {
@@ -1895,6 +2143,18 @@ class _WorkDemo {
   }
 
   void _registerProjects(DemoRoutes r) {
+    r.get('/projects/trashed', (req) {
+      return paged(req, [
+        for (final p in _trashedProjects.reversed)
+          {
+            'id': p['id'],
+            'name': p['name'],
+            'team_name': ?_s(_team(p['team_id'])?['name']),
+            'deleted_at': p['deleted_at'],
+          },
+      ], defaultPerPage: 50);
+    });
+
     r.get('/projects', (req) {
       final teamId = req.q('team_id');
       final search = req.q('search');
@@ -2012,18 +2272,38 @@ class _WorkDemo {
       if (p == null) return notFound('Không tìm thấy kế hoạch.');
       _projects.remove(p);
       _favorites.remove(p['id']);
+      // Xoá mềm: dự án và công việc của nó vào thùng rác, khôi phục được.
+      p['deleted_at'] = _now();
+      p['deleted_tasks'] = [
+        for (final t in _tasks)
+          if (t['project_id'] == p['id']) t,
+      ];
       _tasks.removeWhere((t) => t['project_id'] == p['id']);
+      _trashedProjects.add(p);
       return ok(null);
+    });
+
+    r.post('/projects/{id}/restore', (req) {
+      final id = req.params['id'];
+      final p = _trashedProjects.where((x) => x['id'] == id).firstOrNull;
+      if (p == null) return notFound('Không tìm thấy kế hoạch.');
+      _trashedProjects.remove(p);
+      _tasks.addAll(_maps(p.remove('deleted_tasks')));
+      p.remove('deleted_at');
+      _projects.add(p);
+      return ok(_presentProject(p));
     });
 
     r.post('/projects/{id}/copy', (req) {
       final source = _project(req.params['id']);
       if (source == null) return notFound('Không tìm thấy kế hoạch.');
       final body = req.json;
-      final name = _s(body['name']);
-      if (name == null) {
-        return _invalid('name', 'Tên kế hoạch không được trống.');
-      }
+      // Không gửi tên: server tự đặt (web "Nhân bản dự án" / "Lưu thành mẫu").
+      final name =
+          _s(body['name']) ??
+          (body['as_template'] == true
+              ? '${source['name']}'
+              : '${source['name']} (bản sao)');
       final now = _now();
       final copy = <String, dynamic>{
         ...source,

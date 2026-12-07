@@ -106,6 +106,7 @@ class _PagedApi implements PlansApi {
     String planId, {
     int page = 1,
     int perPage = 50,
+    String archived = 'active',
   }) async {
     pagesFetched++;
     final from = (page - 1) * perPage;
@@ -168,6 +169,7 @@ class _BrokenPagingApi extends _PagedApi {
     String planId, {
     int page = 1,
     int perPage = 50,
+    String archived = 'active',
   }) async {
     pagesFetched++;
 

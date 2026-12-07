@@ -164,6 +164,7 @@ class _CountingPlansApi implements PlansApi {
     String planId, {
     int page = 1,
     int perPage = 30,
+    String archived = 'active',
   }) async {
     tasksCalls++;
 
