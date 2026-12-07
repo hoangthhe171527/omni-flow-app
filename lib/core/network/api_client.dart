@@ -53,6 +53,22 @@ class ApiClient {
   Future<ApiEnvelope> delete(String path, {Object? body}) =>
       _send(() => _dio.delete<Map<String, dynamic>>(_url(path), data: body));
 
+  /// Lệnh ghi kèm header riêng của lượt gửi (vd `Idempotency-Key`, xem
+  /// `core/net/idempotency.dart`). [method]: `POST` | `PUT` | `PATCH` |
+  /// `DELETE`.
+  Future<ApiEnvelope> send(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String> headers = const {},
+  }) => _send(
+    () => _dio.request<Map<String, dynamic>>(
+      _url(path),
+      data: body,
+      options: Options(method: method, headers: headers),
+    ),
+  );
+
   Future<ApiEnvelope> upload(
     String path, {
     required String field,

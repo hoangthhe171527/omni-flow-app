@@ -1,22 +1,49 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
+import '../domain/nk_history.dart';
 import '../domain/nk_models.dart';
+import '../domain/nk_pay.dart';
 
 final nkApiProvider = Provider<NkApi>((ref) {
-  return NkApi(ref.watch(apiClientProvider));
+  return NkApi(
+    ref.watch(apiClientProvider),
+    ref.watch(idempotencyKeysProvider),
+  );
 });
+
+/// Cài đặt Nhập khẩu (`GET /nk/settings`): các bước quy trình + mẫu dòng
+/// Thanh toán lô.
+class NkSettings {
+  const NkSettings({this.steps = const [], this.payTemplate});
+
+  final List<NkStep> steps;
+  final NkPayTemplate? payTemplate;
+}
 
 /// Client app Nhập khẩu: lô đọc từ `GET /kho/lots` (cùng lô với Kho), sửa hành
 /// trình + đánh dấu việc qua `/nk/lots/{id}/*`. Đường dẫn tương đối với
 /// `/api/v1`; tên khoá đúng `NkShipRequest` / `NkProcRequest`.
+///
+/// MỌI lệnh ghi gửi `Idempotency-Key` ([IdempotencyKeys]): route tiền / chứng
+/// từ của API có middleware `idempotency` (`Kho/Interfaces/routes.php`); route
+/// không có thì máy chủ bỏ qua header.
 class NkApi {
-  NkApi(this._api);
+  NkApi(this._api, [IdempotencyKeys? keys]) : _keys = keys ?? IdempotencyKeys();
 
   final ApiClient _api;
+  final IdempotencyKeys _keys;
 
   static String _e(String id) => Uri.encodeComponent(id);
+
+  /// Một lệnh ghi có khoá chống gửi lặp.
+  Future<NkLot> _write(String method, String path, [Object? body]) =>
+      _keys.run(IdempotencyKeys.signature(method, path, body), (headers) async {
+        final res = await _api.send(method, path, body: body, headers: headers);
+        return NkLot.fromJson(res.object);
+      });
 
   Future<List<NkLot>> listLots() async {
     final res = await _api.get('/kho/lots');
@@ -34,13 +61,11 @@ class NkApi {
     required String code,
     required String supplierId,
     String? eta,
-  }) async {
-    final res = await _api.post(
-      '/kho/lots',
-      body: {'code': code, 'supplier_id': supplierId, 'eta': ?eta},
-    );
-    return NkLot.fromJson(res.object);
-  }
+  }) => _write('POST', '/kho/lots', {
+    'code': code,
+    'supplier_id': supplierId,
+    'eta': ?eta,
+  });
 
   /// Ghi cược vỏ (`POST /nk/lots/{id}/deposits`, `nk.write` + `kho.cost`).
   Future<NkLot> addDeposit(
@@ -50,19 +75,13 @@ class NkApi {
     String? holder,
     String? accountId,
     String? note,
-  }) async {
-    final res = await _api.post(
-      '/nk/lots/${_e(lotId)}/deposits',
-      body: {
-        'amount': amount,
-        'date': date,
-        'holder': ?holder,
-        'account_id': ?accountId,
-        'note': ?note,
-      },
-    );
-    return NkLot.fromJson(res.object);
-  }
+  }) => _write('POST', '/nk/lots/${_e(lotId)}/deposits', {
+    'amount': amount,
+    'date': date,
+    'holder': ?holder,
+    'account_id': ?accountId,
+    'note': ?note,
+  });
 
   /// Hoàn cược: [returned] ≤ số cược, phần trừ thành khoản chi của lô.
   Future<NkLot> returnDeposit(
@@ -72,73 +91,93 @@ class NkApi {
     required String date,
     String? accountId,
     String? reason,
-  }) async {
-    final res = await _api.post(
-      '/nk/lots/${_e(lotId)}/deposits/${_e(depositId)}/return',
-      body: {
+  }) =>
+      _write('POST', '/nk/lots/${_e(lotId)}/deposits/${_e(depositId)}/return', {
         'returned': returned,
         'date': date,
         'account_id': ?accountId,
         'reason': ?reason,
-      },
-    );
-    return NkLot.fromJson(res.object);
-  }
+      });
 
-  Future<NkLot> deleteDeposit(String lotId, String depositId) async {
-    final res = await _api.delete(
-      '/nk/lots/${_e(lotId)}/deposits/${_e(depositId)}',
-    );
-    return NkLot.fromJson(res.object);
-  }
+  Future<NkLot> deleteDeposit(String lotId, String depositId) =>
+      _write('DELETE', '/nk/lots/${_e(lotId)}/deposits/${_e(depositId)}');
 
   /// Thêm khoản của lô (`POST /kho/lots/{id}/costs`; `kho.cost` + `kho.write`
   /// hoặc `finance.expenses`).
-  Future<NkLot> addCost(String lotId, Map<String, Object?> body) async {
-    final res = await _api.post('/kho/lots/${_e(lotId)}/costs', body: body);
-    return NkLot.fromJson(res.object);
-  }
+  Future<NkLot> addCost(String lotId, Map<String, Object?> body) =>
+      _write('POST', '/kho/lots/${_e(lotId)}/costs', body);
 
   /// Sửa một khoản: chỉ gửi trường đổi; `files` thay cả danh sách.
   Future<NkLot> updateCost(
     String lotId,
     String cid,
     Map<String, Object?> changes,
-  ) async {
-    final res = await _api.put(
-      '/kho/lots/${_e(lotId)}/costs/${_e(cid)}',
-      body: changes,
-    );
-    return NkLot.fromJson(res.object);
-  }
+  ) => _write('PUT', '/kho/lots/${_e(lotId)}/costs/${_e(cid)}', changes);
 
-  Future<NkLot> deleteCost(String lotId, String cid) async {
-    final res = await _api.delete('/kho/lots/${_e(lotId)}/costs/${_e(cid)}');
-    return NkLot.fromJson(res.object);
-  }
+  Future<NkLot> deleteCost(String lotId, String cid) =>
+      _write('DELETE', '/kho/lots/${_e(lotId)}/costs/${_e(cid)}');
 
-  Future<List<NkStep>> process() async {
+  /// Lưu cả lưới (`PUT /kho/lots/{id}/costs`, NK-16) KHÔNG đổi khoản nào:
+  /// [cids] là MỌI khoản của lô theo thứ tự (chỉ `cid` = giữ nguyên — API
+  /// `costEdited`), kèm thứ tự dòng [payRows] và / hoặc Giá trên invoice.
+  Future<NkLot> saveCostGrid(
+    String lotId, {
+    required List<String> cids,
+    List<({String name, bool yen})>? payRows,
+    bool setInvoice = false,
+    int? invoiceYen,
+  }) => _write('PUT', '/kho/lots/${_e(lotId)}/costs', {
+    'costs': [
+      for (final c in cids) {'cid': c},
+    ],
+    if (payRows != null)
+      'pay_rows': [
+        for (final r in payRows) {'name': r.name, 'yen': r.yen},
+      ],
+    if (setInvoice) 'invoice_yen': invoiceYen,
+  });
+
+  Future<NkSettings> settings() async {
     final res = await _api.get('/nk/settings');
-    return res.object.mapList('process').map(NkStep.fromJson).toList();
+    final o = res.object;
+    return NkSettings(
+      steps: o.mapList('process').map(NkStep.fromJson).toList(),
+      payTemplate: o['pay_template'] is Map
+          ? NkPayTemplate.fromJson(
+              Map<String, dynamic>.from(o['pay_template'] as Map),
+            )
+          : null,
+    );
   }
+
+  Future<List<NkStep>> process() async => (await settings()).steps;
 
   Future<List<NkForwarder>> forwarders() async {
     final res = await _api.get('/nk/forwarders');
     return res.list.map(NkForwarder.fromJson).toList();
   }
 
-  /// `PUT /nk/lots/{id}/ship` — chỉ gửi khoá đã đổi; null = xoá giá trị.
-  Future<NkLot> updateShip(String id, Map<String, Object?> changes) async {
-    final res = await _api.put('/nk/lots/${_e(id)}/ship', body: changes);
-    return NkLot.fromJson(res.object);
+  /// Tỉ giá lần trả ¥ gần nhất của mọi lô (`GET /nk/reports/fx/payments` →
+  /// `summary.last.rate`, D4). Null khi chưa có lần trả nào.
+  Future<double?> lastFxRate() async {
+    final res = await _api.get('/nk/reports/fx/payments');
+    return res.object.child('summary').child('last').dbl('rate');
   }
 
-  /// `PUT /nk/lots/{id}/proc` `{key, done}` — đánh dấu / bỏ một việc tay.
-  Future<NkLot> markProc(String id, String key, bool done) async {
-    final res = await _api.put(
-      '/nk/lots/${_e(id)}/proc',
-      body: {'key': key, 'done': done},
+  /// Nhật ký hệ thống của một lô (`GET /audit/logs`, quyền xem nhật ký).
+  Future<List<NkAuditEntry>> lotAudit(String lotId) async {
+    final res = await _api.get(
+      '/audit/logs',
+      query: {'target_type': 'kho_lot', 'target_id': lotId, 'per_page': 50},
     );
-    return NkLot.fromJson(res.object);
+    return res.list.map(NkAuditEntry.fromJson).toList();
   }
+
+  /// `PUT /nk/lots/{id}/ship` — chỉ gửi khoá đã đổi; null = xoá giá trị.
+  Future<NkLot> updateShip(String id, Map<String, Object?> changes) =>
+      _write('PUT', '/nk/lots/${_e(id)}/ship', changes);
+
+  /// `PUT /nk/lots/{id}/proc` `{key, done}` — đánh dấu / bỏ một việc tay.
+  Future<NkLot> markProc(String id, String key, bool done) =>
+      _write('PUT', '/nk/lots/${_e(id)}/proc', {'key': key, 'done': done});
 }

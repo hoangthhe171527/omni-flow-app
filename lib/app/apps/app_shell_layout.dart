@@ -156,28 +156,15 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.hourglass,
     capabilities: [_kho],
   ),
-  // Nhập khẩu (docs/nhap-khau NK-2b): app có Theo dõi lô; Quy trình, Hải quan
-  // mở trên web tới khi có màn app.
+  // Nhập khẩu (artifact nk-menu, duyệt 07/12/2026): 10 mục / 4 nhóm như web
+  // (`app_rail.dart`), nhưng CHỈ mục đã có màn trên app — mục chưa có màn
+  // (Quy trình, Chi phí nhập hàng, Đại lý hải quan, Hải quan, Vận chuyển, Tỉ
+  // giá yên, Phân tích nhà cung cấp) không có khoá nên ẩn, không mở web; PR
+  // sau thêm khoá khi có màn.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
   // Lô hàng, Nhà cung cấp của Nhập khẩu = màn của Kho (web cũng vậy).
   'nk_lots': _khoLots,
   'nk_suppliers': _khoSuppliers,
-  'nk_process': AppItemSpec(
-    'web:nk_process',
-    label: 'Quy trình nhập khẩu',
-    icon: LucideIcons.listChecks,
-    webPath: '/import/process',
-    webGate: 'import.track',
-    capabilities: [_nhapKhau],
-  ),
-  'nk_customs': AppItemSpec(
-    'web:nk_customs',
-    label: 'Hải quan',
-    icon: LucideIcons.stamp,
-    webPath: '/import/customs',
-    webGate: 'import.track',
-    capabilities: [_nhapKhau],
-  ),
   // Công việc
   'projects': AppItemSpec('plans.teams'),
   // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.

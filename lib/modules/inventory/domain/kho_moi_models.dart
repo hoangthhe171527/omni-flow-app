@@ -66,6 +66,7 @@ class KhoMeta {
     this.canWrite = false,
     this.canApproveAdjust,
     this.docTypes = const {},
+    this.lockedThrough,
   });
 
   factory KhoMeta.fromJson(Map<String, dynamic> j) {
@@ -84,8 +85,13 @@ class KhoMeta {
         for (final t in j.mapList('doc_types'))
           t.strOr('type', ''): t.strOr('label', t.strOr('type', '')),
       }..remove(''),
+      lockedThrough: j.str('locked_through'),
     );
   }
+
+  /// Sổ đã khoá đến hết tháng này (`YYYY-MM`); null = chưa khoá. Chứng từ
+  /// tiền ngày trong tháng đã khoá chỉ xem (API `period_locked`).
+  final String? lockedThrough;
 
   /// Tên loại chứng từ (`NL` → "Nhập lẻ"…) cho thẻ kho.
   final Map<String, String> docTypes;

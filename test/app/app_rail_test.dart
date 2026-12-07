@@ -89,9 +89,10 @@ void main() {
   });
 
   test('ứng dụng khác: ô phẳng; nhiều báo cáo thành nhóm Báo cáo có vạch', () {
+    // Ứng dụng không có nhóm riêng (Nhập khẩu có nhóm — test bên dưới).
     final rail = railEntriesOf(
       _app(
-        'import',
+        'work',
         [
           _item('nk_track'),
           _item('nk_process', web: 'https://w/import/process'),
@@ -107,5 +108,36 @@ void main() {
     expect(rail.last.divider, isTrue);
     expect(rail.last.label, 'Báo cáo');
     expect(rail[1].single.isWeb, isTrue);
+  });
+
+  test('Nhập khẩu: bốn nhóm như web; nhóm chỉ một trang thành ô lẻ', () {
+    final rail = railEntriesOf(
+      _app(
+        'import',
+        [
+          _item('nk_track'),
+          _item('nk_process', route: 'p'),
+          _item('nk_lots'),
+          _item('nk_suppliers'),
+          _item('nk_costs', route: 'c'),
+          _item('nk_forwarders', route: 'f'),
+          _item('nk_customs', route: 'h'),
+          _item('nk_shipping', route: 's'),
+        ],
+        [_item('nk_fx', route: 'x'), _item('nk_supplier_report', route: 'r')],
+      ),
+    );
+    expect(_keys(rail), [
+      'group:overview=nk_track+nk_process',
+      'group:purchase=nk_lots+nk_suppliers+nk_costs',
+      'group:clearance=nk_forwarders+nk_customs+nk_shipping',
+      'group:reports=nk_fx+nk_supplier_report',
+    ]);
+    expect(rail.map((e) => e.label), [
+      'Tổng quan',
+      'Đơn mua',
+      'Thông quan và vận chuyển',
+      'Báo cáo',
+    ]);
   });
 }

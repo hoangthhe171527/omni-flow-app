@@ -7,6 +7,8 @@ import 'app_shell_layout.dart';
 /// cùng luật với cột tính năng của web (`omni-flow/src/config/app-rail.ts`).
 ///
 /// - Kho gộp ba nhóm như web: Hàng hoá · Nhập hàng · Xuất & kiểm.
+/// - Nhập khẩu bốn nhóm như web `APP_MENU_GROUPS.import`: Tổng quan · Đơn mua
+///   · Thông quan và vận chuyển · Báo cáo (artifact nk-menu 07/12/2026).
 /// - Nhân sự gộp ba nhóm CHỈ trên app (web 6 mục nên giữ phẳng): Của tôi ·
 ///   Công · KPI và lương.
 /// - Nhóm chỉ còn một trang thấy được (quyền hẹp) thành ô thường.
@@ -55,6 +57,24 @@ class _Group {
 
 /// Nhóm theo ứng dụng. Kho chép `STOCK_GROUPS` của web.
 const _groupsByApp = <String, List<_Group>>{
+  // Chép `omni-flow/src/config/app-menu-sections.ts` (nhóm Báo cáo của
+  // Nhập khẩu = `app.reports`, vẽ ở cuối).
+  'import': [
+    _Group('overview', 'Tổng quan', LucideIcons.layoutDashboard, [
+      'nk_track',
+      'nk_process',
+    ]),
+    _Group('purchase', 'Đơn mua', LucideIcons.shoppingBag, [
+      'nk_lots',
+      'nk_suppliers',
+      'nk_costs',
+    ]),
+    _Group('clearance', 'Thông quan và vận chuyển', LucideIcons.fileText, [
+      'nk_forwarders',
+      'nk_customs',
+      'nk_shipping',
+    ]),
+  ],
   'stock': [
     _Group('goods', 'Hàng hoá', LucideIcons.warehouse, [
       'kho_stock',

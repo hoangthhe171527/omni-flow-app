@@ -90,4 +90,21 @@ class NkActions {
 
   Future<NkLot> deleteCost(String lotId, String cid) =>
       _bump(_api.deleteCost(lotId, cid));
+
+  /// Thứ tự khoản / Giá trên invoice (`PUT /kho/lots/{id}/costs`).
+  Future<NkLot> saveCostGrid(
+    String lotId, {
+    required List<String> cids,
+    List<({String name, bool yen})>? payRows,
+    bool setInvoice = false,
+    int? invoiceYen,
+  }) => _bump(
+    _api.saveCostGrid(
+      lotId,
+      cids: cids,
+      payRows: payRows,
+      setInvoice: setInvoice,
+      invoiceYen: invoiceYen,
+    ),
+  );
 }

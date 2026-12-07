@@ -12,4 +12,15 @@ abstract final class ImportRoutes {
   /// Thanh toán lô (NK-B): danh sách khoản + khay sửa — con của Chi tiết lô.
   static const pay = 'import.lot.pay';
   static const payPath = 'pay';
+
+  /// Sửa / thêm một khoản (artifact nk-pay-line: màn đẩy) — con của Thanh
+  /// toán lô. `:cid` = `new` cho khoản mới; query `name`, `yen=1`, `cat`,
+  /// `refund=1` điền sẵn (dòng mẫu, "Thanh toán ngoài · lần N").
+  static const payLine = 'import.lot.pay.line';
+  static const payLinePath = 'cost/:cid';
+  static const newCost = 'new';
+
+  /// Lịch sử lô (artifact nk-history) — con của Chi tiết lô.
+  static const history = 'import.lot.history';
+  static const historyPath = 'history';
 }

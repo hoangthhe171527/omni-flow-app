@@ -1,0 +1,657 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:omni_app/core/network/api_client.dart';
+import 'package:omni_app/modules/import/application/nk_providers.dart';
+import 'package:omni_app/modules/import/data/nk_api.dart';
+import 'package:omni_app/modules/import/domain/nk_history.dart';
+import 'package:omni_app/modules/import/domain/nk_models.dart';
+import 'package:omni_app/modules/import/domain/nk_pay.dart';
+import 'package:omni_app/modules/import/presentation/history_page.dart';
+import 'package:omni_app/modules/import/presentation/lot_page.dart';
+import 'package:omni_app/modules/import/presentation/pay_line_page.dart';
+import 'package:omni_app/modules/import/presentation/pay_page.dart';
+import 'package:omni_app/modules/import/presentation/track_page.dart';
+import 'package:omni_app/modules/import/routes.dart';
+import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
+import 'package:omni_app/modules/inventory/inventory_module.dart';
+
+/// Đồ dùng chung của test Nhập khẩu (không phải file test): API giả có trạng
+/// thái, lô mẫu, dựng màn qua GoRouter thật.
+
+/// API Nhập khẩu giả: lô trong bộ nhớ, mỗi lần ghi sửa lô rồi trả lô mới —
+/// đọc lại (`lot(id)`) thấy đúng điều đã ghi, như máy chủ.
+class FakeNkApi extends NkApi {
+  FakeNkApi(List<NkLot> lots, {this.failProc = false})
+    : byId = {for (final l in lots) l.id: l},
+      super(ApiClient(Dio()));
+
+  final Map<String, NkLot> byId;
+  final bool failProc;
+  final ships = <(String, Map<String, Object?>)>[];
+  final procs = <(String, String, bool)>[];
+  final created = <(String, String, String?)>[];
+  final deposits = <(String, int, String, String?, String?)>[];
+  final returns = <(String, int, String, String?, String?)>[];
+  final deleted = <String>[];
+  final costAdds = <(String, Map<String, Object?>)>[];
+  final costEdits = <(String, String, Map<String, Object?>)>[];
+  final costDeletes = <String>[];
+  final grids = <(String, List<String>, List<String>?, bool, int?)>[];
+
+  /// Lỗi ném ra ở lần ghi tiền kế tiếp (422 theo ô, lỗi mạng…).
+  Object? failNext;
+  List<NkAuditEntry> audit = const [];
+
+  void _maybeFail() {
+    final e = failNext;
+    if (e != null) {
+      failNext = null;
+      throw e;
+    }
+  }
+
+  @override
+  Future<List<NkLot>> listLots() async => byId.values.toList();
+
+  @override
+  Future<NkLot> lot(String id) async => byId[id]!;
+
+  @override
+  Future<NkSettings> settings() async =>
+      const NkSettings(steps: fakeSteps, payTemplate: fakeTemplate);
+
+  @override
+  Future<List<NkForwarder>> forwarders() async => const [
+    NkForwarder(
+      id: 'f1',
+      name: 'Sao Mai',
+      feeByLot: {'l64': NkServiceFee(vnd: 5000000, status: 'paid')},
+    ),
+    NkForwarder(id: 'f2', name: 'Cũ', off: true),
+  ];
+
+  @override
+  Future<double?> lastFxRate() async => null;
+
+  @override
+  Future<List<NkAuditEntry>> lotAudit(String lotId) async => audit;
+
+  @override
+  Future<NkLot> updateShip(String id, Map<String, Object?> changes) async {
+    ships.add((id, changes));
+    final l = byId[id]!;
+    return byId[id] = copyLot(
+      l,
+      stage: changes.containsKey('stage')
+          ? NkStage.values.firstWhere((s) => s.key == changes['stage'])
+          : null,
+      seal: changes['seal'] as String?,
+      note: changes['note'] as String?,
+      forwarderId: changes['forwarder_id'] as String?,
+    );
+  }
+
+  @override
+  Future<NkLot> markProc(String id, String key, bool done) async {
+    if (failProc) throw StateError('x');
+    procs.add((id, key, done));
+    return byId[id]!;
+  }
+
+  @override
+  Future<NkLot> createLot({
+    required String code,
+    required String supplierId,
+    String? eta,
+  }) async {
+    created.add((code, supplierId, eta));
+    return byId['new'] = NkLot(
+      id: 'new',
+      code: code,
+      stage: NkStage.ordered,
+      supplierId: supplierId,
+      supplierName: 'Tokyo Gakki',
+      eta: eta,
+    );
+  }
+
+  @override
+  Future<NkLot> addDeposit(
+    String lotId, {
+    required int amount,
+    required String date,
+    String? holder,
+    String? accountId,
+    String? note,
+  }) async {
+    _maybeFail();
+    deposits.add((lotId, amount, date, holder, accountId));
+    final l = byId[lotId]!;
+    return byId[lotId] = copyLot(
+      l,
+      deposits: [
+        ...l.deposits,
+        NkDeposit(
+          id: 'd${l.deposits.length + 1}',
+          amount: amount,
+          date: date,
+          held: true,
+          holder: holder,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> returnDeposit(
+    String lotId,
+    String depositId, {
+    required int returned,
+    required String date,
+    String? accountId,
+    String? reason,
+  }) async {
+    _maybeFail();
+    returns.add((depositId, returned, date, accountId, reason));
+    final l = byId[lotId]!;
+    return byId[lotId] = copyLot(
+      l,
+      deposits: [
+        for (final d in l.deposits)
+          d.id == depositId
+              ? NkDeposit(
+                  id: d.id,
+                  amount: d.amount,
+                  date: d.date,
+                  held: false,
+                  holder: d.holder,
+                  returned: returned,
+                  returnedAt: date,
+                  reason: reason,
+                )
+              : d,
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> deleteDeposit(String lotId, String depositId) async {
+    deleted.add(depositId);
+    final l = byId[lotId]!;
+    return byId[lotId] = copyLot(
+      l,
+      deposits: [
+        for (final d in l.deposits)
+          if (d.id != depositId) d,
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> addCost(String lotId, Map<String, Object?> body) async {
+    _maybeFail();
+    costAdds.add((lotId, body));
+    final l = byId[lotId]!;
+    return byId[lotId] = copyLot(
+      l,
+      costs: [
+        ...l.costs,
+        NkCost(
+          cid: 'new',
+          name: body['name']! as String,
+          jpy: (body['jpy'] as int?) ?? 0,
+          vnd: (body['vnd'] as int?) ?? 0,
+          cat: body['cat'] as String?,
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> updateCost(
+    String lotId,
+    String cid,
+    Map<String, Object?> changes,
+  ) async {
+    _maybeFail();
+    costEdits.add((lotId, cid, changes));
+    final l = byId[lotId]!;
+    return byId[lotId] = copyLot(
+      l,
+      costs: [
+        for (final c in l.costs)
+          c.cid != cid
+              ? c
+              : NkCost(
+                  cid: c.cid,
+                  name: (changes['name'] as String?) ?? c.name,
+                  jpy: c.jpy,
+                  vnd: (changes['vnd'] as int?) ?? c.vnd,
+                  status: changes['status'] == 'paid'
+                      ? NkCostStatus.paid
+                      : c.status,
+                  date: (changes['date'] as String?) ?? c.date,
+                  dueDate: c.dueDate,
+                  cat: c.cat,
+                ),
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> deleteCost(String lotId, String cid) async {
+    _maybeFail();
+    costDeletes.add(cid);
+    final l = byId[lotId]!;
+    return byId[lotId] = copyLot(
+      l,
+      costs: [
+        for (final c in l.costs)
+          if (c.cid != cid) c,
+      ],
+    );
+  }
+
+  @override
+  Future<NkLot> saveCostGrid(
+    String lotId, {
+    required List<String> cids,
+    List<({String name, bool yen})>? payRows,
+    bool setInvoice = false,
+    int? invoiceYen,
+  }) async {
+    _maybeFail();
+    grids.add((
+      lotId,
+      cids,
+      payRows?.map((r) => r.name).toList(),
+      setInvoice,
+      invoiceYen,
+    ));
+    final l = byId[lotId]!;
+    return byId[lotId] = copyLot(
+      l,
+      costs: [for (final id in cids) ...l.costs.where((c) => c.cid == id)],
+      payRows: payRows,
+      invoiceYen: setInvoice ? invoiceYen : l.invoiceYen,
+      clearInvoice: setInvoice && invoiceYen == null,
+    );
+  }
+}
+
+NkLot copyLot(
+  NkLot l, {
+  NkStage? stage,
+  String? seal,
+  String? note,
+  String? forwarderId,
+  List<NkDeposit>? deposits,
+  List<NkCost>? costs,
+  List<({String name, bool yen})>? payRows,
+  int? invoiceYen,
+  bool clearInvoice = false,
+}) => NkLot(
+  id: l.id,
+  code: l.code,
+  stage: stage ?? l.stage,
+  supplierName: l.supplierName,
+  eta: l.eta,
+  etd: l.etd,
+  ata: l.ata,
+  vessel: l.vessel,
+  bl: l.bl,
+  port: l.port,
+  container: l.container,
+  seal: seal ?? l.seal,
+  forwarderId: forwarderId ?? l.forwarderId,
+  receivedAt: l.receivedAt,
+  units: l.units,
+  proc: l.proc,
+  dueYen: l.dueYen,
+  rate: l.rate,
+  supplierId: l.supplierId,
+  closed: l.closed,
+  goodsYen: l.goodsYen,
+  paidYen: l.paidYen,
+  deposits: deposits ?? l.deposits,
+  customsStatus: l.customsStatus,
+  costs: costs ?? l.costs,
+  note: note ?? l.note,
+  shipLog: l.shipLog,
+  orderedAt: l.orderedAt,
+  reclose: l.reclose,
+  invoiceYen: clearInvoice ? null : (invoiceYen ?? l.invoiceYen),
+  payRows: payRows ?? l.payRows,
+  inco: l.inco,
+  forwarderName: l.forwarderName,
+  newsQty: l.newsQty,
+  preCount: l.preCount,
+);
+
+/// Tài khoản tiền giả cho Ghi cược / Hoàn cược / Sửa khoản.
+class FakeKhoMoiApi extends KhoMoiApi {
+  FakeKhoMoiApi({this.accounts = twoAccounts}) : super(ApiClient(Dio()));
+
+  final List<MoneyAccount> accounts;
+
+  static const twoAccounts = [
+    MoneyAccount(id: 'a1', name: 'Vietcombank'),
+    MoneyAccount(id: 'a2', name: 'Tiền mặt'),
+  ];
+
+  @override
+  Future<List<MoneyAccount>> moneyAccounts() async => accounts;
+}
+
+const fakeSteps = [
+  NkStep(id: 's1', stage: NkStage.ordered, name: 'Đặt hàng'),
+  NkStep(id: 's3', stage: NkStage.departed, name: 'Xuất cảng Nhật'),
+];
+
+const fakeTemplate = NkPayTemplate(
+  rows: [
+    NkTplRow(name: 'Tiền hàng theo invoice', yen: true, cat: 'goods'),
+    NkTplRow(
+      name: 'Tiền hàng thanh toán ngoài · lần 1',
+      yen: true,
+      cat: 'goods',
+    ),
+    NkTplRow(
+      name: 'Tiền hàng thanh toán ngoài · lần 2',
+      yen: true,
+      cat: 'goods',
+    ),
+    NkTplRow(
+      name: 'Phí thanh toán tiền hàng theo invoice',
+      yen: false,
+      cat: 'goods',
+    ),
+    NkTplRow(name: 'Thuế nhập khẩu', yen: false, cat: 'duty'),
+    NkTplRow(name: 'VAT nhập khẩu', yen: false, cat: 'vat'),
+    NkTplRow(name: 'Phí LCC', yen: false, cat: 'other'),
+    NkTplRow(name: 'Phí dịch vụ hải quan', yen: false, cat: 'service'),
+    NkTplRow(name: 'Chi phí Hải quan', yen: false, cat: 'customs_fee'),
+    NkTplRow(name: 'Chi phí dỡ hàng', yen: false, cat: 'other'),
+  ],
+  incoRows: {
+    'FOB': [
+      NkTplRow(name: 'Cước biển quốc tế', yen: false, cat: 'sea'),
+      NkTplRow(name: 'Bảo hiểm hàng hóa', yen: false, cat: 'other'),
+    ],
+  },
+);
+
+const fakeProc = NkProc(
+  done: 2,
+  total: 3,
+  currentStep: 's3',
+  missing: ['s1|Sale Contract'],
+  items: [
+    NkProcItem(
+      key: 's1|Tạo lô trên phần mềm',
+      stepId: 's1',
+      doc: 'Tạo lô trên phần mềm',
+      done: true,
+      auto: true,
+      source: 'auto',
+      at: '2026-11-20',
+    ),
+    NkProcItem(
+      key: 's1|Sale Contract',
+      stepId: 's1',
+      doc: 'Sale Contract',
+      done: false,
+      auto: false,
+    ),
+    NkProcItem(
+      key: 's3|Ngày xuất cảng (ETD)',
+      stepId: 's3',
+      doc: 'Ngày xuất cảng (ETD)',
+      done: true,
+      auto: true,
+      source: 'auto',
+      at: '2026-11-24',
+    ),
+  ],
+);
+
+final fakeLots = [
+  const NkLot(
+    id: 'l63b',
+    code: 'EP 63B',
+    stage: NkStage.atPort,
+    supplierName: 'Kyushu Musical',
+    eta: '2026-11-28',
+    port: 'Cát Lái',
+    units: 12,
+    proc: fakeProc,
+    forwarderId: 'f1',
+    forwarderName: 'Sao Mai',
+  ),
+  const NkLot(
+    id: 'l64',
+    code: 'EP 64',
+    stage: NkStage.onBoard,
+    supplierName: 'Tokyo Gakki',
+    eta: '2026-12-06',
+    etd: '2026-11-24',
+    vessel: 'WAN HAI 316',
+    container: 'TGHU 812 004 1',
+    units: 54,
+    preCount: 3,
+    proc: fakeProc,
+    dueYen: 1250000,
+    rate: 186,
+    goodsYen: 4200000,
+    paidYen: 2950000,
+    inco: 'FOB',
+    forwarderId: 'f1',
+    orderedAt: '2026-10-20',
+    shipLog: [
+      (stage: NkStage.ordered, at: '2026-10-20'),
+      (stage: NkStage.departed, at: '2026-11-24'),
+      (stage: NkStage.onBoard, at: '2026-11-25'),
+    ],
+    costs: [
+      NkCost(
+        cid: 'k1',
+        name: 'Tiền hàng thanh toán ngoài · lần 1',
+        jpy: 1440000,
+        vnd: 233856000,
+        status: NkCostStatus.paid,
+        date: '2026-10-30',
+        cat: 'goods',
+      ),
+      NkCost(
+        cid: 'k2',
+        name: 'Tiền hàng thanh toán ngoài · lần 2',
+        jpy: 1250000,
+        dueDate: '2026-12-08',
+        cat: 'goods',
+      ),
+      NkCost(
+        cid: 'k3',
+        name: 'Phí dịch vụ hải quan BK-1',
+        vnd: 5000000,
+        status: NkCostStatus.paid,
+        date: '2026-11-28',
+        cat: 'service',
+        lock: NkCostLock.bill,
+      ),
+      NkCost(
+        cid: 'k4',
+        name: 'Phí thanh toán tiền hàng theo invoice',
+        vnd: 850000,
+        status: NkCostStatus.paid,
+        date: '2026-11-26',
+        cat: 'goods',
+      ),
+    ],
+    customsStatus: 'declared',
+    deposits: [
+      NkDeposit(
+        id: 'd1',
+        amount: 5000000,
+        date: '2026-11-25',
+        held: true,
+        holder: 'Sao Mai',
+      ),
+    ],
+  ),
+  const NkLot(
+    id: 'l66',
+    code: 'EP 66',
+    stage: NkStage.ordered,
+    supplierName: 'Tokyo Gakki',
+  ),
+  const NkLot(
+    id: 'l63',
+    code: 'EP 63',
+    stage: NkStage.received,
+    supplierName: 'Tokyo Gakki',
+    receivedAt: '2026-11-20',
+    reclose: NkReclose(reason: 'deposit', at: '2026-12-02'),
+  ),
+  const NkLot(
+    id: 'l50',
+    code: 'EP 50',
+    stage: NkStage.received,
+    supplierName: 'Osaka Piano',
+    receivedAt: '2026-09-01',
+    closed: true,
+  ),
+];
+
+const fullNkPerms = NkPerms(
+  read: true,
+  write: true,
+  money: true,
+  createLot: true,
+  payEdit: true,
+  files: true,
+  cost: true,
+  payGrid: true,
+);
+
+/// Dựng màn Nhập khẩu với router thật (Theo dõi › Lô › Thanh toán › Sửa
+/// khoản / Lịch sử) + một màn lô Kho giả.
+Future<FakeNkApi> pumpNk(
+  WidgetTester t, {
+  NkPerms perms = fullNkPerms,
+  bool failProc = false,
+  String initialLocation = '/t',
+  String? lockedThrough,
+  List<MoneyAccount> accounts = FakeKhoMoiApi.twoAccounts,
+  void Function(FakeNkApi api)? setup,
+}) async {
+  t.view.physicalSize = const Size(390, 2400);
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final api = FakeNkApi(fakeLots, failProc: failProc);
+  setup?.call(api);
+  final router = GoRouter(
+    initialLocation: initialLocation,
+    routes: [
+      GoRoute(
+        path: '/t',
+        name: ImportRoutes.track,
+        builder: (_, s) => const TrackPage(),
+        routes: [
+          GoRoute(
+            path: ImportRoutes.lotPath,
+            name: ImportRoutes.lot,
+            builder: (_, s) => NkLotPage(lotId: s.pathParameters['lotId']!),
+            routes: [
+              GoRoute(
+                path: ImportRoutes.payPath,
+                name: ImportRoutes.pay,
+                builder: (_, s) => NkPayPage(lotId: s.pathParameters['lotId']!),
+                routes: [
+                  GoRoute(
+                    path: ImportRoutes.payLinePath,
+                    name: ImportRoutes.payLine,
+                    builder: (_, s) => NkPayLinePage(
+                      lotId: s.pathParameters['lotId']!,
+                      cid: s.pathParameters['cid']!,
+                      preset: NkCostPreset.fromQuery(s.uri.queryParameters),
+                    ),
+                  ),
+                ],
+              ),
+              GoRoute(
+                path: ImportRoutes.historyPath,
+                name: ImportRoutes.history,
+                builder: (_, s) =>
+                    NkHistoryPage(lotId: s.pathParameters['lotId']!),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/kho/:lotId',
+        name: InventoryRoutes.khoLot,
+        builder: (_, s) =>
+            Scaffold(body: Text('Lô Kho ${s.pathParameters['lotId']}')),
+      ),
+    ],
+  );
+  addTearDown(router.dispose);
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        nkApiProvider.overrideWithValue(api),
+        nkPermsProvider.overrideWithValue(perms),
+        nkTodayProvider.overrideWithValue('2026-11-30'),
+        nkLockedThroughProvider.overrideWithValue(lockedThrough),
+        khoMoiApiProvider.overrideWithValue(FakeKhoMoiApi(accounts: accounts)),
+        khoSuppliersProvider.overrideWith(
+          (ref) async => const [
+            KhoSupplier(id: 's1', name: 'Tokyo Gakki'),
+            KhoSupplier(id: 's2', name: 'Ngừng', off: true),
+          ],
+        ),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await t.pumpAndSettle();
+  return api;
+}
+
+Future<void> tapKey(WidgetTester t, String key) async {
+  final f = find.byKey(ValueKey(key));
+  await t.ensureVisible(f);
+  await t.pumpAndSettle();
+  await t.tap(f);
+  await t.pumpAndSettle();
+}
+
+/// Gõ số trên bàn phím tiền (xoá số cũ trước).
+Future<void> typeMoney(WidgetTester t, String digits, {int clear = 0}) async {
+  for (var i = 0; i < clear; i++) {
+    await t.tap(find.byKey(const ValueKey('inv-key-del')));
+  }
+  for (final d in digits.split('')) {
+    await t.tap(find.byKey(ValueKey('inv-key-$d')));
+  }
+  await t.pump();
+  await t.tap(find.byKey(const ValueKey('inv-keypad-done')));
+  await t.pumpAndSettle();
+}
+
+Future<void> tapSegment(WidgetTester t, String key, String label) async {
+  await t.tap(
+    find.descendant(of: find.byKey(ValueKey(key)), matching: find.text(label)),
+  );
+  await t.pumpAndSettle();
+}
+
+/// Nút chính (FilledButton) theo khoá.
+FilledButton filled(WidgetTester t, String key) =>
+    t.widget<FilledButton>(find.byKey(ValueKey(key)));

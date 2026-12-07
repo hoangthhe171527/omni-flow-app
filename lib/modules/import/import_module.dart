@@ -5,13 +5,16 @@ import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/nk_models.dart';
+import 'presentation/history_page.dart';
 import 'presentation/lot_page.dart';
+import 'presentation/pay_line_page.dart';
 import 'presentation/pay_page.dart';
 import 'presentation/track_page.dart';
 import 'routes.dart';
 
-/// Phân hệ **Nhập khẩu** trên app: Theo dõi lô + Chi tiết lô (màn đẩy, đợt
-/// NK-A 05/12/2026). Mục chưa có màn app mở trên web (`appItemSpecs`).
+/// Phân hệ **Nhập khẩu** trên app: Theo dõi lô + Chi tiết lô + Lịch sử +
+/// Thanh toán lô + Sửa khoản (NK-1, artifact 07/12/2026). Mục web chưa có màn
+/// app thì ẩn (`appItemSpecs`), các PR sau bật.
 class ImportModule extends OmniModule {
   const ImportModule();
 
@@ -51,6 +54,25 @@ class ImportModule extends OmniModule {
               access: _read,
               builder: (_, state) =>
                   NkPayPage(lotId: state.pathParameters['lotId'] ?? ''),
+              children: [
+                ModuleRoute(
+                  path: ImportRoutes.payLinePath,
+                  name: ImportRoutes.payLine,
+                  access: _read,
+                  builder: (_, state) => NkPayLinePage(
+                    lotId: state.pathParameters['lotId'] ?? '',
+                    cid: state.pathParameters['cid'] ?? ImportRoutes.newCost,
+                    preset: NkCostPreset.fromQuery(state.uri.queryParameters),
+                  ),
+                ),
+              ],
+            ),
+            ModuleRoute(
+              path: ImportRoutes.historyPath,
+              name: ImportRoutes.history,
+              access: _read,
+              builder: (_, state) =>
+                  NkHistoryPage(lotId: state.pathParameters['lotId'] ?? ''),
             ),
           ],
         ),
@@ -62,7 +84,7 @@ class ImportModule extends OmniModule {
   List<ModuleNavEntry> navEntries() => const [
     ModuleNavEntry(
       moduleId: moduleId,
-      label: 'Theo dõi lô',
+      label: 'Theo dõi lô hàng',
       icon: LucideIcons.ship,
       selectedIcon: LucideIcons.ship,
       routeName: ImportRoutes.track,
