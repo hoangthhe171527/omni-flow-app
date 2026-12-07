@@ -159,7 +159,8 @@ class _ChatBubbleState extends State<ChatBubble> {
           )
         else if (m.sendState == ChatSendState.sending && widget.showSending)
           _meta(context, 'Đang gửi…', icon: LucideIcons.clock)
-        else if (widget.receipt?.onTap != null)
+        else if (widget.receipt?.onTap != null ||
+            (widget.receipt?.avatars.isNotEmpty ?? false))
           _ReceiptButton(
             receipt: widget.receipt!,
             prefix: m.edited && !m.recalled ? 'Đã sửa · ' : '',
@@ -604,7 +605,8 @@ class _StickerArt extends StatelessWidget {
 }
 
 /// Nhóm: chỉ avatar người đã xem (tối đa 5 chồng nhau, quá thì "+N"), không chữ; cả dòng là nút cao 44 mở
-/// danh sách Đã xem / Chưa xem. Tin đã sửa thêm "Đã sửa" phía trước.
+/// danh sách Đã xem / Chưa xem. 1-1: một avatar người kia, không bấm (giờ xem ở nhãn đọc màn hình). Tin đã
+/// sửa thêm "Đã sửa" phía trước.
 class _ReceiptButton extends StatelessWidget {
   const _ReceiptButton({required this.receipt, this.prefix = ''});
 
@@ -620,8 +622,10 @@ class _ReceiptButton extends StatelessWidget {
     final faces = receipt.avatars.take(5).toList();
     final more = receipt.avatars.length - faces.length;
     return Semantics(
-      button: true,
-      label: '$prefix${receipt.text}, xem danh sách',
+      button: receipt.onTap != null,
+      label: receipt.onTap != null
+          ? '$prefix${receipt.text}, xem danh sách'
+          : '$prefix${receipt.text}',
       excludeSemantics: true,
       child: InkWell(
         key: const Key('chat-receipt'),

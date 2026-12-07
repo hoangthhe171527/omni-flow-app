@@ -576,7 +576,7 @@ void main() {
       expect((img.width, img.height), (120.0, 120.0));
     });
 
-    testWidgets('1-1: Đã gửi → Đã xem 10:31 (giờ VN từ last_read_at)', (
+    testWidgets('1-1: Đã gửi → avatar người kia (nhãn Đã xem 10:31)', (
       t,
     ) async {
       final api = FakeChatApi(
@@ -595,7 +595,21 @@ void main() {
       final c = ProviderScope.containerOf(t.element(find.byType(ChatRoomPage)));
       await c.read(chatThreadProvider('r1').notifier).load();
       await t.pumpAndSettle();
-      expect(find.text('Đã xem ${ChatFormat.seenAt(readAt)}'), findsOneWidget);
+      expect(find.text('Đã xem ${ChatFormat.seenAt(readAt)}'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('chat-receipt')),
+          matching: find.byType(OmniAvatar),
+        ),
+        findsOneWidget,
+      );
+      final label = 'Đã xem ${ChatFormat.seenAt(readAt)}';
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.label == label,
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets(

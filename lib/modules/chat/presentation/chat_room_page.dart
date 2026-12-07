@@ -989,8 +989,13 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
           onTap: () => _showSeen(lastMine),
         );
       } else {
-        final at = ChatFormat.seenAt(readers.first.lastReadAt);
-        receipt = ChatReceipt(at.isEmpty ? 'Đã xem' : 'Đã xem $at');
+        // 1-1 cũng chỉ avatar người kia; giờ xem còn ở nhãn đọc màn hình.
+        final r = readers.first;
+        final at = ChatFormat.seenAt(r.lastReadAt);
+        receipt = ChatReceipt(
+          at.isEmpty ? 'Đã xem' : 'Đã xem $at',
+          avatars: [(name: r.name, avatar: r.avatar)],
+        );
       }
     }
 
