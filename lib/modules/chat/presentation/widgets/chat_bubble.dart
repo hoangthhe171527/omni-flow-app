@@ -603,7 +603,8 @@ class _StickerArt extends StatelessWidget {
   }
 }
 
-/// "5 người đã xem ›" + 3 avatar 16 chồng nhau; cả dòng là nút cao 44.
+/// Nhóm: chỉ avatar người đã xem (tối đa 5 chồng nhau, quá thì "+N"), không chữ; cả dòng là nút cao 44 mở
+/// danh sách Đã xem / Chưa xem. Tin đã sửa thêm "Đã sửa" phía trước.
 class _ReceiptButton extends StatelessWidget {
   const _ReceiptButton({required this.receipt, this.prefix = ''});
 
@@ -616,7 +617,8 @@ class _ReceiptButton extends StatelessWidget {
     final backdrop = ChatBackdropScope.of(context);
     final pill = backdrop != null && backdrop.pill;
     final color = pill ? backdrop.pillInk : scheme.onSurfaceVariant;
-    final faces = receipt.avatars.take(3).toList();
+    final faces = receipt.avatars.take(5).toList();
+    final more = receipt.avatars.length - faces.length;
     return Semantics(
       button: true,
       label: '$prefix${receipt.text}, xem danh sách',
@@ -666,13 +668,26 @@ class _ReceiptButton extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 6),
                     ],
-                    Text(
-                      '$prefix${receipt.text}',
-                      style: OmniChatType.meta.copyWith(color: color),
-                    ),
-                    Icon(LucideIcons.chevronRight, size: 12, color: color),
+                    if (more > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4),
+                        child: Text(
+                          '+$more',
+                          style: OmniChatType.meta.copyWith(color: color),
+                        ),
+                      ),
+                    // Không có avatar (dữ liệu cũ) → giữ chữ để vẫn biết đã xem.
+                    if (prefix.isNotEmpty || faces.isEmpty)
+                      Padding(
+                        padding: EdgeInsets.only(left: faces.isEmpty ? 0 : 6),
+                        child: Text(
+                          faces.isEmpty
+                              ? '$prefix${receipt.text}'
+                              : prefix.replaceAll(' · ', ''),
+                          style: OmniChatType.meta.copyWith(color: color),
+                        ),
+                      ),
                   ],
                 ),
               ),

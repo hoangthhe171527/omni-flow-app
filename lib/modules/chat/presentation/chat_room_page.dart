@@ -9,7 +9,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
-import '../../../core/realtime/realtime_client.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
@@ -693,10 +692,6 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
     final room = state.room;
     final me = ref.watch(chatMeProvider);
     final drafts = ref.read(chatDraftsProvider);
-    final status = ref.watch(realtimeStatusProvider).valueOrNull;
-    // Chỉ khi mất hẳn kết nối; "suy giảm" là một kênh bị từ chối, không
-    // phải mất mạng.
-    final offline = status == RealtimeStatus.disconnected;
     _maybeFocus(state);
 
     // Giữ bộ âm thanh sống khi màn mở + cho nó biết phòng này có tắt
@@ -733,7 +728,6 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
                   removed: state.removedByOther(me.id),
                 ));
 
-    final scheme = Theme.of(context).colorScheme;
     final search = _searching
         ? ref.watch(chatSearchProvider(widget.roomId))
         : const ChatSearchState();
@@ -795,37 +789,6 @@ class _ChatRoomPageState extends ConsumerState<ChatRoomPage>
               ),
         body: Column(
           children: [
-            if (offline)
-              Container(
-                key: const Key('chat-offline'),
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 9,
-                ),
-                color: scheme.surfaceContainerHighest,
-                child: Semantics(
-                  liveRegion: true,
-                  child: Row(
-                    children: [
-                      Icon(
-                        LucideIcons.wifiOff,
-                        size: OmniIconSize.sm,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Mất mạng · tin chưa gửi được sẽ chờ bạn gửi lại',
-                          style: OmniType.caption.copyWith(
-                            color: scheme.onSurface,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             // Nền chat riêng chỉ ở luồng tin; thanh trên, ô soạn giữ đặc.
             Expanded(
               child: ChatBackdrop(

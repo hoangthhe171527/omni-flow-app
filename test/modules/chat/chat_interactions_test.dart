@@ -6,6 +6,7 @@ import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/realtime/realtime_client.dart';
 import 'package:omni_app/core/storage/preferences_store.dart';
 import 'package:omni_app/core/storage/storage_keys.dart';
+import 'package:omni_app/design/components/omni_avatar.dart';
 import 'package:omni_app/modules/chat/application/chat_providers.dart';
 import 'package:omni_app/modules/chat/application/chat_realtime.dart';
 import 'package:omni_app/modules/chat/application/chat_search_controller.dart';
@@ -615,7 +616,7 @@ void main() {
       },
     );
 
-    testWidgets('nhóm: "2 người đã xem ›" → sheet Đã xem / Chưa xem', (
+    testWidgets('nhóm: avatar người đã xem → sheet Đã xem / Chưa xem', (
       t,
     ) async {
       final room = roomOf(
@@ -650,7 +651,15 @@ void main() {
         ],
       );
       await pump(t, api);
-      expect(find.text('2 người đã xem'), findsOneWidget);
+      // Chỉ avatar người xem, không chữ "2 người đã xem".
+      expect(find.text('2 người đã xem'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('chat-receipt')),
+          matching: find.byType(OmniAvatar),
+        ),
+        findsNWidgets(2),
+      );
       await t.tap(find.byKey(const Key('chat-receipt')));
       await t.pumpAndSettle();
       expect(find.text('ĐÃ XEM · 2'), findsOneWidget);
