@@ -13,18 +13,16 @@ import '../../tasks/routes.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_moi_adapters.dart';
 import '../domain/kho_report_models.dart';
 import '../routes.dart';
+import 'kho_adjust_new_page.dart';
 import 'kho_unit_edit_page.dart';
 import 'kho_unit_photos_page.dart';
 import 'widgets/inventory_ui.dart';
-import 'widgets/kho_liquidate_sheet.dart';
 import 'widgets/kho_moi_ui.dart';
 import 'widgets/kho_note_sheet.dart';
 import 'widgets/kho_unit_sheets.dart';
-import 'widgets/money_keypad_sheet.dart';
 import 'widgets/sell_sheet.dart';
 
 /// Chi tiết cây Kho mới — màn đẩy `/kho/units/:unitId` (KHO-2, artifact
@@ -502,16 +500,6 @@ class _UnitMore {
 
   KhoUnit get u => d.unit;
 
-  /// Chặn bấm hai lần khi đang ghi điều chỉnh.
-  bool _busy = false;
-
-  static const _reasons = [
-    ('damaged', 'Hỏng'),
-    ('lost', 'Mất'),
-    ('liquidated', 'Thanh lý'),
-    ('internal', 'Dùng nội bộ'),
-  ];
-
   bool get _inStock =>
       u.warehouseId != null &&
       u.sale != KhoSale.delivered &&
@@ -716,117 +704,15 @@ class _UnitMore {
     }
   }
 
-  Future<void> _liquidate() async {
-    if (_busy) return;
-    _busy = true;
-    try {
-      final status = await showKhoLiquidateSheet(
-        context,
-        unit: u,
-        propose: meta.adjustNeedsApproval,
-      );
-      if (status == null) return;
-      bumpInventory(ref);
-      if (context.mounted) {
-        InvUi.toast(
-          context,
-          status == 'pending'
-              ? 'Đã gửi đề xuất thanh lý ${u.name} · chờ duyệt.'
-              : 'Đã thanh lý ${u.name}.',
-        );
-      }
-    } finally {
-      _busy = false;
-    }
-  }
-
+  /// "Lập phiếu điều chỉnh" (KHO-5): form phiếu điều chỉnh đủ (lý do, ngày,
+  /// hàng, thanh lý, tệp) với cây này chọn sẵn.
   Future<void> _adjust() async {
-    final r = await showInvOptions<String>(
-      context: context,
-      title: 'Điều chỉnh · lý do',
-      options: _reasons,
+    final doc = await openKhoAdjustNew(
+      context,
+      units: [(id: u.id, name: u.name, serial: u.serial)],
+      warehouseId: u.warehouseId,
     );
-    final reason = r?.value;
-    if (reason == null || !context.mounted) return;
-    final label = _reasons.firstWhere((x) => x.$1 == reason).$2;
-    // Đợt 4 (KH-33, duyệt 04/12/2026 artifact app-0412 › Thanh lý): thanh lý
-    // là một sheet đủ tiền, tài khoản, ngày phiếu, người mua, tệp.
-    if (reason == 'liquidated' && ref.read(khoDot4Provider)) {
-      await _liquidate();
-      return;
-    }
-    int? amount;
-    MoneyAccount? account;
-    if (reason == 'liquidated') {
-      amount = await showMoneyKeypad(
-        context: context,
-        title: 'Tiền thanh lý',
-        subtitle: u.name,
-      );
-      if (amount == null || !context.mounted) return;
-      // Sổ quỹ (quyết định 8, như web adjust-page): thu về > 0 thì chọn tài
-      // khoản nhận; một tài khoản → chọn sẵn; không đọc được danh sách → ghi
-      // không kèm tài khoản (API nhận thiếu).
-      if (amount > 0) {
-        final accounts = await khoMoneyAccounts(ref);
-        if (!context.mounted) return;
-        if (accounts.length == 1) {
-          account = accounts.single;
-        } else if (accounts.length > 1) {
-          final r = await showInvOptions<String>(
-            context: context,
-            title: 'Tài khoản nhận',
-            options: [for (final a in accounts) (a.id, a.name)],
-          );
-          if (r?.value == null || !context.mounted) return;
-          account = accounts.firstWhere((a) => a.id == r!.value);
-        }
-      }
-    }
-    // Kho Đợt 3a KH-16 (thiết kế D:1711–1712): người không có quyền duyệt
-    // lập phiếu thì phiếu Chờ duyệt, chưa đổi tồn — hỏi và báo theo đó.
-    final propose = meta.adjustNeedsApproval;
-    final ok = await showOmniConfirm(
-      context: context,
-      title: propose
-          ? 'Đề xuất xuất ${u.name} khỏi kho?'
-          : 'Xuất ${u.name} khỏi kho?',
-      message: [
-        'Lý do: $label'
-            '${amount != null && amount > 0 ? ' · thu ${KhoUi.vnd(amount)}' : ''}'
-            '${account != null ? ' vào ${account.name}' : ''}.',
-        propose
-            ? 'Phiếu chờ quản trị duyệt; cây vẫn còn bán tới khi duyệt.'
-            : 'Cây thành Đã xuất huỷ; huỷ phiếu làm trên web.',
-      ].join(' '),
-      confirmLabel: propose ? 'Gửi đề xuất' : 'Điều chỉnh',
-      destructive: !propose,
-    );
-    if (!ok || !context.mounted) return;
-    if (_busy) return;
-    _busy = true;
-    try {
-      final status = await adjustKhoUnits(
-        ref,
-        [u.id],
-        reason,
-        amount: amount,
-        accountId: account?.id,
-      );
-      bumpInventory(ref);
-      if (context.mounted) {
-        InvUi.toast(
-          context,
-          status == 'pending'
-              ? 'Đã gửi đề xuất điều chỉnh ${u.name} · chờ duyệt.'
-              : 'Đã điều chỉnh ${u.name} · $label.',
-        );
-      }
-    } catch (e) {
-      if (context.mounted) InvUi.toast(context, InvUi.error(e));
-    } finally {
-      _busy = false;
-    }
+    if (doc != null) bumpInventory(ref);
   }
 }
 

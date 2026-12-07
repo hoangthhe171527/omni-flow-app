@@ -661,7 +661,12 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     final (fg, bg) = OmniTone.warning.of(context);
     final codes = [
       for (final d
-          in ref.watch(khoAdjustListProvider(true)).valueOrNull ??
+          in ref
+                  .watch(
+                    khoAdjustListProvider((status: 'pending', reason: null)),
+                  )
+                  .valueOrNull
+                  ?.items ??
               const <KhoAdjustDoc>[])
         d.code,
     ];

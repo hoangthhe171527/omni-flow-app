@@ -15,9 +15,10 @@ import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
-/// Phiếu điều chỉnh trên app (Kho Đợt 3a KH-16, artifact `artifact-app-3ab`
-/// duyệt 03/12/2026): danh sách Chờ duyệt / Tất cả, chi tiết Duyệt / Từ chối,
-/// dải chờ duyệt chỉ cho người duyệt được.
+/// Điều chỉnh kho trên app (KHO-5, artifact kho-adjust · kho-adjust-doc ·
+/// kho-confirm-doc; Đợt 3a KH-16): khối tổng theo lý do, lọc lý do ở máy
+/// chủ, Chờ duyệt / Chờ duyệt huỷ / Tất cả, Duyệt / Từ chối, Huỷ / Yêu cầu
+/// huỷ, Duyệt huỷ / Bác huỷ (`kho.close`), tháng khoá sổ, Idempotency-Key.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -25,14 +26,16 @@ void main() {
     String id,
     String status, {
     String reason = 'damaged',
+    String date = '2026-12-03',
     Map<String, dynamic> meta = const {},
   }) => {
     'id': id,
     'code': 'DC-00$id',
     'type': 'DC',
     'status': status,
-    'date': '2026-12-03',
+    'date': date,
     'reason': reason,
+    'by_name': 'Lan',
     'lines': [
       {
         'unit_id': 'u$id',
@@ -48,9 +51,12 @@ void main() {
   Future<_Server> pump(
     WidgetTester t, {
     bool approve = true,
+    bool close = true,
     String start = InventoryRoutes.khoAdjustPath,
     int approveCode = 200,
     int rejectCode = 200,
+    int cancelCode = 200,
+    String? lockedThrough,
     Set<String> caps = const {'kho', 'kho.dot3a'},
   }) async {
     t.view.physicalSize = const Size(390, 1400);
@@ -60,6 +66,9 @@ void main() {
       approve: approve,
       approveCode: approveCode,
       rejectCode: rejectCode,
+      cancelCode: cancelCode,
+      lockedThrough: lockedThrough,
+      canClose: close,
       docs: [
         doc('12', 'pending'),
         doc('11', 'pending', reason: 'liquidated', meta: {'amount': 6000000}),
@@ -69,6 +78,16 @@ void main() {
           reason: 'lost',
           meta: {
             'rejected': {'reason': 'Đã tìm thấy'},
+          },
+        ),
+        doc('09', 'posted', reason: 'internal'),
+        doc(
+          '08',
+          'posted',
+          reason: 'lost',
+          date: '2026-11-20',
+          meta: {
+            'cancel_request': {'by': 'u-lan', 'reason': 'Tìm thấy ở Q7'},
           },
         ),
       ],
@@ -84,7 +103,7 @@ void main() {
           builder: (_, _) => const KhoAdjustPage(),
           routes: [
             GoRoute(
-              path: ':docId',
+              path: InventoryRoutes.khoAdjustDocPath,
               name: InventoryRoutes.khoAdjustDoc,
               builder: (_, s) =>
                   KhoAdjustDocPage(docId: s.pathParameters['docId']!),
@@ -115,7 +134,9 @@ void main() {
               policy: AccessPolicy({
                 'kho.read',
                 'kho.adjust',
+                'kho.cost',
                 if (approve) 'kho.adjust.approve',
+                if (close) 'kho.close',
               }),
               apiCapabilities: caps,
             ),
@@ -129,7 +150,7 @@ void main() {
   }
 
   group('KhoAdjustDoc', () {
-    test('đọc phiếu chờ duyệt, từ chối, thiếu giá vốn', () {
+    test('đọc phiếu chờ duyệt, từ chối, thiếu giá vốn, chờ duyệt huỷ', () {
       final p = KhoAdjustDoc.fromJson(
         doc(
           '1',
@@ -144,6 +165,7 @@ void main() {
       expect(p.reasonLabel, 'Hỏng');
       expect(p.cost, 28900000);
       expect(p.byId, 'u-lan');
+      expect(p.byName, 'Lan');
       final r = KhoAdjustDoc.fromJson(
         doc(
           '2',
@@ -163,30 +185,152 @@ void main() {
           {'name': 'A', 'serial': 'x'},
         ],
         'qty_lines': [
-          {'name': 'Ghế', 'qty': 2},
+          {'name': 'Ghế', 'qty': 2, 'item_id': 'i1', 'warehouse_id': 'w2'},
         ],
       });
       expect(noCost.cost, isNull);
       expect(noCost.pieces, 3);
+      expect(noCost.warehouseId, 'w2', reason: 'kho của dòng hàng mới');
+      final asked = KhoAdjustDoc.fromJson(
+        doc(
+          '4',
+          'posted',
+          meta: {
+            'cancel_request': {'reason': 'Nhầm'},
+          },
+        ),
+      );
+      expect(asked.cancelPending, isTrue);
+      expect(asked.statusLabel, 'Chờ duyệt huỷ');
+      expect(asked.cancelReason, 'Nhầm');
     });
+
+    test('thân phiếu: tiền + tài khoản chỉ thanh lý; ngày / người mua / tệp '
+        'chỉ khi kho.dot4', () {
+      const u = (id: 'u1', name: 'YAMAHA U1H', serial: '1');
+      const ghe = (id: 'i1', name: 'Ghế', qty: 2, left: 5);
+      expect(khoAdjustPieces([u], [ghe]), 3);
+      expect(
+        khoAdjustBody(
+          reason: 'damaged',
+          units: [u],
+          items: [ghe],
+          warehouseId: 'w1',
+          amount: 500000,
+          accountId: 'tm',
+          note: '  ',
+          date: '2026-12-04',
+          buyer: 'An',
+        ),
+        {
+          'reason': 'damaged',
+          'unit_ids': ['u1'],
+          'items': [
+            {'item_id': 'i1', 'warehouse_id': 'w1', 'qty': 2},
+          ],
+          'note': null,
+        },
+      );
+      expect(
+        khoAdjustBody(
+          reason: 'liquidated',
+          units: [u],
+          amount: 500000,
+          accountId: 'tm',
+          dot4: true,
+          date: '2026-12-04',
+          buyer: ' An ',
+        ),
+        {
+          'reason': 'liquidated',
+          'unit_ids': ['u1'],
+          'items': <Object>[],
+          'amount': 500000,
+          'account_id': 'tm',
+          'note': null,
+          'date': '2026-12-04',
+          'buyer': 'An',
+        },
+      );
+    });
+
+    test(
+      'khối tổng theo lý do: món = cây + chiếc; vốn null khi thiếu cost',
+      () {
+        final s = KhoAdjustSummary.fromJson({
+          'by_reason': {
+            'damaged': {'docs': 2, 'units': 1, 'qty': 2, 'cost': 1000},
+            'liquidated': {'docs': 1, 'units': 1, 'qty': 0, 'cost': 500},
+          },
+        });
+        expect(s.piecesOf('damaged'), 3);
+        expect(s.pieces, 4);
+        expect(s.cost, 1500);
+        final noCost = KhoAdjustSummary.fromJson({
+          'by_reason': {
+            'lost': {'docs': 1, 'units': 1, 'qty': 0},
+          },
+        });
+        expect(noCost.cost, isNull);
+      },
+    );
   });
 
-  testWidgets('danh sách: Chờ duyệt mặc định, Tất cả có Từ chối kèm lý do', (
-    t,
-  ) async {
-    await pump(t);
-    expect(find.text('DC-0012 · Hỏng'), findsOneWidget);
-    expect(find.text('DC-0011 · Thanh lý'), findsOneWidget);
-    expect(find.text('Chờ duyệt'), findsWidgets);
-    expect(find.text('DC-0010 · Mất'), findsNothing);
-    await t.tap(find.text('Tất cả'));
-    await t.pumpAndSettle();
-    expect(find.text('DC-0010 · Mất'), findsOneWidget);
-    expect(find.textContaining('“Đã tìm thấy”'), findsOneWidget);
-    expect(find.text('Từ chối'), findsOneWidget);
+  testWidgets(
+    'danh sách: khối tổng, Chờ duyệt mặc định, Chờ duyệt huỷ, Tất cả',
+    (t) async {
+      final server = await pump(t);
+      expect(find.byKey(const ValueKey('kho-adjust-hero')), findsOneWidget);
+      expect(find.text('Vốn rời kho'), findsOneWidget);
+      expect(find.text('3 món đã ghi'), findsOneWidget);
+      expect(find.text('DC-0012 · Hỏng'), findsOneWidget);
+      expect(find.text('DC-0011 · Thanh lý'), findsOneWidget);
+      expect(find.text('+6.000.000đ'), findsOneWidget);
+      expect(find.text('DC-0010 · Mất'), findsNothing);
+      await t.ensureVisible(find.text('Chờ duyệt huỷ'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Chờ duyệt huỷ'));
+      await t.pumpAndSettle();
+      expect(find.text('DC-0008 · Mất'), findsOneWidget);
+      expect(find.text('DC-0009 · Dùng nội bộ'), findsNothing);
+      await t.ensureVisible(find.text('Tất cả'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Tất cả'));
+      await t.pumpAndSettle();
+      expect(find.text('DC-0010 · Mất'), findsOneWidget);
+      expect(find.textContaining('“Đã tìm thấy”'), findsOneWidget);
+      expect(find.text('Từ chối'), findsOneWidget);
+      // Lọc lý do gửi lên máy chủ (API #278), cả khối tổng.
+      await t.ensureVisible(find.byKey(const ValueKey('kho-adjust-reason')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-adjust-reason')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Mất').last);
+      await t.pumpAndSettle();
+      expect(server.queries.where((q) => q['reason'] == 'lost'), isNotEmpty);
+      expect(
+        server.summaryQueries.where((q) => q['reason'] == 'lost'),
+        isNotEmpty,
+      );
+      expect(find.text('DC-0012 · Hỏng'), findsNothing);
+      expect(find.text('DC-0010 · Mất'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'khay: người duyệt "Lập phiếu điều chỉnh", người khác "Đề xuất"',
+    (t) async {
+      await pump(t);
+      expect(find.text('Lập phiếu điều chỉnh'), findsOneWidget);
+    },
+  );
+
+  testWidgets('người không duyệt được: khay "Đề xuất điều chỉnh"', (t) async {
+    await pump(t, approve: false);
+    expect(find.text('Đề xuất điều chỉnh'), findsOneWidget);
   });
 
-  testWidgets('duyệt: hỏi lại, bấm hai lần chỉ một lượt, báo đã duyệt', (
+  testWidgets('duyệt: hỏi lại, bấm hai lần chỉ một lượt, có Idempotency-Key', (
     t,
   ) async {
     final server = await pump(t);
@@ -202,6 +346,7 @@ void main() {
     await t.tap(ok, warnIfMissed: false);
     await t.pumpAndSettle();
     expect(server.posts.map((p) => p.$1), ['/kho/adjustments/12/approve']);
+    expect(server.keys.single, isNotEmpty);
     expect(find.text('Đã duyệt · DC-0012'), findsOneWidget);
     // Về danh sách.
     expect(find.byType(KhoAdjustPage), findsOneWidget);
@@ -227,7 +372,7 @@ void main() {
     final server = await pump(t, start: '${InventoryRoutes.khoAdjustPath}/12');
     await t.tap(find.byKey(const ValueKey('kho-adjust-reject')));
     await t.pumpAndSettle();
-    expect(find.text('Từ chối đề xuất'), findsOneWidget);
+    expect(find.text('Từ chối đề xuất DC-0012?'), findsOneWidget);
     expect(find.text('Hàng giữ nguyên trong tồn kho.'), findsOneWidget);
     await t.enterText(
       find.byKey(const ValueKey('kho-adjust-reject-reason')),
@@ -253,7 +398,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('kho-adjust-reject-save')));
     await t.pumpAndSettle();
     expect(find.text('Bạn không có quyền duyệt.'), findsOneWidget);
-    expect(find.text('Từ chối đề xuất'), findsOneWidget);
+    expect(find.text('Từ chối đề xuất DC-0012?'), findsOneWidget);
   });
 
   testWidgets('không có quyền duyệt: chỉ xem, không khay đáy', (t) async {
@@ -263,6 +408,111 @@ void main() {
       find.text('Chờ quản trị duyệt. Hàng chỉ rời tồn kho khi được duyệt.'),
       findsOneWidget,
     );
+  });
+
+  group('Huỷ phiếu đã ghi (kho-confirm-doc)', () {
+    Future<void> openCancel(WidgetTester t) async {
+      await t.tap(find.byKey(const ValueKey('kho-adjust-more')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-adjust-cancel')));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('kho.close: "Huỷ phiếu" huỷ ngay', (t) async {
+      final server = await pump(
+        t,
+        start: '${InventoryRoutes.khoAdjustPath}/09',
+      );
+      await openCancel(t);
+      expect(find.text('Huỷ phiếu DC-0009?'), findsOneWidget);
+      expect(find.text('1 món quay lại tồn.'), findsOneWidget);
+      await t.tap(find.text('Huỷ phiếu').last);
+      await t.pumpAndSettle();
+      expect(server.posts.single.$1, '/kho/adjustments/09/cancel');
+      expect(find.text('Đã huỷ · DC-0009'), findsOneWidget);
+    });
+
+    testWidgets('không kho.close: "Gửi yêu cầu huỷ" (202)', (t) async {
+      final server = await pump(
+        t,
+        close: false,
+        start: '${InventoryRoutes.khoAdjustPath}/09',
+      );
+      await openCancel(t);
+      await t.tap(find.text('Gửi yêu cầu huỷ'));
+      await t.pumpAndSettle();
+      expect(server.posts.single.$1, '/kho/adjustments/09/cancel');
+      expect(
+        find.text('Đã gửi yêu cầu huỷ, chờ quản trị duyệt.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('tháng đã khoá sổ: không có Huỷ, nêu câu khoá sổ', (t) async {
+      await pump(
+        t,
+        lockedThrough: '2026-12',
+        start: '${InventoryRoutes.khoAdjustPath}/09',
+      );
+      expect(find.byKey(const ValueKey('kho-adjust-more')), findsNothing);
+      expect(
+        find.textContaining('Sổ đã khóa đến hết tháng 12/2026'),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('Yêu cầu huỷ (web #274, kho.close)', () {
+    testWidgets('Duyệt huỷ: hỏi lại → cancel-request/approve', (t) async {
+      final server = await pump(
+        t,
+        start: '${InventoryRoutes.khoAdjustPath}/08',
+      );
+      expect(find.textContaining('Tìm thấy ở Q7'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-adjust-cancel-approve')));
+      await t.pumpAndSettle();
+      expect(find.text('Duyệt huỷ phiếu DC-0008?'), findsOneWidget);
+      await t.tap(find.text('Duyệt huỷ').last);
+      await t.pumpAndSettle();
+      expect(
+        server.posts.single.$1,
+        '/kho/adjustments/08/cancel-request/approve',
+      );
+      expect(server.keys.single, isNotEmpty);
+      expect(find.text('Đã huỷ · DC-0008'), findsOneWidget);
+    });
+
+    testWidgets('Bác huỷ: lý do không bắt buộc → cancel-request/reject', (
+      t,
+    ) async {
+      final server = await pump(
+        t,
+        start: '${InventoryRoutes.khoAdjustPath}/08',
+      );
+      await t.tap(find.byKey(const ValueKey('kho-adjust-cancel-reject')));
+      await t.pumpAndSettle();
+      expect(find.text('Bác yêu cầu huỷ phiếu DC-0008?'), findsOneWidget);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-adjust-cancel-reject-reason')),
+        'Đã kiểm lại',
+      );
+      await t.tap(find.byKey(const ValueKey('kho-adjust-cancel-reject-save')));
+      await t.pumpAndSettle();
+      expect(
+        server.posts.single.$1,
+        '/kho/adjustments/08/cancel-request/reject',
+      );
+      expect(server.posts.single.$2, {'reason': 'Đã kiểm lại'});
+      expect(find.text('Đã bác yêu cầu huỷ · DC-0008'), findsOneWidget);
+    });
+
+    testWidgets('không kho.close: không có khay Duyệt huỷ', (t) async {
+      await pump(t, close: false, start: '${InventoryRoutes.khoAdjustPath}/08');
+      expect(
+        find.byKey(const ValueKey('kho-adjust-cancel-dock')),
+        findsNothing,
+      );
+    });
   });
 
   group('khoAdjustPendingCountProvider (dải + chấm "Thêm")', () {
@@ -301,12 +551,21 @@ class _Server implements HttpClientAdapter {
     required this.docs,
     this.approveCode = 200,
     this.rejectCode = 200,
+    this.cancelCode = 200,
+    this.lockedThrough,
+    this.canClose = true,
   });
   final bool approve;
+  final bool canClose;
   final List<Map<String, dynamic>> docs;
   final int approveCode;
   final int rejectCode;
+  final int cancelCode;
+  final String? lockedThrough;
   final posts = <(String, Object?)>[];
+  final keys = <String>[];
+  final queries = <Map<String, dynamic>>[];
+  final summaryQueries = <Map<String, dynamic>>[];
 
   ResponseBody _json(Object body, [int code = 200]) => ResponseBody.fromString(
     jsonEncode(body),
@@ -325,6 +584,7 @@ class _Server implements HttpClientAdapter {
     final path = options.path.replaceFirst('/api/v1', '');
     if (options.method == 'POST') {
       posts.add((path, options.data));
+      if (options.headers['Idempotency-Key'] case final String k) keys.add(k);
       if (path.endsWith('/approve') && approveCode != 200) {
         return _json({
           'success': false,
@@ -340,19 +600,48 @@ class _Server implements HttpClientAdapter {
           'message': 'Bạn không có quyền duyệt.',
         }, rejectCode);
       }
+      if (path.endsWith('/cancel')) {
+        final id = path.split('/')[3];
+        final requested = !canClose;
+        return _json({
+          'success': true,
+          'data': {
+            'doc': docs.firstWhere((d) => d['id'] == id),
+            'requested': requested,
+          },
+        }, requested ? 202 : 200);
+      }
       return _json({'success': true, 'data': <String, dynamic>{}});
     }
+    final q = Map<String, dynamic>.of(options.queryParameters);
     final Object data = switch (path) {
       '/kho/meta' => {
         'warehouses': [],
         'kinds': [],
         'can': {'adjust': true, 'adjust.approve': approve},
         'doc_types': [],
+        'locked_through': lockedThrough,
       },
-      '/kho/docs' =>
-        options.queryParameters['status'] == 'pending'
-            ? docs.where((d) => d['status'] == 'pending').toList()
-            : docs,
+      '/kho/money-accounts' => const <Object>[],
+      '/kho/docs/summary' => () {
+        summaryQueries.add(q);
+        return {
+          'by_reason': {
+            'internal': {'docs': 1, 'units': 1, 'qty': 0, 'cost': 28900000},
+            'lost': {'docs': 1, 'units': 1, 'qty': 0, 'cost': 28900000},
+            'damaged': {'docs': 1, 'units': 0, 'qty': 1, 'cost': 900000},
+          },
+        };
+      }(),
+      '/kho/docs' => () {
+        queries.add(q);
+        return [
+          for (final d in docs)
+            if ((q['status'] == null || d['status'] == q['status']) &&
+                (q['reason'] == null || d['reason'] == q['reason']))
+              d,
+        ];
+      }(),
       _ when path.startsWith('/kho/docs/') => docs.firstWhere(
         (d) => d['id'] == path.split('/').last,
       ),

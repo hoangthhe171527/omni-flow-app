@@ -16,7 +16,8 @@ import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
 /// Chi tiết cây Kho mới (treo C, artifact Kho › App › Chi tiết cây): giá sàn
-/// ở khối đầu, hạn tân trang ở dòng việc, "…" Chuyển kho / Điều chỉnh.
+/// ở khối đầu, hạn tân trang ở dòng việc, "…" Chuyển kho / Lập phiếu điều
+/// chỉnh (KHO-5: form phiếu điều chỉnh đủ).
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -102,34 +103,36 @@ void main() {
     });
   });
 
-  testWidgets('… Điều chỉnh: lý do → xác nhận → POST /kho/adjustments', (
-    t,
-  ) async {
-    final server = await pump(t);
-    await t.tap(find.byKey(const ValueKey('kho-unit-more')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('kho-unit-adjust')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Hỏng'));
-    await t.pumpAndSettle();
-    expect(find.text('Xuất YAMAHA U1H khỏi kho?'), findsOneWidget);
-    await t.tap(find.text('Điều chỉnh').last);
-    await t.pumpAndSettle();
-    expect(server.posts.single.$1, '/kho/adjustments');
-    expect(server.posts.single.$2, {
-      'reason': 'damaged',
-      'unit_ids': ['u2'],
-    });
-  });
-
+  // KHO-5: "Lập phiếu điều chỉnh" mở form phiếu điều chỉnh đủ (artifact
+  // kho-adjust-new) với cây chọn sẵn.
   Future<void> openAdjust(WidgetTester t) async {
     await t.tap(find.byKey(const ValueKey('kho-unit-more')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('kho-unit-adjust')));
     await t.pumpAndSettle();
-    await t.tap(find.text('Hỏng'));
-    await t.pumpAndSettle();
   }
+
+  testWidgets('… Lập phiếu điều chỉnh: form có cây → POST /kho/adjustments', (
+    t,
+  ) async {
+    final server = await pump(t, approve: true);
+    await openAdjust(t);
+    expect(find.text('Lập phiếu điều chỉnh'), findsOneWidget);
+    expect(find.byKey(const ValueKey('kho-adj-new-unit-u2')), findsOneWidget);
+    expect(find.text('Ghi 1 món'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
+    await t.pumpAndSettle();
+    expect(server.posts.single.$1, '/kho/adjustments');
+    expect(server.posts.single.$2, {
+      'reason': 'damaged',
+      'unit_ids': ['u2'],
+      'items': <Object>[],
+      'note': null,
+    });
+    expect(server.keys.single, isNotEmpty, reason: 'gửi Idempotency-Key');
+    expect(find.text('Đã ghi · DC-0032'), findsOneWidget);
+    expect(find.byKey(const ValueKey('kho-adj-new-save')), findsNothing);
+  });
 
   group('Sổ quỹ APP-1: thanh lý có tài khoản nhận', () {
     const two = [
@@ -138,11 +141,10 @@ void main() {
     ];
 
     Future<void> liquidate(WidgetTester t, String amount) async {
-      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+      await openAdjust(t);
+      await t.tap(find.byKey(const ValueKey('kho-adj-reason-liquidated')));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('kho-unit-adjust')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Thanh lý'));
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-amount')));
       await t.pumpAndSettle();
       for (final d in amount.split('')) {
         await t.tap(find.byKey(ValueKey('inv-key-$d')));
@@ -152,42 +154,37 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    testWidgets('nhiều tài khoản: chọn → hỏi lại kèm tên → gửi account_id', (
+    FilledButton save(WidgetTester t) =>
+        t.widget<FilledButton>(find.byKey(const ValueKey('kho-adj-new-save')));
+
+    testWidgets('nhiều tài khoản: chưa chọn thì khoá nút; chọn → account_id', (
       t,
     ) async {
       final server = await pump(t, approve: true, accounts: two);
       await liquidate(t, '9500000');
-      expect(find.text('Tài khoản nhận'), findsOneWidget);
+      expect(find.text('9.500.000đ'), findsOneWidget);
+      expect(save(t).onPressed, isNull);
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-account')));
+      await t.pumpAndSettle();
       await t.tap(find.text('Tiền mặt quầy'));
       await t.pumpAndSettle();
-      expect(
-        find.textContaining('thu 9.500.000đ vào Tiền mặt quầy.'),
-        findsOneWidget,
-      );
-      await t.tap(find.text('Điều chỉnh').last);
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
       await t.pumpAndSettle();
       expect(server.posts.single.$2, {
         'reason': 'liquidated',
         'unit_ids': ['u2'],
+        'items': <Object>[],
         'amount': 9500000,
         'account_id': 'tm',
+        'note': null,
       });
     });
 
-    testWidgets('bỏ chọn tài khoản: không ghi gì', (t) async {
-      final server = await pump(t, approve: true, accounts: two);
-      await liquidate(t, '9500000');
-      await t.tapAt(const Offset(195, 40));
-      await t.pumpAndSettle();
-      expect(find.text('Xuất YAMAHA U1H khỏi kho?'), findsNothing);
-      expect(server.posts, isEmpty);
-    });
-
-    testWidgets('một tài khoản: chọn sẵn, không hỏi', (t) async {
+    testWidgets('một tài khoản: chọn sẵn', (t) async {
       final server = await pump(t, approve: true, accounts: [two.first]);
       await liquidate(t, '9500000');
-      expect(find.text('Tài khoản nhận'), findsNothing);
-      await t.tap(find.text('Điều chỉnh').last);
+      expect(find.text('Tiền mặt quầy'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
       await t.pumpAndSettle();
       expect((server.posts.single.$2! as Map)['account_id'], 'tm');
     });
@@ -195,9 +192,8 @@ void main() {
     testWidgets('thu về 0: không hỏi tài khoản', (t) async {
       final server = await pump(t, approve: true, accounts: two);
       await liquidate(t, '0');
-      expect(find.text('Tài khoản nhận'), findsNothing);
-      expect(server.gets, isNot(contains('/kho/money-accounts')));
-      await t.tap(find.text('Điều chỉnh').last);
+      expect(find.byKey(const ValueKey('kho-adj-new-account')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
       await t.pumpAndSettle();
       expect((server.posts.single.$2! as Map).containsKey('account_id'), false);
     });
@@ -207,66 +203,66 @@ void main() {
     ) async {
       final server = await pump(t, approve: true, accountsCode: 403);
       await liquidate(t, '9500000');
-      expect(find.text('Tài khoản nhận'), findsNothing);
-      await t.tap(find.text('Điều chỉnh').last);
+      expect(find.byKey(const ValueKey('kho-adj-new-account')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
       await t.pumpAndSettle();
       final body = server.posts.single.$2! as Map;
       expect(body['amount'], 9500000);
       expect(body.containsKey('account_id'), isFalse);
     });
 
-    testWidgets('tháng đã khoá sổ (422): báo câu của server', (t) async {
+    testWidgets('422 theo ô: câu của server dưới ô, form ở lại', (t) async {
       await pump(
         t,
         approve: true,
         accounts: [two.first],
         adjustCode: 422,
-        adjustMessage: 'Sổ đã khóa đến hết tháng 11/2026.',
+        adjustMessage: 'Cây YAMAHA U1H không ở trạng thái Còn bán.',
       );
       await liquidate(t, '9500000');
-      await t.tap(find.text('Điều chỉnh').last);
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
       await t.pumpAndSettle();
-      expect(find.text('Sổ đã khóa đến hết tháng 11/2026.'), findsOneWidget);
-      expect(find.textContaining('Đã điều chỉnh'), findsNothing);
+      expect(
+        find.text('Cây YAMAHA U1H không ở trạng thái Còn bán.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('kho-adj-new-save')), findsOneWidget);
+      expect(find.textContaining('Đã ghi'), findsNothing);
     });
   });
 
   group('Đợt 3a KH-16: phiếu điều chỉnh chờ duyệt', () {
-    testWidgets('không có quyền duyệt: hỏi "Đề xuất", báo chờ duyệt', (
-      t,
-    ) async {
-      final server = await pump(t, approve: false, adjustStatus: 'pending');
-      await openAdjust(t);
-      expect(find.text('Đề xuất xuất YAMAHA U1H khỏi kho?'), findsOneWidget);
-      expect(find.textContaining('cây vẫn còn bán'), findsOneWidget);
-      // Bấm hai lần: hộp đóng sau lần đầu, chỉ một phiếu.
-      final send = find.text('Gửi đề xuất');
-      await t.tap(send);
-      await t.tap(send, warnIfMissed: false);
-      await t.pumpAndSettle();
-      expect(server.posts.where((p) => p.$1 == '/kho/adjustments').length, 1);
-      expect(
-        find.text('Đã gửi đề xuất điều chỉnh YAMAHA U1H · chờ duyệt.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('có quyền duyệt: ghi thẳng như cũ', (t) async {
-      final server = await pump(t, approve: true);
-      await openAdjust(t);
-      expect(find.text('Xuất YAMAHA U1H khỏi kho?'), findsOneWidget);
-      await t.tap(find.text('Điều chỉnh').last);
-      await t.pumpAndSettle();
-      expect(server.posts.single.$1, '/kho/adjustments');
-      expect(find.text('Đã điều chỉnh YAMAHA U1H · Hỏng.'), findsOneWidget);
-    });
+    testWidgets(
+      'không có quyền duyệt: "Gửi đề xuất", một phiếu, báo chờ duyệt',
+      (t) async {
+        final server = await pump(t, approve: false, adjustStatus: 'pending');
+        await openAdjust(t);
+        expect(find.text('Đề xuất điều chỉnh kho'), findsOneWidget);
+        expect(
+          find.text(
+            'Phiếu chờ quản trị duyệt. Hàng chỉ rời tồn kho khi được duyệt.',
+          ),
+          findsOneWidget,
+        );
+        final send = find.byKey(const ValueKey('kho-adj-new-save'));
+        expect(find.text('Gửi đề xuất 1 món'), findsOneWidget);
+        await t.tap(send);
+        await t.tap(send, warnIfMissed: false);
+        await t.pumpAndSettle();
+        expect(server.posts.where((p) => p.$1 == '/kho/adjustments').length, 1);
+        expect(
+          find.text('Đã gửi đề xuất DC-0032 cho quản trị duyệt.'),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('403 (không quyền): báo câu của server, không báo đã ghi', (
       t,
     ) async {
       await pump(t, approve: false, adjustCode: 403);
       await openAdjust(t);
-      await t.tap(find.text('Gửi đề xuất'));
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
       await t.pumpAndSettle();
       expect(find.text('Bạn không có quyền điều chỉnh kho.'), findsOneWidget);
       expect(find.textContaining('Đã gửi đề xuất'), findsNothing);
@@ -377,6 +373,9 @@ class _Server implements HttpClientAdapter {
   final posts = <(String, Object?)>[];
   final gets = <String>[];
 
+  /// `Idempotency-Key` của từng lượt POST.
+  final keys = <String>[];
+
   Object? _get(String path) => switch (path) {
     '/kho/meta' => {
       'warehouses': [
@@ -422,6 +421,7 @@ class _Server implements HttpClientAdapter {
     },
     '/kho/reports/card' => {'rows': [], 'closing_qty': 1},
     '/kho/money-accounts' => accounts,
+    '/kho/items' => const <Object>[],
     _ => throw StateError('Chưa giả lập: GET $path'),
   };
 
@@ -435,6 +435,7 @@ class _Server implements HttpClientAdapter {
     final Object? out;
     if (options.method == 'POST') {
       posts.add((path, options.data));
+      if (options.headers['Idempotency-Key'] case final String k) keys.add(k);
       if (path == '/tasks/ep/defect' && defectCode != 201) {
         return ResponseBody.fromString(
           jsonEncode({
@@ -458,7 +459,7 @@ class _Server implements HttpClientAdapter {
         );
       }
       out = path == '/kho/adjustments'
-          ? {'id': 'dc1', 'status': adjustStatus}
+          ? {'id': 'dc1', 'code': 'DC-0032', 'status': adjustStatus}
           : {'ok': true};
     } else {
       gets.add(path);

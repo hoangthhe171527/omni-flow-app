@@ -65,9 +65,11 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
 
   Future<void> _pickRange(String today) async {
     final cur = _custom ?? khoMonthRange(today);
-    final r = await showOmniSheet<({String from, String to})>(
-      context: context,
-      builder: (_) => _RangeSheet(from: cur.from, to: cur.to, today: today),
+    final r = await showKhoRangeSheet(
+      context,
+      from: cur.from,
+      to: cur.to,
+      today: today,
     );
     if (r != null && mounted) {
       setState(() {
@@ -400,6 +402,18 @@ class KhoInDocRow extends StatelessWidget {
     );
   }
 }
+
+/// Tuỳ chọn khoảng ngày (sổ Nhập kho, Chuyển kho — KHO-5): trả `{from, to}`
+/// `YYYY-MM-DD` hoặc null khi đóng.
+Future<({String from, String to})?> showKhoRangeSheet(
+  BuildContext context, {
+  required String from,
+  required String to,
+  required String today,
+}) => showOmniSheet<({String from, String to})>(
+  context: context,
+  builder: (_) => _RangeSheet(from: from, to: to, today: today),
+);
 
 /// Tuỳ chọn khoảng ngày của sổ Nhập kho.
 class _RangeSheet extends StatefulWidget {

@@ -43,6 +43,8 @@ DemoRoutes buildDemoRoutes() {
   registerKhoDemo(routes);
   // Nhập hàng (KHO-4): sổ Nhập kho, Mua trong nước, Nhập lẻ, Nhập tồn Excel.
   registerKhoInboundDemo(routes);
+  // Chuyển kho · Kiểm kê · Điều chỉnh (KHO-5): sau sổ `/kho/docs` chung.
+  registerKhoOpsDemo(routes);
   registerChatDemo(routes);
   registerChatCallDemo(routes);
   // work trước crm: `/system-options/task-labels` (work) phải khớp trước

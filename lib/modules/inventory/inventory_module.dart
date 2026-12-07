@@ -17,6 +17,7 @@ import 'presentation/kho_stock_import_page.dart';
 import 'presentation/print/kho_purchase_paper_page.dart';
 import 'presentation/kho_lot_page.dart';
 import 'presentation/kho_lots_page.dart';
+import 'presentation/kho_moves_page.dart';
 import 'presentation/kho_new_goods_item_page.dart';
 import 'presentation/kho_new_goods_page.dart';
 import 'presentation/kho_out_page.dart';
@@ -28,8 +29,8 @@ import 'routes.dart';
 
 export 'routes.dart';
 
-/// Phân hệ **Kho hàng** (Kho mới, `/kho/*`): Tồn kho, Lô hàng, Kiểm kê, Hàng
-/// đã giao, Tồn lâu, Nhà cung cấp.
+/// Phân hệ **Kho hàng** (Kho mới, `/kho/*`): Tồn kho, Lô hàng, Chuyển kho,
+/// Kiểm kê, Điều chỉnh, Hàng đã giao, Tồn lâu, Nhà cung cấp.
 ///
 /// Kho cũ (`/inventory/*`) gỡ ngày 03/12/2026 — mọi công ty đã dùng Kho mới.
 /// Route và mục menu cùng đòi `kho.read`; capability `kho` của API lọc thêm ở
@@ -173,19 +174,30 @@ class InventoryModule extends OmniModule {
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoAgedPage(),
     ),
+    // Kiểm kê (KHO-5): một phiếu là màn con — mở tương đối, giữ tab.
     ModuleRoute(
       path: InventoryRoutes.khoCountsPath,
       name: InventoryRoutes.khoCounts,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoCountsPage(),
+      children: [
+        ModuleRoute(
+          path: InventoryRoutes.khoCountPath,
+          name: InventoryRoutes.khoCount,
+          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          builder: (_, state) =>
+              KhoCountPage(countId: state.pathParameters['countId']!),
+        ),
+      ],
     ),
+    // Chuyển kho (KHO-5, web `/kho/moves`): Kho › Tồn kho › Chuyển kho. Lập
+    // phiếu là màn đẩy toàn màn (form); ghi cần `kho.write` + hai kho.
     ModuleRoute(
-      path: InventoryRoutes.khoCountPath,
-      name: InventoryRoutes.khoCount,
+      path: InventoryRoutes.khoMovesPath,
+      name: InventoryRoutes.khoMoves,
       rootNavigator: true,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
-      builder: (_, state) =>
-          KhoCountPage(countId: state.pathParameters['countId']!),
+      builder: (_, _) => const KhoMovesPage(),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoLotsPath,
@@ -218,20 +230,23 @@ class InventoryModule extends OmniModule {
     ),
     // Phiếu điều chỉnh (Đợt 3a KH-16, artifact `artifact-app-3ab`): Kho ›
     // Thêm › Điều chỉnh; chi tiết có Duyệt / Từ chối cho người duyệt được.
+    // KHO-5: phiếu là màn con (mở tương đối, giữ tab); lập phiếu là form đẩy
+    // toàn màn.
     ModuleRoute(
       path: InventoryRoutes.khoAdjustPath,
       name: InventoryRoutes.khoAdjust,
       rootNavigator: true,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoAdjustPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.khoAdjustDocPath,
-      name: InventoryRoutes.khoAdjustDoc,
-      rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
-      builder: (_, state) =>
-          KhoAdjustDocPage(docId: state.pathParameters['docId']!),
+      children: [
+        ModuleRoute(
+          path: InventoryRoutes.khoAdjustDocPath,
+          name: InventoryRoutes.khoAdjustDoc,
+          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          builder: (_, state) =>
+              KhoAdjustDocPage(docId: state.pathParameters['docId']!),
+        ),
+      ],
     ),
     // Nhà cung cấp (artifact nk-suppliers, dùng chung với Nhập khẩu): hồ sơ
     // là màn con — mở tương đối, giữ tab.

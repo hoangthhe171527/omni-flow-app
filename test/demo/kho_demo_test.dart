@@ -5,11 +5,13 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/demo/demo_app.dart';
 import 'package:omni_app/demo/demo_backend.dart';
 import 'package:omni_app/modules/inventory/data/kho_moi_api.dart';
+import 'package:omni_app/modules/inventory/domain/kho_adjust_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_stock.dart';
 
-/// Máy chủ demo phần Tồn kho (KHO-1): màn `/kho/stock` mở được trên bản web
-/// demo (`?shell=1`) — đi qua đúng lớp API của app.
+/// Máy chủ demo phần Tồn kho (KHO-1 … KHO-5): màn `/kho/stock`, `/kho/moves`,
+/// `/kho/counts`, `/kho/adjustments` mở được trên bản web demo (`?shell=1`) —
+/// đi qua đúng lớp API của app.
 void main() {
   late KhoMoiApi kho;
 
@@ -210,6 +212,78 @@ void main() {
     expect(
       (await kho.catalogPullPreview()).map((p) => p.key),
       isNot(contains(pull.first.key)),
+    );
+  });
+
+  test('KHO-5: chuyển kho (cây + hàng mới), kiểm kê, điều chỉnh', () async {
+    final before = await kho.moves();
+    expect(before.items.map((d) => d.code), contains('CK-0012'));
+    final r = await kho.transfer({
+      'to_warehouse_id': 'w-q7',
+      'unit_ids': ['ku-5'],
+      'items': [
+        {'item_id': 'it-p145', 'from_warehouse_id': 'w-main', 'qty': 1},
+      ],
+      'note': null,
+    });
+    expect(r.code, startsWith('CK-'));
+    final after = await kho.moves();
+    final ck = after.items.firstWhere((d) => d.code == r.code);
+    expect(ck.units, 1);
+    expect(ck.qty, 1);
+    expect(ck.fromWarehouseIds, ['w-main']);
+
+    // Kiểm kê: KK-0007 đang mở ở Kho chính → mở thêm bị chặn; Kho Q7 được.
+    final counts = await kho.counts();
+    expect(counts.where((c) => c.counting).map((c) => c.code), ['KK-0007']);
+    await expectLater(
+      kho.openCount(warehouseId: 'w-main'),
+      throwsA(isA<ValidationException>()),
+    );
+    final kk = await kho.openCount(warehouseId: 'w-q7');
+    expect(kk.counting, isTrue);
+    expect(kk.lines, isNotEmpty);
+    final first = kk.lines.first;
+    final fixed = await kho.fixCountSerial(kk.id, first.unitId, 'SER-THUC-1');
+    expect(
+      fixed.lines.firstWhere((l) => l.unitId == first.unitId).serialWas,
+      first.serial,
+    );
+    final done = await kho.completeCount(kk.id);
+    expect(done.done, isTrue);
+    expect(done.count(KhoCountMark.pending), 0);
+
+    // Điều chỉnh: khối tổng theo lý do, lọc lý do ở máy chủ.
+    final pending = await kho.adjustments(status: 'pending');
+    expect(
+      pending.items.map((d) => d.code),
+      containsAll(['DC-0031', 'DC-0030']),
+    );
+    final lost = await kho.adjustments(reason: 'lost');
+    expect(lost.items.every((d) => d.reason == 'lost'), isTrue);
+    expect(lost.items.single.cancelPending, isTrue);
+    final sum = await kho.adjustSummary();
+    expect(sum.piecesOf('internal'), 1);
+    final dc = await kho.createAdjustment({
+      'reason': 'damaged',
+      'unit_ids': ['ku-6'],
+      'items': [],
+      'note': null,
+    });
+    expect(dc.status, KhoAdjustStatus.posted);
+    expect((await kho.unit('ku-6')).unit.sale, KhoSale.writtenOff);
+    expect(await kho.cancelAdjustment(dc.id), isFalse);
+    expect((await kho.unit('ku-6')).unit.sale, KhoSale.available);
+    await kho.approveCancelRequest('dc-27');
+    expect((await kho.adjustment('dc-27')).status, KhoAdjustStatus.cancelled);
+    await expectLater(
+      kho.createAdjustment({
+        'reason': 'damaged',
+        'unit_ids': ['ku-6'],
+        'items': [],
+        'date': '2026-10-15',
+      }),
+      throwsA(isA<ValidationException>()),
     );
   });
 }

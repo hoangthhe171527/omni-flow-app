@@ -828,6 +828,8 @@ class KhoCountLine {
     this.name = '',
     this.serial = '',
     this.mark = KhoCountMark.pending,
+    this.lotText,
+    this.serialWas,
   });
 
   factory KhoCountLine.fromJson(Map<String, dynamic> j) => KhoCountLine(
@@ -839,12 +841,30 @@ class KhoCountLine {
       'miss' => KhoCountMark.missing,
       _ => KhoCountMark.pending,
     },
+    lotText: j.str('lot_text'),
+    serialWas: j['ser'] is Map ? j.child('ser').strOr('from', '') : null,
   );
 
   final String unitId;
   final String name;
   final String serial;
   final KhoCountMark mark;
+
+  /// Lô / nguồn của cây (`lot_text`, GET `/kho/docs/{id}`).
+  final String? lotText;
+
+  /// Serial sổ cũ khi đã "Sửa serial theo thực tế" (`ser.from`; rỗng = sổ cũ
+  /// không có serial).
+  final String? serialWas;
+
+  KhoCountLine copyWith({KhoCountMark? mark}) => KhoCountLine(
+    unitId: unitId,
+    name: name,
+    serial: serial,
+    mark: mark ?? this.mark,
+    lotText: lotText,
+    serialWas: serialWas,
+  );
 }
 
 /// Một mã hàng mới trong phiếu kiểm: số theo sổ ([book]) và số đếm ([counted]).
@@ -855,6 +875,7 @@ class KhoCountQty {
     this.name = '',
     this.book = 0,
     this.counted,
+    this.posted,
   });
 
   factory KhoCountQty.fromJson(Map<String, dynamic> j) => KhoCountQty(
@@ -862,6 +883,7 @@ class KhoCountQty {
     name: j.strOr('name', ''),
     book: j.intOr('sys'),
     counted: j['cnt'] is num ? (j['cnt'] as num).toInt() : null,
+    posted: j['diff'] is num ? (j['diff'] as num).toInt() : null,
   );
 
   final String itemId;
@@ -869,7 +891,11 @@ class KhoCountQty {
   final int book;
   final int? counted;
 
-  int? get diff => counted == null ? null : counted! - book;
+  /// Chênh lệch máy chủ đã ghi lúc hoàn tất (`diff` = đếm − tồn lúc hoàn
+  /// tất, `KhoCounts::complete`).
+  final int? posted;
+
+  int? get diff => posted ?? (counted == null ? null : counted! - book);
 }
 
 /// Phiếu kiểm kê `KK` (`/kho/docs?type=KK`, `/kho/counts/*`).
@@ -883,6 +909,8 @@ class KhoCount {
     this.warehouseId,
     this.lines = const [],
     this.qtyLines = const [],
+    this.byName,
+    this.doneDate,
   });
 
   factory KhoCount.fromJson(Map<String, dynamic> j) => KhoCount(
@@ -893,6 +921,8 @@ class KhoCount {
     warehouseId: j.str('warehouse_id'),
     lines: j.mapList('lines').map(KhoCountLine.fromJson).toList(),
     qtyLines: j.mapList('qty_lines').map(KhoCountQty.fromJson).toList(),
+    byName: j.str('by_name'),
+    doneDate: j.child('meta').str('done_date'),
   );
 
   final String id;
@@ -905,9 +935,31 @@ class KhoCount {
   final List<KhoCountLine> lines;
   final List<KhoCountQty> qtyLines;
 
+  /// Người lập (`by_name`).
+  final String? byName;
+
+  /// Ngày hoàn tất (`meta.done_date`).
+  final String? doneDate;
+
   bool get counting => status == 'counting';
 
+  bool get done => status == 'posted';
+
   int count(KhoCountMark m) => lines.where((l) => l.mark == m).length;
+
+  /// Dòng hàng mới lệch số (đã đếm, khác sổ).
+  List<KhoCountQty> get qtyDiffs => [
+    for (final q in qtyLines)
+      if ((q.diff ?? 0) != 0) q,
+  ];
+
+  /// "1 model · 1 chiếc" / null khi không lệch (web `counts.itemsDiff`).
+  String? get qtyDiffText {
+    final d = qtyDiffs;
+    if (d.isEmpty) return null;
+    final n = d.fold<int>(0, (a, q) => a + q.diff!.abs());
+    return '${d.length} model · $n chiếc';
+  }
 }
 
 /// `POST /kho/counts/{id}/scan`.

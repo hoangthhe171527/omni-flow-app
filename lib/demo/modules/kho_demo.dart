@@ -1092,32 +1092,7 @@ void registerKhoDemo(DemoRoutes r) {
     return ok({'changed': n});
   });
 
-  r.post('/kho/transfers', (req) {
-    final to = req.json['to_warehouse_id'];
-    if (to is! String || (to != 'w-main' && to != 'w-q7')) {
-      return _fieldError('to_warehouse_id', 'Chọn kho đích.');
-    }
-    final ids = (req.json['unit_ids'] as List?)?.cast<String>() ?? const [];
-    final moving = [
-      for (final u in _units)
-        if (ids.contains(u['id']) && _inStock(u) && u['warehouse_id'] != to) u,
-    ];
-    if (moving.isEmpty) {
-      return unprocessable('Không có hàng nào cần chuyển.');
-    }
-    for (final u in moving) {
-      u['warehouse_id'] = to;
-    }
-    _ckSeq++;
-    return created({
-      'doc': {
-        'id': 'ck-$_ckSeq',
-        'type': 'CK',
-        'code': 'CK-${_ckSeq.toString().padLeft(4, '0')}',
-      },
-      'warnings': const <Object>[],
-    });
-  });
+  r.post('/kho/transfers', _transfer);
 }
 
 /// Thẻ kho của một mã hàng mới demo (`/kho/reports/card?item_id=`): đầu kỳ
@@ -1793,6 +1768,14 @@ bool _docHit(Map<String, dynamic> d, DemoRequest req) {
   if (types.isNotEmpty && !types.contains(d['type'])) return false;
   final status = req.q('status');
   if (status != null && d['status'] != status) return false;
+  // KHO-5 (API #278): lọc lý do phiếu điều chỉnh; kho = kho phiếu hoặc kho
+  // đích (`MongoKhoStockRepository::docs`).
+  final reason = req.q('reason');
+  if (reason != null && d['reason'] != reason) return false;
+  final wh = req.q('warehouse_id');
+  if (wh != null && d['warehouse_id'] != wh && d['to_warehouse_id'] != wh) {
+    return false;
+  }
   final date = '${d['date']}';
   final from = req.q('from');
   final to = req.q('to');
@@ -1812,7 +1795,7 @@ bool _docHit(Map<String, dynamic> d, DemoRequest req) {
 }
 
 List<Map<String, dynamic>> _allInDocs() =>
-    [..._inDocs, ..._purchases]
+    [..._inDocs, ..._purchases, ..._ops]
       ..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
 
 /// Cột của mẫu nhập tồn (`StockImportCells::COLUMNS`).
@@ -2003,9 +1986,11 @@ Map<String, dynamic> _importPreview(Map<String, dynamic> body) {
 void registerKhoInboundDemo(DemoRoutes r) {
   r.get('/kho/docs/summary', (req) {
     var docs = 0, units = 0, qty = 0, cost = 0;
+    final byReason = <String, Map<String, int>>{};
     for (final d in _allInDocs()) {
       if (!_docHit(d, req)) continue;
       docs++;
+      if (d['type'] == 'DC') _dcSum(byReason, d);
       for (final l in (d['lines'] as List).cast<Map>()) {
         units++;
         cost += (l['cost'] as int?) ?? 0;
@@ -2022,7 +2007,7 @@ void registerKhoInboundDemo(DemoRoutes r) {
       'units': units,
       'qty': qty,
       'cost': cost,
-      'by_reason': <String, Object>{},
+      'by_reason': byReason,
     });
   });
   r.get('/kho/docs', (req) {
@@ -2337,4 +2322,788 @@ void registerKhoInboundDemo(DemoRoutes r) {
     i['undone_at'] = DateTime.now().toUtc().toIso8601String();
     return ok({'import': i});
   });
+}
+
+// ---------------- KHO-5: chuyển kho, kiểm kê, điều chỉnh ----------------
+
+/// Hôm nay `YYYY-MM-DD` (giờ máy) cho chứng từ demo mới.
+String _demoToday() {
+  final n = DateTime.now();
+  return '${n.year}-${n.month.toString().padLeft(2, '0')}-'
+      '${n.day.toString().padLeft(2, '0')}';
+}
+
+/// Dòng cây của chứng từ (tên, serial, giá vốn, lô).
+Map<String, dynamic> _unitLine(Map<String, dynamic> u) => {
+  'unit_id': u['id'],
+  'name': '${u['brand']} ${u['model']}'.trim(),
+  'serial': u['serial'],
+  'cost': u['cost'],
+  'kind_id': u['kind_id'],
+  'lot_text': u['lot_text'],
+};
+
+Map<String, dynamic>? _unitById(Object? id) =>
+    _units.where((u) => u['id'] == id).firstOrNull;
+
+Map<String, dynamic>? _itemById(Object? id) =>
+    _items.where((i) => i['id'] == id).firstOrNull;
+
+/// Tồn của một mã ở một kho (`stock[]`), null khi chưa có dòng.
+Map<String, dynamic>? _stockAt(Map<String, dynamic> item, Object? wh) =>
+    (item['stock'] as List)
+        .cast<Map<String, dynamic>>()
+        .where((s) => s['warehouse_id'] == wh)
+        .firstOrNull;
+
+int _dcCost(Map<String, dynamic> d) {
+  var c = 0;
+  for (final l in (d['lines'] as List).cast<Map>()) {
+    c += (l['cost'] as int?) ?? 0;
+  }
+  for (final l in (d['qty_lines'] as List).cast<Map>()) {
+    c += ((l['cost'] as int?) ?? 0) * ((l['qty'] as int?) ?? 0);
+  }
+  return c;
+}
+
+/// Cộng một phiếu điều chỉnh vào `by_reason` của `/kho/docs/summary`.
+void _dcSum(Map<String, Map<String, int>> by, Map<String, dynamic> d) {
+  final b = by.putIfAbsent(
+    '${d['reason']}',
+    () => {'docs': 0, 'units': 0, 'qty': 0, 'amount': 0, 'cost': 0},
+  );
+  b['docs'] = b['docs']! + 1;
+  b['units'] = b['units']! + (d['lines'] as List).length;
+  b['amount'] = b['amount']! + (((d['meta'] as Map)['amount'] as int?) ?? 0);
+  b['cost'] = b['cost']! + _dcCost(d);
+  for (final l in (d['qty_lines'] as List).cast<Map>()) {
+    b['qty'] = b['qty']! + ((l['qty'] as int?) ?? 0);
+  }
+}
+
+var _kkSeq = 7;
+var _dcSeq = 31;
+
+/// Chứng từ CK · KK · DC của demo (nối vào sổ `/kho/docs`). Dựng lần đầu
+/// đọc, từ cây / hàng mới demo.
+final _ops = _seedOps();
+
+List<Map<String, dynamic>> _seedOps() {
+  Map<String, dynamic> u(String id) => _unitLine(_unitById(id)!);
+  final mainUnits = [
+    for (final x in _units)
+      if (x['warehouse_id'] == 'w-main' && _inStock(x)) x,
+  ];
+  const none = <Object>[];
+  const empty = <String, Object>{};
+  return [
+    {
+      'id': 'ck-12',
+      'type': 'CK',
+      'code': 'CK-0012',
+      'date': '2026-12-06',
+      'status': 'posted',
+      'to_warehouse_id': 'w-q7',
+      'lines': [
+        {...u('ku-4'), 'from': 'w-main'},
+        {...u('ku-9'), 'from': 'w-main'},
+      ],
+      'qty_lines': [
+        {
+          'item_id': 'it-ghe',
+          'name': 'Ghế piano BC-1',
+          'qty': 4,
+          'from': 'w-main',
+        },
+      ],
+      'note': null,
+      'by_name': 'Minh',
+      'ref': empty,
+      'meta': empty,
+    },
+    {
+      'id': 'ck-11',
+      'type': 'CK',
+      'code': 'CK-0011',
+      'date': '2026-12-02',
+      'status': 'posted',
+      'to_warehouse_id': 'w-main',
+      'lines': [
+        {...u('ku-1'), 'from': 'w-q7'},
+      ],
+      'qty_lines': none,
+      'note': 'Khách xem đàn ở showroom chính',
+      'by_name': 'Lan',
+      'ref': empty,
+      'meta': empty,
+    },
+    {
+      'id': 'kk-7',
+      'type': 'KK',
+      'code': 'KK-0007',
+      'date': '2026-12-07',
+      'status': 'counting',
+      'warehouse_id': 'w-main',
+      'lines': [
+        for (var i = 0; i < mainUnits.length; i++)
+          {
+            ..._unitLine(mainUnits[i]),
+            'r': i < 3 ? 'ok' : (i == 3 ? 'miss' : null),
+          },
+      ],
+      'qty_lines': [
+        {'item_id': 'it-ghe', 'name': 'Ghế piano BC-1', 'sys': 6, 'cnt': 5},
+        {'item_id': 'it-p145', 'name': 'P-145', 'sys': 6, 'cnt': null},
+      ],
+      'by_name': 'Lan',
+      'meta': empty,
+    },
+    {
+      'id': 'kk-6',
+      'type': 'KK',
+      'code': 'KK-0006',
+      'date': '2026-11-30',
+      'status': 'posted',
+      'warehouse_id': 'w-q7',
+      'lines': [
+        {...u('ku-4'), 'r': 'miss'},
+        {...u('ku-9'), 'r': 'ok'},
+      ],
+      'qty_lines': [
+        {
+          'item_id': 'it-led',
+          'name': 'Đèn piano LED',
+          'sys': 5,
+          'cnt': 4,
+          'diff': -1,
+          'cost': 180000,
+        },
+      ],
+      'by_name': 'Minh',
+      'meta': <String, Object?>{
+        'done_date': '2026-11-30',
+        'missing': 1,
+        'ok': 1,
+      },
+    },
+    {
+      'id': 'kk-5',
+      'type': 'KK',
+      'code': 'KK-0005',
+      'date': '2026-10-31',
+      'status': 'posted',
+      'warehouse_id': 'w-main',
+      'lines': [
+        {...u('ku-2'), 'r': 'ok'},
+        {...u('ku-5'), 'r': 'ok'},
+      ],
+      'qty_lines': none,
+      'by_name': 'Lan',
+      'meta': <String, Object?>{
+        'done_date': '2026-10-31',
+        'missing': 0,
+        'ok': 2,
+      },
+    },
+    {
+      'id': 'dc-31',
+      'type': 'DC',
+      'code': 'DC-0031',
+      'date': '2026-12-06',
+      'status': 'pending',
+      'reason': 'liquidated',
+      'lines': [u('ku-7')],
+      'qty_lines': [
+        {
+          'item_id': 'it-ghe',
+          'name': 'Ghế piano BC-1',
+          'qty': 1,
+          'cost': 650000,
+          'warehouse_id': 'w-main',
+        },
+      ],
+      'note': null,
+      'by_name': 'Lan',
+      'meta': <String, Object?>{
+        'amount': 4500000,
+        'account_id': 'ma-vcb',
+        'buyer': 'Trần Văn Bình',
+        'files': none,
+        'requested': {'by': 'u-lan'},
+      },
+    },
+    {
+      'id': 'dc-30',
+      'type': 'DC',
+      'code': 'DC-0030',
+      'date': '2026-12-05',
+      'status': 'pending',
+      'reason': 'damaged',
+      'lines': none,
+      'qty_lines': [
+        {
+          'item_id': 'it-ghe',
+          'name': 'Ghế piano BC-1',
+          'qty': 2,
+          'cost': 900000,
+          'warehouse_id': 'w-main',
+        },
+      ],
+      'note': 'Gãy chân khi vận chuyển',
+      'by_name': 'Minh',
+      'meta': <String, Object?>{'amount': 0, 'files': none},
+    },
+    {
+      'id': 'dc-29',
+      'type': 'DC',
+      'code': 'DC-0029',
+      'date': '2026-12-01',
+      'status': 'posted',
+      'reason': 'internal',
+      'lines': none,
+      'qty_lines': [
+        {
+          'item_id': 'it-p145',
+          'name': 'P-145',
+          'qty': 1,
+          'cost': 9000000,
+          'warehouse_id': 'w-main',
+        },
+      ],
+      'note': 'Dùng cho lớp dạy thử',
+      'by_name': 'Lan',
+      'meta': <String, Object?>{'amount': 0, 'files': none},
+    },
+    {
+      'id': 'dc-27',
+      'type': 'DC',
+      'code': 'DC-0027',
+      'date': '2026-11-28',
+      'status': 'posted',
+      'reason': 'lost',
+      'lines': [
+        {
+          'unit_id': 'ku-lost',
+          'name': 'YAMAHA U1M',
+          'serial': '2984410',
+          'cost': 15800000,
+        },
+      ],
+      'qty_lines': none,
+      'note': null,
+      'by_name': 'Lan',
+      'meta': <String, Object?>{
+        'amount': 0,
+        'files': none,
+        'cancel_request': {
+          'by': 'u-lan',
+          'at': '2026-12-05T09:00:00+07:00',
+          'reason': 'Đã tìm thấy đàn ở Kho Q7',
+        },
+      },
+    },
+    {
+      'id': 'dc-26',
+      'type': 'DC',
+      'code': 'DC-0026',
+      'date': '2026-11-26',
+      'status': 'rejected',
+      'reason': 'damaged',
+      'lines': none,
+      'qty_lines': [
+        {
+          'item_id': 'it-led',
+          'name': 'Đèn piano LED',
+          'qty': 1,
+          'cost': 180000,
+          'warehouse_id': 'w-main',
+        },
+      ],
+      'note': null,
+      'by_name': 'Minh',
+      'meta': <String, Object?>{
+        'amount': 0,
+        'files': none,
+        'rejected': {'by': 'u-admin', 'reason': null},
+      },
+    },
+  ];
+}
+
+Map<String, dynamic>? _opById(String? id) =>
+    _ops.where((d) => d['id'] == id).firstOrNull;
+
+/// Ghi phiếu điều chỉnh vào tồn: cây thành Đã xuất huỷ, hàng mới trừ kho
+/// ([undo]: huỷ phiếu, trả lại tồn).
+void _dcApply(Map<String, dynamic> d, {bool undo = false}) {
+  for (final l in (d['lines'] as List).cast<Map>()) {
+    final u = _unitById(l['unit_id']);
+    if (u != null) u['sale'] = undo ? 'available' : 'written_off';
+  }
+  for (final l in (d['qty_lines'] as List).cast<Map>()) {
+    final i = _itemById(l['item_id']);
+    final at = i == null ? null : _stockAt(i, l['warehouse_id']);
+    if (at == null) continue;
+    final n = (l['qty'] as int?) ?? 0;
+    at['qty'] = (at['qty'] as int) + (undo ? n : -n);
+  }
+}
+
+bool _demoLocked(String date) =>
+    date.length >= 7 && date.substring(0, 7).compareTo('2026-10') <= 0;
+
+const _demoLockedText =
+    'Sổ đã khóa đến hết tháng 10/2026. Nhờ admin mở khóa ở Tài chính › Khóa '
+    'sổ nếu cần sửa.';
+
+/// `POST /kho/transfers` như `KhoTransfers` (rút gọn): cây chưa ở kho đích +
+/// dòng hàng mới; cây đang giữ vẫn chuyển kèm cảnh báo. Ghi phiếu CK vào sổ.
+DemoResponse _transfer(DemoRequest req) {
+  final to = req.json['to_warehouse_id'];
+  if (to is! String || (to != 'w-main' && to != 'w-q7')) {
+    return _fieldError('to_warehouse_id', 'Chọn kho đích.');
+  }
+  final ids = (req.json['unit_ids'] as List?)?.cast<String>() ?? const [];
+  for (final id in ids) {
+    final u = _unitById(id);
+    if (u != null && !_inStock(u)) {
+      return _fieldError(
+        'unit_ids',
+        'Cây ${u['brand']} ${u['model']} không còn trong kho.',
+      );
+    }
+  }
+  final moving = [
+    for (final u in _units)
+      if (ids.contains(u['id']) && _inStock(u) && u['warehouse_id'] != to) u,
+  ];
+  final picks = <(Map<String, dynamic>, Map<String, dynamic>, Object?, int)>[];
+  final items = (req.json['items'] as List? ?? const []).cast<Map>();
+  for (var n = 0; n < items.length; n++) {
+    final l = items[n];
+    final from = l['from_warehouse_id'];
+    final q = (l['qty'] as num?)?.toInt() ?? 0;
+    if (from == to || q < 1) continue;
+    final i = _itemById(l['item_id']);
+    final src = i == null ? null : _stockAt(i, from);
+    if (i == null || src == null || (src['qty'] as int) < q) {
+      return _fieldError('items.$n.qty', 'Không đủ hàng ở kho nguồn.');
+    }
+    picks.add((i, src, from, q));
+  }
+  if (moving.isEmpty && picks.isEmpty) {
+    return _fieldError('unit_ids', 'Không có hàng nào cần chuyển.');
+  }
+  final lines = [
+    for (final u in moving) {..._unitLine(u), 'from': u['warehouse_id']},
+  ];
+  final warnings = [
+    for (final u in moving)
+      if (u['sale'] == 'reserved') {'unit_id': u['id'], 'code': 'reserved'},
+  ];
+  for (final u in moving) {
+    u['warehouse_id'] = to;
+  }
+  final qtyLines = <Map<String, dynamic>>[];
+  for (final (i, src, from, q) in picks) {
+    src['qty'] = (src['qty'] as int) - q;
+    final dst = _stockAt(i, to);
+    if (dst == null) {
+      (i['stock'] as List).add({
+        'warehouse_id': to,
+        'qty': q,
+        'held': 0,
+        'retail_qty': 0,
+      });
+    } else {
+      dst['qty'] = (dst['qty'] as int) + q;
+    }
+    qtyLines.add({
+      'item_id': i['id'],
+      'name': i['model'],
+      'qty': q,
+      'from': from,
+    });
+  }
+  _ckSeq++;
+  final doc = <String, dynamic>{
+    'id': 'ck-$_ckSeq',
+    'type': 'CK',
+    'code': 'CK-${_ckSeq.toString().padLeft(4, '0')}',
+    'date': _demoToday(),
+    'status': 'posted',
+    'to_warehouse_id': to,
+    'lines': lines,
+    'qty_lines': qtyLines,
+    'note': req.json['note'],
+    'by_name': 'Bạn',
+    'ref': const <String, Object>{},
+    'meta': const <String, Object>{},
+  };
+  _ops.add(doc);
+  return created({'doc': doc, 'warnings': warnings});
+}
+
+/// Chuyển kho · Kiểm kê · Điều chỉnh (KHO-5) như `KhoCounts` /
+/// `KhoAdjustments` (rút gọn). Mở trên web demo bằng `?shell=1` → Kho › Tồn
+/// kho › Chuyển kho / Kiểm kê / Điều chỉnh kho (`/kho/moves`, `/kho/counts`,
+/// `/kho/adjustments`). Đăng ký SAU `registerKhoInboundDemo` (sổ chung
+/// `/kho/docs`, `/kho/docs/summary`).
+void registerKhoOpsDemo(DemoRoutes r) {
+  r.get('/kho/docs/{id}', (req) {
+    final d = _opById(req.params['id']);
+    return d == null ? notFound() : ok(d);
+  });
+
+  // ---- kiểm kê ----
+  r.post('/kho/counts', (req) {
+    final wh = (req.json['warehouse_id'] as String?) ?? 'w-main';
+    final busy = _ops.any(
+      (d) =>
+          d['type'] == 'KK' &&
+          d['status'] == 'counting' &&
+          d['warehouse_id'] == wh,
+    );
+    if (busy) {
+      return _fieldError(
+        'warehouse_id',
+        'Kho này đang có một phiếu kiểm kê chưa xong.',
+      );
+    }
+    _kkSeq++;
+    final doc = <String, dynamic>{
+      'id': 'kk-$_kkSeq',
+      'type': 'KK',
+      'code': 'KK-${_kkSeq.toString().padLeft(4, '0')}',
+      'date': _demoToday(),
+      'status': 'counting',
+      'warehouse_id': wh,
+      'lines': [
+        for (final u in _units)
+          if (u['warehouse_id'] == wh && _inStock(u))
+            {..._unitLine(u), 'r': null},
+      ],
+      'qty_lines': [
+        for (final i in _items)
+          if (_stockAt(i, wh) case final s? when (s['qty'] as int) > 0)
+            {
+              'item_id': i['id'],
+              'name': i['model'],
+              'sys': s['qty'],
+              'cnt': null,
+            },
+      ],
+      'by_name': 'Bạn',
+      'meta': const <String, Object>{},
+    };
+    _ops.add(doc);
+    return created(doc);
+  });
+
+  r.put('/kho/counts/{id}', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    final lines = (d['lines'] as List).cast<Map<String, dynamic>>();
+    for (final l in (req.json['lines'] as List? ?? const []).cast<Map>()) {
+      for (final x in lines) {
+        if (x['unit_id'] == l['unit_id']) x['r'] = l['r'];
+      }
+    }
+    final qty = (d['qty_lines'] as List).cast<Map<String, dynamic>>();
+    for (final l in (req.json['qty_lines'] as List? ?? const []).cast<Map>()) {
+      for (final x in qty) {
+        if (x['item_id'] == l['item_id']) x['cnt'] = l['cnt'];
+      }
+    }
+    return ok(d);
+  });
+
+  r.post('/kho/counts/{id}/scan', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    final serial = '${req.json['serial'] ?? ''}'.trim().toLowerCase();
+    final lines = (d['lines'] as List).cast<Map<String, dynamic>>();
+    final hit = lines
+        .where((l) => '${l['serial']}'.toLowerCase() == serial)
+        .firstOrNull;
+    if (hit != null) {
+      hit['r'] = 'ok';
+      return ok({'result': 'found', 'line': hit, 'unit': null});
+    }
+    final u = _units
+        .where((x) => '${x['serial']}'.toLowerCase() == serial)
+        .firstOrNull;
+    return ok({
+      'result': u == null ? 'unknown' : 'not_in_list',
+      'line': null,
+      'unit': u == null
+          ? null
+          : {
+              'id': u['id'],
+              'model': u['model'],
+              'warehouse_id': u['warehouse_id'],
+              'sale': u['sale'],
+            },
+    });
+  });
+
+  r.post('/kho/counts/{id}/serial', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    final lines = (d['lines'] as List).cast<Map<String, dynamic>>();
+    final line = lines
+        .where((l) => l['unit_id'] == req.json['unit_id'])
+        .firstOrNull;
+    if (line == null) {
+      return _fieldError(
+        'unit_id',
+        'Cây không có trong danh sách của phiếu kiểm kê.',
+      );
+    }
+    final serial = '${req.json['serial'] ?? ''}'.trim();
+    if (serial.isEmpty || serial == line['serial']) {
+      return _fieldError(
+        'serial',
+        'Nhập serial thật của cây (khác serial đang ghi).',
+      );
+    }
+    if (_units.any((u) => u['serial'] == serial)) {
+      return _fieldError('serial', 'Serial $serial đã có trong tồn kho.');
+    }
+    line['ser'] = {'from': line['serial'], 'to': serial};
+    line['serial'] = serial;
+    line['r'] = 'ok';
+    _unitById(line['unit_id'])?['serial'] = serial;
+    return ok(d);
+  });
+
+  r.post('/kho/counts/{id}/complete', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    if (d['status'] != 'counting') {
+      return _fieldError('id', 'Phiếu kiểm kê đã xong hoặc đã bỏ.');
+    }
+    var missing = 0, seen = 0;
+    for (final l in (d['lines'] as List).cast<Map<String, dynamic>>()) {
+      l['r'] ??= 'miss';
+      if (l['r'] == 'miss') missing++;
+      if (l['r'] == 'ok') seen++;
+    }
+    for (final l in (d['qty_lines'] as List).cast<Map<String, dynamic>>()) {
+      final cnt = l['cnt'];
+      if (cnt is! int) continue;
+      final i = _itemById(l['item_id']);
+      final at = i == null ? null : _stockAt(i, d['warehouse_id']);
+      final now = (at?['qty'] as int?) ?? (l['sys'] as int);
+      l['diff'] = cnt - now;
+      l['cost'] = i?['avg_cost'];
+      if (at != null) at['qty'] = cnt;
+    }
+    d['status'] = 'posted';
+    d['meta'] = {
+      'done_date': _demoToday(),
+      'done_by': 'Bạn',
+      'missing': missing,
+      'ok': seen,
+    };
+    return ok(d);
+  });
+
+  r.delete('/kho/counts/{id}', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    d['status'] = 'cancelled';
+    return ok({'deleted': true});
+  });
+
+  // ---- điều chỉnh ----
+  r.post('/kho/adjustments', _createAdjustment);
+
+  DemoResponse? pendingOnly(Map<String, dynamic>? d) {
+    if (d == null) return notFound();
+    if (d['status'] != 'pending') {
+      return _fieldError('id', 'Phiếu điều chỉnh không còn chờ duyệt.');
+    }
+    return null;
+  }
+
+  r.post('/kho/adjustments/{id}/approve', (req) {
+    final d = _opById(req.params['id']);
+    if (pendingOnly(d) case final e?) return e;
+    if (_demoLocked('${d!['date']}')) {
+      return _fieldError('date', _demoLockedText);
+    }
+    d['status'] = 'posted';
+    _dcApply(d);
+    return ok(d);
+  });
+
+  r.post('/kho/adjustments/{id}/reject', (req) {
+    final d = _opById(req.params['id']);
+    if (pendingOnly(d) case final e?) return e;
+    d!['status'] = 'rejected';
+    (d['meta'] as Map)['rejected'] = {
+      'by': 'u-admin',
+      'reason': req.json['reason'],
+    };
+    return ok(d);
+  });
+
+  r.post('/kho/adjustments/{id}/cancel', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    if (d['status'] != 'posted') return _fieldError('id', 'Phiếu đã hủy rồi.');
+    if (_demoLocked('${d['date']}')) {
+      return _fieldError('date', _demoLockedText);
+    }
+    // Vai demo có `kho.close`: huỷ ngay.
+    d['status'] = 'cancelled';
+    _dcApply(d, undo: true);
+    return ok({'doc': d, 'requested': false});
+  });
+
+  r.post('/kho/adjustments/{id}/cancel-request/approve', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    final meta = d['meta'] as Map;
+    if (meta['cancel_request'] == null) {
+      return _fieldError(
+        'id',
+        'Phiếu này không có yêu cầu huỷ đang chờ duyệt.',
+      );
+    }
+    meta['cancel_request'] = null;
+    d['status'] = 'cancelled';
+    _dcApply(d, undo: true);
+    return ok(d);
+  });
+
+  r.post('/kho/adjustments/{id}/cancel-request/reject', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    final meta = d['meta'] as Map;
+    final asked = meta['cancel_request'];
+    if (asked is! Map) {
+      return _fieldError(
+        'id',
+        'Phiếu này không có yêu cầu huỷ đang chờ duyệt.',
+      );
+    }
+    meta['cancel_rejected'] = {
+      ...asked,
+      'rejected': {'by': 'u-admin', 'reason': req.json['reason']},
+    };
+    meta['cancel_request'] = null;
+    return ok(d);
+  });
+
+  r.put('/kho/adjustments/{id}/files', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    (d['meta'] as Map)['files'] = req.json['files'] ?? const <Object>[];
+    return ok(d);
+  });
+
+  r.put('/kho/adjustments/{id}', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null) return notFound();
+    if (d['status'] != 'posted') {
+      return _fieldError('id', 'Chỉ sửa được phiếu điều chỉnh đã ghi.');
+    }
+    final b = req.json;
+    if (b['date'] case final String date) {
+      if (_demoLocked(date)) return _fieldError('date', _demoLockedText);
+      d['date'] = date;
+    }
+    final meta = d['meta'] as Map;
+    if (b.containsKey('note')) d['note'] = b['note'];
+    if (b.containsKey('buyer')) meta['buyer'] = b['buyer'];
+    if (b['amount'] case final num a) meta['amount'] = a.toInt();
+    if (b['account_id'] case final String acc) meta['account_id'] = acc;
+    return ok(d);
+  });
+}
+
+/// `POST /kho/adjustments` như `KhoAdjustments::create` (rút gọn): cây Còn
+/// bán, hàng mới đủ tồn, thu về cần tài khoản, tháng khoá sổ chặn. Vai demo
+/// duyệt được → phiếu Đã ghi ngay.
+DemoResponse _createAdjustment(DemoRequest req) {
+  final b = req.json;
+  final reason = b['reason'];
+  if (reason is! String ||
+      !const ['damaged', 'lost', 'liquidated', 'internal'].contains(reason)) {
+    return _fieldError('reason', 'Chọn lý do điều chỉnh.');
+  }
+  final date = (b['date'] as String?) ?? _demoToday();
+  if (_demoLocked(date)) return _fieldError('date', _demoLockedText);
+  final lines = <Map<String, dynamic>>[];
+  for (final id in (b['unit_ids'] as List? ?? const []).cast<String>()) {
+    final u = _unitById(id);
+    if (u == null || u['sale'] != 'available') {
+      final name = u == null ? id : '${u['brand']} ${u['model']}';
+      return _fieldError(
+        'unit_ids',
+        'Cây $name không ở trạng thái Còn bán (cây Đã giữ không điều chỉnh '
+            'được).',
+      );
+    }
+    lines.add(_unitLine(u));
+  }
+  final qtyLines = <Map<String, dynamic>>[];
+  final items = (b['items'] as List? ?? const []).cast<Map>();
+  for (var n = 0; n < items.length; n++) {
+    final l = items[n];
+    final i = _itemById(l['item_id']);
+    final wh = (l['warehouse_id'] as String?) ?? 'w-main';
+    final at = i == null ? null : _stockAt(i, wh);
+    final q = (l['qty'] as num?)?.toInt() ?? 0;
+    if (i == null || at == null || (at['qty'] as int) < q) {
+      return _fieldError('items.$n.qty', 'Không đủ hàng còn bán trong kho.');
+    }
+    qtyLines.add({
+      'item_id': i['id'],
+      'name': i['model'],
+      'qty': q,
+      'cost': i['avg_cost'],
+      'warehouse_id': wh,
+    });
+  }
+  if (lines.isEmpty && qtyLines.isEmpty) {
+    return _fieldError(
+      'unit_ids',
+      'Phiếu điều chỉnh cần ít nhất một cây hoặc một dòng hàng mới.',
+    );
+  }
+  final amount = reason == 'liquidated'
+      ? (b['amount'] as num?)?.toInt() ?? 0
+      : 0;
+  if (amount > 0 && b['account_id'] == null) {
+    return _fieldError(
+      'account_id',
+      'Có tiền thu về thì chọn tài khoản nhận tiền, để tiền vào đúng Sổ quỹ.',
+    );
+  }
+  _dcSeq++;
+  final doc = <String, dynamic>{
+    'id': 'dc-$_dcSeq',
+    'type': 'DC',
+    'code': 'DC-${_dcSeq.toString().padLeft(4, '0')}',
+    'date': date,
+    'status': 'posted',
+    'reason': reason,
+    'lines': lines,
+    'qty_lines': qtyLines,
+    'note': b['note'],
+    'by_name': 'Bạn',
+    'meta': {
+      'amount': amount,
+      'account_id': amount > 0 ? b['account_id'] : null,
+      'buyer': reason == 'liquidated' ? b['buyer'] : null,
+      'files': b['files'] ?? const <Object>[],
+    },
+  };
+  _dcApply(doc);
+  _ops.add(doc);
+  return created(doc);
 }

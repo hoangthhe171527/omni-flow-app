@@ -14,6 +14,7 @@ import '../domain/kho_report_models.dart';
 import '../domain/kho_stock.dart';
 import '../domain/kho_stock_import.dart';
 import '../domain/kho_suppliers.dart';
+import '../domain/kho_transfer.dart';
 
 final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
   return KhoMoiApi(
@@ -59,6 +60,7 @@ class KhoMoiApi {
     String? kindId,
     KhoWork? work,
     String? supplierId,
+    String? warehouseId,
     int page = 1,
     int perPage = maxPerPage,
   }) async {
@@ -71,6 +73,8 @@ class KhoMoiApi {
         'work': work?.name,
         // Đợt 4 (KH-30): cây của lô / phiếu mua của một NCC.
         'supplier_id': ?supplierId,
+        // KHO-5: cây của một kho (lập phiếu điều chỉnh).
+        'warehouse_id': ?warehouseId,
         'page': page,
         'per_page': perPage,
       },
@@ -344,22 +348,79 @@ class KhoMoiApi {
     List<String> unitIds,
     String toWarehouseId, {
     String? note,
-  }) {
-    const path = '/kho/transfers';
+  }) async {
     final n = note?.trim();
-    final body = <String, Object?>{
+    final r = await transfer({
       'to_warehouse_id': toWarehouseId,
       'unit_ids': unitIds,
       'items': const <Object>[],
       'note': n == null || n.isEmpty ? null : n,
-    };
+    });
+    return r.code;
+  }
+
+  /// Phiếu chuyển kho đủ (KHO-5, web `MoveDialog`): thân [khoTransferBody] —
+  /// cây + dòng hàng mới `{item_id, from_warehouse_id, qty}`. Trả mã phiếu và
+  /// cây đang giữ cho đơn (`warnings` `reserved`).
+  Future<KhoTransferResult> transfer(Map<String, Object?> body) {
+    const path = '/kho/transfers';
     return _keys.run(IdempotencyKeys.signature('POST', path, body), (
       headers,
     ) async {
       final res = await _api.send('POST', path, body: body, headers: headers);
-      return res.object.child('doc').str('code');
+      final o = res.object;
+      return (
+        code: o.child('doc').str('code'),
+        reservedUnitIds: [
+          for (final w in o.mapList('warnings'))
+            if (w.str('code') == 'reserved') ?w.str('unit_id'),
+        ],
+      );
     });
   }
+
+  /// Phiếu chuyển kho mới nhất trước (`GET /kho/docs?type=CK`): một trang +
+  /// tổng số khớp lọc. [from] / [to] `YYYY-MM-DD`, [q] mã phiếu / serial.
+  Future<({List<KhoMoveDoc> items, int total})> moves({
+    String? from,
+    String? to,
+    String? q,
+    int page = 1,
+    int perPage = maxPerPage,
+  }) async {
+    final res = await _api.get(
+      '/kho/docs',
+      query: {
+        'type': 'CK',
+        'from': from,
+        'to': to,
+        'q': _q(q),
+        'page': page,
+        'per_page': perPage,
+      },
+    );
+    final items = res.list.map(KhoMoveDoc.fromJson).toList();
+    return (items: items, total: _total(res.raw, items.length));
+  }
+
+  static int _total(Map<String, dynamic> raw, int fallback) {
+    final meta = raw['meta'] is Map
+        ? (raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    return meta.intOr('total', fallback);
+  }
+
+  /// Lệnh ghi chứng từ có `Idempotency-Key` (KHO-5: mọi lệnh ghi của Chuyển
+  /// kho, Kiểm kê, Điều chỉnh — một khoá cho một lượt gửi).
+  Future<Map<String, dynamic>> _write(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]) =>
+      _keys.run(IdempotencyKeys.signature(method, path, body), (headers) async {
+        final res = await _api.send(method, path, body: body, headers: headers);
+        return res.raw['data'] is Map ? res.object : const <String, dynamic>{};
+      });
 
   /// Danh sách tài khoản tiền rút gọn (`GET /kho/money-accounts`, Sổ quỹ
   /// API-2: id + tên, không số dư) cho ô "Tài khoản nhận" của thanh lý. Quyền
@@ -369,62 +430,45 @@ class KhoMoiApi {
     return res.list.map(MoneyAccount.fromJson).toList();
   }
 
-  /// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`, `kho.adjust`):
-  /// lý do `damaged` · `lost` · `liquidated` (+ [amount] thu thanh lý,
-  /// [accountId] tài khoản nhận — Sổ quỹ) · `internal`. Trả `status` của
-  /// phiếu: `posted`, hoặc `pending` (Đợt 3a KH-16: người không có
-  /// `kho.adjust.approve` lập → Chờ duyệt, chưa đổi tồn). Tháng đã khoá sổ →
-  /// 422 mang câu của server.
-  ///
-  /// Đợt 4 (KH-33, khả năng `kho.dot4`): [date] ngày phiếu (`Y-m-d`, không
-  /// sau hôm nay), [buyer] người mua (chỉ thanh lý), [files] tệp đã tải bằng
-  /// [uploadFile].
-  Future<String> adjustUnits(
-    List<String> unitIds,
-    String reason, {
-    int? amount,
-    String? accountId,
-    String? note,
-    String? date,
-    String? buyer,
-    List<KhoFile> files = const [],
+  /// Lập phiếu điều chỉnh (`POST /kho/adjustments`, `kho.adjust`,
+  /// `idempotency`): thân [khoAdjustBody]. Người có `kho.adjust.approve` →
+  /// phiếu Đã ghi; người khác → Chờ duyệt (chưa đổi tồn). 422 theo ô:
+  /// `unit_ids`, `items.N.qty`, `account_id`, `date` (tháng khoá sổ)…
+  Future<KhoAdjustDoc> createAdjustment(Map<String, Object?> body) async =>
+      KhoAdjustDoc.fromJson(await _write('POST', '/kho/adjustments', body));
+
+  // ---------------- phiếu điều chỉnh: duyệt / từ chối / huỷ ----------------
+
+  /// Phiếu điều chỉnh mới nhất trước (`GET /kho/docs?type=DC`): [status]
+  /// `pending` · `posted` · null (mọi trạng thái); [reason] lọc ở máy chủ
+  /// (API #278). Một trang [maxPerPage] phiếu + tổng số khớp lọc.
+  Future<({List<KhoAdjustDoc> items, int total})> adjustments({
+    String? status,
+    String? reason,
+    int perPage = maxPerPage,
   }) async {
-    final liquidated = reason == 'liquidated';
-    final who = buyer?.trim() ?? '';
-    final res = await _api.post(
-      '/kho/adjustments',
-      body: {
-        'reason': reason,
-        'unit_ids': unitIds,
-        if (liquidated && amount != null) 'amount': amount,
-        if (liquidated && accountId != null) 'account_id': accountId,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-        'date': ?date,
-        if (liquidated && who.isNotEmpty) 'buyer': who,
-        if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
-      },
-    );
-    final data = res.raw['data'];
-    return data is Map && data['status'] is String
-        ? data['status'] as String
-        : 'posted';
-  }
-
-  // ---------------- phiếu điều chỉnh: duyệt / từ chối (Đợt 3a KH-16) --------
-
-  /// Phiếu điều chỉnh mới nhất trước (`GET /kho/docs?type=DC`); [pending] =
-  /// chỉ phiếu Chờ duyệt (`status=pending`). Một trang [maxPerPage] phiếu.
-  Future<List<KhoAdjustDoc>> adjustments({bool pending = false}) async {
     final res = await _api.get(
       '/kho/docs',
       query: {
         'type': 'DC',
-        if (pending) 'status': 'pending',
-        'per_page': maxPerPage,
+        'status': status,
+        'reason': reason,
+        'per_page': perPage,
       },
     );
-    return res.list.map(KhoAdjustDoc.fromJson).toList();
+    final items = res.list.map(KhoAdjustDoc.fromJson).toList();
+    return (items: items, total: _total(res.raw, items.length));
   }
+
+  /// Khối tổng theo lý do của phiếu đã ghi (`GET /kho/docs/summary?type=DC
+  /// &status=posted`, `by_reason`).
+  Future<KhoAdjustSummary> adjustSummary({String? reason}) async =>
+      KhoAdjustSummary.fromJson(
+        (await _api.get(
+          '/kho/docs/summary',
+          query: {'type': 'DC', 'status': 'posted', 'reason': reason},
+        )).object,
+      );
 
   Future<KhoAdjustDoc> adjustment(String id) async =>
       KhoAdjustDoc.fromJson((await _api.get('/kho/docs/${_e(id)}')).object);
@@ -432,14 +476,37 @@ class KhoMoiApi {
   /// Duyệt (`kho.adjust.approve`): hàng rời tồn, ghi sổ ngày phiếu. 422 `id`
   /// khi phiếu không còn chờ duyệt, cây không còn bán, tháng đã khoá sổ.
   Future<void> approveAdjustment(String id) =>
-      _api.post('/kho/adjustments/${_e(id)}/approve');
+      _write('POST', '/kho/adjustments/${_e(id)}/approve', const {});
 
   /// Từ chối (`kho.adjust.approve`): hàng giữ nguyên. Lý do không bắt buộc.
-  Future<void> rejectAdjustment(String id, {String? reason}) => _api.post(
+  Future<void> rejectAdjustment(String id, {String? reason}) => _write(
+    'POST',
     '/kho/adjustments/${_e(id)}/reject',
-    body: {
+    {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()},
+  );
+
+  /// Huỷ phiếu Đã ghi (`POST /kho/adjustments/{id}/cancel`, `kho.adjust`):
+  /// có `kho.close` → huỷ ngay (200, hàng quay lại tồn); không → gửi yêu cầu
+  /// huỷ (202). Trả `true` khi chỉ là yêu cầu.
+  Future<bool> cancelAdjustment(String id, {String? reason}) async {
+    final o = await _write('POST', '/kho/adjustments/${_e(id)}/cancel', {
       if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-    },
+    });
+    return o['requested'] == true;
+  }
+
+  /// Duyệt yêu cầu huỷ (`kho.close`, web #274): phiếu huỷ, hàng quay lại tồn.
+  Future<void> approveCancelRequest(String id) => _write(
+    'POST',
+    '/kho/adjustments/${_e(id)}/cancel-request/approve',
+    const {},
+  );
+
+  /// Bác yêu cầu huỷ (`kho.close`): phiếu giữ nguyên Đã ghi.
+  Future<void> rejectCancelRequest(String id, {String? reason}) => _write(
+    'POST',
+    '/kho/adjustments/${_e(id)}/cancel-request/reject',
+    {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()},
   );
 
   /// Sửa phiếu Đã ghi (Đợt 4 KH-33, `kho.adjust.approve`): [changes] gồm
@@ -450,21 +517,18 @@ class KhoMoiApi {
     String id,
     Map<String, Object?> changes,
   ) async => KhoAdjustDoc.fromJson(
-    (await _api.put('/kho/adjustments/${_e(id)}', body: changes)).object,
+    await _write('PUT', '/kho/adjustments/${_e(id)}', changes),
   );
 
   /// Thay cả danh sách tệp của phiếu (`PUT /kho/adjustments/{id}/files`,
-  /// `kho.adjust`); phiếu đã huỷ → 422.
+  /// `kho.adjust`); mọi trạng thái trừ đã huỷ (cả phiếu bị từ chối).
   Future<KhoAdjustDoc> saveAdjustmentFiles(
     String id,
     List<KhoFile> files,
   ) async => KhoAdjustDoc.fromJson(
-    (await _api.put(
-      '/kho/adjustments/${_e(id)}/files',
-      body: {
-        'files': [for (final f in files) f.toJson()],
-      },
-    )).object,
+    await _write('PUT', '/kho/adjustments/${_e(id)}/files', {
+      'files': [for (final f in files) f.toJson()],
+    }),
   );
 
   // ---------------- tệp đính kèm (Đợt 4) ----------------
@@ -908,11 +972,12 @@ class KhoMoiApi {
 
   // ---------------- kiểm kê ----------------
 
-  /// Phiếu kiểm kê mới nhất trước (`GET /kho/docs?type=KK`, bỏ phiếu huỷ).
+  /// Phiếu kiểm kê mới nhất trước (`GET /kho/docs?type=KK`, bỏ phiếu huỷ như
+  /// web `counts-page.tsx:116`).
   Future<List<KhoCount>> counts() async {
     final res = await _api.get(
       '/kho/docs',
-      query: {'type': 'KK', 'page': 1, 'per_page': 20},
+      query: {'type': 'KK', 'page': 1, 'per_page': maxPerPage},
     );
     return [
       for (final d in res.list.map(KhoCount.fromJson))
@@ -924,12 +989,9 @@ class KhoMoiApi {
       KhoCount.fromJson((await _api.get('/kho/docs/${_e(id)}')).object);
 
   /// Mở phiếu kiểm cho một kho (null = kho mặc định). Mỗi kho một phiếu đang
-  /// kiểm — API trả 422 nếu đã có.
+  /// kiểm — API trả 422 `warehouse_id` nếu đã có.
   Future<KhoCount> openCount({String? warehouseId}) async => KhoCount.fromJson(
-    (await _api.post(
-      '/kho/counts',
-      body: {'warehouse_id': warehouseId},
-    )).object,
+    await _write('POST', '/kho/counts', {'warehouse_id': warehouseId}),
   );
 
   Future<KhoScan> scan(String countId, String serial) async {
@@ -950,38 +1012,52 @@ class KhoMoiApi {
     );
   }
 
-  /// Đánh dấu tay một cây (`r`: ok · miss · null) hoặc ghi số đếm hàng mới.
+  /// Đánh dấu tay cây (`r`: ok · miss · null) hoặc ghi số đếm hàng mới.
   Future<KhoCount> updateCount(
     String countId, {
     Map<String, KhoCountMark>? marks,
     Map<String, int?>? counted,
   }) async => KhoCount.fromJson(
-    (await _api.put(
-      '/kho/counts/${_e(countId)}',
-      body: {
-        if (marks != null)
-          'lines': [
-            for (final e in marks.entries)
-              {
-                'unit_id': e.key,
-                'r': switch (e.value) {
-                  KhoCountMark.seen => 'ok',
-                  KhoCountMark.missing => 'miss',
-                  KhoCountMark.pending => null,
-                },
+    await _write('PUT', '/kho/counts/${_e(countId)}', {
+      if (marks != null)
+        'lines': [
+          for (final e in marks.entries)
+            {
+              'unit_id': e.key,
+              'r': switch (e.value) {
+                KhoCountMark.seen => 'ok',
+                KhoCountMark.missing => 'miss',
+                KhoCountMark.pending => null,
               },
-          ],
-        if (counted != null)
-          'qty_lines': [
-            for (final e in counted.entries) {'item_id': e.key, 'cnt': e.value},
-          ],
-      },
-    )).object,
+            },
+        ],
+      if (counted != null)
+        'qty_lines': [
+          for (final e in counted.entries) {'item_id': e.key, 'cnt': e.value},
+        ],
+    }),
   );
 
-  /// Hoàn tất: cây chưa kiểm thành "Không thấy" (chờ duyệt trên web), hàng
-  /// mới lệch ghi chênh lệch.
-  Future<KhoCount> completeCount(String countId) async => KhoCount.fromJson(
-    (await _api.post('/kho/counts/${_e(countId)}/complete')).object,
+  /// Sửa serial theo thực tế (`POST /kho/counts/{id}/serial`, `kho.dot3a`):
+  /// cây thành Có, sổ ghi serial mới. 422 `serial` (trùng, giống sổ) / `unit_id`.
+  Future<KhoCount> fixCountSerial(
+    String countId,
+    String unitId,
+    String serial,
+  ) async => KhoCount.fromJson(
+    await _write('POST', '/kho/counts/${_e(countId)}/serial', {
+      'unit_id': unitId,
+      'serial': serial.trim(),
+    }),
   );
+
+  /// Hoàn tất: cây chưa kiểm thành "Không thấy" (vẫn còn trong tồn), hàng
+  /// mới đã đếm ghi chênh lệch vào sổ.
+  Future<KhoCount> completeCount(String countId) async => KhoCount.fromJson(
+    await _write('POST', '/kho/counts/${_e(countId)}/complete', const {}),
+  );
+
+  /// Bỏ phiếu kiểm kê (`DELETE /kho/counts/{id}`): kết quả đã quét mất.
+  Future<void> deleteCount(String countId) =>
+      _write('DELETE', '/kho/counts/${_e(countId)}');
 }
