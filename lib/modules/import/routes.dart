@@ -75,4 +75,24 @@ abstract final class ImportRoutes {
 
   /// Tiền tố tên cây Chi tiết lô dưới hồ sơ NCC (`import.suppliers.lot…`).
   static const suppliersBranch = 'import.suppliers.';
+
+  /// Chi phí nhập hàng (artifact nk-costs, NK-5): một màn cho Nhập khẩu
+  /// (`nk_costs`) và Kho (`kho_costs`) như web. Chi tiết lô / Thanh toán lô
+  /// mở NGAY dưới nhánh này (`:lotId`, `:lotId/pay`) nên thanh tab giữ mục.
+  static const costs = 'import.costs';
+  static const costsPath = '/import/costs';
+
+  /// Tiền tố tên cây Chi tiết lô dưới Chi phí nhập hàng.
+  static const costsBranch = 'import.costs.';
+
+  /// Khoản chia nhiều lô (artifact nk-splits) — con của Chi phí nhập hàng,
+  /// khai TRƯỚC `:lotId` để `splits` không bị bắt làm mã lô.
+  static const splits = 'import.costs.splits';
+  static const splitsPath = 'splits';
+
+  /// Chia / sửa một khoản chia nhiều lô (artifact nk-split): `:sid` = `new`
+  /// cho khoản mới.
+  static const split = 'import.costs.split';
+  static const splitPath = ':sid';
+  static const newSplit = 'new';
 }

@@ -8,6 +8,8 @@ import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/nk_lot_ops.dart';
 import 'domain/nk_models.dart';
+import 'presentation/cost_split_page.dart';
+import 'presentation/costs_page.dart';
 import 'presentation/history_page.dart';
 import 'presentation/lot_files_page.dart';
 import 'presentation/lot_print_page.dart';
@@ -26,7 +28,8 @@ import 'routes.dart';
 /// Thanh toán lô + Sửa khoản (NK-1, artifact 07/12/2026); Lô hàng + Lô hàng
 /// mới / Sửa lô + Hàng của lô (NK-2); Nhập kho, Tệp đính kèm, Bản in, ⋯ của
 /// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3); Nhà cung cấp (NK-4,
-/// dùng chung màn Kho). Mục web chưa có màn
+/// dùng chung màn Kho); Chi phí nhập hàng + chia khoản nhiều lô (NK-5, cũng
+/// là mục `kho_costs` của Kho). Mục web chưa có màn
 /// app thì ẩn (`appItemSpecs`), các PR sau bật.
 class ImportModule extends OmniModule {
   const ImportModule();
@@ -49,6 +52,10 @@ class ImportModule extends OmniModule {
   // `kho.read`, tạo / sửa cần `kho.write` (`SaveLotRequest`).
   static const _lotsRead = AccessRequirement.all(['kho.read']);
   static const _lotWrite = AccessRequirement.all(['kho.read', 'kho.write']);
+
+  // Chi phí nhập hàng: đọc lô + xem giá vốn (kiểm định NK: thiếu `kho.cost`
+  // thì ẩn mục).
+  static const _costRead = AccessRequirement.all(['kho.read', 'kho.cost']);
 
   @override
   List<ModuleRoute> routes() => [
@@ -105,6 +112,34 @@ class ImportModule extends OmniModule {
           ),
           children: [lotTree(ImportRoutes.suppliersBranch)],
         ),
+      ],
+    ),
+    // Chi phí nhập hàng (artifact nk-costs · nk-split · nk-splits, NK-5): cùng
+    // màn cho Nhập khẩu và Kho (`kho_costs`); cần `kho.read` + `kho.cost`.
+    // Khoản chia nhiều lô khai TRƯỚC cây lô (`splits` không thành `:lotId`).
+    ModuleRoute(
+      path: ImportRoutes.costsPath,
+      name: ImportRoutes.costs,
+      access: _costRead,
+      builder: (_, _) => const NkCostsPage(),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.splitsPath,
+          name: ImportRoutes.splits,
+          access: _costRead,
+          builder: (_, _) => const NkCostSplitsPage(),
+          children: [
+            ModuleRoute(
+              path: ImportRoutes.splitPath,
+              name: ImportRoutes.split,
+              access: _costRead,
+              builder: (_, state) => NkCostSplitPage(
+                sid: state.pathParameters['sid'] ?? ImportRoutes.newSplit,
+              ),
+            ),
+          ],
+        ),
+        lotTree(ImportRoutes.costsBranch),
       ],
     ),
     ModuleRoute(

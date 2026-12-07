@@ -205,6 +205,20 @@ Map<String, dynamic> _lot(
   'closed': closed,
 };
 
+/// Hai khoản chia nhiều lô mẫu (NK-5, `split` của khoản lô).
+const _spInsurance = {
+  'id': 'sp-bh',
+  'name': 'Bảo hiểm hàng hóa',
+  'amount': 7810000,
+  'by': 'yen',
+};
+const _spOutside = {
+  'id': 'sp-ngoai',
+  'name': 'Chi ngoài hải quan',
+  'amount': 2200000,
+  'by': 'units',
+};
+
 final _lots = <Map<String, dynamic>>[
   _lot(
     'nk-63b',
@@ -278,6 +292,26 @@ final _lots = <Map<String, dynamic>>[
         cat: 'port',
         dep: 'dp-1',
       ),
+      // Khoản chia nhiều lô (NK-5): bảo hiểm theo tiền yên, chi ngoài hải
+      // quan theo số món (còn dự kiến).
+      _cost(
+        'c63b-sp1',
+        'Bảo hiểm hàng hóa (chia 2 lô)',
+        vnd: 2860000,
+        paid: '2026-12-05',
+        cat: 'other',
+        split: _spInsurance,
+      ),
+      {
+        ..._cost(
+          'c63b-sp2',
+          'Chi ngoài hải quan (chia 2 lô)',
+          vnd: 400000,
+          cat: 'other',
+          split: _spOutside,
+        ),
+        'date': '2026-11-20',
+      },
     ],
     customs: 'declared',
     deposits: [
@@ -344,6 +378,14 @@ final _lots = <Map<String, dynamic>>[
         cat: 'service',
         bill: 'bk-1',
       ),
+      _cost(
+        'c64-sp1',
+        'Bảo hiểm hàng hóa (chia 2 lô)',
+        vnd: 4950000,
+        paid: '2026-12-05',
+        cat: 'other',
+        split: _spInsurance,
+      ),
     ],
     manual: [
       's1|Sale Contract',
@@ -370,6 +412,18 @@ final _lots = <Map<String, dynamic>>[
     eta: '2026-12-18',
     etd: '2026-11-29',
     forwarder: 'fw-saomai',
+    costs: [
+      {
+        ..._cost(
+          'c65-sp2',
+          'Chi ngoài hải quan (chia 2 lô)',
+          vnd: 1800000,
+          cat: 'other',
+          split: _spOutside,
+        ),
+        'date': '2026-11-20',
+      },
+    ],
   ),
   _lot(
     'nk-66',
@@ -468,6 +522,57 @@ final _lots = <Map<String, dynamic>>[
         vnd: 3200000,
         due: '2026-12-10',
         cat: 'port',
+      ),
+    ],
+  ),
+  // Chi phí nhập hàng (NK-5): lô về kho, trả đủ, không khoản dự kiến →
+  // "Chốt được ngay".
+  _lot(
+    'nk-61',
+    'EP 61',
+    'received',
+    'Kyushu Musical',
+    8,
+    eta: '2026-11-18',
+    etd: '2026-11-02',
+    receivedAt: '2026-11-21',
+    orderedAt: '2026-10-08',
+    invoice: 'KM-2610-04',
+    invoiceYen: 1500000,
+    money: {
+      'goods_yen': 1600000,
+      'paid_yen': 1600000,
+      'due_yen': 0,
+      'received_yen': 1600000,
+      'cost_basis_vnd': 338240000,
+      'suggested_rate': 211.4,
+      'diff_vnd': 40640000,
+      'received': 8,
+      'planned_costs': 0,
+      'yen_without_vnd': 0,
+    },
+    costs: [
+      _cost(
+        'c61-1',
+        'Tiền hàng theo invoice',
+        jpy: 1600000,
+        vnd: 297600000,
+        paid: '2026-11-05',
+        cat: 'goods',
+      ),
+      _cost(
+        'c61-2',
+        'Thuế nhập khẩu',
+        vnd: 24800000,
+        paid: '2026-11-19',
+        cat: 'duty',
+      ),
+      _cost(
+        'c61-3',
+        'Cước biển quốc tế',
+        vnd: 15840000,
+        paid: '2026-11-20',
+        cat: 'sea',
       ),
     ],
   ),
@@ -910,7 +1015,194 @@ List<String> _deleteBlockers(Map<String, dynamic> lot) {
 Map<String, dynamic> _present(Map<String, dynamic> l) => {
   ...l,
   'proc': _proc(l),
+  'totals': {...l['totals'] as Map<String, dynamic>, ..._costTotals(l)},
 };
+
+/// Số tiền của Chi phí nhập hàng như API `KhoLots::withTotals` (rút gọn): ₫
+/// đã trả (hoàn tính âm), "chốt được ngay" = về kho, chưa chốt, có tiền hàng,
+/// trả đủ, không khoản dự kiến.
+Map<String, Object?> _costTotals(Map<String, dynamic> l) {
+  final t = l['totals'] as Map<String, dynamic>;
+  final costs = (l['costs'] as List).cast<Map<String, dynamic>>();
+  var paid = 0;
+  var planned = 0;
+  for (final c in costs) {
+    final v = (c['vnd'] as num? ?? 0).toInt();
+    if (c['status'] == 'paid') {
+      paid += c['refund'] == true ? -v : v;
+    } else if (c['refund'] != true) {
+      planned++;
+    }
+  }
+  final goods = (t['goods_yen'] as num? ?? 0).toInt();
+  final due = (t['due_yen'] as num? ?? 0).toInt();
+  return {
+    if (t.containsKey('goods_yen')) 'paid_vnd': paid,
+    'ready_to_close':
+        l['status'] == 'received' &&
+        l['closed'] != true &&
+        goods > 0 &&
+        due <= 0 &&
+        planned == 0,
+  };
+}
+
+/// Khoản chia nhiều lô của demo (API `KhoCostSplits`): mỗi phần là một khoản
+/// của lô mang `split {id, name, amount, by}`; nhóm đọc lại từ các lô.
+List<Map<String, dynamic>> _splitGroups() {
+  final groups = <String, Map<String, dynamic>>{};
+  for (final l in _lots) {
+    for (final c in (l['costs'] as List).cast<Map<String, dynamic>>()) {
+      final sp = c['split'];
+      if (sp is! Map) continue;
+      final id = '${sp['id']}';
+      final g = groups[id] ??= {
+        'id': id,
+        'name': sp['name'],
+        'amount': sp['amount'],
+        'by': sp['by'],
+        'cat': c['cat'],
+        'status': c['status'],
+        'date': c['date'] ?? c['due_date'],
+        'account_id': c['account_id'],
+        'lots': <Map<String, dynamic>>[],
+      };
+      (g['lots'] as List).add({
+        'lot_id': l['id'],
+        'code': l['code'],
+        'closed': l['closed'] == true,
+        'cid': c['cid'],
+        'amount': c['vnd'],
+      });
+    }
+  }
+  for (final g in groups.values) {
+    (g['lots'] as List<Map<String, dynamic>>).sort(
+      (a, b) => '${a['code']}'.compareTo('${b['code']}'),
+    );
+  }
+  final out = groups.values.toList()
+    ..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
+  return out;
+}
+
+/// Lưu một nhóm chia như API `KhoCostSplits::save` (rút gọn): kiểm ngày, khoá
+/// sổ, phí dịch vụ hải quan, chia theo ¥ / số món / tự nhập rồi ghi lại phần
+/// của từng lô. Trả lỗi 422 hoặc nhóm đã lưu.
+DemoResponse _saveSplit(String? sid, Map<String, dynamic> body) {
+  final name = '${body['name'] ?? ''}'.trim();
+  final amount = (body['amount'] as num? ?? 0).toInt();
+  final date = '${body['date'] ?? ''}';
+  final status = body['status'] == 'planned' ? 'planned' : 'paid';
+  final by = '${body['by'] ?? 'yen'}';
+  if (name.isEmpty) return _fieldError('name', 'Nhập loại chi phí.');
+  if (amount < 1) return _fieldError('amount', 'Số tiền phải lớn hơn 0.');
+  if (date.length < 10) return _fieldError('date', 'Chọn ngày báo phí.');
+  if (status == 'paid') {
+    if (date.compareTo(_today()) > 0) {
+      return _fieldError(
+        'date',
+        'Khoản ghi Đã trả nhưng ngày trả chưa tới. Đổi sang Dự kiến, hoặc '
+            'sửa ngày trả.',
+      );
+    }
+    if (date.substring(0, 7).compareTo(_lockedThrough) <= 0) {
+      return _fieldError('date', _lockedText);
+    }
+  }
+  final picks = [
+    for (final x in (body['lots'] as List? ?? const []))
+      if (x is Map) x.cast<String, dynamic>(),
+  ];
+  if (picks.isEmpty) return _fieldError('lots', 'Chọn ít nhất một lô.');
+  final lots = <Map<String, dynamic>>[];
+  for (final p in picks) {
+    final lot = _lots.where((l) => l['id'] == p['lot_id']).firstOrNull;
+    if (lot == null) return _fieldError('lots', 'Không tìm thấy lô.');
+    lots.add(lot);
+  }
+  final id = sid ?? 'sp-${_seq++}';
+  final parts = <String, int>{};
+  if (by == 'manual') {
+    for (final p in picks) {
+      final v = (p['amount'] as num? ?? 0).toInt();
+      if (v > 0) parts['${p['lot_id']}'] = v;
+    }
+    if (parts.values.fold<int>(0, (a, v) => a + v) != amount) {
+      return _fieldError(
+        'lots',
+        'Tổng phần chia chưa bằng số tiền của khoản chi.',
+      );
+    }
+  } else {
+    final base = <String, int>{
+      for (final l in lots)
+        '${l['id']}': by == 'units'
+            ? ((l['totals'] as Map)['units'] as num? ?? 0).toInt()
+            : ((l['totals'] as Map)['goods_yen'] as num? ?? 0).toInt(),
+    }..removeWhere((_, v) => v <= 0);
+    final total = base.values.fold<int>(0, (a, v) => a + v);
+    if (total <= 0) {
+      return _fieldError(
+        'lots',
+        'Các lô đã chọn chưa có tiền hàng / số món để chia. Chọn cách chia '
+            'Tự nhập.',
+      );
+    }
+    var used = 0;
+    final keys = base.keys.toList();
+    for (var i = 0; i < keys.length; i++) {
+      final v = i == keys.length - 1
+          ? amount - used
+          : (amount * base[keys[i]]! / total).round();
+      used += v;
+      if (v > 0) parts[keys[i]] = v;
+    }
+  }
+  if (name.toLowerCase().contains('dịch vụ hải quan')) {
+    for (final l in lots) {
+      if (!parts.containsKey(l['id'])) continue;
+      final has = (l['costs'] as List).cast<Map<String, dynamic>>().any(
+        (c) =>
+            (c['split'] as Map?)?['id'] != id &&
+            (c['bill_id'] != null ||
+                '${c['name']}'.toLowerCase().contains('dịch vụ hải quan')),
+      );
+      if (has) {
+        return _fieldError(
+          'lots',
+          'Lô ${l['code']} đã có phí dịch vụ hải quan. Mỗi lô chỉ ghi một lần.',
+        );
+      }
+    }
+  }
+  final meta = {'id': id, 'name': name, 'amount': amount, 'by': by};
+  for (final l in _lots) {
+    final costs = (l['costs'] as List).cast<Map<String, dynamic>>();
+    costs.removeWhere((c) => (c['split'] as Map?)?['id'] == id);
+    final part = parts[l['id']];
+    if (part != null) {
+      costs.add({
+        ..._cost(
+          'c-${_seq++}',
+          '$name (chia ${parts.length} lô)',
+          vnd: part,
+          paid: status == 'paid' ? date : null,
+          cat: 'other',
+          split: meta,
+        ),
+        'date': date,
+        'account_id': body['account_id'],
+      });
+      if (l['closed'] == true) {
+        l['closed'] = false;
+        l['reclose'] = {'reason': 'split', 'at': _today()};
+      }
+    }
+  }
+  final saved = _splitGroups().where((g) => g['id'] == id).firstOrNull;
+  return sid == null ? created(saved) : ok(saved);
+}
 
 Map<String, dynamic> _cost(
   String cid,
@@ -923,7 +1215,7 @@ Map<String, dynamic> _cost(
   String? src,
   String? dep,
   String? bill,
-  bool split = false,
+  Map<String, Object?>? split,
 }) => {
   'cid': cid,
   'name': name,
@@ -939,7 +1231,7 @@ Map<String, dynamic> _cost(
   'src': ?src,
   'dep_id': ?dep,
   'bill_id': ?bill,
-  if (split) 'split': {'id': 'sp-1', 'name': cid, 'amount': 0, 'by': 'yen'},
+  'split': ?split,
 };
 
 /// Tháng đã khoá sổ của demo (`/kho/meta` `locked_through`).
@@ -1190,6 +1482,29 @@ void registerImportDemo(DemoRoutes r) {
       {'id': 'ma-cash', 'name': 'Tiền mặt'},
     ]),
   );
+  // Chia một khoản chi cho nhiều lô (NK-5, `/kho/cost-splits`).
+  r.get('/kho/cost-splits', (_) => ok(_splitGroups()));
+  r.post('/kho/cost-splits', (req) => _saveSplit(null, req.json));
+  r.put('/kho/cost-splits/{sid}', (req) {
+    final sid = req.params['sid'];
+    if (!_splitGroups().any((g) => g['id'] == sid)) return notFound();
+    return _saveSplit(sid, req.json);
+  });
+  r.delete('/kho/cost-splits/{sid}', (req) {
+    final sid = req.params['sid'];
+    final g = _splitGroups().where((g) => g['id'] == sid).firstOrNull;
+    if (g == null) return notFound();
+    if (g['status'] == 'paid' &&
+        '${g['date']}'.substring(0, 7).compareTo(_lockedThrough) <= 0) {
+      return _fieldError('date', _lockedText);
+    }
+    for (final l in _lots) {
+      (l['costs'] as List).removeWhere(
+        (c) => ((c as Map)['split'] as Map?)?['id'] == sid,
+      );
+    }
+    return ok({'deleted': true});
+  });
   r.post('/kho/lots/{id}/costs', (req) {
     final lot = _find(req);
     if (lot == null) return notFound();

@@ -31,6 +31,7 @@ const tabIcons = <String, IconData>{
   'kho.suppliers': OmniFillIcons.storefront,
   // Cùng màn với Kho nhưng khác mục (thanh tab không lặp icon).
   'import.suppliers': OmniFillIcons.handshake,
+  'import.costs': OmniFillIcons.coins,
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
   'kho.aged': OmniFillIcons.hourglass,
@@ -82,6 +83,7 @@ const tabIconsLine = <String, IconData>{
   'import.lots': OmniLineIcons.stack,
   'kho.suppliers': OmniLineIcons.storefront,
   'import.suppliers': OmniLineIcons.handshake,
+  'import.costs': OmniLineIcons.coins,
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
   'kho.aged': OmniLineIcons.hourglass,
@@ -165,6 +167,8 @@ abstract final class OmniFillIcons {
   static const checkSquare = IconData(0xe186, fontFamily: _font);
   static const clipboardText = IconData(0xe198, fontFamily: _font);
   static const clock = IconData(0xe19a, fontFamily: _font);
+  // Phosphor "Coins" — Chi phí nhập hàng (NK-5).
+  static const coins = IconData(0xe78e, fontFamily: _font);
   static const dotsThreeCircle = IconData(0xe200, fontFamily: _font);
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);
@@ -218,6 +222,7 @@ abstract final class OmniLineIcons {
   static const checkSquare = IconData(0xe186, fontFamily: _font);
   static const clipboardText = IconData(0xe198, fontFamily: _font);
   static const clock = IconData(0xe19a, fontFamily: _font);
+  static const coins = IconData(0xe78e, fontFamily: _font);
   static const dotsThreeCircle = IconData(0xe200, fontFamily: _font);
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);

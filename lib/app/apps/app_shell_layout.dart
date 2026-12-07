@@ -156,11 +156,20 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.hourglass,
     capabilities: [_kho],
   ),
+  // Chi phí nhập hàng của Kho (NK-5): cùng màn với Nhập khẩu (`nk_costs`) như
+  // web `/kho/costs`; route cần `kho.read` + `kho.cost`.
+  'kho_costs': AppItemSpec(
+    'import.costs',
+    label: 'Chi phí nhập hàng',
+    icon: LucideIcons.coins,
+    selectedIcon: LucideIcons.coins,
+    capabilities: [_kho],
+  ),
   // Nhập khẩu (artifact nk-menu, duyệt 07/12/2026): 10 mục / 4 nhóm như web
   // (`app_rail.dart`), nhưng CHỈ mục đã có màn trên app — mục chưa có màn
-  // (Quy trình, Chi phí nhập hàng, Đại lý hải quan, Hải quan, Vận chuyển, Tỉ
-  // giá yên, Phân tích nhà cung cấp) không có khoá nên ẩn, không mở web; PR
-  // sau thêm khoá khi có màn.
+  // (Quy trình, Đại lý hải quan, Hải quan, Vận chuyển, Tỉ giá yên, Phân tích
+  // nhà cung cấp) không có khoá nên ẩn, không mở web; PR sau thêm khoá khi có
+  // màn.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
   // Lô hàng của Nhập khẩu (NK-2): cùng màn danh sách với Kho, chạm lô mở
   // Chi tiết lô Nhập khẩu.
@@ -178,6 +187,15 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Nhà cung cấp',
     icon: LucideIcons.store,
     selectedIcon: LucideIcons.store,
+    capabilities: [_nhapKhau],
+  ),
+  // Chi phí nhập hàng (NK-5): Thanh toán lô / Chi tiết lô / khoản chia nhiều
+  // lô mở dưới nhánh này (tab giữ mục). Thiếu `kho.cost` thì mục ẩn.
+  'nk_costs': AppItemSpec(
+    'import.costs',
+    label: 'Chi phí nhập hàng',
+    icon: LucideIcons.coins,
+    selectedIcon: LucideIcons.coins,
     capabilities: [_nhapKhau],
   ),
   // Công việc
@@ -221,6 +239,7 @@ const tabLabels = <String, String>{
   'kho.adjust': 'Chỉnh kho',
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
+  'import.costs': 'Chi phí',
   'finance.expenses': 'Sổ chi',
   'finance.summary': 'Tổng hợp',
   'finance.catalog': 'Danh mục',
