@@ -536,6 +536,43 @@ class TaskController
   Future<void> _customFieldsQueue = Future<void>.value();
 
   /// Ghim / bỏ ghim lên đầu cột. Chờ server: thứ tự do server sắp.
+  /// Nhân bản nhanh khi API không có `tasks.copy` (web `handleDuplicate`):
+  /// `POST /tasks` "(bản sao)". Trả việc mới; việc đang mở không đổi.
+  Future<Task?> duplicate() async {
+    final task = state.valueOrNull?.task;
+    if (task == null) return null;
+    return ref.read(tasksApiProvider).duplicate(task);
+  }
+
+  /// Lặp lại (`recurrence`); null = không lặp.
+  Future<void> setRecurrence(TaskRecurrence? recurrence) =>
+      _apply((api) => api.setRecurrence(arg, recurrence));
+
+  /// Việc phải xong trước (`depends_on`, cả danh sách).
+  Future<void> setDependsOn(List<String> ids) =>
+      _apply((api) => api.setDependsOn(arg, ids));
+
+  /// Loại việc lẻ; null = bỏ chọn.
+  Future<void> setLooseKind(String? kind) =>
+      _apply((api) => api.setLooseKind(arg, kind));
+
+  /// Chi phí việc lẻ (đồng); null = xoá.
+  Future<void> setCost(int? cost) => _apply((api) => api.setCost(arg, cost));
+
+  /// Điểm KPI (`PUT /tasks/{id}/points`); null = về mặc định kế hoạch.
+  Future<void> setPoints(int? points) =>
+      _apply((api) => api.setPoints(arg, points));
+
+  /// Gắn / gỡ cây trong Kho (`PUT /tasks/{id}/subject`). Cây đổi việc nên
+  /// báo Kho tải lại.
+  Future<void> setSubject(String? unitId) async {
+    final updated = await _apply((api) => api.setSubject(arg, unitId));
+    if (updated == null || _disposed) return;
+    // Gỡ cây thì `subject` đã null — vẫn báo Kho (cây cũ hết việc).
+    ref.read(unitWorkRevisionProvider.notifier).state++;
+    unawaited(refresh().catchError((Object _) {}));
+  }
+
   Future<void> setPinned(bool pinned) =>
       _apply((api) => api.setPinned(arg, pinned));
 

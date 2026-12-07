@@ -293,7 +293,9 @@ void main() {
     expect(find.text('M'), findsOneWidget);
   });
 
-  testWidgets('bỏ đánh dấu việc đã xong gửi doing', (t) async {
+  // VIEC-2: mở lại gửi `todo` như web (`project-board-page.tsx` toggleDone),
+  // không còn `doing`.
+  testWidgets('bỏ đánh dấu việc đã xong gửi todo (mở lại như web)', (t) async {
     await t.pumpWidget(
       wrap(
         BoardTaskCard(
@@ -307,7 +309,7 @@ void main() {
     api.next = Completer<Task>()..complete(task());
     await t.tap(find.bySemanticsLabel('Bỏ đánh dấu xong'));
     await t.pumpAndSettle();
-    expect(api.calls, [('t1', 'doing')]);
+    expect(api.calls, [('t1', 'todo')]);
   });
 
   testWidgets('chạm ô tích không mở thẻ', (t) async {

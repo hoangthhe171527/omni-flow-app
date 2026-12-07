@@ -61,11 +61,11 @@ void main() {
       await tester.pumpWidget(host());
       await tester.pumpAndSettle();
 
-      expect(find.text('Người làm'), findsWidgets);
+      // Nhãn như web (`detail-fields.tsx`): Người phụ trách, Nhóm công việc.
+      expect(find.text('Người phụ trách'), findsOneWidget);
       expect(find.text('Thời gian'), findsOneWidget);
-      // Chỉ đọc: không bút sửa mô tả, chạm nhóm việc không mở sheet.
-      expect(find.byTooltip('Sửa mô tả'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('crumb-section')));
+      // Chỉ đọc: chạm nhóm việc không mở sheet.
+      await tester.tap(find.byKey(const Key('task-info-section')));
       await tester.pumpAndSettle();
       expect(find.text('Chuyển nhóm việc'), findsNothing);
     });
@@ -92,7 +92,8 @@ void main() {
       await tester.pumpWidget(host(permissions: assigner));
       await tester.pumpAndSettle();
 
-      expect(find.text('Người làm'), findsWidgets);
+      expect(find.text('Người phụ trách'), findsOneWidget);
+      expect(find.text('Nhóm công việc'), findsOneWidget);
     });
 
     testWidgets('thấy ai đang làm', (tester) async {
@@ -104,15 +105,13 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('chạm nhóm việc trên breadcrumb là chuyển nhóm', (
-      tester,
-    ) async {
+    testWidgets('chạm dòng Nhóm công việc là chuyển nhóm', (tester) async {
       // Chỗ người ta nhìn cũng là chỗ người ta bấm: không có nút riêng.
       await tester.pumpWidget(host(permissions: assigner));
       await tester.pumpAndSettle();
 
       expect(find.text('Chuyển nhóm việc'), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('crumb-section')));
+      await tester.tap(find.byKey(const Key('task-info-section')));
       await tester.pumpAndSettle();
       expect(find.text('Chuyển nhóm việc'), findsOneWidget);
     });

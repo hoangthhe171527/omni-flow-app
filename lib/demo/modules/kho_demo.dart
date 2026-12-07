@@ -87,6 +87,23 @@ const _lotSupplier = {
   'nk-58': 'sp-kyushu',
 };
 
+/// Tóm tắt một cây cho việc (`unit` của `GET /tasks/{id}` khi việc gắn cây,
+/// như `UnitLookupPort::summaries` bên API) — demo Công việc dùng khi gắn cây
+/// (`PUT /tasks/{id}/subject`). null = không có cây.
+Map<String, dynamic>? demoKhoUnitSummary(String id) {
+  final u = _units.where((x) => x['id'] == id).firstOrNull;
+  if (u == null) return null;
+  return {
+    'id': u['id'],
+    'maker': u['brand'],
+    'model': u['model'],
+    'serial': u['serial'],
+    'lot_code': u['lot_text'],
+    'place': 'in_stock',
+    'sale': u['sale'],
+  };
+}
+
 final _units = <Map<String, dynamic>>[
   _u(
     'ku-1',

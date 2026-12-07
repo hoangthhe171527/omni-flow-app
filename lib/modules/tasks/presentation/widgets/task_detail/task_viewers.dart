@@ -41,6 +41,9 @@ class TaskViewers extends StatelessWidget {
           )
           .join('\n'),
       child: Semantics(
+        // Nút riêng cho trình đọc màn hình (không gộp vào thẻ cha khi nằm
+        // trong danh sách cuộn của "Thông tin thêm").
+        container: true,
         label: 'Đã xem: ${viewers.map((v) => v.label).join(', ')}',
         excludeSemantics: true,
         child: Row(

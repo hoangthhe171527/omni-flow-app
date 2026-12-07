@@ -11,14 +11,14 @@ import '../../../../design/tokens/tokens.dart';
 /// đó là hai danh sách phải nhớ sửa cùng nhau.
 const kPriorities = <String, String>{
   'high': 'Cao',
-  'med': 'Bình thường',
+  'med': 'Trung bình',
   'low': 'Thấp',
 };
 
 /// Nhãn cho một mức ưu tiên.
 ///
-/// Giá trị lạ hiện NGUYÊN VĂN chứ không rơi về "Bình thường": một dự án thêm
-/// mức "khẩn" mà app im lặng hạ nó xuống bình thường là cách một việc gấp bị
+/// Giá trị lạ hiện NGUYÊN VĂN chứ không rơi về "Trung bình": một dự án thêm
+/// mức "khẩn" mà app im lặng hạ nó xuống trung bình là cách một việc gấp bị
 /// bỏ quên.
 String priorityLabel(String priority) =>
     kPriorities[priority == 'medium' ? 'med' : priority] ?? priority;

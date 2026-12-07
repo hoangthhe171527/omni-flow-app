@@ -11,6 +11,7 @@ class DetailMenuItem<T> {
     required this.label,
     this.danger = false,
     this.trailing,
+    this.subtitle,
   });
 
   final T value;
@@ -22,6 +23,9 @@ class DetailMenuItem<T> {
 
   /// Chữ nhỏ bên phải (số đếm).
   final String? trailing;
+
+  /// Dòng phụ dưới nhãn (vd "Vẫn bình luận, thích và theo dõi được").
+  final String? subtitle;
 }
 
 /// Sheet chia nhóm của chi tiết việc (`TaskDetail.dc.html` `isMenu`): mỗi nhóm
@@ -34,11 +38,13 @@ Future<T?> showDetailMenuSheet<T>(
   required String semanticsLabel,
   required List<List<DetailMenuItem<T>>> groups,
   String? title,
+  String? subtitle,
 }) => showOmniViecSheet<T>(
   context: context,
   builder: (_) => DetailMenuSheet<T>(
     semanticsLabel: semanticsLabel,
     title: title,
+    subtitle: subtitle,
     groups: [
       for (final g in groups)
         if (g.isNotEmpty) g,
@@ -122,10 +128,14 @@ class DetailMenuSheet<T> extends StatelessWidget {
     required this.semanticsLabel,
     required this.groups,
     this.title,
+    this.subtitle,
   });
 
   final String semanticsLabel;
   final String? title;
+
+  /// Dòng phụ dưới tiêu đề (vd "Tạo lúc 01/12 09:12 · Hạn 06/12").
+  final String? subtitle;
   final List<List<DetailMenuItem<T>>> groups;
 
   @override
@@ -134,7 +144,7 @@ class DetailMenuSheet<T> extends StatelessWidget {
       semanticsLabel: semanticsLabel,
       header: title == null
           ? const SizedBox(height: 14)
-          : OmniSheetHeader(title: title!),
+          : OmniSheetHeader(title: title!, subtitle: subtitle),
       children: [
         for (var g = 0; g < groups.length; g++)
           OmniGroupSection(
@@ -144,6 +154,7 @@ class DetailMenuSheet<T> extends StatelessWidget {
                 OmniGroupRow(
                   icon: item.icon,
                   title: item.label,
+                  subtitle: item.subtitle,
                   value: item.trailing,
                   destructive: item.danger,
                   onTap: () => Navigator.of(context).pop(item.value),

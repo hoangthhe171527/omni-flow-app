@@ -86,7 +86,6 @@ const _known = <String>{
   'lib/modules/settings/presentation/notification_settings_page.dart',
   'lib/modules/tasks/presentation/my_tasks_page.dart',
   'lib/modules/tasks/presentation/widgets/task_detail/copy_task_sheet.dart',
-  'lib/modules/tasks/presentation/widgets/task_detail/move_task_sheet.dart',
   'lib/modules/team/presentation/add_member_sheet.dart',
   'lib/modules/team/presentation/team_page.dart',
 };

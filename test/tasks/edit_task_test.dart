@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:omni_app/core/network/api_client.dart';
-import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/tasks/application/task_controller.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
@@ -76,11 +75,22 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Đổi tên đi qua ⋯ "Tuỳ chọn công việc" → "Đổi tên việc".
-  Future<void> openRename(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Tuỳ chọn công việc'));
+  /// Đổi tên: chạm tên việc, sửa tại chỗ (artifact viec-the-menu: không còn
+  /// mục "Đổi tên việc" trong ⋯), Xong trên bàn phím là gửi.
+  Future<void> rename(WidgetTester tester, String text) async {
+    await tester.tap(find.byKey(const ValueKey('detail-title')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Đổi tên việc'));
+    await tester.enterText(
+      find.byKey(const ValueKey('detail-title-field')),
+      text,
+    );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+  }
+
+  /// "Thông tin thêm" (viec-the-them): ưu tiên, mô tả nằm ở đó.
+  Future<void> openMore(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('task-info-more')));
     await tester.pumpAndSettle();
   }
 
@@ -141,9 +151,9 @@ void main() {
       tester,
     ) async {
       await pumpApp(tester, host());
-      await tester.pumpAndSettle();
+      await openMore(tester);
 
-      await tester.tap(find.text('Bình thường'));
+      await tester.tap(find.text('Trung bình'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cao').last);
       await tester.pumpAndSettle();
@@ -153,11 +163,11 @@ void main() {
 
     testWidgets('chọn lại đúng mức đang có thì KHÔNG gọi API', (tester) async {
       await pumpApp(tester, host());
-      await tester.pumpAndSettle();
+      await openMore(tester);
 
-      await tester.tap(find.text('Bình thường'));
+      await tester.tap(find.text('Trung bình'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bình thường').last);
+      await tester.tap(find.text('Trung bình').last);
       await tester.pumpAndSettle();
 
       expect(adapter.requests, isEmpty);
@@ -165,49 +175,34 @@ void main() {
   });
 
   group('tên việc', () {
-    testWidgets('sửa được qua ⋯ → Đổi tên việc', (tester) async {
+    testWidgets('chạm tên việc → sửa tại chỗ → gửi title', (tester) async {
       await pumpApp(tester, host());
-      await tester.pumpAndSettle();
 
-      await openRename(tester);
-      await tester.pumpAndSettle();
-      await tester.enterText(sheetField, 'KAWAI HAT-5 — SN 2308512');
-      await tester.pump();
-      await tester.tap(find.text('Lưu'));
-      await tester.pumpAndSettle();
+      await rename(tester, 'KAWAI HAT-5 — SN 2308512');
 
       expect(sentBody(), {'title': 'KAWAI HAT-5 — SN 2308512'});
     });
 
-    testWidgets('không cho lưu tên rỗng', (tester) async {
+    testWidgets('không gửi tên rỗng', (tester) async {
       // Một công việc không tên thì không tìm lại được trên bảng.
       await pumpApp(tester, host());
-      await tester.pumpAndSettle();
 
-      await openRename(tester);
-      await tester.pumpAndSettle();
-      await tester.enterText(sheetField, '   ');
-      await tester.pump();
+      await rename(tester, '   ');
 
-      final save = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Lưu'),
-      );
-      expect(save.onPressed, isNull);
+      expect(adapter.requests, isEmpty);
     });
 
-    testWidgets('không đổi gì thì nút Lưu tắt', (tester) async {
+    testWidgets('không đổi gì thì không gửi', (tester) async {
       // Lưu lại đúng nội dung cũ vẫn chạm updated_at và đẻ ra một dòng nhật ký
       // nói có người sửa — trong khi không ai sửa gì.
       await pumpApp(tester, host());
-      await tester.pumpAndSettle();
+      final current = tester
+          .widget<Text>(find.byKey(const ValueKey('detail-title')))
+          .data!;
 
-      await openRename(tester);
-      await tester.pumpAndSettle();
+      await rename(tester, current);
 
-      final save = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Lưu'),
-      );
-      expect(save.onPressed, isNull);
+      expect(adapter.requests, isEmpty);
     });
   });
 
@@ -215,7 +210,7 @@ void main() {
     testWidgets('chưa có mô tả thì vẫn có chỗ để thêm', (tester) async {
       // Không hiện khối mô tả khi trống thì không có chỗ nào thêm lần đầu.
       await pumpApp(tester, host());
-      await tester.pumpAndSettle();
+      await openMore(tester);
 
       expect(find.text('Chưa có mô tả'), findsOneWidget);
       expect(find.byTooltip('Sửa mô tả'), findsOneWidget);
@@ -226,6 +221,7 @@ void main() {
         tester,
         host(task: taskWith({'description': 'Khách dặn giữ nguyên phím ngà'})),
       );
+      await openMore(tester);
 
       await tester.tap(find.byTooltip('Sửa mô tả'));
       await tester.pumpAndSettle();
@@ -247,23 +243,22 @@ void main() {
 
       // Thợ VẪN thấy khối ĐIỀU PHỐI ở dạng chỉ đọc, vì đó là thứ họ
       // cần biết để làm việc. Thứ họ không có là cách đổi nó.
-      expect(find.text('Thêm mô tả'), findsNothing);
       expect(find.byIcon(LucideIcons.pencil), findsNothing);
-      expect(find.byIcon(LucideIcons.chevronRight), findsNothing);
+      // Mũi tên › duy nhất là dòng "Thông tin thêm" (chỉ mở trang xem).
+      expect(find.byIcon(LucideIcons.chevronRight), findsOneWidget);
+      expect(find.byKey(const Key('task-next-section')), findsNothing);
       // ⋯ vẫn có "Sao chép liên kết" (chỉ đọc), không có mục sửa nào.
       await tester.tap(find.byTooltip('Tuỳ chọn công việc'));
       await tester.pumpAndSettle();
       expect(find.text('Sao chép liên kết'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('task-actions-menu')),
-          matching: find.byType(OmniAnchoredMenuItem),
-        ),
-        findsOneWidget,
-        reason: 'menu của thợ chỉ có đúng một mục',
-      );
-      expect(find.text('Đổi tên việc'), findsNothing);
-      expect(find.text('Chuyển sang nhóm / kế hoạch khác'), findsNothing);
+      for (final label in const ['Nhân bản', 'Lưu trữ', 'Xoá', 'Khoá việc']) {
+        expect(find.text(label), findsNothing, reason: label);
+      }
+      Navigator.of(tester.element(find.text('Sao chép liên kết'))).pop();
+      await tester.pumpAndSettle();
+      await openMore(tester);
+      expect(find.text('Thêm mô tả'), findsNothing);
+      expect(find.byTooltip('Sửa mô tả'), findsNothing);
     });
   });
 }

@@ -8,11 +8,13 @@ import '../../../domain/task.dart';
 import '../due_chip.dart';
 import '../edit_sheets.dart';
 
-/// Thẻ thông tin (`TaskDetail.dc.html` thẻ `.cd` đầu tiên): Người làm,
-/// Thời gian, Đánh giá, cộng dòng Ưu tiên (giữ năng lực, bản mẫu không có).
+/// Thẻ thông tin của chi tiết việc (artifact viec-the): Nhóm công việc,
+/// Người phụ trách, Thời gian, Cây trong Kho, Điểm KPI, rồi "Thông tin thêm"
+/// (viec-the-them). Đánh giá, Ưu tiên… nằm ở "Thông tin thêm" (dùng
+/// [TaskInfoRow] trực tiếp).
 ///
-/// Dòng 48, nhãn trái rộng 104 chữ 14 màu phụ. Mọi hành động là callback;
-/// null = chỉ hiển thị.
+/// Dòng 48, nhãn trái rộng 104 chữ 14 màu phụ (nhãn như web
+/// `detail-fields.tsx`). Mọi hành động là callback; null = chỉ hiển thị.
 ///
 /// Chuỗi "người giao → người làm" (Nhóm 2): avatar 30 của người giao, mũi
 /// tên 14 màu mờ, rồi người làm. Chỉ vẽ khi API trang trí tên người giao
@@ -25,11 +27,14 @@ class TaskInfoCard extends StatelessWidget {
     required this.likedByMe,
     this.onAddAssignee,
     this.onTime,
-    this.onRate,
-    this.onLike,
-    this.showPriority = false,
     this.showAssigner = false,
-    this.onPriority,
+    this.sectionName,
+    this.onSection,
+    this.unitLabel,
+    this.onUnit,
+    this.pointsLabel,
+    this.onPoints,
+    this.onMore,
   });
 
   final Task task;
@@ -39,18 +44,76 @@ class TaskInfoCard extends StatelessWidget {
   final ValueChanged<Rect>? onAddAssignee;
   final VoidCallback? onTime;
 
-  /// Chạm sao thứ n (1–5). null = không chấm được.
-  final ValueChanged<int>? onRate;
-  final VoidCallback? onLike;
-  final bool showPriority;
-
   /// Vẽ chuỗi "người giao → người làm" (khả năng `tasks.assigned_by`).
   final bool showAssigner;
-  final VoidCallback? onPriority;
+
+  /// Dòng "Nhóm công việc" (null = không vẽ); [onSection] = chuyển nhóm.
+  final String? sectionName;
+  final VoidCallback? onSection;
+
+  /// Dòng "Cây trong Kho" (null = không vẽ): "Mở cây" / "Gắn cây".
+  final String? unitLabel;
+  final VoidCallback? onUnit;
+
+  /// Dòng "Điểm KPI" (null = không vẽ): "3 điểm".
+  final String? pointsLabel;
+  final VoidCallback? onPoints;
+
+  /// Dòng cuối "Thông tin thêm" (null = không vẽ).
+  final VoidCallback? onMore;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final rows = <Widget>[
+      if (sectionName case final name?)
+        TaskInfoRow(
+          key: const Key('task-info-section'),
+          label: 'Nhóm công việc',
+          icon: LucideIcons.squareKanban,
+          onTap: onSection,
+          child: TaskInfoText(name, link: onSection != null),
+        ),
+      TaskInfoRow(
+        label: 'Người phụ trách',
+        icon: LucideIcons.users,
+        child: _People(
+          task: task,
+          onAdd: onAddAssignee,
+          showAssigner: showAssigner,
+        ),
+      ),
+      TaskInfoRow(
+        label: 'Thời gian',
+        icon: LucideIcons.calendarDays,
+        onTap: onTime,
+        child: TaskTimeValue(task: task, canEdit: onTime != null),
+      ),
+      if (unitLabel case final unit?)
+        TaskInfoRow(
+          key: const Key('task-info-unit'),
+          label: 'Cây trong Kho',
+          icon: LucideIcons.piano,
+          onTap: onUnit,
+          child: TaskInfoText(unit, link: onUnit != null),
+        ),
+      if (pointsLabel case final points?)
+        TaskInfoRow(
+          key: const Key('task-info-points'),
+          label: 'Điểm KPI',
+          icon: LucideIcons.star,
+          onTap: onPoints,
+          child: TaskInfoText(points, link: onPoints != null),
+        ),
+      if (onMore != null)
+        TaskInfoRow(
+          key: const Key('task-info-more'),
+          label: 'Thông tin thêm',
+          icon: LucideIcons.listPlus,
+          onTap: onMore,
+          child: const TaskInfoText('', link: true),
+        ),
+    ];
 
     // Thẻ nhóm lồng bo 16 (viomni-apple-uiux.html "Chi tiết việc").
     return Container(
@@ -61,68 +124,94 @@ class TaskInfoCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _Row(
-            label: 'Người làm',
-            icon: LucideIcons.users,
-            child: _People(
-              task: task,
-              onAdd: onAddAssignee,
-              showAssigner: showAssigner,
-            ),
-          ),
-          _Row(
-            label: 'Thời gian',
-            icon: LucideIcons.calendarDays,
-            divider: true,
-            onTap: onTime,
-            child: _Time(task: task, canEdit: onTime != null),
-          ),
-          _Row(
-            label: 'Đánh giá',
-            icon: LucideIcons.star,
-            divider: true,
-            child: _Rating(
-              rating: task.rating,
-              likes: task.likes.length,
-              likedByMe: likedByMe,
-              onRate: onRate,
-              onLike: onLike,
-            ),
-          ),
-          if (showPriority)
-            _Row(
-              label: 'Ưu tiên',
-              icon: LucideIcons.flag,
-              divider: true,
-              onTap: onPriority,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: _priorityChip(task.priority),
+          for (var i = 0; i < rows.length; i++)
+            i == 0 ? rows[i] : TaskInfoDivided(child: rows[i]),
+        ],
+      ),
+    );
+  }
+}
+
+/// Viên ưu tiên: Cao đỏ, Trung bình xanh, Thấp xám (nhãn web `priority.*`).
+Widget taskPriorityChip(String priority) {
+  final label = priorityLabel(priority);
+
+  return switch (priority) {
+    'high' => TaskPillChip.high(label),
+    'low' => TaskPillChip.none(label),
+    _ => TaskPillChip.upcoming(label),
+  };
+}
+
+/// Giá trị chữ bên phải một dòng; [link] = có mũi tên › (chạm được).
+class TaskInfoText extends StatelessWidget {
+  const TaskInfoText(this.text, {super.key, this.link = false, this.color});
+
+  final String text;
+  final bool link;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (text.isNotEmpty)
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 2,
+                textAlign: TextAlign.right,
+                style: OmniType.bodySm.copyWith(
+                  color: color ?? (link ? scheme.primary : scheme.onSurface),
+                ),
               ),
+            ),
+          if (link)
+            Icon(
+              LucideIcons.chevronRight,
+              size: OmniIconSize.md,
+              color: scheme.onSurfaceVariant,
             ),
         ],
       ),
     );
   }
-
-  static Widget _priorityChip(String priority) {
-    final label = priorityLabel(priority);
-
-    return switch (priority) {
-      'high' => TaskPillChip.high(label),
-      'low' => TaskPillChip.none(label),
-      _ => TaskPillChip.upcoming(label),
-    };
-  }
 }
 
-/// `.row`: cao ≥48, đệm 0 6 0 12, cách 10; vạch chia thụt lề 14px giữa các dòng.
-class _Row extends StatelessWidget {
-  const _Row({
+/// Vạch chia 0,5 thụt lề 14 trên một [TaskInfoRow].
+class TaskInfoDivided extends StatelessWidget {
+  const TaskInfoDivided({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: SizedBox(
+          height: 0.5,
+          child: ColoredBox(color: OmniColors.trackOf(context)),
+        ),
+      ),
+      child,
+    ],
+  );
+}
+
+/// `.row`: cao ≥48, đệm 0 6 0 12, cách 10; nhãn trái rộng 104.
+class TaskInfoRow extends StatelessWidget {
+  const TaskInfoRow({
+    super.key,
     required this.label,
     required this.child,
     this.icon,
-    this.divider = false,
     this.onTap,
   });
 
@@ -132,7 +221,6 @@ class _Row extends StatelessWidget {
   /// trước chữ — người, hạn, ưu tiên (Todoist / TickTick).
   final IconData? icon;
   final Widget child;
-  final bool divider;
   final VoidCallback? onTap;
 
   @override
@@ -148,8 +236,10 @@ class _Row extends StatelessWidget {
               Icon(i, size: OmniIconSize.md, color: scheme.onSurfaceVariant),
               const SizedBox(width: 10),
             ],
+            // 132: nhãn theo web ("Nhóm công việc", "Người phụ trách", "Thông tin thêm") một
+            // dòng ở 390 — 104 làm gãy đôi.
             SizedBox(
-              width: 104,
+              width: 132,
               child: Text(
                 label,
                 style: OmniType.bodySm.copyWith(
@@ -169,25 +259,8 @@ class _Row extends StatelessWidget {
         ),
       ),
     );
-    final tapped = onTap == null
-        ? content
-        : InkWell(onTap: onTap, child: content);
-    if (!divider) return tapped;
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: SizedBox(
-            height: 0.5,
-            child: ColoredBox(color: OmniColors.trackOf(context)),
-          ),
-        ),
-        tapped,
-      ],
-    );
+    return onTap == null ? content : InkWell(onTap: onTap, child: content);
   }
 }
 
@@ -302,8 +375,8 @@ class _People extends StatelessWidget {
   }
 }
 
-class _Time extends StatelessWidget {
-  const _Time({required this.task, required this.canEdit});
+class TaskTimeValue extends StatelessWidget {
+  const TaskTimeValue({super.key, required this.task, required this.canEdit});
 
   final Task task;
   final bool canEdit;
@@ -359,20 +432,27 @@ class _Time extends StatelessWidget {
 ///
 /// Vùng chạm 44 là sàn (lõi Vùng ngón cái): 5×44 = 220 gần hết ô giá trị
 /// (~224) ở 390, nên nút thích xuống dòng dưới sao khi không vừa (Wrap).
-class _Rating extends StatelessWidget {
-  const _Rating({
+class TaskRatingValue extends StatelessWidget {
+  const TaskRatingValue({
+    super.key,
     required this.rating,
     required this.likes,
     required this.likedByMe,
     required this.onRate,
     required this.onLike,
+    this.showLikes = true,
   });
 
   final int rating;
   final int likes;
   final bool likedByMe;
+
+  /// Chạm sao thứ n (1–5). null = không chấm được.
   final ValueChanged<int>? onRate;
   final VoidCallback? onLike;
+
+  /// false: chỉ năm sao (Thông tin thêm: thích nằm ở dòng Thích riêng).
+  final bool showLikes;
 
   @override
   Widget build(BuildContext context) {
@@ -426,34 +506,37 @@ class _Rating extends StatelessWidget {
               ),
             ),
           ),
-        Semantics(
-          button: onLike != null,
-          toggled: likedByMe,
-          label: 'Thích việc này, $likes lượt',
-          excludeSemantics: true,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onLike,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 6, 0),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  widthFactor: 1,
-                  child: Text(
-                    text,
-                    textAlign: TextAlign.right,
-                    style: OmniType.micro.copyWith(
-                      fontWeight: likedByMe ? FontWeight.w600 : FontWeight.w400,
-                      color: likedByMe ? scheme.primary : secondary,
+        if (showLikes)
+          Semantics(
+            button: onLike != null,
+            toggled: likedByMe,
+            label: 'Thích việc này, $likes lượt',
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onLike,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44, minWidth: 48),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 6, 0),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    widthFactor: 1,
+                    child: Text(
+                      text,
+                      textAlign: TextAlign.right,
+                      style: OmniType.micro.copyWith(
+                        fontWeight: likedByMe
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: likedByMe ? scheme.primary : secondary,
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

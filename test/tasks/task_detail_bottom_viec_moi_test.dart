@@ -130,6 +130,14 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// Dựng màn rồi mở "Thông tin thêm" (VIEC-2, viec-the-them): trường tuỳ
+  /// chỉnh, Liên quan (khách), Lịch sử hoạt động nằm ở đó.
+  Future<void> pumpMore(WidgetTester t, Widget app) async {
+    await pump(t, app);
+    await t.tap(find.byKey(const Key('task-info-more')));
+    await t.pumpAndSettle();
+  }
+
   void tw(String name, Future<void> Function(WidgetTester t) body) {
     testWidgets(name, (t) async {
       final handle = t.ensureSemantics();
@@ -143,7 +151,7 @@ void main() {
 
   group('(a)(b) trường tuỳ chỉnh', () {
     tw('hiện giá trị; sửa "Màu sắc" gửi map đủ ba khoá', (t) async {
-      await pump(
+      await pumpMore(
         t,
         host(data: json(custom: {'f_hang': 'Yamaha', 'f_serial': '592698'})),
       );
@@ -174,7 +182,7 @@ void main() {
     tw('số: "12,5" gửi 12.5 (num); chữ không phải số thì báo, không gửi', (
       t,
     ) async {
-      await pump(
+      await pumpMore(
         t,
         host(
           data: json(),
@@ -212,7 +220,7 @@ void main() {
     });
 
     tw('ngày: chọn trên lịch gửi "YYYY-MM-DD"', (t) async {
-      await pump(
+      await pumpMore(
         t,
         host(
           data: json(custom: {'f_giao': '2026-10-05'}),
@@ -246,7 +254,7 @@ void main() {
       ];
 
       tw('chọn "Trắng" gửi đúng chuỗi lựa chọn', (t) async {
-        await pump(t, host(data: json(), defs: select));
+        await pumpMore(t, host(data: json(), defs: select));
         // Lựa chọn thì mời "Chọn …", không phải "Nhập …" (mẫu đã duyệt).
         await t.tap(find.text('Chọn màu sắc'));
         await t.pumpAndSettle();
@@ -258,7 +266,7 @@ void main() {
       });
 
       tw('đã có giá trị: "Xoá giá trị" gửi null', (t) async {
-        await pump(
+        await pumpMore(
           t,
           host(
             data: json(custom: {'f_mau': 'Đen'}),
@@ -278,7 +286,7 @@ void main() {
     tw('kế hoạch chưa có trường, thành viên: chỉ dòng báo, không nút', (
       t,
     ) async {
-      await pump(t, host(data: json(), defs: const [], perms: worker));
+      await pumpMore(t, host(data: json(), defs: const [], perms: worker));
       expect(find.text('Trường tuỳ chỉnh'), findsOneWidget);
       expect(
         find.textContaining('Chủ hoặc quản lý kế hoạch thêm được'),
@@ -289,17 +297,17 @@ void main() {
     });
 
     tw('việc không thuộc kế hoạch, không có khách: không có thẻ', (t) async {
-      await pump(t, host(data: json(projectId: null), defs: const []));
+      await pumpMore(t, host(data: json(projectId: null), defs: const []));
       expect(find.text('Trường tuỳ chỉnh'), findsNothing);
     });
 
     tw('đã có trường: thành viên không có nút +', (t) async {
-      await pump(t, host(data: json(), perms: worker));
+      await pumpMore(t, host(data: json(), perms: worker));
       expect(find.byTooltip('Quản lý trường của kế hoạch'), findsNothing);
     });
 
     tw('mỗi dòng có biểu tượng theo kiểu; ngày trống mời "Chọn …"', (t) async {
-      await pump(
+      await pumpMore(
         t,
         host(
           data: json(),
@@ -354,7 +362,7 @@ void main() {
     });
 
     tw('chỉ đọc: chạm trường không mở gì', (t) async {
-      await pump(
+      await pumpMore(
         t,
         host(
           data: json(custom: {'f_hang': 'Yamaha'}),
@@ -367,19 +375,20 @@ void main() {
     });
 
     tw('dòng Khách: tên khách khi tài liệu có customer_name', (t) async {
-      await pump(
+      await pumpMore(
         t,
         host(
           data: json(customerId: 'c1', customerName: 'Đặng Hoài Bảo'),
           defs: const [],
         ),
       );
-      expect(find.text('Khách'), findsOneWidget);
+      // Khách ở dòng "Liên quan" của Thông tin thêm (viec-the-them).
+      expect(find.text('Liên quan'), findsOneWidget);
       expect(find.text('Đặng Hoài Bảo'), findsOneWidget);
     });
 
     tw('dòng Khách không có tên: "Xem hồ sơ khách"', (t) async {
-      await pump(
+      await pumpMore(
         t,
         host(
           data: json(customerId: 'c1'),
@@ -390,7 +399,7 @@ void main() {
     });
 
     tw('không có customer_id: không có dòng Khách', (t) async {
-      await pump(t, host(data: json()));
+      await pumpMore(t, host(data: json()));
       expect(find.text('Khách'), findsNothing);
     });
 
@@ -417,7 +426,7 @@ void main() {
           ),
         ],
       );
-      await pump(
+      await pumpMore(
         t,
         ProviderScope(
           overrides: [
@@ -493,14 +502,14 @@ void main() {
     }
 
     tw('có quyền đọc khách: chạm tên mở CustomerRoutes.detail', (t) async {
-      await pump(t, routed({...assigner, 'crm.customers.read.own'}));
+      await pumpMore(t, routed({...assigner, 'crm.customers.read.own'}));
       await t.tap(find.text('Đặng Hoài Bảo'));
       await t.pumpAndSettle();
       expect(find.text('hồ sơ c1'), findsOneWidget);
     });
 
     tw('không có quyền đọc khách: chữ thường, chạm không đi đâu', (t) async {
-      await pump(t, routed(assigner));
+      await pumpMore(t, routed(assigner));
       await t.tap(find.text('Đặng Hoài Bảo'));
       await t.pumpAndSettle();
       expect(find.textContaining('hồ sơ'), findsNothing);
@@ -728,7 +737,10 @@ void main() {
       expect(find.text('Xoá bình luận'), findsOneWidget);
     });
 
-    tw('kế hoạch legacy (không chủ): thợ xoá được bình luận người khác', (
+    // API `ProjectAccessService::roleFromAttributes`: kế hoạch chưa có chủ
+    // thì thợ KHÔNG có vai quản lý (`DeleteTaskComment` → 403), như
+    // `PlanPermissions` bên plans.
+    tw('kế hoạch legacy (không chủ): thợ KHÔNG xoá bình luận người khác', (
       t,
     ) async {
       await pump(
@@ -741,7 +753,7 @@ void main() {
       );
       await t.longPress(find.text('Của người khác'));
       await t.pumpAndSettle();
-      expect(find.text('Xoá bình luận'), findsOneWidget);
+      expect(find.text('Xoá bình luận'), findsNothing);
     });
 
     tw('việc cá nhân do tôi tạo: xoá được bình luận người khác', (t) async {
@@ -838,7 +850,7 @@ void main() {
 
   group('nhật ký + đã xem', () {
     tw('"Đã xem việc này" kèm avatar 24 chồng', (t) async {
-      await pump(
+      await pumpMore(
         t,
         host(
           data: json(
@@ -849,7 +861,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Nhật ký hoạt động'), findsOneWidget);
+      expect(find.text('Lịch sử hoạt động'), findsOneWidget);
       expect(find.text('Đã xem việc này'), findsOneWidget);
       expect(find.bySemanticsLabel('Đã xem: Khánh, Linh'), findsOneWidget);
     });
@@ -862,7 +874,7 @@ void main() {
   });
 
   tw('theme tối dựng được', (t) async {
-    await pump(
+    await pumpMore(
       t,
       ProviderScope(
         overrides: [

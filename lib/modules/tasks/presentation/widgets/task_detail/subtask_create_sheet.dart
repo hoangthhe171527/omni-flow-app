@@ -120,7 +120,18 @@ class _SubtaskCreateSheetState extends ConsumerState<SubtaskCreateSheet> {
     super.dispose();
   }
 
-  bool get _canCreate => !_busy && _name.text.trim().isNotEmpty;
+  bool get _canCreate =>
+      !_busy && _name.text.trim().isNotEmpty && _dateError == null;
+
+  /// Bắt đầu sau hạn (artifact viec-viec-con): lỗi dưới hai ô ngày, nút Tạo
+  /// mờ. Server KHÔNG kiểm bắt đầu ≤ hạn nên chặn ở đây.
+  String? get _dateError {
+    final start = _start;
+    final due = _due;
+    return start != null && due != null && start.isAfter(due)
+        ? 'Ngày bắt đầu không được sau hạn'
+        : null;
+  }
 
   static DateTime _today() => DateUtils.dateOnly(DateTime.now());
 
@@ -128,13 +139,8 @@ class _SubtaskCreateSheetState extends ConsumerState<SubtaskCreateSheet> {
     if (!_canCreate) return;
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    // Server KHÔNG kiểm bắt đầu ≤ hạn: chặn ở đây.
     final start = _start;
     final due = _due;
-    if (start != null && due != null && start.isAfter(due)) {
-      showOmniToast(null, 'Ngày bắt đầu phải trước hạn.', messenger: messenger);
-      return;
-    }
     setState(() => _busy = true);
     try {
       await widget.onCreate((
@@ -391,6 +397,14 @@ class _SubtaskCreateSheetState extends ConsumerState<SubtaskCreateSheet> {
                     ),
                   ),
                 ],
+              ),
+            if (widget.details && _dateError != null)
+              Text(
+                _dateError!,
+                key: const ValueKey('subtask-create-date-error'),
+                style: OmniType.bodySm.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
             if (widget.details)
               SingleChildScrollView(

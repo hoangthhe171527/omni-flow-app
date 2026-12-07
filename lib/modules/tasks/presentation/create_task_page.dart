@@ -208,12 +208,12 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
             children: [
               if (widget.sections.isNotEmpty)
                 OmniGroupRow(
-                  title: 'Nhóm việc',
+                  title: 'Nhóm công việc',
                   value: _sectionName,
                   onTap: _pickSection,
                 ),
               OmniGroupRow(
-                title: 'Người làm',
+                title: 'Người phụ trách',
                 value: _assigneeIds.isEmpty
                     ? 'Chưa gán ai'
                     : _assigneeIds
@@ -280,8 +280,8 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
     final chosen = await showOmniSheet<String>(
       context: context,
       builder: (context) => OmniSheetBody(
-        semanticsLabel: 'Nhóm việc',
-        header: const OmniSheetHeader(title: 'Nhóm việc'),
+        semanticsLabel: 'Nhóm công việc',
+        header: const OmniSheetHeader(title: 'Nhóm công việc'),
         children: [
           OmniGroupSection(
             dividerIndent: 14,

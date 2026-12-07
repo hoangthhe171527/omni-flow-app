@@ -53,8 +53,7 @@ void main() {
   test('menu ⋯: "Đã xử lý" chỉ khi được tắt cờ, kể cả việc khoá', () {
     List<TaskMenuAction> all({bool resolve = false, bool locked = false}) => [
       for (final g in taskMenuGroups(
-        canLabels: false,
-        isAssigner: false,
+        canManage: false,
         archived: false,
         locked: locked,
         canResolveIssue: resolve,

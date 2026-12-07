@@ -140,6 +140,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // "Đã xem" nằm ở Lịch sử hoạt động của "Thông tin thêm" (viec-the-them).
+    await tester.tap(find.byKey(const Key('task-info-more')));
+    await tester.pumpAndSettle();
 
     await tester.scrollUntilVisible(
       find.text('Đã xem việc này'),

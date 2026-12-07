@@ -4,6 +4,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../data/tasks_api.dart';
 import '../domain/task.dart';
+import '../domain/task_status_labels.dart';
 import 'tasks_providers.dart';
 
 /// Kết quả một lượt làm hàng loạt: số việc xong và lời lỗi đầu tiên (nếu có).
@@ -49,7 +50,7 @@ class TaskBulkActions {
   /// Hoàn thành ([done]) hoặc Mở lại (`todo`, như web) —
   /// `PATCH /tasks/{id}/status`.
   Future<BulkResult> setDone(Iterable<String> ids, {required bool done}) =>
-      _run(ids, (id) => _api.setStatus(id, done ? 'done' : 'todo'));
+      _run(ids, (id) => _api.setStatus(id, done ? 'done' : kReopenStatus));
 
   /// Hạn hôm nay (giờ xưởng) — `PUT /tasks/{id} {due_date}`.
   Future<BulkResult> dueToday(Iterable<String> ids) {
