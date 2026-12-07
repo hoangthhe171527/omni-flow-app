@@ -85,6 +85,26 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                   ],
                 ),
               ),
+              // Quản trị tổng (07/12/2026): chỉ quản trị tổng thấy dòng này.
+              if (ref.watch(
+                sessionProvider.select((s) => s.isPlatformAdmin),
+              )) ...[
+                const SizedBox(height: OmniGroupSection.gap),
+                _Rise(
+                  delay: 110,
+                  child: OmniGroupSection(
+                    children: [
+                      OmniGroupRow(
+                        key: const ValueKey('account-platform-admin'),
+                        icon: LucideIcons.shieldCheck,
+                        title: 'Quản trị tổng',
+                        subtitle: 'Công ty, tài khoản, sao lưu',
+                        onTap: () => context.push('/platform'),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               // Khung ứng dụng: Cài đặt ứng dụng, Trợ giúp (không còn "Tất cả").
               if (AccountExtrasSlot.maybeOf(context) case final extras?) ...[
                 const SizedBox(height: OmniGroupSection.gap),

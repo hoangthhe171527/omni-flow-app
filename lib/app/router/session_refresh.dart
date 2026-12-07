@@ -10,7 +10,12 @@ import '../../security/session/session_controller.dart';
 class SessionRefresh extends ChangeNotifier {
   SessionRefresh(Ref ref) {
     _subscription = ref.listen<Session>(sessionProvider, (previous, next) {
-      if (previous?.status != next.status) notifyListeners();
+      // Cờ mật khẩu tạm đổi (đặt xong mật khẩu mới) cũng phải chạy lại redirect:
+      // màn đổi mật khẩu bắt buộc nhả người dùng về chỗ định tới.
+      if (previous?.status != next.status ||
+          previous?.mustChangePassword != next.mustChangePassword) {
+        notifyListeners();
+      }
     });
   }
 

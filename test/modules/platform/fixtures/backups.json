@@ -1,0 +1,70 @@
+{
+    "success":  true,
+    "data":  [
+                 {
+                     "id":  "01a250a9-bc53-7526-ba8d-1ea863197cb6",
+                     "tenant_id":  "01a0ed20-f3be-7065-ba38-d83966befcb9",
+                     "tenant_name":  "W2 Live mumngv1n",
+                     "kind":  "manual",
+                     "status":  "done",
+                     "size_bytes":  9830,
+                     "lines":  56,
+                     "error":  null,
+                     "requested_by":  "01a071b9-5f84-70e0-ba25-37e4cf6b8ec5",
+                     "requested_by_name":  "Ad Canvas Admin",
+                     "created_at":  "2026-12-07T13:20:30Z",
+                     "started_at":  "2026-12-07T13:20:36.965680Z",
+                     "finished_at":  "2026-12-07T13:20:37.098058Z",
+                     "data_deleted_at":  null,
+                     "expires_at":  null
+                 },
+                 {
+                     "id":  "01a250a4-8f4e-7a10-a4f6-bc778a80c27e",
+                     "tenant_id":  "01a0ed20-f3be-7065-ba38-d83966befcb9",
+                     "tenant_name":  "W2 Live mumngv1n",
+                     "kind":  "before_delete",
+                     "status":  "done",
+                     "size_bytes":  9612,
+                     "lines":  54,
+                     "error":  null,
+                     "requested_by":  "01a071b9-5f84-70e0-ba25-37e4cf6b8ec5",
+                     "requested_by_name":  "Ad Canvas Admin",
+                     "created_at":  "2026-12-07T13:14:51Z",
+                     "started_at":  "2026-12-07T13:14:52.142611Z",
+                     "finished_at":  "2026-12-07T13:14:52.211375Z",
+                     "data_deleted_at":  "2026-12-07T13:14:52.328137Z",
+                     "expires_at":  "2027-03-07T13:14:51Z"
+                 },
+                 {
+                     "id":  "01a250a2-1c43-7020-a007-9e66eae511aa",
+                     "tenant_id":  "01a0ed20-f3be-7065-ba38-d83966befcb9",
+                     "tenant_name":  "W2 Live mumngv1n",
+                     "kind":  "manual",
+                     "status":  "done",
+                     "size_bytes":  9341,
+                     "lines":  53,
+                     "error":  null,
+                     "requested_by":  "01a071b9-5f84-70e0-ba25-37e4cf6b8ec5",
+                     "requested_by_name":  "Ad Canvas Admin",
+                     "created_at":  "2026-12-07T13:12:11Z",
+                     "started_at":  "2026-12-07T13:12:12.053968Z",
+                     "finished_at":  "2026-12-07T13:12:12.637733Z",
+                     "data_deleted_at":  null,
+                     "expires_at":  null
+                 }
+             ],
+    "pagination":  {
+                       "current_page":  1,
+                       "per_page":  5,
+                       "total":  3,
+                       "last_page":  1
+                   },
+    "summary":  {
+                    "auto_last_24h":  0,
+                    "auto_done_last_24h":  0,
+                    "auto_failed_last_24h":  0,
+                    "keep_per_tenant":  14,
+                    "before_delete_days":  90,
+                    "storage":  "local"
+                }
+}

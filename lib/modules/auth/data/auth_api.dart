@@ -120,6 +120,9 @@ class AuthApi implements AuthGateway {
         },
         _ => const <String>{},
       },
+      // Cấp `data` của /auth/me (không trong `user`); thiếu (API cũ) = false.
+      isPlatformAdmin: me['is_platform_admin'] == true,
+      mustChangePassword: me['must_change_password'] == true,
     );
   }
 
