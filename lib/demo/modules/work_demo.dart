@@ -34,6 +34,14 @@ const _pStore = '01900000-0000-7000-8000-00000000b004';
 /// Kế hoạch hệ thống Đàn cơ (`GET /tasks/ap/project`, VIEC-1).
 const _pAcoustic = '01900000-0000-7000-8000-00000000b005';
 
+// Trang Dự án (VIEC-6): một dự án Đã xong, một Lưu trữ, một Mẫu; hai phòng
+// ban cho Cơ cấu tổ chức.
+const _pDoneNov = '01900000-0000-7000-8000-00000000b011';
+const _pArchived = '01900000-0000-7000-8000-00000000b012';
+const _pTemplate = '01900000-0000-7000-8000-00000000b013';
+const _deptTech = '01900000-0000-7000-8000-00000000d001';
+const _deptSales = '01900000-0000-7000-8000-00000000d002';
+
 String _taskId(int n) =>
     '01900000-0000-7000-8000-00000000e${n.toString().padLeft(3, '0')}';
 
@@ -125,6 +133,13 @@ class _WorkDemo {
 
   final _labels = <Map<String, dynamic>>[];
   final _teams = <Map<String, dynamic>>[];
+
+  /// Phòng ban (`/org-units` type `department`); team nằm ở [_teams] kèm
+  /// `parent_id`.
+  final _depts = <Map<String, dynamic>>[
+    {'id': _deptTech, 'name': 'Phòng Kỹ thuật'},
+    {'id': _deptSales, 'name': 'Phòng Kinh doanh'},
+  ];
   final _projects = <Map<String, dynamic>>[];
   final _tasks = <Map<String, dynamic>>[];
 
@@ -185,6 +200,7 @@ class _WorkDemo {
         'member_ids': [_me, _anh, _bao, _ha],
         'archived': false,
         'org_unit_type': 'team',
+        'parent_id': _deptSales,
         'leader_user_id': _anh,
         'use_sales': true,
         'use_inbox': true,
@@ -200,6 +216,7 @@ class _WorkDemo {
         'member_ids': [_me, _long, _anh],
         'archived': false,
         'org_unit_type': 'team',
+        'parent_id': _deptTech,
         'leader_user_id': _long,
         'use_sales': false,
         'use_inbox': false,
@@ -248,6 +265,9 @@ class _WorkDemo {
     'member_roles': roles,
     'custom_fields': customFields,
     'is_template': false,
+    // Kế hoạch hệ thống có mục riêng ở menu Công việc (ẩn ở trang Dự án).
+    'kind': id == _pAcoustic ? 'ap_refurb' : null,
+    'statuses': <Map<String, dynamic>>[],
     'default_points': id == _pAcoustic ? 3 : 0,
     'start_date': _day(-createdDaysAgo),
     'end_date': null,
@@ -343,6 +363,58 @@ class _WorkDemo {
         members: [_me, _anh, _bao, _ha, _long],
         createdDaysAgo: 60,
       ),
+      {
+        ..._seedProject(
+          id: _pDoneNov,
+          name: 'Giao lắp tháng 11',
+          teamId: _teamTech,
+          cover: 'teal-2',
+          color: '#0A7D76',
+          sections: ['Chờ xếp lịch', 'Đang giao', 'Hoàn tất'],
+          owner: _long,
+          members: [_long, _me, _anh],
+          roles: {_me: 'manager', _anh: 'member'},
+          createdDaysAgo: 45,
+        ),
+        'status': 'done',
+      },
+      {
+        ..._seedProject(
+          id: _pArchived,
+          name: 'Bảo hành 2025',
+          teamId: _teamTech,
+          cover: 'indigo-1',
+          color: '#2563EB',
+          sections: ['Tiếp nhận', 'Đã xử lý'],
+          members: [_me, _long],
+          createdDaysAgo: 300,
+        ),
+        'status': 'archived',
+      },
+      {
+        ..._seedProject(
+          id: _pTemplate,
+          name: 'Mẫu giao lắp',
+          teamId: _teamTech,
+          cover: 'moss-1',
+          color: '#5E8C0A',
+          sections: ['Chờ xếp lịch', 'Đang giao', 'Đang lắp đặt', 'Hoàn tất'],
+          members: [_me],
+          createdDaysAgo: 20,
+        ),
+        'is_template': true,
+        'statuses': [
+          {'id': 'todo', 'name': 'Cần làm', 'color': '#64748b', 'order': 0},
+          {'id': 'doing', 'name': 'Đang làm', 'color': '#3b82f6', 'order': 1},
+          {
+            'id': 'st-parts',
+            'name': 'Chờ linh kiện',
+            'color': '#ef4444',
+            'order': 2,
+          },
+          {'id': 'done', 'name': 'Hoàn thành', 'color': '#10b981', 'order': 3},
+        ],
+      },
     ]);
   }
 
@@ -1030,6 +1102,34 @@ class _WorkDemo {
       _tasks.removeLast()
         ..['deleted_at'] = demoAgo(days: 3)
         ..['deleted_by'] = _ha,
+    );
+    // Trang Dự án (VIEC-6): dự án Đã xong / Lưu trữ cũng có việc.
+    _seed(
+      ++n,
+      title: 'Lắp đặt KAWAI K-300 nhà khách',
+      project: _pDoneNov,
+      section: 's3',
+      status: 'done',
+      assignees: [_long],
+      createdDaysAgo: 40,
+    );
+    _seed(
+      ++n,
+      title: 'Bảo dưỡng YAMAHA U1H · 3301174',
+      project: _pArchived,
+      section: 's2',
+      status: 'done',
+      assignees: [_long],
+      createdDaysAgo: 200,
+      archived: true,
+    );
+    _seed(
+      ++n,
+      title: 'Tiếp nhận đàn ROLAND HP704',
+      project: _pArchived,
+      section: 's1',
+      assignees: [_ha],
+      createdDaysAgo: 210,
     );
   }
 
@@ -2158,9 +2258,12 @@ class _WorkDemo {
     r.get('/projects', (req) {
       final teamId = req.q('team_id');
       final search = req.q('search');
+      // `templates=1`: chỉ mẫu; mặc định KHÔNG có mẫu (API lọc `is_template`).
+      final templates = req.q('templates') != null;
       final rows = [
         for (final p in _projects)
-          if ((teamId == null || p['team_id'] == teamId) &&
+          if ((p['is_template'] == true) == templates &&
+              (teamId == null || p['team_id'] == teamId) &&
               (search == null ||
                   foldDiacritics(
                     '${p['name']}',
@@ -2261,6 +2364,17 @@ class _WorkDemo {
       }
       if (body.containsKey('custom_fields')) {
         p['custom_fields'] = _maps(body['custom_fields']);
+      }
+      if (body.containsKey('statuses')) p['statuses'] = _maps(body['statuses']);
+      if (body['default_points'] is num) {
+        final points = (body['default_points'] as num).toInt();
+        if (points < 0 || points > 100000) {
+          return _invalid(
+            'default_points',
+            'Điểm KPI mặc định phải là số nguyên từ 0 đến 100.000',
+          );
+        }
+        p['default_points'] = points;
       }
       if (body.containsKey('sections')) p['sections'] = _maps(body['sections']);
       p['updated_at'] = _now();
@@ -2432,6 +2546,97 @@ class _WorkDemo {
             t,
       ];
       return paged(req, rows, defaultPerPage: 30);
+    });
+
+    // Cơ cấu tổ chức (`/org-units`, VIEC-6): phòng ban + team (mặt tiền
+    // `/teams` dùng chung bản ghi team).
+    Map<String, dynamic> unitOfTeam(Map<String, dynamic> t) => {
+      'id': t['id'],
+      'name': t['name'],
+      'type': 'team',
+      'parent_id': t['parent_id'],
+      'member_ids': t['member_ids'],
+      'status': 'active',
+    };
+    r.get('/org-units', (req) {
+      return paged(req, [
+        for (final d in _depts)
+          {...d, 'type': 'department', 'parent_id': null, 'status': 'active'},
+        for (final t in _teams) unitOfTeam(t),
+      ], defaultPerPage: 50);
+    });
+    r.post('/org-units', (req) {
+      final body = req.json;
+      final name = _s(body['name']);
+      if (name == null) return _invalid('name', 'Tên không được trống.');
+      final now = _now();
+      if (body['type'] == 'team') {
+        final team = <String, dynamic>{
+          'id': demoNewId(),
+          'name': name,
+          'description': null,
+          'color': '#0E7490',
+          'member_ids': [
+            for (final raw in _strs(body['member_ids'])) ?_userId(raw),
+          ],
+          'archived': false,
+          'org_unit_type': 'team',
+          'parent_id': _s(body['parent_id']),
+          'leader_user_id': null,
+          'use_sales': false,
+          'use_inbox': false,
+          'leader_scope': false,
+          'created_at': now,
+          'updated_at': now,
+        };
+        _teams.add(team);
+        return created(unitOfTeam(team));
+      }
+      final dept = <String, dynamic>{'id': demoNewId(), 'name': name};
+      _depts.add(dept);
+      return created({...dept, 'type': 'department', 'parent_id': null});
+    });
+    r.put('/org-units/{id}', (req) {
+      final id = req.params['id'];
+      final name = _s(req.json['name']);
+      if (name == null) return _invalid('name', 'Tên không được trống.');
+      final team = _team(id);
+      if (team != null) {
+        team['name'] = name;
+        return ok(unitOfTeam(team));
+      }
+      final dept = _depts.where((d) => d['id'] == id).firstOrNull;
+      if (dept == null) return notFound('Không tìm thấy đơn vị.');
+      dept['name'] = name;
+      return ok({...dept, 'type': 'department', 'parent_id': null});
+    });
+    r.delete('/org-units/{id}', (req) {
+      final id = req.params['id'];
+      // RFC 9457 như API `OrgUnitController::destroy` (409, câu tiếng Việt).
+      DemoResponse conflict(String detail) => DemoResponse(409, {
+        'success': false,
+        'message': detail,
+        'type': 'https://api.omnicrm.vn/problems/org-unit-delete-conflict',
+        'title': 'Conflict',
+        'status': 409,
+        'detail': detail,
+      });
+      if (_team(id) != null) {
+        return conflict(
+          'Đây là nhóm làm việc: xoá ở mục Nhóm làm việc để kiểm tra các dự '
+          'án liên quan trước.',
+        );
+      }
+      final dept = _depts.where((d) => d['id'] == id).firstOrNull;
+      if (dept == null) return notFound('Không tìm thấy đơn vị.');
+      if (_teams.any((t) => t['parent_id'] == id)) {
+        return conflict(
+          'Phòng ban còn nhóm làm việc. Chuyển các nhóm sang phòng khác hoặc '
+          'xoá nhóm trước rồi xoá phòng ban.',
+        );
+      }
+      _depts.remove(dept);
+      return ok(null);
     });
 
     r.post('/teams', (req) {

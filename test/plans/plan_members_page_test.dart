@@ -51,8 +51,10 @@ void main() {
     await pump(tester, base);
 
     expect(find.text('Trung Nguyên'), findsOneWidget);
-    expect(find.text('Chủ'), findsOneWidget);
-    expect(find.text('Quản lý'), findsOneWidget);
+    expect(find.text('Chủ dự án'), findsOneWidget);
+    // Vai trên dòng + khối giải thích ba vai (VIEC-6, viec-thanh-vien).
+    expect(find.text('Quản lý'), findsWidgets);
+    expect(find.byKey(const Key('plan-members-guide')), findsOneWidget);
     expect(find.text('Thành viên'), findsWidgets);
     expect(find.bySemanticsLabel('Đổi vai Trung Nguyên'), findsNothing);
     expect(find.bySemanticsLabel('Đổi vai Lan Phạm'), findsOneWidget);
@@ -97,7 +99,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Đổi vai Lan Phạm'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Người xem'));
+    await tester.tap(find.text('Chỉ xem').last);
     await tester.pumpAndSettle();
 
     await tester.tap(find.bySemanticsLabel('Đổi vai Minh Hà'));
@@ -127,7 +129,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Đổi vai Lan Phạm'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Quản lý'));
+    await tester.tap(find.text('Quản lý').last);
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Lưu'));
     await tester.pumpAndSettle();

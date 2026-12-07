@@ -5,13 +5,28 @@ import 'package:go_router/go_router.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../../security/session/session_controller.dart';
 import '../application/plans_providers.dart';
 import '../data/plan_cover_upload.dart';
 import '../data/plans_api.dart';
 import '../domain/plan.dart';
+import '../domain/team.dart';
 import 'plan_fields_page.dart';
 import 'plan_members_page.dart';
+import 'plan_statuses_page.dart';
 import 'widgets/cover_picker.dart';
+
+/// Khả năng API của KPI điểm (`tasks.points`): thiếu thì không có ô điểm và
+/// KHÔNG gửi `default_points` (web `project-form-dialog.tsx`).
+const _pointsCapability = 'tasks.points';
+
+/// Điểm KPI mặc định hợp lệ: số nguyên 0–100.000 (`UpdateProjectRequest`
+/// `default_points` integer min:0 max:100000). Sai thì null.
+int? parseDefaultPoints(String raw) {
+  final v = int.tryParse(raw.trim().replaceAll('.', ''));
+  if (v == null || v < 0 || v > 100000) return null;
+  return v;
+}
 
 /// Nút "Lưu" trên thanh trên của các màn sửa kế hoạch (cùng kiểu
 /// `EditSectionsPage`).
@@ -67,7 +82,9 @@ Future<bool> savePlanPatch(
   }
 }
 
-/// Sửa tên, mô tả, nền của kế hoạch. Chỉ gửi khoá đã đổi.
+/// Sửa dự án (artifact viec-du-an-form, web `project-form-dialog.tsx`): ảnh
+/// nền, tên, mô tả, điểm KPI mặc định, team phụ trách; Thành viên, Trường
+/// tuỳ chỉnh, Trạng thái công việc là màn con. Chỉ gửi khoá đã đổi.
 class EditPlanPage extends ConsumerStatefulWidget {
   const EditPlanPage({super.key, required this.planId});
 
@@ -80,7 +97,15 @@ class EditPlanPage extends ConsumerStatefulWidget {
 class _EditPlanPageState extends ConsumerState<EditPlanPage> {
   final _name = TextEditingController();
   final _description = TextEditingController();
+  final _points = TextEditingController();
   Plan? _plan;
+
+  /// Team đã chọn: null = chưa đổi; '' = "Chưa xếp team".
+  String? _teamId;
+  String? _teamName;
+
+  /// Lỗi 422 dưới đúng ô (`errors.<field>`).
+  Map<String, String> _fieldErrors = const {};
   String? _coverPath;
   bool _removeCover = false;
   bool _saving = false;
@@ -90,6 +115,7 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
   void dispose() {
     _name.dispose();
     _description.dispose();
+    _points.dispose();
     super.dispose();
   }
 
@@ -99,11 +125,20 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
     final name = _name.text.trim();
     if (name.isEmpty) return null;
     final description = _description.text.trim();
+    final points = _hasPoints ? parseDefaultPoints(_points.text) : null;
+    if (_hasPoints && points == null) return null;
+    final team = _teamId ?? '';
+    final teamChanged = _teamId != null && team != (plan.teamId ?? '');
     final patch = PlanPatch(
       name: name == plan.name ? null : name,
       description: description == (plan.description ?? '').trim()
           ? null
           : description,
+      teamId: teamChanged && team.isNotEmpty ? team : null,
+      clearTeam: teamChanged && team.isEmpty,
+      defaultPoints: points == null || points == plan.defaultPoints
+          ? null
+          : points,
     );
 
     return patch.isEmpty ? null : patch;
@@ -119,6 +154,50 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
       destructive: true,
     );
     if (leave && mounted) Navigator.of(context).pop();
+  }
+
+  bool get _hasPoints =>
+      ref.read(sessionProvider).apiSupports(_pointsCapability);
+
+  Future<void> _pickTeam() async {
+    final groups = await ref.read(teamsWithPlansProvider.future);
+    if (!mounted) return;
+    final teams = <Team>[
+      for (final g in groups)
+        if (!g.synthetic && g.team.id.isNotEmpty) g.team,
+    ];
+    final current = _teamId ?? _plan?.teamId ?? '';
+    final picked = await showOmniSheet<Team>(
+      context: context,
+      builder: (sheet) => OmniSheetBody(
+        header: const OmniSheetHeader(title: 'Team phụ trách'),
+        children: [
+          OmniGroupSection(
+            dividerIndent: 16,
+            children: [
+              for (final t in [
+                ...teams,
+                const Team(id: '', name: 'Chưa xếp team'),
+              ])
+                OmniGroupRow(
+                  key: ValueKey('edit-plan-team-${t.id}'),
+                  title: t.name,
+                  selected: t.id == current,
+                  chevron: false,
+                  onTap: () => Navigator.of(sheet).pop(t),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _teamId = picked.id;
+        _teamName = picked.id.isEmpty ? null : picked.name;
+        _fieldErrors = {..._fieldErrors}..remove('team_id');
+      });
+    }
   }
 
   bool get _coverChanged {
@@ -153,6 +232,17 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
       } else {
         setState(() => _saving = false);
       }
+    } on ValidationException catch (error) {
+      // 422: lỗi dưới đúng ô, không chỉ toast.
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _fieldErrors = {
+          for (final e in error.errors.entries)
+            if (e.value.isNotEmpty) e.key: e.value.first,
+        };
+        _error = _fieldErrors.isEmpty ? error.message : null;
+      });
     } on AppException catch (error) {
       if (!mounted) return;
       setState(() {
@@ -179,6 +269,7 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
       _plan = loaded;
       _name.text = loaded.name;
       _description.text = loaded.description ?? '';
+      _points.text = '${loaded.defaultPoints}';
     }
     final scheme = Theme.of(context).colorScheme;
     final patch = _patch();
@@ -195,7 +286,7 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
       },
       child: Scaffold(
         appBar: OmniAppBar(
-          title: 'Sửa kế hoạch',
+          title: 'Sửa dự án',
           fallbackBack: () => context.go('/plans/${widget.planId}'),
           actions: [
             PlanSaveAction(saving: _saving, onPressed: canSave ? _save : null),
@@ -250,7 +341,7 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              'Tên kế hoạch',
+                              'Tên dự án',
                               style: OmniType.caption.copyWith(
                                 fontWeight: FontWeight.w600,
                                 color: scheme.onSurfaceVariant,
@@ -258,11 +349,12 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
                             ),
                             const SizedBox(height: 4),
                             TextField(
+                              key: const Key('edit-plan-name'),
                               controller: _name,
                               maxLength: 255,
                               textCapitalization: TextCapitalization.sentences,
                               decoration: InputDecoration(
-                                hintText: 'Nhập tên kế hoạch…',
+                                hintText: 'VD: Ra mắt sản phẩm Q3',
                                 isDense: true,
                                 filled: false,
                                 contentPadding: const EdgeInsets.symmetric(
@@ -277,6 +369,8 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
                               ),
                               onChanged: (_) => setState(() {}),
                             ),
+                            if (_fieldErrors['name'] case final e?)
+                              _FieldError(e),
                           ],
                         ),
                       ),
@@ -301,7 +395,7 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
                               maxLength: 2000,
                               textCapitalization: TextCapitalization.sentences,
                               decoration: InputDecoration(
-                                hintText: 'Kế hoạch này dùng để làm gì',
+                                hintText: 'Mục tiêu, phạm vi…',
                                 isDense: true,
                                 filled: false,
                                 contentPadding: const EdgeInsets.symmetric(
@@ -318,6 +412,67 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
                             ),
                           ],
                         ),
+                      ),
+                      if (_hasPoints)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Điểm KPI mặc định mỗi việc',
+                                style: OmniType.caption.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              TextField(
+                                key: const Key('edit-plan-points'),
+                                controller: _points,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  filled: false,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                ),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                              if (_fieldErrors['default_points'] ??
+                                      (parseDefaultPoints(_points.text) == null
+                                          ? 'Điểm KPI mặc định phải là số '
+                                                'nguyên từ 0 đến 100.000'
+                                          : null)
+                                  case final e?)
+                                _FieldError(e)
+                              else
+                                Text(
+                                  '0 = kế hoạch không dùng điểm',
+                                  style: OmniType.caption.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      OmniGroupRow(
+                        key: const Key('edit-plan-team'),
+                        title: 'Team phụ trách',
+                        value: _teamId != null
+                            ? (_teamName ?? 'Chưa xếp team')
+                            : (_plan!.teamName ??
+                                  ((_plan!.teamId ?? '').isEmpty
+                                      ? 'Chưa xếp team'
+                                      : 'Cần xếp lại team')),
+                        error: _fieldErrors['team_id'],
+                        chevron: true,
+                        onTap: _saving ? null : _pickTeam,
                       ),
                     ],
                   ),
@@ -363,6 +518,19 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
                           ),
                         ),
                       ),
+                      OmniGroupRow(
+                        key: const Key('edit-plan-statuses'),
+                        title: 'Trạng thái công việc',
+                        value: '${_plan!.effectiveStatuses.length}',
+                        chevron: true,
+                        onTap: () => Navigator.of(context).push(
+                          omniPageRoute<bool>(
+                            context: context,
+                            builder: (_) =>
+                                PlanStatusesPage(planId: widget.planId),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -370,4 +538,20 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
       ),
     );
   }
+}
+
+/// Lỗi dưới một ô (422 `errors.<field>` hoặc kiểm tại chỗ).
+class _FieldError extends StatelessWidget {
+  const _FieldError(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 2),
+    child: Text(
+      text,
+      style: OmniType.caption.copyWith(color: OmniColors.dangerTextOf(context)),
+    ),
+  );
 }

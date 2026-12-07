@@ -6,14 +6,19 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/error/crash_reporting.dart';
+import '../../../core/files/file_io.dart';
+import '../../../core/sheet/sheet_file.dart';
 import '../../../core/utils/client_id.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
+import '../application/task_bulk_actions.dart';
 import '../application/tasks_providers.dart';
 import '../data/tasks_api.dart';
 import '../domain/task.dart';
+import '../domain/task_status_labels.dart';
 import '../routes.dart';
 import '../tasks_module.dart';
 import 'widgets/task_card.dart';
@@ -24,7 +29,10 @@ import 'widgets/task_card.dart';
 /// now, what am I late on, what is coming, and everything. This mirrors the
 /// tool the workshop already uses, so nobody has to be retrained.
 class MyTasksPage extends ConsumerStatefulWidget {
-  const MyTasksPage({super.key});
+  const MyTasksPage({super.key, this.allowBack = false});
+
+  /// Mở từ ⋯ trang Dự án (đẩy trong tab, VIEC-6): có nút quay lại.
+  final bool allowBack;
 
   @override
   ConsumerState<MyTasksPage> createState() => _MyTasksPageState();
@@ -32,6 +40,20 @@ class MyTasksPage extends ConsumerStatefulWidget {
 
 class _MyTasksPageState extends ConsumerState<MyTasksPage> {
   final _scrollController = ScrollController();
+
+  /// Việc đang chọn (chạm giữ một thẻ để bắt đầu chọn — artifact
+  /// viec-cua-toi). Rỗng = không ở chế độ chọn.
+  final _selected = <String>{};
+
+  /// Lượt làm hàng loạt đang chạy: khoá cả khay.
+  bool _bulkBusy = false;
+
+  void _toggle(Task task) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (!_selected.remove(task.id)) _selected.add(task.id);
+    });
+  }
 
   @override
   void initState() {
@@ -68,14 +90,28 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
       extendBodyBehindAppBar: true,
       appBar: OmniTopBar(
         semanticsTitle: 'Việc của tôi',
+        allowBack: widget.allowBack,
         actions: [
-          // Tìm cây đàn. Ở đây vì đây là màn hình người thợ đang mở sẵn, và
-          // câu "cây SN 471302 ở đâu" hỏi giữa lúc làm chứ không hỏi lúc
-          // ngồi duyệt menu.
+          if (_selected.isNotEmpty)
+            OmniTopBarAction(
+              icon: LucideIcons.x,
+              tooltip: 'Bỏ chọn',
+              onPressed: () => setState(_selected.clear),
+            )
+          else
+            // Tìm cây đàn. Ở đây vì đây là màn hình người thợ đang mở sẵn, và
+            // câu "cây SN 471302 ở đâu" hỏi giữa lúc làm chứ không hỏi lúc
+            // ngồi duyệt menu.
+            OmniTopBarAction(
+              icon: LucideIcons.search,
+              tooltip: 'Tìm cây đàn',
+              onPressed: () => context.pushNamed(TaskRoutes.search),
+            ),
           OmniTopBarAction(
-            icon: LucideIcons.search,
-            tooltip: 'Tìm cây đàn',
-            onPressed: () => context.pushNamed(TaskRoutes.search),
+            icon: LucideIcons.share,
+            tooltip: 'Chia sẻ Excel',
+            onPressed: () =>
+                _export(tasks.valueOrNull?.items ?? const <Task>[]),
           ),
         ],
         searchBottom: false,
@@ -95,87 +131,249 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
           ),
         ),
       ),
-      body: OmniTopBarOverlap.wrap(
-        child: Builder(
-          builder: (context) => RefreshIndicator.adaptive(
-            edgeOffset: OmniTopBarOverlap.of(context),
-            onRefresh: () => ref.read(myTasksProvider.notifier).refresh(),
-            child: OmniAsyncView(
-              value: tasks,
-              onRetry: () => ref.invalidate(myTasksProvider),
-              isEmpty: (state) => state.items.isEmpty,
-              empty: OmniEmptyState(
-                icon: LucideIcons.listChecks,
-                title: _emptyTitle(bucket),
-                message: _emptyMessage(bucket),
-              ),
-              data: (state) {
-                final groups = _groupByPlan(state.items);
-                final scheme = Theme.of(context).colorScheme;
-                // Nhóm LƯỜI (rà soát kiến trúc 27/11/2026): một dự án có thể
-                // có hàng trăm việc qua nhiều trang; chỉ dựng thẻ trong tầm
-                // nhìn thay vì cả nhóm trong một Column.
-                return CustomScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.fromLTRB(
-                        OmniSpacing.lg,
-                        OmniSpacing.lg + OmniTopBarOverlap.of(context),
-                        OmniSpacing.lg,
-                        state.hasMore
-                            ? 0
-                            : OmniFabLayer.listBottom(context, hasFab: false),
-                      ),
-                      sliver: SliverMainAxisGroup(
-                        slivers: [
-                          for (var g = 0; g < groups.length; g++) ...[
-                            if (g > 0)
-                              const SliverToBoxAdapter(
-                                child: SizedBox(height: OmniGroupSection.gap),
-                              ),
-                            _taskGroup(
-                              groups[g],
-                              scheme: scheme,
-                              currentUserId: currentUserId,
-                              canManageAll: canManageAll,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (state.hasMore)
+      body: OmniDockLayer(
+        dock: _selected.isEmpty
+            ? null
+            : _bulkDock(tasks.valueOrNull?.items ?? const <Task>[]),
+        body: OmniTopBarOverlap.wrap(
+          child: Builder(
+            builder: (context) => RefreshIndicator.adaptive(
+              edgeOffset: OmniTopBarOverlap.of(context),
+              onRefresh: () => ref.read(myTasksProvider.notifier).refresh(),
+              child: OmniAsyncView(
+                value: tasks,
+                onRetry: () => ref.invalidate(myTasksProvider),
+                isEmpty: (state) => state.items.isEmpty,
+                empty: OmniEmptyState(
+                  icon: LucideIcons.listChecks,
+                  title: _emptyTitle(bucket),
+                  message: _emptyMessage(bucket),
+                ),
+                data: (state) {
+                  final groups = _groupByPlan(state.items);
+                  final scheme = Theme.of(context).colorScheme;
+                  // Nhóm LƯỜI (rà soát kiến trúc 27/11/2026): một dự án có thể
+                  // có hàng trăm việc qua nhiều trang; chỉ dựng thẻ trong tầm
+                  // nhìn thay vì cả nhóm trong một Column.
+                  return CustomScrollView(
+                    controller: _scrollController,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
                       SliverPadding(
-                        padding: EdgeInsets.only(
-                          bottom: OmniFabLayer.listBottom(
-                            context,
-                            hasFab: false,
-                          ),
+                        padding: EdgeInsets.fromLTRB(
+                          OmniSpacing.lg,
+                          OmniSpacing.lg + OmniTopBarOverlap.of(context),
+                          OmniSpacing.lg,
+                          state.hasMore
+                              ? 0
+                              : _selected.isNotEmpty
+                              ? OmniDockLayer.listBottom(context, rows: 2)
+                              : OmniFabLayer.listBottom(context, hasFab: false),
                         ),
-                        sliver: const SliverToBoxAdapter(
-                          child: Padding(
-                            padding: EdgeInsets.all(OmniSpacing.lg),
-                            child: Center(
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator.adaptive(
-                                  strokeWidth: 2,
+                        sliver: SliverMainAxisGroup(
+                          slivers: [
+                            for (var g = 0; g < groups.length; g++) ...[
+                              if (g > 0)
+                                const SliverToBoxAdapter(
+                                  child: SizedBox(height: OmniGroupSection.gap),
+                                ),
+                              _taskGroup(
+                                groups[g],
+                                scheme: scheme,
+                                currentUserId: currentUserId,
+                                canManageAll: canManageAll,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (state.hasMore)
+                        SliverPadding(
+                          padding: EdgeInsets.only(
+                            bottom: OmniFabLayer.listBottom(
+                              context,
+                              hasFab: false,
+                            ),
+                          ),
+                          sliver: const SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.all(OmniSpacing.lg),
+                              child: Center(
+                                child: SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator.adaptive(
+                                    strokeWidth: 2,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// Khay chọn nhiều: "N đã chọn", Hoàn thành (hoặc Mở lại khi mọi việc
+  /// chọn đã xong), Hạn hôm nay, Xoá. Bật khi MỌI việc chọn đều quản lý được
+  /// (API `assertCanManageTasks` + không khoá); không thì nói vì sao.
+  OmniBottomDock _bulkDock(List<Task> items) {
+    final chosen = [
+      for (final t in items)
+        if (_selected.contains(t.id)) t,
+    ];
+    final me = ref.watch(sessionProvider.select((s) => s.user?.id));
+    final manageAll = ref.watch(taskAccessProvider).isAssigner;
+    bool? projectManage(Task t) {
+      final id = t.projectId;
+      if (id == null || id.isEmpty) return null;
+      return ref
+          .watch(taskProjectProvider(id))
+          .valueOrNull
+          ?.canManage(me, manageAll: false);
+    }
+
+    final allowed =
+        chosen.isNotEmpty &&
+        chosen.every(
+          (t) => canBulkManage(
+            t,
+            me: me,
+            manageAll: manageAll,
+            projectManage: projectManage(t),
+          ),
+        );
+    final allDone = chosen.isNotEmpty && chosen.every((t) => t.isDone);
+    final on = allowed && !_bulkBusy;
+    final ids = [for (final t in chosen) t.id];
+    final danger = OmniColors.dangerTextOf(context);
+    return OmniBottomDock(
+      key: const Key('my-tasks-bulk'),
+      title: '${_selected.length} đã chọn',
+      subtitle: allowed
+          ? null
+          : 'Chỉ quản lý kế hoạch làm được, việc không khoá',
+      extra: [
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('my-tasks-bulk-due'),
+                onPressed: on ? () => _bulk(_BulkKind.dueToday, ids) : null,
+                child: const Text('Hạn hôm nay', maxLines: 1, softWrap: false),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton(
+                key: const Key('my-tasks-bulk-delete'),
+                style: OutlinedButton.styleFrom(foregroundColor: danger),
+                onPressed: on ? () => _bulk(_BulkKind.delete, ids) : null,
+                child: const Text('Xoá', maxLines: 1, softWrap: false),
+              ),
+            ),
+          ],
+        ),
+      ],
+      action: FilledButton(
+        key: const Key('my-tasks-bulk-done'),
+        onPressed: on
+            ? () => _bulk(allDone ? _BulkKind.reopen : _BulkKind.done, ids)
+            : null,
+        child: Text(
+          allDone ? 'Mở lại' : 'Hoàn thành',
+          maxLines: 1,
+          softWrap: false,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _bulk(_BulkKind kind, List<String> ids) async {
+    if (ids.isEmpty || _bulkBusy) return;
+    if (kind == _BulkKind.delete) {
+      final ok = await showOmniConfirm(
+        context: context,
+        title: 'Xoá ${ids.length} công việc đã chọn?',
+        message: 'Chuyển vào thùng rác.',
+        confirmLabel: 'Xoá ${ids.length} việc',
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _bulkBusy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final bulk = ref.read(taskBulkActionsProvider);
+    final result = await switch (kind) {
+      _BulkKind.done => bulk.setDone(ids, done: true),
+      _BulkKind.reopen => bulk.setDone(ids, done: false),
+      _BulkKind.dueToday => bulk.dueToday(ids),
+      _BulkKind.delete => bulk.delete(ids),
+    };
+    if (!mounted) return;
+    setState(() {
+      _bulkBusy = false;
+      if (result.failed == 0) _selected.clear();
+    });
+    final ok = switch (kind) {
+      _BulkKind.done => 'Đã hoàn thành',
+      _BulkKind.reopen => 'Đã mở lại',
+      _BulkKind.dueToday => 'Đã đặt hạn hôm nay',
+      _BulkKind.delete => 'Đã xoá',
+    };
+    showOmniToast(
+      null,
+      result.failed == 0
+          ? ok
+          : '$ok ${result.done} việc · ${result.failed} việc chưa làm được: '
+                '${result.firstError}',
+      messenger: messenger,
+    );
+  }
+
+  /// Chia sẻ Excel việc đang hiện (web `handleExport`, cùng cột).
+  Future<void> _export(List<Task> items) async {
+    final today = VnTime.today();
+    final rows = [
+      for (var i = 0; i < items.length; i++)
+        {
+          '#': i + 1,
+          'Tiêu đề': items[i].title,
+          'Dự án': items[i].projectName ?? '',
+          'Bắt đầu': items[i].startDate == null
+              ? ''
+              : Formatters.date(items[i].startDate),
+          'Kết thúc': items[i].dueDate == null
+              ? ''
+              : Formatters.date(items[i].dueDate),
+          'Trạng thái': taskStatusLabels[items[i].status] ?? items[i].status,
+          'Trễ':
+              !items[i].isDone &&
+                  items[i].dueDate != null &&
+                  items[i].dueDate!.isBefore(today)
+              ? 'Trễ'
+              : '',
+        },
+    ];
+    const file = 'viec-cua-toi.xlsx';
+    try {
+      final done = await ref.read(bytesFileSaverProvider)(
+        fileName: file,
+        bytes: buildXlsx('Việc của tôi', rows),
+      );
+      if (done && mounted) {
+        showOmniToast(context, 'Đã lưu $file · ${rows.length} việc');
+      }
+    } on FileAccessError catch (e) {
+      if (mounted) showOmniToast(context, e.message);
+    }
   }
 
   Widget _taskGroup(
@@ -198,19 +396,45 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
       itemCount: tasks.length,
       itemBuilder: (context, i) {
         final task = tasks[i];
+        final selecting = _selected.isNotEmpty;
+        final picked = _selected.contains(task.id);
+        final card = TaskCard(
+          task: task,
+          showPlanName: false,
+          onTap: selecting
+              ? () => _toggle(task)
+              : () => context.pushNamed(
+                  TasksModule.detail,
+                  pathParameters: {'id': task.id},
+                ),
+        );
+        // Chạm giữ: bắt đầu / thêm vào lượt chọn (artifact viec-cua-toi).
+        final selectable = Semantics(
+          selected: picked,
+          onLongPressHint: 'Chọn nhiều',
+          child: GestureDetector(
+            key: ValueKey('my-task-${task.id}'),
+            onLongPress: _bulkBusy ? null : () => _toggle(task),
+            child: selecting
+                ? Row(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: OmniCheckMark(checked: picked),
+                      ),
+                      Expanded(child: card),
+                    ],
+                  )
+                : card,
+          ),
+        );
+        if (selecting) return selectable;
         return _TickOnSwipe(
           task: task,
           currentUserId: currentUserId,
           canManage: canManageAll,
           onTick: (next) => _tick(task, next, done: true),
-          child: TaskCard(
-            task: task,
-            showPlanName: false,
-            onTap: () => context.pushNamed(
-              TasksModule.detail,
-              pathParameters: {'id': task.id},
-            ),
-          ),
+          child: selectable,
         );
       },
     );
@@ -427,3 +651,5 @@ class _BucketBar extends StatelessWidget {
     );
   }
 }
+
+enum _BulkKind { done, reopen, dueToday, delete }

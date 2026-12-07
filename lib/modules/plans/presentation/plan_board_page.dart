@@ -57,18 +57,26 @@ const _pointsCapability = 'tasks.points';
 /// giữ thẻ là menu nhanh. Bộ lọc áp cho mọi phân đoạn như web.
 ///
 /// [root]: mở từ menu (Đàn cơ) — gốc tab, có chuông, không nút quay lại.
+/// [initialView]: phân đoạn mở đầu — ⋯ dự án › "Báo cáo kế hoạch" mở thẳng
+/// Tổng quan (`/plans/{id}?view=overview`, VIEC-6).
 class PlanBoardPage extends ConsumerStatefulWidget {
-  const PlanBoardPage({super.key, required this.planId, this.root = false});
+  const PlanBoardPage({
+    super.key,
+    required this.planId,
+    this.root = false,
+    this.initialView = BoardView.board,
+  });
 
   final String planId;
   final bool root;
+  final BoardView initialView;
 
   @override
   ConsumerState<PlanBoardPage> createState() => _PlanBoardPageState();
 }
 
 class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
-  BoardView _view = BoardView.board;
+  late BoardView _view = widget.initialView;
   BoardLayout _layout = BoardLayout.kanban;
   BoardCalendarMode _calendarMode = BoardCalendarMode.month;
   BoardFilter _filter = BoardFilter.empty;
@@ -96,19 +104,13 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
     final planAsync = ref.watch(planProvider(widget.planId));
     final plan = planAsync.valueOrNull;
     final access = ref.watch(taskAccessProvider);
-    final me = ref.watch(sessionProvider.select((s) => s.user?.id));
-    final canWrite = access.canUpdate;
-    // Như web: quản lý kế hoạch = chủ / quản lý của kế hoạch hoặc
-    // `manage.all`; ghi việc = không mang vai người xem (ProjectAccessService).
-    final canManage =
-        plan != null &&
-        canWrite &&
-        (access.isAssigner || (me != null && plan.roleOf(me).canManagePlan));
-    final canEdit = plan != null && canWrite && !plan.isTaskViewer(me);
-    final canDelete =
-        plan != null &&
-        canWrite &&
-        (access.isAssigner || (me != null && plan.ownerId == me));
+    // Luật quyền một chỗ (VIEC-6, `PlanPermissions` — nguồn API): quản lý =
+    // chủ / quản lý dự án hoặc `manage.all`; ghi việc = không mang vai người
+    // xem; xoá = chủ, dự án chưa có chủ hoặc `manage.all`.
+    final rights = ref.watch(planPermissionsProvider);
+    final canManage = plan != null && rights.canManage(plan);
+    final canEdit = plan != null && rights.canEditTasks(plan);
+    final canDelete = plan != null && rights.canDelete(plan);
     final canPin =
         canManage && ref.watch(apiSupportsProvider(ApiCapability.taskPin));
 

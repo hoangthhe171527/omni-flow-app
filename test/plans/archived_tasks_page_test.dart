@@ -81,12 +81,12 @@ void main() {
     },
   );
 
-  testWidgets('(a) "Khôi phục" gửi archived:false và dòng biến mất', (
+  testWidgets('(a) "Bỏ lưu trữ" gửi archived:false và dòng biến mất', (
     tester,
   ) async {
     await pump(tester);
 
-    final restore = find.bySemanticsLabel('Khôi phục Đàn A');
+    final restore = find.bySemanticsLabel('Bỏ lưu trữ Đàn A');
     expect(restore, findsOneWidget);
     expect(tester.getSize(restore).height, greaterThanOrEqualTo(44));
     await tester.tap(restore);
@@ -95,25 +95,25 @@ void main() {
     expect(api.archives, [('t1', false)]);
     expect(find.text('Đàn A'), findsNothing);
     expect(find.text('Đàn B'), findsOneWidget);
-    expect(find.text('Đã khôi phục “Đàn A”.'), findsOneWidget);
+    expect(find.text('Đã bỏ lưu trữ “Đàn A”.'), findsOneWidget);
   });
 
   testWidgets('khôi phục lỗi: giữ dòng, hiện câu server', (tester) async {
     await pump(tester);
     api.fail = true;
 
-    await tester.tap(find.bySemanticsLabel('Khôi phục Đàn A'));
+    await tester.tap(find.bySemanticsLabel('Bỏ lưu trữ Đàn A'));
     await tester.pumpAndSettle();
 
     expect(find.text('Đàn A'), findsOneWidget);
     expect(find.text('Việc đã khoá.'), findsOneWidget);
   });
 
-  testWidgets('(d) không có quyền ghi: không có "Khôi phục"', (tester) async {
+  testWidgets('(d) không có quyền ghi: không có "Bỏ lưu trữ"', (tester) async {
     await pump(tester, canRestore: false);
 
     expect(find.byType(OmniGroupRow), findsNWidgets(2));
-    expect(find.text('Khôi phục'), findsNothing);
+    expect(find.text('Bỏ lưu trữ'), findsNothing);
   });
 
   testWidgets('chạm thẻ mở chi tiết việc', (tester) async {
@@ -256,12 +256,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Tất cả kế hoạch'), findsOneWidget);
+      expect(find.text('Tất cả dự án'), findsOneWidget);
       expect(find.text('Đàn A'), findsOneWidget);
-      expect(find.text('Kế hoạch 1 · Sơn'), findsOneWidget);
+      // VIEC-6: dòng phụ mở đầu bằng trạng thái (lọc trạng thái như web).
+      expect(find.text('Cần làm · Kế hoạch 1 · Sơn'), findsOneWidget);
       expect(find.text('Đàn B'), findsOneWidget);
 
-      await tester.tap(find.text('Kế hoạch'));
+      await tester.tap(find.text('Dự án'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kế hoạch 1').last);
       await tester.pumpAndSettle();

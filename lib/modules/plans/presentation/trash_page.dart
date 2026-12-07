@@ -14,17 +14,20 @@ import '../domain/trashed_item.dart';
 /// (`GET /tasks/trashed?project_id`) | Dự án (`GET /projects/trashed`).
 /// "Khôi phục" một chạm: việc về đúng nhóm việc cũ, dự án về kèm công việc.
 /// API không có xoá hẳn — thùng rác chỉ khôi phục (như web).
+///
+/// [planId] null: mở từ ⋯ trang Dự án (viec-du-an-trang) — chỉ thùng rác dự
+/// án (web `projects.trashTitle`), không có phân đoạn Công việc.
 class PlanTrashPage extends ConsumerStatefulWidget {
   const PlanTrashPage({super.key, required this.planId});
 
-  final String planId;
+  final String? planId;
 
   @override
   ConsumerState<PlanTrashPage> createState() => _PlanTrashPageState();
 }
 
 class _PlanTrashPageState extends ConsumerState<PlanTrashPage> {
-  int _tab = 0;
+  late int _tab = widget.planId == null ? 1 : 0;
 
   /// Dòng đang khôi phục (khoá nút, chống bấm hai lần).
   final _busy = <String>{};
@@ -38,7 +41,7 @@ class _PlanTrashPageState extends ConsumerState<PlanTrashPage> {
       if (plan) {
         await actions.restorePlan(item.id);
       } else {
-        await actions.restoreTask(widget.planId, item.id);
+        await actions.restoreTask(widget.planId!, item.id);
       }
       showOmniToast(
         null,
@@ -55,13 +58,19 @@ class _PlanTrashPageState extends ConsumerState<PlanTrashPage> {
 
   @override
   Widget build(BuildContext context) {
-    final tasks = ref.watch(trashedTasksProvider(widget.planId));
+    final planId = widget.planId;
+    final tasks = planId == null
+        ? const AsyncValue<List<TrashedItem>>.data([])
+        : ref.watch(trashedTasksProvider(planId));
     final plans = ref.watch(trashedPlansProvider);
     final canWrite = ref.watch(taskAccessProvider).canUpdate;
     final value = _tab == 0 ? tasks : plans;
 
     return Scaffold(
-      appBar: OmniAppBar(title: 'Thùng rác', showAccount: false),
+      appBar: OmniAppBar(
+        title: planId == null ? 'Thùng rác dự án' : 'Thùng rác',
+        showAccount: false,
+      ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
           OmniSpacing.lg,
@@ -70,19 +79,21 @@ class _PlanTrashPageState extends ConsumerState<PlanTrashPage> {
           OmniSpacing.bottomSafe,
         ),
         children: [
-          OmniSegmented(
-            key: const Key('trash-tabs'),
-            labels: const ['Công việc', 'Dự án'],
-            counts: [tasks.valueOrNull?.length, plans.valueOrNull?.length],
-            index: _tab,
-            onChanged: (i) => setState(() => _tab = i),
-          ),
-          const SizedBox(height: OmniGroupSection.gap),
+          if (planId != null) ...[
+            OmniSegmented(
+              key: const Key('trash-tabs'),
+              labels: const ['Công việc', 'Dự án'],
+              counts: [tasks.valueOrNull?.length, plans.valueOrNull?.length],
+              index: _tab,
+              onChanged: (i) => setState(() => _tab = i),
+            ),
+            const SizedBox(height: OmniGroupSection.gap),
+          ],
           OmniAsyncView(
             value: value,
             loading: const OmniSkeletonBox(height: 160),
-            onRetry: () => _tab == 0
-                ? ref.invalidate(trashedTasksProvider(widget.planId))
+            onRetry: () => _tab == 0 && planId != null
+                ? ref.invalidate(trashedTasksProvider(planId))
                 : ref.invalidate(trashedPlansProvider),
             isEmpty: (list) => list.isEmpty,
             empty: const OmniEmptyState(

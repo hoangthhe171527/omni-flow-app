@@ -11,20 +11,25 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../../security/session/session_controller.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../../tasks/tasks.dart';
 import '../../tasks/domain/task.dart';
 import '../../tasks/tasks_module.dart';
 import '../application/plans_providers.dart';
+import '../domain/board_filter.dart' show boardStatusLabels;
 import '../domain/plan.dart';
+import '../domain/plan_permissions.dart';
 
-/// Việc đã lưu trữ: mở trực tiếp từ menu Vận hành (xem tất cả hoặc chọn kế
-/// hoạch để lọc) hoặc từ menu của một kế hoạch (`planId` truyền sẵn).
+/// Việc đã lưu trữ (artifact viec-luu-tru, web `archived-tasks-page.tsx`):
+/// mở từ menu Công việc › Dự án và tài liệu (xem tất cả, lọc dự án + trạng
+/// thái) hoặc lọc sẵn một kế hoạch (`planId`).
 ///
-/// `GET /tasks?[project_id=]&archived=archived`. "Khôi phục" gửi
-/// `PUT /tasks/{id} {archived:false}`; dòng biến mất ngay khi server nhận,
-/// việc quay về bảng.
+/// `GET /tasks?[project_id=]&archived=archived`. "Bỏ lưu trữ" gửi
+/// `PUT /tasks/{id} {archived:false}` — API `UpdateTask` đòi QUẢN LÝ nơi chứa
+/// việc (`assertCanManageTasks`: chủ / quản lý dự án hoặc `manage.all`; việc
+/// ngoài dự án: người tạo hoặc `manage.all`) và việc KHÔNG khoá
+/// (`TaskLock::assertUnlocked`). Web cho mọi người không phải "Chỉ xem" — lệch,
+/// app theo API. Thùng rác việc ở ⋯ bảng (không tab riêng ở đây).
 class ArchivedTasksPage extends ConsumerStatefulWidget {
   const ArchivedTasksPage({super.key, this.planId, this.canRestore});
 
@@ -53,6 +58,9 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
 
   late String? _selectedPlanId = widget.planId;
 
+  /// Trạng thái đang lọc (`status` của việc); null = mọi trạng thái.
+  String? _status;
+
   @override
   void didUpdateWidget(covariant ArchivedTasksPage oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -75,7 +83,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
       }
       showOmniToast(
         null,
-        'Đã khôi phục “${task.title}”.',
+        'Đã bỏ lưu trữ “${task.title}”.',
         messenger: messenger,
       );
     } on AppException catch (error) {
@@ -90,7 +98,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
       context: context,
       builder: (sheetContext) => OmniSheetBody(
         header: OmniSheetHeader(
-          title: 'Chọn kế hoạch',
+          title: 'Chọn dự án',
           closeButton: OmniSheetCloseButton(
             onPressed: () => Navigator.of(sheetContext).pop(_selectedPlanId),
           ),
@@ -99,7 +107,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
           OmniGroupSection(
             children: [
               OmniGroupRow(
-                title: 'Tất cả kế hoạch',
+                title: 'Tất cả dự án',
                 selected: _selectedPlanId == null,
                 chevron: false,
                 onTap: () => Navigator.of(sheetContext).pop(null),
@@ -132,16 +140,27 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
   bool _canRestoreTask(
     Task task,
     Map<String, Plan> planById,
-    bool canUpdate,
-    String? me,
+    PlanPermissions rights,
   ) {
+    if (task.isLocked) return false;
     final explicit = widget.canRestore;
     if (explicit != null) return explicit;
-    if (!canUpdate) return false;
-    final plan = planById[task.projectId ?? _selectedPlanId];
-    if (me == null || plan == null) return true;
-    return plan.ownerId == me || plan.memberRoles[me] != PlanRole.viewer;
+    if (!rights.canWrite) return false;
+    final planId = task.projectId;
+    if (planId == null || planId.isEmpty) {
+      return rights.manageAll ||
+          (rights.userId != null && task.createdBy == rights.userId);
+    }
+    final plan = planById[planId];
+    if (plan == null) return rights.manageAll;
+    return rights.canManage(plan);
   }
+
+  /// Tên trạng thái: của dự án (trạng thái riêng) hoặc bộ mặc định.
+  String _statusLabel(String status, Plan? plan) =>
+      plan?.effectiveStatuses.where((s) => s.id == status).firstOrNull?.name ??
+      boardStatusLabels[status] ??
+      status;
 
   String? _subtitleOf(Task task, Map<String, Plan> planById) {
     final section = (task.sectionName ?? '').trim();
@@ -173,11 +192,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
     ];
     final planById = {for (final p in allPlans) p.id: p};
 
-    final canUpdate =
-        widget.canRestore ?? ref.watch(taskAccessProvider).canUpdate;
-    final me = widget.canRestore == null
-        ? ref.watch(sessionProvider).user?.id
-        : null;
+    final rights = ref.watch(planPermissionsProvider);
 
     final scheme = Theme.of(context).colorScheme;
     final bottomPadding = math.max(
@@ -194,7 +209,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
             : () => context.go('/plans/${widget.planId}'),
         bottom: OmniSearchBottom(
           fieldKey: const ValueKey('archived-search'),
-          hint: 'Tìm việc, kế hoạch',
+          hint: 'Tìm việc',
           debounce: const Duration(milliseconds: 200),
           onChanged: (v) => setState(() => _q = v),
         ),
@@ -209,24 +224,58 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
               for (final t in result.tasks)
                 if (!_restored.contains(t.id)) t,
             ];
+            // Trạng thái có mặt + số việc mỗi trạng thái (viên lọc).
+            final statusCounts = <String, int>{};
+            for (final t in all) {
+              statusCounts[t.status] = (statusCounts[t.status] ?? 0) + 1;
+            }
+            final statusIds = statusCounts.keys.toList();
+            final status = statusIds.contains(_status) ? _status : null;
             final tasks = [
               for (final t in all)
-                if (matchesQuery(
-                  label: t.title,
-                  subtitle: _subtitleOf(t, planById),
-                  query: _q,
-                ))
+                if ((status == null || t.status == status) &&
+                    matchesQuery(
+                      label: t.title,
+                      subtitle: _subtitleOf(t, planById),
+                      query: _q,
+                    ))
                   t,
             ];
+            Plan? planOf(Task t) => planById[t.projectId ?? _selectedPlanId];
+            final statusPills = statusIds.length < 2
+                ? null
+                : OmniPillFilter(
+                    key: const Key('archived-status'),
+                    semanticsLabel: 'Lọc trạng thái',
+                    padding: EdgeInsets.zero,
+                    index: status == null ? 0 : statusIds.indexOf(status) + 1,
+                    onChanged: (i) => setState(
+                      () => _status = i == 0 ? null : statusIds[i - 1],
+                    ),
+                    items: [
+                      OmniPillFilterItem('Mọi trạng thái', tally: all.length),
+                      for (final id in statusIds)
+                        OmniPillFilterItem(
+                          _statusLabel(
+                            id,
+                            all
+                                .where((t) => t.status == id)
+                                .map(planOf)
+                                .firstOrNull,
+                          ),
+                          tally: statusCounts[id],
+                        ),
+                    ],
+                  );
 
-            final filterSection = showPlanFilter
+            final planRow = showPlanFilter
                 ? OmniGroupSection(
                     children: [
                       OmniGroupRow(
-                        title: 'Kế hoạch',
+                        title: 'Dự án',
                         value: planId == null
-                            ? 'Tất cả kế hoạch'
-                            : (planById[planId]?.name ?? 'Tất cả kế hoạch'),
+                            ? 'Tất cả dự án'
+                            : (planById[planId]?.name ?? 'Tất cả dự án'),
                         onTap: allPlans.isEmpty
                             ? null
                             : () => _pickPlan(allPlans),
@@ -234,6 +283,17 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
                     ],
                   )
                 : null;
+            final filterSection = planRow == null && statusPills == null
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ?planRow,
+                      if (planRow != null && statusPills != null)
+                        const SizedBox(height: OmniSpacing.sm),
+                      ?statusPills,
+                    ],
+                  );
 
             if (all.isNotEmpty && tasks.isEmpty) {
               return ListView(
@@ -322,21 +382,25 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
                         itemCount: tasks.length,
                         itemBuilder: (context, i) {
                           final task = tasks[i];
-                          return _canRestoreTask(task, planById, canUpdate, me)
+                          final sub = [
+                            _statusLabel(task.status, planOf(task)),
+                            ?_subtitleOf(task, planById),
+                          ].join(' · ');
+                          return _canRestoreTask(task, planById, rights)
                               ? Stack(
                                   key: ValueKey('archived-${task.id}'),
                                   alignment: Alignment.centerRight,
                                   children: [
                                     OmniGroupRow(
                                       title: task.title,
-                                      subtitle: _subtitleOf(task, planById),
+                                      subtitle: sub,
                                       chevron: false,
                                       onTap: () => context.pushNamed(
                                         TasksModule.detail,
                                         pathParameters: {'id': task.id},
                                       ),
                                       trailing: const SizedBox(
-                                        width: 92,
+                                        width: 108,
                                         height: 32,
                                       ),
                                     ),
@@ -353,7 +417,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
                               : OmniGroupRow(
                                   key: ValueKey('archived-${task.id}'),
                                   title: task.title,
-                                  subtitle: _subtitleOf(task, planById),
+                                  subtitle: sub,
                                   chevron: true,
                                   onTap: () => context.pushNamed(
                                     TasksModule.detail,
@@ -392,7 +456,7 @@ class _RestoreGlassPill extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: 'Khôi phục $taskTitle',
+      label: 'Bỏ lưu trữ $taskTitle',
       excludeSemantics: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
@@ -416,7 +480,7 @@ class _RestoreGlassPill extends StatelessWidget {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  'Khôi phục',
+                  'Bỏ lưu trữ',
                   style: OmniType.caption.copyWith(
                     color: busy ? scheme.onSurfaceVariant : scheme.primary,
                     fontWeight: FontWeight.w600,

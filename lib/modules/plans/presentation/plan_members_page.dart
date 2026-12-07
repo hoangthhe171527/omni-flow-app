@@ -12,13 +12,20 @@ import '../domain/plan.dart';
 import 'edit_plan_page.dart';
 import 'widgets/member_picker_sheet.dart';
 
-/// Tên vai trên màn (bốn vai `member_roles`).
+/// Tên vai trên màn (bốn vai `member_roles`) — đúng web `members.role*`.
 String planRoleLabel(PlanRole role) => switch (role) {
-  PlanRole.owner => 'Chủ',
+  PlanRole.owner => 'Chủ dự án',
   PlanRole.manager => 'Quản lý',
   PlanRole.member => 'Thành viên',
-  PlanRole.viewer => 'Người xem',
+  PlanRole.viewer => 'Chỉ xem',
 };
+
+/// Giải thích ngắn ba vai (artifact viec-thanh-vien, web `members.*Desc`).
+const _roleGuide = [
+  (PlanRole.manager, 'Sửa cài đặt dự án, nhóm việc, thành viên'),
+  (PlanRole.member, 'Tạo và sửa công việc'),
+  (PlanRole.viewer, 'Chỉ xem, bình luận và thích'),
+];
 
 /// Thành viên kế hoạch và vai của họ.
 ///
@@ -183,6 +190,14 @@ class _PlanMembersPageState extends ConsumerState<PlanMembersPage> {
                                 byId[entry.key]?.name ?? 'Người dùng đã rời',
                               ),
                       ),
+                  ],
+                ),
+                const SizedBox(height: OmniGroupSection.gap),
+                OmniGroupSection(
+                  key: const Key('plan-members-guide'),
+                  children: [
+                    for (final (role, desc) in _roleGuide)
+                      OmniGroupRow(title: planRoleLabel(role), subtitle: desc),
                   ],
                 ),
               ],
