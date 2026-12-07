@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -11,11 +12,15 @@ import '../../../design/tokens/tokens.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../application/ep_refurb_providers.dart';
 import '../domain/ep_refurb.dart';
+import 'widgets/ep_sheets.dart';
 
-/// Chi tiết một cây đàn điện (đồng bộ panel web `/work/electric`): tên cây + serial ·
-/// lô · ↑↓ sang cây kề · tình trạng thợ chọn (phân đoạn) · thông tin đơn / khách / hạn ·
-/// ghi chú tự lưu · ảnh hoàn thành. Quản lý: nút "Duyệt sẵn sàng" ở đáy (cần ảnh),
-/// cây đã duyệt có "Mở lại" trong ⋯ (kèm lý do).
+/// Chi tiết một cây đàn điện (artifact viec-dien-cay · viec-dien-xn ·
+/// viec-dien-menu · viec-dien-mo-lai · viec-dien-loi, duyệt 07/12/2026; đồng
+/// bộ panel web `/work/electric`): "n / tổng" · tên cây + serial · khách ·
+/// đơn · Yêu cầu + Hẹn giao chạm để sửa (quản lý) · bốn nút tình trạng 56 ·
+/// cờ Lỗi / Không thấy kèm câu Kho / đơn chưa hiện lỗi · ảnh hoàn thành ·
+/// ghi chú tự lưu ("Ghi chú, lỗi" khi báo lỗi: lý do giữ lại và hiện lại) ·
+/// lịch sử. Khay đáy: "Cây sau" + Duyệt sẵn sàng / Xác nhận Lỗi / Mở lại.
 class EpRefurbDetailPage extends ConsumerStatefulWidget {
   const EpRefurbDetailPage({
     super.key,
@@ -25,7 +30,7 @@ class EpRefurbDetailPage extends ConsumerStatefulWidget {
 
   final String taskId;
 
-  /// Mở từ danh sách "Đã duyệt" — đọc danh sách tháng thay vì việc đang mở.
+  /// Mở từ danh sách "Đã xong tháng này" — đọc danh sách tháng.
   final bool done;
 
   @override
@@ -39,8 +44,15 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
   String? _noteFor;
   Timer? _debounce;
   bool _busy = false;
+  ScaffoldMessengerState? _messenger;
 
   EpRefurbActions get _act => ref.read(epRefurbActionsProvider);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
 
   @override
   void dispose() {
@@ -50,13 +62,25 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     super.dispose();
   }
 
-  /// Ghi chú tự lưu sau 800ms ngừng gõ, và khi rời cây / rời màn.
+  /// Ghi chú tự lưu sau 800ms ngừng gõ, và khi rời cây / rời màn. Lưu hỏng
+  /// thì NÓI lý do (không nuốt lỗi) và giữ chữ để lần sau lưu lại.
   void _flushNote() {
     final id = _noteFor;
     final text = _note.text.trim();
     if (id == null || text == _savedNote) return;
+    final before = _savedNote;
     _savedNote = text;
-    unawaited(_act.saveNote(id, text).catchError((_) {}));
+    final messenger = _messenger;
+    unawaited(
+      _act.saveNote(id, text).catchError((Object e) {
+        if (_noteFor == id) _savedNote = before;
+        showOmniToast(
+          null,
+          'Chưa lưu ghi chú: ${epFailText(e)}',
+          messenger: messenger,
+        );
+      }),
+    );
   }
 
   void _bindNote(EpRow row) {
@@ -67,45 +91,91 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     _note.text = row.note;
   }
 
-  Future<void> _run(Future<void> Function() fn, {String? ok}) async {
-    if (_busy) return;
+  /// Một lượt ghi: khoá nút khi đang gửi; hỏng → lời của API.
+  Future<bool> _run(
+    Future<void> Function() fn, {
+    String? ok,
+    String? undoLabel,
+    VoidCallback? onUndo,
+  }) async {
+    if (_busy) return false;
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       await fn();
-      if (ok != null) showOmniToast(null, ok, messenger: messenger);
-    } catch (e) {
-      showOmniToast(null, 'Chưa lưu được. Thử lại.', messenger: messenger);
+      if (ok != null) {
+        showOmniToast(
+          null,
+          ok,
+          messenger: messenger,
+          actionLabel: undoLabel,
+          onAction: onUndo,
+        );
+      }
+      return true;
+    } on Object catch (e) {
+      showOmniToast(null, epFailText(e), messenger: messenger);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _mark(EpRow row, EpMark mark) =>
-      _run(() => _act.mark(row.id, mark));
-
-  Future<void> _request(EpRow row, Rect anchor) async {
-    final picked = await showOmniAnchoredMenu<EpRequest>(
-      context: context,
-      anchor: anchor,
-      width: 220,
-      menuKey: const Key('ep-request-menu'),
-      semanticsLabel: 'Đổi yêu cầu',
-      scrollable: false,
-      builder: (menu) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final r in EpRequest.values)
-            OmniAnchoredMenuItem(
-              icon: r == row.request ? LucideIcons.check : LucideIcons.package,
-              label: r.label,
-              onTap: () => Navigator.of(menu).pop(r),
-            ),
-        ],
+  /// Đổi tình trạng (+ Hoàn tác như web). Báo Lỗi / Không thấy gửi KÈM ghi
+  /// chú đang gõ trong cùng lượt: API ghi chú trước rồi mới đánh dấu
+  /// (`EpRefurbWork::update`), nên thông báo cho admin mang đúng lý do lỗi
+  /// thay vì ghi chú cũ.
+  Future<void> _mark(EpRow row, EpMark mark) async {
+    if (mark == row.mark) return;
+    final from = row.mark;
+    final flag = mark == EpMark.error || mark == EpMark.missing;
+    final text = _note.text.trim();
+    final withNote = flag && _noteFor == row.id && text != _savedNote;
+    if (withNote) {
+      _debounce?.cancel();
+      _savedNote = text;
+    }
+    await _run(
+      () => withNote
+          ? _act.markWithNote(row.id, mark, text)
+          : _act.mark(row.id, mark),
+      ok: 'Đã đổi ${row.name} sang ${mark.choice}.',
+      undoLabel: 'Hoàn tác',
+      onUndo: () => unawaited(
+        _act.mark(row.id, from).catchError((Object e) {
+          showOmniToast(null, epFailText(e), messenger: _messenger);
+        }),
       ),
     );
-    if (picked == null || picked == row.request) return;
+  }
+
+  Future<void> _request(EpRow row) async {
+    final picked = await showEpRequestSheet(
+      context,
+      count: 1,
+      current: row.request,
+    );
+    if (picked == null || picked == row.request || !mounted) return;
     await _run(() => _act.setRequest(row.id, picked), ok: 'Đã đổi yêu cầu.');
+  }
+
+  Future<void> _due(EpRow row) async {
+    final now = DateTime.now();
+    final cur = row.dueDate == null ? null : DateTime.tryParse(row.dueDate!);
+    final picked = await pickOmniDate(
+      context: context,
+      initialDate: cur ?? now,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 2),
+      helpText: 'Hẹn giao',
+    );
+    if (picked == null || !mounted) return;
+    final ymd =
+        '${picked.year.toString().padLeft(4, '0')}-'
+        '${picked.month.toString().padLeft(2, '0')}-'
+        '${picked.day.toString().padLeft(2, '0')}';
+    if (ymd == row.dueDate) return;
+    await _run(() => _act.setDue(row.id, ymd), ok: 'Đã đổi hẹn giao.');
   }
 
   Future<void> _photo(EpRow row, {required bool camera}) async {
@@ -120,9 +190,13 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
   }
 
   /// Duyệt cây đã xong; cây Lỗi / Không thấy thì xác nhận cờ (Đợt 3b DD-03,
-  /// cùng lệnh `POST /tasks/ep/confirm`).
+  /// cùng lệnh `POST /tasks/ep/confirm`, có Idempotency-Key).
   Future<void> _confirm(EpRow row) async {
     if (_busy) return;
+    if (row.mark == EpMark.ready && row.photoCount == 0) {
+      showOmniToast(context, 'Cần ít nhất 1 ảnh hoàn thành để duyệt');
+      return;
+    }
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
     final code = row.order?.code;
@@ -134,60 +208,65 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             ? 'Đã xác nhận “${row.mark.label}”. Tồn kho'
                   '${code == null ? '' : ' và đơn $code'} đã hiện tình trạng này.'
             : res.confirmed > 0
-            ? 'Đã duyệt ${row.name}.'
+            ? [
+                'Đã duyệt ${row.name}.',
+                if (res.kpiCounted == false)
+                  'Lượt này không tính KPI đội: ${epKpiReason(res.kpiReason)}.',
+              ].join(' ')
             : 'Chưa ${row.flagged ? 'xác nhận' : 'duyệt'} được: '
-                  '${res.skippedReasons.map(_reason).join(', ')}.',
+                  '${res.skippedReasons.map(epSkipReason).join(', ')}.',
         messenger: messenger,
       );
-    } catch (_) {
-      showOmniToast(null, 'Chưa lưu được. Thử lại.', messenger: messenger);
+    } on Object catch (e) {
+      showOmniToast(null, epFailText(e), messenger: messenger);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  /// Mở lại cây đã duyệt. Từ Đợt 3b (DD-20, thiết kế `epReopen`) lý do không
-  /// bắt buộc; API cũ còn đòi lý do ≥ 2 ký tự.
-  Future<void> _reopen(EpRow row, {required bool optional}) async {
-    final reason = await showOmniPrompt(
-      context: context,
-      title: optional ? 'Mở lại để sửa' : 'Mở lại ${row.name}',
-      message: optional
-          ? '${row.name}. Cây quay về danh sách cần làm với tình trạng '
-                '“Chờ làm”, yêu cầu giữ nguyên.'
-          : null,
-      confirmLabel: 'Mở lại',
-      hintText: optional
-          ? 'Cần sửa lại gì (không bắt buộc)'
-          : 'Lý do (vd khách báo lỗi phím)',
-      maxLength: 500,
-      optional: optional,
+  /// Mở lại cây đã duyệt (artifact viec-dien-mo-lai): lý do không bắt buộc
+  /// (≤ 500); cây đã giao thì API chặn — câu của API hiện dưới ô.
+  Future<void> _reopen(EpRow row) async {
+    final ok = await showEpNoteSheet(
+      context,
+      title: 'Mở lại ${row.name}',
+      subtitle: [?row.serial, 'Sẵn sàng${_dm(row.confirmedAt)}'].join(' · '),
+      lead: 'Cây về danh sách cần làm, rời số đã duyệt tháng này',
+      fieldLabel: 'Cần sửa lại gì (không bắt buộc)',
+      hint: 'Ví dụ: khách báo rè loa trái',
+      submitLabel: 'Mở lại',
       fieldKey: const ValueKey('ep-reopen-reason'),
+      submitKey: const ValueKey('ep-reopen-submit'),
+      onSubmit: (reason) => _act.reopen(row.id, reason),
     );
-    if (reason == null) return;
-    if (!optional && reason.trim().length < 2) return;
-    await _run(
-      () => _act.reopen(row.id, reason.trim()),
-      ok: 'Đã mở lại ${row.name}.',
-    );
-    if (mounted && widget.done) context.pop();
+    if (ok != true || !mounted) return;
+    showOmniToast(context, 'Đã mở lại ${row.name}.');
+    if (widget.done) context.pop();
   }
 
-  /// Khách báo lỗi do tân trang → trừ KPI đội đàn điện tháng này (customer_defect).
+  /// Khách báo lỗi do tân trang (artifact viec-dien-loi) → trừ KPI đội.
   Future<void> _defect(EpRow row) async {
-    final note = await showOmniPrompt(
-      context: context,
-      title: 'Khách báo lỗi · ${row.name}',
-      message: 'Ghi vào KPI đội đàn điện tháng này.',
-      confirmLabel: 'Ghi lỗi',
-      hintText: 'Ví dụ: loa rè sau một tuần',
-      maxLength: 500,
+    final ok = await showEpNoteSheet(
+      context,
+      title: 'Khách báo lỗi',
+      subtitle: [row.name, ?row.serial].join(' · '),
+      lead:
+          'Ghi vào KPI đội đàn điện tháng này, trừ thưởng theo cấu hình của đội.',
+      warning: true,
+      fieldLabel: 'Lỗi khách báo',
+      hint: 'Ví dụ: loa rè sau một tuần',
+      submitLabel: 'Ghi lỗi',
+      minLength: 2,
+      fieldKey: const ValueKey('ep-defect-note'),
+      submitKey: const ValueKey('ep-defect-submit'),
+      onSubmit: (note) => _act.defect(row.id, note),
     );
-    if (note == null || note.trim().length < 2) return;
-    await _run(
-      () => _act.defect(row.id, note.trim()),
-      ok: 'Đã ghi lỗi khách báo vào KPI đội.',
-    );
+    if (ok == true && mounted) {
+      showOmniToast(
+        context,
+        'Đã ghi lỗi khách báo của ${row.name} vào KPI đội.',
+      );
+    }
   }
 
   void _go(List<EpRow> rows, int i) {
@@ -196,60 +275,87 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     setState(() => _id = rows[i].id);
   }
 
-  Future<void> _more(
-    BuildContext btn,
-    EpRow row,
-    bool manager, {
-    required bool dot3b,
-  }) async {
-    final box = btn.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return;
-    final pick = await showOmniAnchoredMenu<String>(
-      context: btn,
-      anchor: box.localToGlobal(Offset.zero) & box.size,
-      width: 220,
-      menuKey: const Key('ep-more-menu'),
-      semanticsLabel: 'Tuỳ chọn cây',
-      scrollable: false,
-      builder: (menu) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          OmniAnchoredMenuItem(
-            icon: LucideIcons.images,
-            label: 'Thêm ảnh từ thư viện',
-            onTap: () => Navigator.of(menu).pop('gallery'),
-          ),
-          if (manager && row.done)
-            OmniAnchoredMenuItem(
-              icon: LucideIcons.rotateCcw,
-              label: 'Mở lại',
-              destructive: true,
-              onTap: () => Navigator.of(menu).pop('reopen'),
-            ),
-          if (manager && row.done)
-            OmniAnchoredMenuItem(
-              icon: LucideIcons.messageSquareWarning,
-              label: 'Khách báo lỗi',
-              onTap: () => Navigator.of(menu).pop('defect'),
-            ),
-        ],
-      ),
+  Future<void> _more(EpRow row, List<EpRow> open, bool manager) async {
+    final key = epGroupKey(row);
+    final group = key == null
+        ? const <EpRow>[]
+        : open.where((x) => !x.done && epGroupKey(x) == key).toList();
+    final groupName = row.order?.code ?? shortCustomerName(row.customerName);
+    final pick = await showEpMenuSheet(
+      context,
+      row: row,
+      manager: manager,
+      canWrite: ref.read(taskAccessProvider).canUpdate,
+      groupLabel: group.length < 2
+          ? null
+          : groupName.isEmpty
+          ? 'Ưu tiên cả đơn (${group.length})'
+          : 'Ưu tiên cả đơn $groupName (${group.length})',
     );
-    if (pick == 'gallery') await _photo(row, camera: false);
-    if (pick == 'reopen') await _reopen(row, optional: dot3b);
-    if (pick == 'defect') await _defect(row);
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case EpPickTop():
+        final first = open.where((x) => !x.done).firstOrNull;
+        await _run(
+          () => _act.toTop(row.id, first?.position),
+          ok: 'Đã đưa ${row.name} lên đầu.',
+        );
+      case EpPickGroupTop():
+        final firstOut = open
+            .where((x) => !x.done && !group.contains(x))
+            .firstOrNull;
+        await _run(
+          () => _act.groupToTop([
+            for (final g in group) g.id,
+          ], firstOut?.position),
+          ok: row.order != null
+              ? 'Đã đưa ${group.length} cây của đơn $groupName lên đầu.'
+              : groupName.isEmpty
+              ? 'Đã đưa ${group.length} cây cùng khách lên đầu.'
+              : 'Đã đưa ${group.length} cây của khách $groupName lên đầu.',
+        );
+      case EpPickCopySerial():
+        await Clipboard.setData(ClipboardData(text: row.serial ?? ''));
+        if (mounted) showOmniToast(context, 'Đã chép serial ${row.serial}.');
+      case EpPickGallery():
+        await _photo(row, camera: false);
+      case EpPickMark(:final mark):
+        await _mark(row, mark);
+      case EpPickRemove():
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        final ok = await _run(() => _act.remove(row.id));
+        if (!ok) return;
+        showOmniToast(
+          null,
+          'Đã bỏ ${row.name} khỏi danh sách tân trang.',
+          messenger: messenger,
+          persist: true,
+          actionLabel: 'Hoàn tác',
+          onAction: () => unawaited(
+            _act.restore(row.id).catchError((Object e) {
+              showOmniToast(null, epFailText(e), messenger: messenger);
+            }),
+          ),
+        );
+        if (mounted) context.pop();
+      case EpPickReopen():
+        await _reopen(row);
+      case EpPickDefect():
+        await _defect(row);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final list = ref.watch(epListProvider(widget.done));
-    final manager = ref.watch(taskAccessProvider).isAssigner;
+    final access = ref.watch(taskAccessProvider);
 
     return switch (list) {
       AsyncData(:final value) => _body(
         context,
         value.rows,
-        manager,
+        access.isAssigner,
+        access.canUpdate,
         dot3b: value.counts.dot3b,
       ),
       AsyncError(:final error) => Scaffold(
@@ -261,7 +367,10 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
       ),
       _ => const Scaffold(
         appBar: OmniAppBar(title: 'Đàn điện', showAccount: false),
-        body: Center(child: CircularProgressIndicator.adaptive()),
+        body: Padding(
+          padding: EdgeInsets.all(OmniSpacing.lg),
+          child: OmniSkeletonList(inline: true, count: 4, height: 64),
+        ),
       ),
     };
   }
@@ -269,7 +378,8 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
   Widget _body(
     BuildContext context,
     List<EpRow> rows,
-    bool manager, {
+    bool manager,
+    bool canWrite, {
     required bool dot3b,
   }) {
     final i = rows.indexWhere((r) => r.id == _id);
@@ -292,48 +402,97 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     // Đợt 3b (DD-03): cây Lỗi / Không thấy cần admin xác nhận thì Kho và Đơn
     // mới hiện lỗi; nút cùng chỗ nút Duyệt.
     final checkFlag = dot3b && !row.done && row.flagged && !row.flagChecked;
-    final canConfirm =
-        manager && !row.done && (row.mark == EpMark.ready || checkFlag);
-    final markLine = [
-      if (row.markByName != null) 'Đánh dấu bởi ${row.markByName}',
-      if (dot3b && row.flagged && !row.done)
-        row.flagChecked
-            ? 'Admin đã xác nhận${_dm(row.flagConfirmedAt)}'
-            : 'Chờ admin xác nhận',
-    ].join(' · ');
+    final next = i < rows.length - 1 ? rows[i + 1] : null;
+    final open = widget.done
+        ? (ref.watch(epListProvider(false)).valueOrNull?.rows ?? rows)
+        : rows;
+    final history = ref.watch(epHistoryProvider(row.id)).valueOrNull;
 
     final sub = [
       if (row.serial != null) row.serial!,
-      if (row.lotCode != null) 'Lô ${row.lotCode}',
+      row.customerName ?? 'Hàng chưa bán',
+      if (row.order?.code case final c?)
+        c
+      else if (row.lotCode != null)
+        row.lotCode!,
     ].join(' · ');
+
+    final flagText = !row.flagged || row.done
+        ? null
+        : row.flagChecked
+        ? '${row.flagConfirmedByName ?? 'Admin'} đã xác nhận'
+              '${_dm(row.flagConfirmedAt)}. Kho và đơn hàng hiện lỗi này.'
+        : [
+            if (row.markByName != null)
+              '${row.markByName} đánh dấu ${row.mark.label}${_dm(row.markAt)}.',
+            'Chờ admin kiểm tra thực tế, Kho và đơn hàng chưa hiện lỗi này.',
+          ].join(' ');
+
+    Widget header(String text, {Widget? trailing}) => Padding(
+      padding: const EdgeInsets.only(top: OmniSpacing.lg),
+      child: OmniGroupHeader(title: text, trailing: trailing),
+    );
 
     final content = ListView(
       padding: EdgeInsets.fromLTRB(
         OmniSpacing.lg,
-        OmniSpacing.md,
+        OmniSpacing.sm,
         OmniSpacing.lg,
-        MediaQuery.viewPaddingOf(context).bottom + (canConfirm ? 120 : 32),
+        OmniDockLayer.listBottom(context),
       ),
       children: [
         Text(row.name, style: OmniType.title, maxLines: 3),
-        if (sub.isNotEmpty) ...[
-          const SizedBox(height: OmniSpacing.xs),
-          Text(
-            sub,
-            style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ],
-        const SizedBox(height: OmniSpacing.lg),
+        const SizedBox(height: OmniSpacing.xs),
+        Text(
+          sub,
+          key: const ValueKey('ep-sub'),
+          style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: OmniSpacing.md),
+        OmniGroupSection(
+          dividerIndent: 54,
+          children: [
+            OmniGroupRow(
+              key: const ValueKey('ep-request'),
+              icon: LucideIcons.package,
+              title: 'Yêu cầu',
+              value: row.request.label,
+              chevron: manager && !row.done,
+              onTap: manager && !row.done && !_busy
+                  ? () => _request(row)
+                  : null,
+            ),
+            OmniGroupRow(
+              key: const ValueKey('ep-due'),
+              icon: LucideIcons.calendar,
+              title: 'Hẹn giao',
+              value: due == null
+                  ? 'Chưa đặt'
+                  : due.label == null || row.done
+                  ? due.date
+                  : '${due.date} · ${due.label}',
+              chevron: manager && !row.done,
+              onTap: manager && !row.done && !_busy ? () => _due(row) : null,
+            ),
+            if (row.order case final o? when o.total >= 2)
+              OmniGroupRow(
+                icon: LucideIcons.receiptText,
+                title: 'Đơn ${o.code ?? '—'}',
+                value: '${o.ready}/${o.total} cây đã sẵn sàng',
+                chevron: false,
+              ),
+          ],
+        ),
+        header('Tình trạng'),
         if (row.done)
           OmniGroupSection(
-            title: 'Tình trạng',
             children: [
               OmniGroupRow(
                 title: 'Sẵn sàng',
                 subtitle: [
                   if (row.confirmedByName != null)
-                    'Duyệt bởi ${row.confirmedByName}',
-                  if (row.reopenCount > 0) 'Mở lại ${row.reopenCount} lần',
+                    '${row.confirmedByName} duyệt${_dm(row.confirmedAt)}',
+                  if (row.reopenCount > 0) 'Đã mở lại ${row.reopenCount} lần',
                 ].join(' · '),
                 trailing: const OmniStatusLabel(
                   label: 'Đã duyệt',
@@ -345,23 +504,25 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             ],
           )
         else ...[
-          Padding(
-            padding: const EdgeInsets.only(
-              left: OmniSpacing.xs,
-              bottom: OmniSpacing.sm,
-            ),
-            child: Text(
-              'TÌNH TRẠNG',
-              style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
-          OmniSegmented(
+          OmniChoiceTiles(
             key: const ValueKey('ep-mark'),
-            labels: [for (final m in EpMark.values) m.choice],
-            index: EpMark.values.indexOf(row.mark),
-            onChanged: _busy ? (_) {} : (k) => _mark(row, EpMark.values[k]),
+            tiles: epMarkTiles(),
+            selected: EpMark.values.indexOf(row.mark),
+            onSelected: _busy || !canWrite
+                ? null
+                : (k) => _mark(row, EpMark.values[k]),
           ),
-          if (markLine.isNotEmpty)
+          if (flagText != null) ...[
+            const SizedBox(height: OmniSpacing.sm),
+            OmniBanner(
+              key: const ValueKey('ep-flag'),
+              tone: row.flagChecked
+                  ? OmniBannerTone.info
+                  : OmniBannerTone.warning,
+              icon: LucideIcons.info,
+              message: flagText,
+            ),
+          ] else if (row.mark == EpMark.ready || row.markByName != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 OmniSpacing.xs,
@@ -370,7 +531,9 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
                 0,
               ),
               child: Text(
-                markLine,
+                row.mark == EpMark.ready
+                    ? 'Thợ đã xong, chờ admin kiểm tra và duyệt.'
+                    : 'Đánh dấu bởi ${row.markByName}',
                 key: const ValueKey('ep-mark-line'),
                 style: OmniType.caption.copyWith(
                   color: scheme.onSurfaceVariant,
@@ -378,98 +541,146 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
               ),
             ),
         ],
-        const SizedBox(height: OmniSpacing.lg),
-        OmniGroupSection(
-          title: 'Thông tin',
-          children: [
-            Builder(
-              builder: (cell) => OmniGroupRow(
-                key: const ValueKey('ep-request'),
-                title: 'Yêu cầu',
-                value: row.request.label,
-                chevron: manager && !row.done,
-                onTap: manager && !row.done
-                    ? () {
-                        final box = cell.findRenderObject() as RenderBox?;
-                        if (box == null || !box.hasSize) return;
-                        _request(
-                          row,
-                          box.localToGlobal(Offset.zero) & box.size,
-                        );
-                      }
-                    : null,
-              ),
+        header(
+          'Ảnh hoàn thành',
+          trailing: Text(
+            row.photoCount == 0 ? 'Chưa có ảnh' : '${row.photoCount} ảnh',
+            style: OmniType.caption.copyWith(
+              color:
+                  row.photoCount == 0 && (row.mark == EpMark.ready || row.done)
+                  ? OmniColors.warningTextOf(context)
+                  : scheme.onSurfaceVariant,
             ),
-            OmniGroupRow(
-              title: 'Khách',
-              value: row.customerName ?? 'Hàng chưa bán',
-              chevron: false,
-            ),
-            if (row.order != null)
-              OmniGroupRow(
-                title: 'Đơn',
-                value:
-                    '${row.order!.code ?? '—'} · ${row.order!.ready}/${row.order!.total} cây sẵn sàng',
-                chevron: false,
-              ),
-            if (due != null)
-              OmniGroupRow(
-                title: 'Hẹn giao',
-                value: due.label == null || row.done
-                    ? due.date
-                    : '${due.date} · ${due.label}',
-                chevron: false,
-              ),
-          ],
+          ),
         ),
-        const SizedBox(height: OmniSpacing.lg),
         OmniGroupSection(
-          title: 'Ảnh hoàn thành',
           children: [
             OmniGroupRow(
               key: const ValueKey('ep-photo'),
               icon: LucideIcons.camera,
               title: row.photoCount == 0 ? 'Chụp ảnh' : 'Chụp thêm ảnh',
-              value: row.photoCount == 0 ? 'Chưa có' : '${row.photoCount} ảnh',
               accent: true,
-              onTap: _busy ? null : () => _photo(row, camera: true),
+              onTap: _busy || !canWrite
+                  ? null
+                  : () => _photo(row, camera: true),
             ),
           ],
         ),
-        const SizedBox(height: OmniSpacing.lg),
-        Padding(
-          padding: const EdgeInsets.only(
-            left: OmniSpacing.xs,
-            bottom: OmniSpacing.sm,
-          ),
-          child: Text(
-            'GHI CHÚ',
-            style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
-          ),
+        header(row.flagged && !row.done ? 'Ghi chú, lỗi' : 'Ghi chú'),
+        OmniGroupSection(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: TextField(
+                key: const ValueKey('ep-note'),
+                controller: _note,
+                readOnly: !canWrite,
+                minLines: 2,
+                maxLines: 6,
+                maxLength: 1000,
+                textInputAction: TextInputAction.newline,
+                decoration: InputDecoration(
+                  hintText: row.flagged && !row.done
+                      ? 'Lỗi gặp phải, vì sao không thấy…'
+                      : 'Lỗi gặp phải, phụ kiện đã thay…',
+                  counterText: '',
+                ),
+                onChanged: (_) {
+                  _debounce?.cancel();
+                  _debounce = Timer(
+                    const Duration(milliseconds: 800),
+                    _flushNote,
+                  );
+                },
+                onTapOutside: (_) => FocusScope.of(context).unfocus(),
+              ),
+            ),
+          ],
         ),
-        TextField(
-          key: const ValueKey('ep-note'),
-          controller: _note,
-          minLines: 3,
-          maxLines: 6,
-          maxLength: 1000,
-          textInputAction: TextInputAction.newline,
-          decoration: const InputDecoration(
-            hintText: 'Tình trạng phím, phụ kiện thiếu…',
-            counterText: '',
+        if (history != null && history.isNotEmpty) ...[
+          header('Lịch sử'),
+          OmniGroupSection(
+            key: const ValueKey('ep-history'),
+            dividerIndent: 14,
+            children: [
+              for (final h in history.take(6))
+                OmniGroupRow(
+                  title: h.text,
+                  value: h.at == null ? null : _dmLocal(h.at!),
+                  chevron: false,
+                  maxTitleLines: 3,
+                ),
+            ],
           ),
-          onChanged: (_) {
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 800), _flushNote);
-          },
-          onTapOutside: (_) => FocusScope.of(context).unfocus(),
-        ),
+        ],
       ],
     );
 
+    // Khay đáy: "Cây sau" + nút chính theo tình trạng và quyền.
+    final Widget? main = !manager
+        ? null
+        : row.done
+        ? (row.delivered
+              ? null
+              : FilledButton(
+                  key: const ValueKey('ep-reopen'),
+                  onPressed: _busy ? null : () => _reopen(row),
+                  child: const Text('Mở lại để sửa', maxLines: 1),
+                ))
+        : checkFlag
+        ? FilledButton(
+            key: const ValueKey('ep-confirm'),
+            onPressed: _busy ? null : () => _confirm(row),
+            child: Text('Xác nhận ${row.mark.label}', maxLines: 1),
+          )
+        : row.mark == EpMark.ready
+        ? FilledButton(
+            key: const ValueKey('ep-confirm'),
+            onPressed: _busy || row.photoCount == 0
+                ? null
+                : () => _confirm(row),
+            child: const Text('Duyệt sẵn sàng', maxLines: 1),
+          )
+        : null;
+    final needPhoto =
+        manager && !row.done && row.mark == EpMark.ready && row.photoCount == 0;
+    final dock = main == null && next == null
+        ? null
+        : OmniBottomDock(
+            key: const ValueKey('ep-detail-dock'),
+            extra: [
+              if (needPhoto)
+                Text(
+                  'Cần ảnh hoàn thành',
+                  textAlign: TextAlign.center,
+                  style: OmniType.caption.copyWith(
+                    color: OmniColors.warningTextOf(context),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+            action: Row(
+              children: [
+                // Nút chính rộng hơn: "Xác nhận Không thấy" một dòng ở 390.
+                if (next != null)
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton(
+                      key: const ValueKey('ep-next'),
+                      onPressed: () => _go(rows, i + 1),
+                      child: const Text('Cây sau', maxLines: 1),
+                    ),
+                  ),
+                if (next != null && main != null)
+                  const SizedBox(width: OmniSpacing.sm),
+                if (main != null) Expanded(flex: 3, child: main),
+              ],
+            ),
+          );
+
     return Scaffold(
       appBar: OmniAppBar(
-        title: row.name,
+        title: '${i + 1} / ${rows.length}',
         showAccount: false,
         actions: [
           IconButton(
@@ -479,68 +690,24 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             icon: const Icon(LucideIcons.chevronUp),
           ),
           IconButton(
-            key: const ValueKey('ep-next'),
-            tooltip: 'Cây sau',
-            onPressed: i < rows.length - 1 ? () => _go(rows, i + 1) : null,
-            icon: const Icon(LucideIcons.chevronDown),
-          ),
-          Builder(
-            builder: (btn) => IconButton(
-              key: const ValueKey('ep-more'),
-              tooltip: 'Tuỳ chọn cây',
-              onPressed: () => _more(btn, row, manager, dot3b: dot3b),
-              icon: const Icon(LucideIcons.ellipsis),
-            ),
+            key: const ValueKey('ep-more'),
+            tooltip: 'Tuỳ chọn cây',
+            onPressed: () => _more(row, open, manager),
+            icon: const Icon(LucideIcons.ellipsis),
           ),
         ],
       ),
-      body: canConfirm
-          ? OmniDockLayer(
-              body: content,
-              dock: checkFlag
-                  ? OmniBottomDock(
-                      title: 'Thợ báo ${row.mark.label}',
-                      subtitle: 'Kiểm tra thực tế rồi xác nhận',
-                      action: FilledButton(
-                        key: const ValueKey('ep-confirm'),
-                        onPressed: _busy ? null : () => _confirm(row),
-                        child: const Text('Xác nhận'),
-                      ),
-                    )
-                  : OmniBottomDock(
-                      title: row.photoCount == 0
-                          ? 'Cần ảnh hoàn thành'
-                          : 'Thợ đã làm xong',
-                      subtitle: row.photoCount == 0
-                          ? null
-                          : '${row.photoCount} ảnh',
-                      action: FilledButton(
-                        key: const ValueKey('ep-confirm'),
-                        onPressed: _busy || row.photoCount == 0
-                            ? null
-                            : () => _confirm(row),
-                        child: const Text('Duyệt sẵn sàng'),
-                      ),
-                    ),
-            )
-          : content,
+      body: OmniDockLayer(body: content, dock: dock),
     );
   }
 }
-
-String _reason(String code) => switch (code) {
-  'no_photo' => 'chưa có ảnh',
-  'not_ready' => 'thợ chưa đánh dấu xong',
-  'confirmed' => 'đã duyệt',
-  'checked' => 'đã xác nhận rồi',
-  'locked' => 'việc đã khoá',
-  _ => 'không tìm thấy',
-};
 
 /// " 03/12" từ mốc ISO; trống / lạ thì rỗng.
 String _dm(String? iso) {
   final d = iso == null || iso.isEmpty ? null : DateTime.tryParse(iso);
   if (d == null) return '';
-  final l = d.toLocal();
-  return ' ${l.day.toString().padLeft(2, '0')}/${l.month.toString().padLeft(2, '0')}';
+  return ' ${_dmLocal(d.toLocal())}';
 }
+
+String _dmLocal(DateTime l) =>
+    '${l.day.toString().padLeft(2, '0')}/${l.month.toString().padLeft(2, '0')}';

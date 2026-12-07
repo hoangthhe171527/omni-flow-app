@@ -104,6 +104,33 @@ Map<String, dynamic>? demoKhoUnitSummary(String id) {
   };
 }
 
+/// Đàn điện (VIEC-3) vừa tạo việc cho cây [unitId] của Kho: dòng Tân trang
+/// của cây hiện "đang làm" như lượt `from-units` của Kho trước đây.
+void demoKhoEpStarted(String unitId, String taskId) {
+  final u = _units.where((x) => x['id'] == unitId).firstOrNull;
+  if (u == null || u['work'] != null) return;
+  u['work'] = {
+    'task_id': taskId,
+    'title': 'Tân trang ${u['model']}',
+    'state': 'todo',
+    'done': 0,
+    'total': 4,
+    'issue': null,
+    'ep': {'done': false, 'mark': null},
+  };
+}
+
+/// Đàn điện mở lại việc [taskId]: dòng Tân trang của cây về "chờ làm".
+void demoKhoEpReopened(String taskId) {
+  for (final u in _units) {
+    final w = u['work'];
+    if (w is Map && w['task_id'] == taskId) {
+      w['state'] = 'todo';
+      w['ep'] = {'done': false, 'mark': null};
+    }
+  }
+}
+
 final _units = <Map<String, dynamic>>[
   _u(
     'ku-1',
@@ -866,48 +893,9 @@ void registerKhoDemo(DemoRoutes r) {
     });
   });
 
-  // Tân trang đàn điện từ trang cây.
-  r.post('/tasks/ep/from-units', (req) {
-    final ids = (req.json['unit_ids'] as List?)?.cast<String>() ?? const [];
-    var made = 0;
-    final skipped = <String>[];
-    for (final u in _units) {
-      if (!ids.contains(u['id'])) continue;
-      if (u['work'] != null) {
-        skipped.add('${u['id']}');
-        continue;
-      }
-      u['work'] = {
-        'task_id': 't-${u['id']}',
-        'title': 'Tân trang ${u['model']}',
-        'state': 'todo',
-        'done': 0,
-        'total': 4,
-        'issue': null,
-        'ep': {'done': false, 'mark': null},
-      };
-      made++;
-    }
-    return DemoResponse(201, {
-      'success': true,
-      'data': const <Object>[],
-      'meta': {
-        'created': made,
-        'skipped': skipped,
-        'not_electric': const <String>[],
-      },
-    });
-  });
-  r.post('/tasks/{id}/ep/reopen', (req) {
-    for (final u in _units) {
-      final w = u['work'];
-      if (w is Map && w['task_id'] == req.params['id']) {
-        w['state'] = 'todo';
-        w['ep'] = {'done': false, 'mark': null};
-      }
-    }
-    return ok(const <String, Object>{});
-  });
+  // Tân trang đàn điện (`/tasks/ep/from-units`, `/tasks/{id}/ep/reopen`):
+  // chuyển sang `ep_demo.dart` (VIEC-3) — Kho nhận lại cờ "đang tân trang"
+  // qua [demoKhoEpStarted] / [demoKhoEpReopened].
   // Việc lẻ: demo không có kế hoạch hệ thống — việc tạo không thuộc bảng.
   r.get('/tasks/loose/project', (_) => ok({'id': ''}));
 

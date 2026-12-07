@@ -106,7 +106,9 @@ void main() {
     expect(ids(EpFilter.all), ['1', '2', '3']);
     expect(ids(EpFilter.todo), ['1']);
     expect(ids(EpFilter.ready), ['2']);
-    expect(ids(EpFilter.issue), ['3']);
+    // Lỗi và Không thấy là hai bộ lọc riêng (không gộp "Có vấn đề").
+    expect(ids(EpFilter.missing), ['3']);
+    expect(ids(EpFilter.error), isEmpty);
     expect(ids(EpFilter.all, 'hùng'), ['3']);
     expect(ids(EpFilter.all, 'kawai'), ['2']);
   });

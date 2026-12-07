@@ -8,6 +8,7 @@ import '../tasks/domain/task_permissions.dart';
 import 'domain/board_views.dart';
 import 'presentation/acoustic_page.dart';
 import 'presentation/archived_tasks_page.dart';
+import 'presentation/ep_refurb_create_page.dart';
 import 'presentation/ep_refurb_detail_page.dart';
 import 'presentation/ep_refurb_page.dart';
 import 'presentation/plan_board_page.dart';
@@ -69,21 +70,31 @@ class PlansModule extends OmniModule {
       access: const AccessRequirement.any(TaskPermissions.anyRead),
       builder: (_, _) => const AcousticBoardPage(),
     ),
+    // Đàn điện (VIEC-3): Tạo việc + chi tiết cây là màn CON — mở theo đường
+    // dẫn tương đối (`epPushSub`) thì ở lại nhánh tab, thanh tab giữ mục
+    // "Đàn điện" (cả bản sao `/a/work/electric`). `tao-viec` đứng trước `:id`.
     ModuleRoute(
       path: '/work/electric',
       name: PlanRoutes.electric,
       access: const AccessRequirement.any(TaskPermissions.anyRead),
       builder: (_, _) => const EpRefurbPage(),
-    ),
-    ModuleRoute(
-      path: '/work/electric/:id',
-      name: PlanRoutes.electricDetail,
-      rootNavigator: true,
-      access: const AccessRequirement.any(TaskPermissions.anyRead),
-      builder: (_, state) => EpRefurbDetailPage(
-        taskId: state.pathParameters['id']!,
-        done: state.uri.queryParameters['done'] == '1',
-      ),
+      children: [
+        ModuleRoute(
+          path: PlanRoutes.electricCreatePath,
+          name: PlanRoutes.electricCreate,
+          access: const AccessRequirement.any(TaskPermissions.anyRead),
+          builder: (_, _) => const EpRefurbCreatePage(),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.electricDetailPath,
+          name: PlanRoutes.electricDetail,
+          access: const AccessRequirement.any(TaskPermissions.anyRead),
+          builder: (_, state) => EpRefurbDetailPage(
+            taskId: state.pathParameters['id']!,
+            done: state.uri.queryParameters['done'] == '1',
+          ),
+        ),
+      ],
     ),
     ModuleRoute(
       path: '/plans/:id',

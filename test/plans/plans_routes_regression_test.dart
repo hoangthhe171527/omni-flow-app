@@ -18,7 +18,18 @@ void main() {
     expect(routes[PlanRoutes.archived], '/plans/archived');
     expect(routes[PlanRoutes.board], '/plans/:id');
     expect(routes[PlanRoutes.electric], '/work/electric');
-    expect(routes[PlanRoutes.electricDetail], '/work/electric/:id');
+  });
+
+  test('Đàn điện (VIEC-3): Tạo việc + chi tiết là màn con, giữ tab', () {
+    final electric = const PlansModule().routes().singleWhere(
+      (r) => r.name == PlanRoutes.electric,
+    );
+    final children = {for (final c in electric.children) c.name: c};
+    expect(children[PlanRoutes.electricDetail]!.path, ':id');
+    expect(children[PlanRoutes.electricCreate]!.path, 'tao-viec');
+    // `tao-viec` đứng trước `:id` (go_router khớp theo thứ tự).
+    expect(electric.children.first.name, PlanRoutes.electricCreate);
+    expect(children.values.any((c) => c.rootNavigator), isFalse);
   });
 
   test('navEntries có mục Việc đã lưu trữ trong nhóm Vận hành', () {

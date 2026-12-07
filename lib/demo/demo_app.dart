@@ -14,6 +14,7 @@ import 'demo_backend.dart';
 import 'demo_seed.dart';
 import 'modules/auth_demo.dart';
 import 'modules/crm_demo.dart';
+import 'modules/ep_demo.dart';
 import 'modules/chat_demo.dart';
 import 'modules/finance_demo.dart';
 import 'modules/hr_demo.dart';
@@ -34,6 +35,9 @@ DemoRoutes buildDemoRoutes() {
   registerHrDemo(routes);
   // KPI dùng chung (`/kpi/my`…) — khác `/kpi/me` của KPI đội cũ ở hr_demo.
   registerKpiDemo(routes);
+  // Đàn điện (VIEC-3): `/tasks/ep*` trước `/tasks/{id}` của Công việc và
+  // thay `from-units` / `reopen` cũ của Kho.
+  registerEpDemo(routes);
   // `/orders/money-accounts` phải đứng trước `/orders/{id}` của Nhập khẩu.
   registerKhoOrderDemo(routes);
   // Danh mục hàng (KHO-3): `GET /kho/catalog` sửa được — trước Nhập khẩu.
