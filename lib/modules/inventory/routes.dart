@@ -99,6 +99,14 @@ abstract final class InventoryRoutes {
   static const khoOut = 'kho.out';
   static const khoOutPath = '/kho/out';
 
+  /// Khách trả hàng (KHO-6, web `/kho/returns`): phiếu TH + nhận hàng trả.
+  static const khoReturns = 'kho.returns';
+  static const khoReturnsPath = '/kho/returns';
+
+  /// Xuất hóa đơn VAT (KHO-6, web `/kho/vat`): `kho.cost` + `kho.invoices`.
+  static const khoVat = 'kho.vat';
+  static const khoVatPath = '/kho/vat';
+
   /// Phiếu điều chỉnh (Đợt 3a KH-16): danh sách + chi tiết (Duyệt / Từ chối).
   static const khoAdjust = 'kho.adjust';
   static const khoAdjustPath = '/kho/adjustments';

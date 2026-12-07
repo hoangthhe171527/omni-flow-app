@@ -41,6 +41,9 @@ const tabIcons = <String, IconData>{
   'import.supplierReport': OmniFillIcons.presentationChart,
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
+  // Xuất hàng (KHO-6).
+  'kho.returns': OmniFillIcons.arrowUUpLeft,
+  'kho.vat': OmniFillIcons.invoice,
   'kho.aged': OmniFillIcons.hourglass,
   'kho.newGoods': OmniFillIcons.cube,
   'kho.catalog': OmniFillIcons.treeStructure,
@@ -105,6 +108,8 @@ const tabIconsLine = <String, IconData>{
   'import.supplierReport': OmniLineIcons.presentationChart,
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
+  'kho.returns': OmniLineIcons.arrowUUpLeft,
+  'kho.vat': OmniLineIcons.invoice,
   'kho.aged': OmniLineIcons.hourglass,
   'kho.newGoods': OmniLineIcons.cube,
   'kho.catalog': OmniLineIcons.treeStructure,
@@ -222,6 +227,8 @@ abstract final class OmniFillIcons {
   static const package = IconData(0xe390, fontFamily: _font);
   static const plugsConnected = IconData(0xeb5a, fontFamily: _font);
   static const receipt = IconData(0xe3ec, fontFamily: _font);
+  static const invoice = IconData(0xee42, fontFamily: _font);
+  static const arrowUUpLeft = IconData(0xe08a, fontFamily: _font);
   static const shapes = IconData(0xec5e, fontFamily: _font);
   static const shieldCheck = IconData(0xe40c, fontFamily: _font);
   static const slidersHorizontal = IconData(0xe434, fontFamily: _font);
@@ -294,6 +301,8 @@ abstract final class OmniLineIcons {
   static const package = IconData(0xe390, fontFamily: _font);
   static const plugsConnected = IconData(0xeb5a, fontFamily: _font);
   static const receipt = IconData(0xe3ec, fontFamily: _font);
+  static const invoice = IconData(0xee42, fontFamily: _font);
+  static const arrowUUpLeft = IconData(0xe08a, fontFamily: _font);
   static const shapes = IconData(0xec5e, fontFamily: _font);
   static const shieldCheck = IconData(0xe40c, fontFamily: _font);
   static const slidersHorizontal = IconData(0xe434, fontFamily: _font);

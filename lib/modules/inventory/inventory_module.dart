@@ -21,7 +21,9 @@ import 'presentation/kho_moves_page.dart';
 import 'presentation/kho_new_goods_item_page.dart';
 import 'presentation/kho_new_goods_page.dart';
 import 'presentation/kho_out_page.dart';
+import 'presentation/kho_returns_page.dart';
 import 'presentation/kho_stock_page.dart';
+import 'presentation/kho_vat_page.dart';
 import 'presentation/kho_stock_scan_page.dart';
 import 'presentation/kho_unit_page.dart';
 import 'presentation/suppliers_page.dart';
@@ -222,11 +224,30 @@ class InventoryModule extends OmniModule {
         part: KhoLotPart.parse(state.pathParameters['part']),
       ),
     ),
+    // Xuất hàng (KHO-6): Hàng đã giao · Khách trả hàng · Xuất hóa đơn VAT.
+    // Chi tiết cây / đơn mở bằng route gốc; form nhận hàng trả là màn đẩy
+    // toàn màn; hóa đơn một cây là sheet — thanh tab giữ mục.
     ModuleRoute(
       path: InventoryRoutes.khoOutPath,
       name: InventoryRoutes.khoOut,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoOutPage(),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoReturnsPath,
+      name: InventoryRoutes.khoReturns,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoReturnsPage(),
+    ),
+    // Màn VAT có giá Invoice: route đòi thêm `kho.cost` (mục menu ẩn theo
+    // capability `kho.invoices`).
+    ModuleRoute(
+      path: InventoryRoutes.khoVatPath,
+      name: InventoryRoutes.khoVat,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read, 'kho.cost']),
+      builder: (_, _) => const KhoVatPage(),
     ),
     // Phiếu điều chỉnh (Đợt 3a KH-16, artifact `artifact-app-3ab`): Kho ›
     // Thêm › Điều chỉnh; chi tiết có Duyệt / Từ chối cho người duyệt được.

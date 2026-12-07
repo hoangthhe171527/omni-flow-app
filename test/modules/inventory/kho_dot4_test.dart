@@ -346,11 +346,14 @@ void main() {
         find.textContaining('Piano Upright cũ · JP-2609'),
         findsNWidgets(2),
       );
+      // KHO-6 (artifact kho-out-filter): sheet Lọc có Ngày giao, Loại, Lô.
       await t.tap(find.byKey(const ValueKey('kho-out-filter')));
       await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-out-filter-lot')));
+      await t.pumpAndSettle();
       await t.tap(find.text('JP-2609'));
-      await t.pump();
-      await t.tap(find.text('Áp dụng'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-out-filter-apply')));
       await t.pumpAndSettle();
       expect(find.text('Lô JP-2609'), findsOneWidget);
       final docs = server.gets.where((g) => g.$1 == '/kho/docs').last;
@@ -364,11 +367,17 @@ void main() {
       expect(find.text('ROLAND HP704'), findsOneWidget);
     });
 
-    testWidgets('thiếu kho.dot4: không viên Lọc, không dòng Loại · Lô', (
+    testWidgets('thiếu kho.dot4: viên Lọc không có Loại · Lô, không dòng Lô', (
       t,
     ) async {
       await pump(t, const KhoOutPage(), api(), caps: const {'kho'});
-      expect(find.byKey(const ValueKey('kho-out-filter')), findsNothing);
+      // KHO-6: viên Lọc còn (Ngày giao, Thu tiền) nhưng không có Loại · Lô.
+      expect(find.text('Loại · Lô'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('kho-out-filter')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-out-filter-lot')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('kho-out-filter-apply')));
+      await t.pumpAndSettle();
       expect(find.textContaining('JP-2609'), findsNothing);
     });
   });

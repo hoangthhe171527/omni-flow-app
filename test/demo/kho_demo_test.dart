@@ -7,6 +7,7 @@ import 'package:omni_app/demo/demo_backend.dart';
 import 'package:omni_app/modules/inventory/data/kho_moi_api.dart';
 import 'package:omni_app/modules/inventory/domain/kho_adjust_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_out.dart';
 import 'package:omni_app/modules/inventory/domain/kho_stock.dart';
 
 /// Máy chủ demo phần Tồn kho (KHO-1 … KHO-5): màn `/kho/stock`, `/kho/moves`,
@@ -285,5 +286,82 @@ void main() {
       }),
       throwsA(isA<ValidationException>()),
     );
+  });
+
+  // KHO-6: chạy sau cùng — ghi phiếu trả đổi dữ liệu demo dùng chung.
+  test('KHO-6: Hàng đã giao, Khách trả (trần hoàn), Hóa đơn VAT', () async {
+    const q = KhoOutQuery(days: 365);
+    final out = await kho.outDocs(q, today: '2026-12-07');
+    expect(out.rows.map((r) => r.docCode).toSet(), {
+      'XK-0204',
+      'XK-0203',
+      'XK-0198',
+      'XK-0180',
+    });
+    final sum = await kho.outSummary(q, today: '2026-12-07');
+    expect(sum.orders, 4);
+    expect(sum.receivable, 20000000);
+    expect(sum.receivableOrders, 1);
+    expect(sum.units, 3, reason: 'cây khách đã trả không tính');
+    final returns = await kho.returns();
+    expect(
+      returns.items.map((d) => d.code),
+      containsAll(['TH-0009', 'TH-0007']),
+    );
+    expect((await kho.returnsSummary()).refund, 32350000);
+    final cap = await kho.returnPreview({
+      'order_id': 'dh-139',
+      'unit_ids': ['ku-s1'],
+      'items': [
+        {'item_id': 'it-ghe', 'qty': 1},
+      ],
+    });
+    expect(cap.refundMax, 23200000);
+    await expectLater(
+      kho.createReturn({
+        'order_id': 'dh-139',
+        'date': '2026-12-07',
+        'unit_ids': ['ku-s1'],
+        'items': [],
+        'refund': 30000000,
+        'account_id': 'ma-vcb',
+      }),
+      throwsA(isA<ValidationException>()),
+    );
+    final th = await kho.createReturn({
+      'order_id': 'dh-139',
+      'date': '2026-12-07',
+      'unit_ids': ['ku-s1'],
+      'items': [
+        {'item_id': 'it-ghe', 'qty': 1},
+      ],
+      'refund': 23200000,
+      'account_id': 'ma-vcb',
+      'reset_refurb': true,
+    });
+    expect(th.code, 'TH-0010');
+    expect(th.refurbNote, 'Đã mở 1 việc tân trang.');
+    await kho.cancelReturn(th.id);
+    final vat = await kho.invoices(const KhoInvoiceFilter(status: null));
+    expect(vat.counts['created'], 2);
+    expect(vat.rows.map((r) => r.id), contains('ku-s2'));
+    final mark = await kho.markInvoices(['ku-s2', 'ku-s3'], issued: true);
+    expect(mark, (updated: 1, locked: 1));
+    expect(
+      await kho.fillInvoiceRate(
+        const KhoInvoiceFilter(status: null, scope: KhoInvoiceScope.out),
+        rate: 172.5,
+        onlyEmpty: true,
+      ),
+      greaterThan(0),
+    );
+    // Hóa đơn tháng đã khoá sổ: không sửa được.
+    await expectLater(
+      kho.updateInvoice('ku-s3', {'note': 'x'}),
+      throwsA(isA<ValidationException>()),
+    );
+    final row = await kho.updateInvoice('ku-s2', {'no': '0001300'});
+    expect(row.invoice.status, 'issued');
+    expect(row.invoice.no, '0001300');
   });
 }

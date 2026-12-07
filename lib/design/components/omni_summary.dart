@@ -9,6 +9,7 @@ class OmniTotalStat {
     required this.value,
     required this.label,
     this.warning = false,
+    this.positive = false,
     this.active = false,
     this.onTap,
     this.flex = 1,
@@ -20,6 +21,9 @@ class OmniTotalStat {
 
   /// Tô giá trị màu cảnh báo (vd tồn lâu > 0).
   final bool warning;
+
+  /// Tô giá trị màu thành công (vd lãi gộp dương) — chữ, không nền.
+  final bool positive;
 
   /// Đang là bộ lọc của màn: giá trị màu chính.
   final bool active;
@@ -156,7 +160,7 @@ class OmniTotalCard extends StatelessWidget {
                     for (var i = 0; i < row.length; i++) ...[
                       if (i > 0) const SizedBox(width: 12),
                       Expanded(
-                        flex: stats.length > 3 ? 1 : row[i]!.flex,
+                        flex: _grid(stats) ? 1 : row[i]!.flex,
                         child: row[i] == null
                             ? const SizedBox.shrink()
                             : _Stat(stat: row[i]!),
@@ -198,12 +202,18 @@ class _HeroAmount extends StatelessWidget {
 /// Hàng số của [OmniTotalCard]: ≤ 3 số một hàng; nhiều hơn thì lưới 2 cột
 /// (ô trống cuối giữ cột thẳng).
 List<List<OmniTotalStat?>> _rows(List<OmniTotalStat> stats) {
-  if (stats.length <= 3) return [stats];
+  if (!_grid(stats)) return [stats];
   return [
     for (var i = 0; i < stats.length; i += 2)
       [stats[i], i + 1 < stats.length ? stats[i + 1] : null],
   ];
 }
+
+/// Xếp lưới 2 cột khi một hàng không đủ chỗ: từ 4 số, hoặc 3 số mà có số dài
+/// hơn 10 ký tự (vd "199.434.000đ") — ba cột trên 390 làm số gãy giữa chừng.
+bool _grid(List<OmniTotalStat> stats) =>
+    stats.length > 3 ||
+    (stats.length == 3 && stats.any((s) => s.value.length > 10));
 
 class _Stat extends StatelessWidget {
   const _Stat({required this.stat});
@@ -217,6 +227,8 @@ class _Stat extends StatelessWidget {
         ? scheme.onSurface
         : stat.warning
         ? OmniColors.warningTextOf(context)
+        : stat.positive
+        ? OmniColors.successTextOf(context)
         : scheme.onSurface;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
