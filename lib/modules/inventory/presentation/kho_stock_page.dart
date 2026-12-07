@@ -3,167 +3,328 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/files/file_io.dart';
+import '../../../core/sheet/sheet_file.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
+import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_moi_providers.dart';
-import '../domain/kho_lot_models.dart' show KhoSupplier;
+import '../domain/kho_lot_models.dart' show KhoLot, KhoSupplier;
 import '../domain/kho_moi_adapters.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_stock_sheets.dart';
 import 'widgets/sell_sheet.dart';
 
-/// Tồn kho trên Kho mới (artifact `kho.html` › App › Tồn kho, duyệt
-/// 01/12/2026): ô tìm + lọc, khối tổng (Giá lẻ · Vốn · Còn bán · Tồn lâu),
-/// phân đoạn Còn bán · Đã giữ · Hàng mới, cây gom theo loại (dòng: model ·
-/// giá lẻ / serial · lô · ngày tồn · tân trang). Hàng mới chỉ xem + Bán (câu
-/// 24). Đọc `/kho/units`, `/kho/units/summary`, `/kho/items`.
+/// Tồn kho (KHO-1, artifact `kho.src.html` › kho-stock, kho-stock-filter,
+/// kho-stock-values, kho-stock-select, kho-stock-more, kho-stock-view,
+/// kho-stock-group, kho-transfer, kho-states — duyệt 07/12/2026; web
+/// `omni-flow/src/modules/kho/ui/app/stock-page.tsx`):
+///
+/// - Ô tìm "Model, serial, hãng" + nút Quét serial; viên Lọc · N rồi năm phân
+///   đoạn Còn bán · Đã giữ cho đơn · Dành bán lẻ · Tồn lâu · Tất cả (số từ
+///   `/kho/units/summary`); điều kiện đang lọc thành viên có ✕.
+/// - Khối tổng: Giá lẻ (cộng khi đã tải hết) · Vốn (`kho.cost`) · Đã giữ cho
+///   đơn · Tồn lâu (chạm mở báo cáo).
+/// - Cây gom theo loại; dòng phụ theo "Cột hiển thị". Chạm giữ (hoặc "Chọn")
+///   → chọn nhiều, khay "N cây · Thao tác": Dành bán lẻ / Bỏ (`kho.write`),
+///   Chuyển kho (`kho.write` + nhiều kho), Bán / Đặt trước (`orders.write` +
+///   `inventory.reserve`), Sửa nhanh (`kho.adjust`, một cây), Xuất Excel.
+/// - ⋯: Gom theo mã · Cột hiển thị · Xuất Excel · Hàng mới.
+///
+/// [lotId]: mở sẵn lọc theo lô (lối "Xem cây của lô trong Tồn kho").
 class KhoStockPage extends ConsumerStatefulWidget {
-  const KhoStockPage({super.key});
+  const KhoStockPage({super.key, this.lotId});
+
+  final String? lotId;
 
   @override
   ConsumerState<KhoStockPage> createState() => _KhoStockPageState();
 }
 
-/// Mã chưa từng có hàng (tồn 0, không sắp về) không chiếm chỗ trên app.
-bool _shownItem(KhoItem i) => i.qty > 0 || i.incoming > 0;
+String _vnd(num? n) => n == null ? '—' : Formatters.vnd(n.round());
+
+/// Một mục menu: khoá, icon, nhãn, chữ phụ bên phải, bật, vạch kẻ trên.
+typedef _MenuItem = ({
+  String key,
+  IconData icon,
+  String label,
+  String? note,
+  bool enabled,
+  bool divider,
+});
+
+_MenuItem _item(
+  String key,
+  IconData icon,
+  String label, {
+  String? note,
+  bool enabled = true,
+  bool divider = false,
+}) => (
+  key: key,
+  icon: icon,
+  label: label,
+  note: note,
+  enabled: enabled,
+  divider: divider,
+);
 
 class _KhoStockPageState extends ConsumerState<KhoStockPage> {
-  KhoStockTab _tab = KhoStockTab.available;
-  bool _multi = false;
+  late KhoStockQuery _q = widget.lotId == null
+      ? const KhoStockQuery()
+      : KhoStockQuery(tab: KhoStockTab.all, lotId: widget.lotId);
+  bool _grouped = false;
+  bool _selecting = false;
   final _picked = <String>{};
+  bool _busy = false;
 
-  StateController<KhoStockFilter> get _filter =>
-      ref.read(khoStockFilterProvider.notifier);
+  /// Truy vấn của danh sách: gom theo mã cần cây cùng mã đứng liền nhau →
+  /// mặc định sắp theo tên hàng (như web).
+  KhoStockQuery get _listQuery =>
+      _grouped && _q.sort == null ? _q.copyWith(sort: KhoStockSort.name) : _q;
 
-  void _setTab(KhoStockTab t) => setState(() {
-    _tab = t;
-    _multi = false;
+  void _setQuery(KhoStockQuery q) => setState(() {
+    _q = q;
     _picked.clear();
   });
 
-  /// Sheet Lọc dùng chung (viên chọn trong sheet, duyệt 04/12/2026 artifact
-  /// app-0412 › Sheet Lọc): Loại + Nhà cung cấp (Đợt 4, chỉ cây) + Tân
-  /// trang. Áp khi bấm nút đáy.
-  Future<void> _openFilters(KhoMeta meta) async {
-    final f = ref.read(khoStockFilterProvider);
-    final units = _tab != KhoStockTab.items;
-    final suppliers = units && ref.read(khoDot4Provider)
-        ? await ref
-              .read(khoSuppliersProvider.future)
-              .catchError((Object _) => const <KhoSupplier>[])
-        : const <KhoSupplier>[];
-    if (!mounted) return;
-    final sel = await showOmniFilterSheet(
-      context: context,
-      groups: [
-        OmniFilterGroup(
-          id: 'kind',
-          title: 'Loại',
-          options: [
-            for (final k in meta.kinds)
-              if (k.byQty == (_tab == KhoStockTab.items))
-                OmniFilterOption(k.id, k.name),
-          ],
-        ),
-        if (suppliers.isNotEmpty)
-          OmniFilterGroup(
-            id: 'supplier',
-            title: 'Nhà cung cấp',
-            options: [
-              for (final s in suppliers)
-                if (!s.off || s.id == f.supplierId)
-                  OmniFilterOption(s.id, s.name.isEmpty ? s.code : s.name),
-            ],
-          ),
-        if (_tab != KhoStockTab.items)
-          OmniFilterGroup(
-            id: 'work',
-            title: 'Tân trang',
-            options: [
-              for (final w in KhoWork.values) OmniFilterOption(w.name, w.label),
-            ],
-          ),
-      ],
-      initial: {
-        if (f.kindId case final k?) 'kind': {k},
-        if (f.work case final w?) 'work': {w.name},
-        if (f.supplierId case final s?) 'supplier': {s},
-      },
-    );
-    if (sel == null || !mounted) return;
-    final kind = sel['kind']?.firstOrNull;
-    final work = sel['work']?.firstOrNull;
-    final supplier = sel['supplier']?.firstOrNull;
-    _filter.update(
-      (f) => (
-        q: f.q,
-        kindId: kind,
-        work: work == null ? null : KhoWork.values.byName(work),
-        // Nhóm NCC chỉ có ở phân đoạn cây: mở sheet ở Hàng mới giữ NCC cũ.
-        supplierId: units ? supplier : f.supplierId,
-      ),
-    );
-  }
+  void _startSelect([String? id]) => setState(() {
+    _selecting = true;
+    if (id != null) _picked.add(id);
+  });
 
-  /// Tên NCC cho viên "NCC: …" (danh sách NCC đã có trong bộ nhớ).
-  String _supplierName(String id) {
-    final s = ref
-        .watch(khoSuppliersProvider)
-        .valueOrNull
-        ?.where((s) => s.id == id)
-        .firstOrNull;
-    if (s == null) return 'đã chọn';
-    return s.name.isEmpty ? s.code : s.name;
-  }
+  void _exitSelect() => setState(() {
+    _selecting = false;
+    _picked.clear();
+  });
 
-  /// Giá trị đang lọc → viên mực có ✕ (hàng dưới hàng viên).
-  List<OmniActiveFilter> _active(KhoStockFilter f, KhoMeta meta) => [
-    if (f.supplierId case final s?)
-      (
-        label: 'NCC: ${_supplierName(s)}',
-        key: const ValueKey('kho-active-supplier'),
-        onRemove: () => _filter.update(
-          (f) => (q: f.q, kindId: f.kindId, work: f.work, supplierId: null),
-        ),
-      ),
-    if (f.kindId case final k?)
-      (
-        label: meta.kindName(k) ?? 'Loại',
-        key: const ValueKey('kho-active-kind'),
-        onRemove: () => _filter.update(
-          (f) => (q: f.q, kindId: null, work: f.work, supplierId: f.supplierId),
-        ),
-      ),
-    if (f.work case final w?)
-      (
-        label: w.label,
-        key: const ValueKey('kho-active-work'),
-        onRemove: () => _filter.update(
-          (f) =>
-              (q: f.q, kindId: f.kindId, work: null, supplierId: f.supplierId),
-        ),
-      ),
+  List<KhoUnit> get _loaded =>
+      ref.read(khoUnitsProvider(_listQuery)).valueOrNull?.items ??
+      const <KhoUnit>[];
+
+  List<KhoUnit> get _pickedUnits => [
+    for (final u in _loaded)
+      if (_picked.contains(u.id)) u,
   ];
 
-  Future<void> _sell(List<KhoUnit> units, KhoMeta meta) async {
-    final ok = await openSellSheet(
-      context,
-      units: [
-        for (final u in units)
-          khoUnitAsInventory(u, kindName: meta.kindName(u.kindId)),
-      ],
+  // ------------------------------------------------------------ hành động
+
+  Future<String?> _menu(
+    BuildContext anchor,
+    List<_MenuItem> items, {
+    required Key menuKey,
+    required String label,
+  }) {
+    final box = anchor.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return Future.value();
+    return showOmniAnchoredMenu<String>(
+      context: anchor,
+      anchor: box.localToGlobal(Offset.zero) & box.size,
+      width: 260,
+      menuKey: menuKey,
+      semanticsLabel: label,
+      builder: (menu) {
+        final muted = Theme.of(menu).colorScheme.onSurfaceVariant;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final i in items)
+              OmniAnchoredMenuItem(
+                key: ValueKey('kho-menu-${i.key}'),
+                icon: i.icon,
+                label: i.label,
+                divider: i.divider,
+                trailing: i.note == null
+                    ? null
+                    : Text(
+                        i.note!,
+                        style: OmniType.caption.copyWith(color: muted),
+                      ),
+                onTap: i.enabled ? () => Navigator.of(menu).pop(i.key) : null,
+              ),
+          ],
+        );
+      },
     );
-    if (ok && mounted) setState(_picked.clear);
   }
 
-  Future<void> _sellItem(KhoItem item) async {
-    await openSellSheet(
-      context,
-      units: const [],
-      products: [khoItemAsProduct(item)],
+  /// ⋯ của Tồn kho (artifact kho-stock-more; web `stock-page.tsx:371-406`).
+  /// Nhập từ Excel và Danh mục hàng hiện khi app có màn (KHO-3, KHO-4).
+  Future<void> _more(BuildContext anchor, KhoMeta meta) async {
+    final perms = ref.read(khoMoiPermsProvider);
+    final total = ref.read(khoUnitsProvider(_listQuery)).valueOrNull?.total;
+    final pick = await _menu(
+      anchor,
+      [
+        _item(
+          'group',
+          LucideIcons.layoutGrid,
+          _grouped ? 'Bỏ gom theo mã' : 'Gom theo mã',
+        ),
+        _item('cols', LucideIcons.columns3, 'Cột hiển thị'),
+        _item(
+          'export',
+          LucideIcons.fileDown,
+          'Xuất Excel',
+          note: total == null ? null : KhoUi.units(total),
+          enabled: (total ?? 0) > 0 && !_busy,
+        ),
+        _item('newGoods', LucideIcons.packagePlus, 'Hàng mới', divider: true),
+      ],
+      menuKey: const Key('kho-stock-more-menu'),
+      label: 'Thêm thao tác Tồn kho',
     );
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case 'group':
+        setState(() {
+          _grouped = !_grouped;
+          _picked.clear();
+        });
+      case 'cols':
+        await showKhoStockViewSheet(
+          context,
+          cost: perms.cost,
+          multi: meta.multiWarehouse,
+        );
+      case 'export':
+        await _export(null, meta);
+      case 'newGoods':
+        await GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoNewGoods);
+    }
   }
+
+  /// Thao tác của các cây đã chọn (artifact kho-stock-select). Mỗi mục chỉ
+  /// hiện khi đủ quyền API.
+  Future<void> _actions(BuildContext anchor, KhoMeta meta) async {
+    final perms = ref.read(khoMoiPermsProvider);
+    final canSell = ref.read(inventoryPermsProvider).sell;
+    final picked = _pickedUnits;
+    final held = khoHeldCount(picked);
+    final sellable = picked.where((u) => u.sale == KhoSale.available).length;
+    final pick = await _menu(
+      anchor,
+      [
+        if (perms.write) ...[
+          _item(
+            'retailOn',
+            LucideIcons.check,
+            'Dành bán lẻ',
+            note: KhoUi.units(picked.length - held),
+            enabled: picked.length > held,
+          ),
+          _item(
+            'retailOff',
+            LucideIcons.x,
+            'Bỏ dành bán lẻ',
+            enabled: picked.length > held,
+          ),
+          if (meta.multiWarehouse)
+            _item('transfer', LucideIcons.arrowUpDown, 'Chuyển kho'),
+        ],
+        if (canSell)
+          _item(
+            'sell',
+            LucideIcons.shoppingCart,
+            'Bán / Đặt trước',
+            note: KhoUi.units(sellable),
+            enabled: sellable > 0,
+          ),
+        if (perms.adjust && picked.length == 1)
+          _item('edit', LucideIcons.pencil, 'Sửa nhanh'),
+        _item('export', LucideIcons.fileDown, 'Xuất Excel', enabled: !_busy),
+      ],
+      menuKey: const Key('kho-stock-actions-menu'),
+      label: 'Thao tác với cây đã chọn',
+    );
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case 'retailOn' || 'retailOff':
+        await _retail(picked, pick == 'retailOn');
+      case 'transfer':
+        if (await showKhoTransferSheet(context, units: picked) && mounted) {
+          _exitSelect();
+        }
+      case 'sell':
+        final ok = await openSellSheet(
+          context,
+          units: [
+            for (final u in picked)
+              if (u.sale == KhoSale.available)
+                khoUnitAsInventory(u, kindName: meta.kindName(u.kindId)),
+          ],
+        );
+        if (ok && mounted) _exitSelect();
+      case 'edit':
+        if (await showKhoQuickEditSheet(context, unit: picked.single) &&
+            mounted) {
+          _exitSelect();
+        }
+      case 'export':
+        await _export(picked, meta);
+    }
+  }
+
+  Future<void> _retail(List<KhoUnit> picked, bool on) async {
+    if (picked.length > khoRetailMax) {
+      showOmniToast(context, 'Mỗi lần đổi tối đa $khoRetailMax cây.');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final n = await ref.read(khoStockActionsProvider).setRetail([
+        for (final u in picked) u.id,
+      ], on);
+      if (!mounted) return;
+      showOmniToast(context, khoRetailDoneText(n, khoHeldCount(picked)));
+      _exitSelect();
+    } on Object catch (e) {
+      if (mounted) showOmniToast(context, InvUi.error(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Xuất Excel: [units] đã chọn, hoặc mọi cây khớp phân đoạn + lọc (không
+  /// chỉ phần đã tải — web `fetchAllKhoUnits`).
+  Future<void> _export(List<KhoUnit>? units, KhoMeta meta) async {
+    setState(() => _busy = true);
+    try {
+      final perms = ref.read(khoMoiPermsProvider);
+      final all =
+          units ?? await ref.read(khoStockActionsProvider).fetchAll(_listQuery);
+      final rows = khoStockExcelRows(
+        all,
+        kindName: meta.kindName,
+        warehouseName: meta.multiWarehouse ? meta.warehouseName : null,
+        cost: perms.cost,
+      );
+      final file = khoStockExcelFile(ref.read(khoTodayProvider));
+      final done = await ref.read(bytesFileSaverProvider)(
+        fileName: file,
+        bytes: buildXlsx('Tồn kho', rows),
+      );
+      if (done && mounted) {
+        showOmniToast(context, 'Đã lưu $file · ${KhoUi.units(rows.length)}');
+      }
+    } on FileAccessError catch (e) {
+      if (mounted) showOmniToast(context, e.message);
+    } on Object catch (e) {
+      if (mounted) showOmniToast(context, InvUi.error(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openFilters() async {
+    final q = await showKhoStockFilterSheet(context, query: _q);
+    if (q != null && mounted) _setQuery(q);
+  }
+
+  // ------------------------------------------------------------ dựng màn
 
   @override
   Widget build(BuildContext context) {
@@ -172,168 +333,287 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
       return const Scaffold(
         appBar: OmniAppBar(title: 'Tồn kho'),
         body: OmniEmptyState(
+          key: ValueKey('kho-stock-denied'),
           icon: LucideIcons.lock,
+          tone: OmniEmptyTone.neutral,
           title: 'Chưa có quyền xem Kho',
           message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
         ),
       );
     }
-    final f = ref.watch(khoStockFilterProvider);
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
-    final summary = ref.watch(khoUnitSummaryProvider).valueOrNull;
-    // Bán / Đặt trước qua đơn: `orders.write` + `inventory.reserve` (API
-    // `POST /orders/from-units`), như tấm bán của Kho cũ.
-    final canSell = ref.watch(inventoryPermsProvider).sell;
-    final filters =
-        (f.kindId != null ? 1 : 0) +
-        (f.work != null ? 1 : 0) +
-        (f.supplierId != null ? 1 : 0);
-
+    final summary = ref.watch(khoStockSummaryProvider(_q.summaryKey));
+    final s = summary.valueOrNull;
     final pending = ref.watch(khoAdjustPendingCountProvider);
+    final held = _selecting ? khoHeldCount(_pickedUnits) : 0;
+
     final slivers = <Widget>[
-      // Đợt 3a (artifact `artifact-app-3ab`): người duyệt được thấy dải phiếu
-      // điều chỉnh chờ duyệt; chạm mở danh sách (mặc định Chờ duyệt).
-      if (pending > 0) ...[
+      if (pending > 0 && !_selecting) ...[
         SliverToBoxAdapter(child: _pendingBanner(pending)),
         const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
       ],
-      // Lọc viên thuốc (duyệt 04/12/2026, artifact app-0412 › Tồn kho): viên
-      // đầu "Lọc · N" mở sheet, rồi phân đoạn; giá trị đang lọc ở hàng dưới.
+      if (_selecting && held > 0 && perms.write) ...[
+        SliverToBoxAdapter(
+          child: OmniBanner(
+            key: const ValueKey('kho-stock-held'),
+            message: '$held cây đang giữ cho đơn sẽ được bỏ qua.',
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
+      ],
       SliverToBoxAdapter(
         child: OmniPillFilter(
           key: const ValueKey('kho-stock-tabs'),
           padding: EdgeInsets.zero,
+          semanticsLabel: 'Phân đoạn Tồn kho',
           leading: OmniFilterLeadPill(
             key: const ValueKey('kho-stock-filter'),
-            count: filters,
-            onTap: () => _openFilters(meta),
+            count: _q.filterCount,
+            onTap: _openFilters,
           ),
           items: [
-            OmniPillFilterItem(
-              KhoStockTab.available.label,
-              tally: summary?.available,
-            ),
-            OmniPillFilterItem(
-              KhoStockTab.reserved.label,
-              tally: summary?.reserved,
-            ),
-            OmniPillFilterItem(
-              KhoStockTab.items.label,
-              // Số mã đang hiện (có tồn hoặc sắp về), khớp danh sách dưới.
-              tally:
-                  ref
-                      .watch(khoItemsProvider)
-                      .valueOrNull
-                      ?.where(_shownItem)
-                      .length ??
-                  summary?.itemModels,
-            ),
+            for (final t in KhoStockTab.values)
+              OmniPillFilterItem(
+                t.label,
+                tally: s?.tabs[t.wire],
+                key: ValueKey('kho-tab-${t.wire}'),
+              ),
           ],
-          index: _tab.index,
-          onChanged: (i) => _setTab(KhoStockTab.values[i]),
+          index: _q.tab.index,
+          onChanged: (i) => _setQuery(_q.copyWith(tab: KhoStockTab.values[i])),
         ),
       ),
       SliverToBoxAdapter(
         child: OmniActiveFilterRow(
-          filters: _active(f, meta),
+          filters: _active(meta),
           padding: EdgeInsets.zero,
         ),
       ),
       const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
-      SliverToBoxAdapter(child: _hero(summary, perms)),
-      const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
-      ...(_tab == KhoStockTab.items
-          ? _itemSlivers(meta, canSell, filters)
-          : _unitSlivers(meta, canSell, filters)),
+      if (!_grouped) ...[
+        SliverToBoxAdapter(child: _hero(s, perms)),
+        const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
+      ],
+      ..._listSlivers(meta, perms, s),
     ];
 
-    final units = _tab == KhoStockTab.items
-        ? const <KhoUnit>[]
-        : ref.watch(khoUnitsProvider(_tab)).valueOrNull?.items ??
-              const <KhoUnit>[];
-    final picked = [
-      for (final u in units)
-        if (_picked.contains(u.id)) u,
-    ];
-    final dock = _multi && picked.isNotEmpty
+    final dock = _selecting
         ? OmniBottomDock(
             key: const ValueKey('kho-stock-dock'),
-            action: OmniTintedButtons(
-              child: FilledButton(
-                key: const ValueKey('kho-stock-sell-picked'),
-                onPressed: () => _sell(picked, meta),
-                child: Text('Bán / Đặt trước · ${picked.length} cây'),
+            title: KhoUi.units(_picked.length),
+            action: Builder(
+              builder: (anchor) => FilledButton(
+                key: const ValueKey('kho-stock-actions'),
+                onPressed: _picked.isEmpty || _busy
+                    ? null
+                    : () => _actions(anchor, meta),
+                child: const Text('Thao tác', maxLines: 1),
               ),
             ),
           )
         : null;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: OmniAppBar(
-        title: 'Tồn kho',
-        bottom: OmniSearchBottom(
-          key: ValueKey('kho-stock-search-${_tab == KhoStockTab.items}'),
-          hint: _tab == KhoStockTab.items
-              ? 'Tìm mã, model'
-              : 'Tìm serial, model',
-          initialValue: f.q,
-          onChanged: (v) => _filter.update(
-            (f) => (
-              q: v,
-              kindId: f.kindId,
-              work: f.work,
-              supplierId: f.supplierId,
+    final PreferredSizeWidget appBar = _selecting
+        ? _selectBar()
+        : OmniAppBar(
+            title: 'Tồn kho',
+            actions: [
+              Builder(
+                builder: (anchor) => IconButton(
+                  key: const ValueKey('kho-stock-more'),
+                  tooltip: 'Thêm',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  onPressed: () => _more(anchor, meta),
+                  icon: Icon(
+                    LucideIcons.ellipsis,
+                    size: OmniIconSize.md,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            ],
+            bottom: OmniSearchBottom(
+              fieldKey: const ValueKey('kho-stock-search'),
+              hint: 'Model, serial, hãng',
+              initialValue: _q.q,
+              onChanged: (v) => _setQuery(_q.copyWith(q: v)),
+              trailing: IconButton(
+                key: const ValueKey('kho-stock-scan'),
+                tooltip: 'Quét serial',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                onPressed: () => GoRouter.maybeOf(
+                  context,
+                )?.pushNamed(InventoryRoutes.khoStockScan),
+                icon: const Icon(
+                  LucideIcons.scanBarcode,
+                  size: OmniIconSize.md,
+                ),
+              ),
+            ),
+          );
+
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selecting) _exitSelect();
+      },
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        appBar: appBar,
+        body: OmniDockLayer(
+          dock: dock,
+          body: OmniTopBarOverlap.wrap(
+            child: Builder(
+              builder: (context) {
+                final top = OmniTopBarOverlap.of(context);
+                return NotificationListener<ScrollNotification>(
+                  onNotification: (n) {
+                    if (n.metrics.extentAfter < 400) {
+                      ref
+                          .read(khoUnitsProvider(_listQuery).notifier)
+                          .loadMore()
+                          .ignore();
+                    }
+                    return false;
+                  },
+                  child: RefreshIndicator(
+                    edgeOffset: top,
+                    onRefresh: () async => bumpInventory(ref),
+                    child: CustomScrollView(
+                      key: const ValueKey('kho-stock-scroll'),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            OmniSpacing.lg,
+                            top + OmniSpacing.xs,
+                            OmniSpacing.lg,
+                            dock == null
+                                ? OmniFabLayer.listBottom(
+                                    context,
+                                    hasFab: false,
+                                  )
+                                : OmniDockLayer.listBottom(context),
+                          ),
+                          sliver: SliverMainAxisGroup(slivers: slivers),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ),
       ),
-      body: OmniDockLayer(
-        dock: dock,
-        body: OmniTopBarOverlap.wrap(
-          child: Builder(
-            builder: (context) {
-              final top = OmniTopBarOverlap.of(context);
-              return NotificationListener<ScrollNotification>(
-                onNotification: (n) {
-                  if (_tab != KhoStockTab.items &&
-                      n.metrics.extentAfter < 400) {
-                    ref
-                        .read(khoUnitsProvider(_tab).notifier)
-                        .loadMore()
-                        .ignore();
-                  }
-                  return false;
-                },
-                child: RefreshIndicator(
-                  edgeOffset: top,
-                  onRefresh: () async => bumpInventory(ref),
-                  child: CustomScrollView(
-                    key: const ValueKey('kho-stock-scroll'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    slivers: [
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          top + 4,
-                          16,
-                          dock == null
-                              ? OmniFabLayer.listBottom(context, hasFab: false)
-                              : OmniDockLayer.listBottom(context),
-                        ),
-                        sliver: SliverMainAxisGroup(slivers: slivers),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+    );
+  }
+
+  /// Thanh trên khi chọn nhiều: ✕ (Huỷ) · "N đã chọn" · Cả trang / Bỏ chọn.
+  PreferredSizeWidget _selectBar() {
+    final loaded = _loaded;
+    final all =
+        loaded.isNotEmpty && loaded.every((u) => _picked.contains(u.id));
+    return OmniTopBar(
+      key: const ValueKey('kho-stock-selectbar'),
+      semanticsTitle: '${_picked.length} đã chọn',
+      onBack: _exitSelect,
+      backIcon: LucideIcons.x,
+      showBell: false,
+      showAccount: false,
+      actions: [
+        OmniGlassAction(
+          child: TextButton(
+            key: const ValueKey('kho-stock-pick-all'),
+            onPressed: () => setState(() {
+              if (all) {
+                _picked.clear();
+              } else {
+                _picked.addAll([for (final u in loaded) u.id]);
+              }
+            }),
+            child: Text(all ? 'Bỏ chọn' : 'Cả trang'),
           ),
         ),
-      ),
+      ],
     );
+  }
+
+  /// Điều kiện đang lọc → viên mực có ✕.
+  List<OmniActiveFilter> _active(KhoMeta meta) {
+    final q = _q;
+    OmniActiveFilter chip(String id, String label, KhoStockQuery next) => (
+      label: label,
+      key: ValueKey('kho-active-$id'),
+      onRemove: () => _setQuery(next),
+    );
+    final lots = q.lotId == null
+        ? const <KhoLot>[]
+        : ref.watch(khoLotsProvider).valueOrNull ?? const <KhoLot>[];
+    final sups = q.supplierId == null || q.supplierId == khoNoSupplier
+        ? const <KhoSupplier>[]
+        : ref.watch(khoSuppliersProvider).valueOrNull ?? const <KhoSupplier>[];
+    return [
+      if (_grouped)
+        (
+          label: 'Gom theo mã',
+          key: const ValueKey('kho-active-group'),
+          onRemove: () => setState(() => _grouped = false),
+        ),
+      if (q.kindId case final k?)
+        chip('kind', meta.kindName(k) ?? 'Loại', q.copyWith(kindId: null)),
+      if (q.work case final w?) chip('work', w.label, q.copyWith(work: null)),
+      if (q.warehouseId case final w?)
+        chip(
+          'wh',
+          meta.warehouseName(w) ?? 'Kho',
+          q.copyWith(warehouseId: null),
+        ),
+      if (q.lotId case final id?)
+        chip(
+          'lot',
+          'Lô: ${lots.where((l) => l.id == id).firstOrNull?.code ?? 'đã chọn'}',
+          q.copyWith(lotId: null),
+        ),
+      if (q.source case final src?)
+        chip('source', src.label, q.copyWith(source: null)),
+      if (q.supplierId case final sid?)
+        chip(
+          'supplier',
+          sid == khoNoSupplier
+              ? 'Chưa có nhà cung cấp'
+              : 'NCC: ${switch (sups.where((x) => x.id == sid).firstOrNull) {
+                  null => 'đã chọn',
+                  final x => x.name.isEmpty ? x.code : x.name,
+                }}',
+          q.copyWith(supplierId: null),
+        ),
+      if (q.channel case final c?)
+        chip('channel', c.label, q.copyWith(channel: null)),
+      for (final f in KhoValueField.values)
+        if (q.values[f] case final v? when v.isNotEmpty)
+          chip(
+            'value-${f.wire}',
+            '${f.label}: ${v.map((x) => x == khoValueNone ? khoValueNoneLabel : x).join(', ')}',
+            q.withValues(f, const []),
+          ),
+      if (q.sort case final srt?)
+        chip(
+          'sort',
+          '${srt.label} · ${srt.dirLabel(desc: q.desc)}',
+          q.copyWith(sort: null, desc: false),
+        ),
+    ];
   }
 
   Widget _pendingBanner(int n) {
@@ -361,62 +641,43 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     );
   }
 
-  /// Khối tổng theo phân đoạn. Giá lẻ cộng trên danh sách nên chỉ hiện khi đã
-  /// tải hết (cộng một trang là số sai); vốn và số cây lấy từ server.
+  /// Khối tổng (artifact kho-stock): Giá lẻ của phân đoạn (cộng trên danh
+  /// sách khi đã tải hết — cộng một trang là số sai) · số cây · Vốn của phân
+  /// đoạn (`kho.cost`) · Đã giữ cho đơn (đứng ở Đã giữ thì Còn bán) · Tồn lâu.
   Widget _hero(KhoUnitSummary? s, KhoMoiPerms perms) {
-    if (_tab == KhoStockTab.items) {
-      final items = ref.watch(khoItemsProvider).valueOrNull;
-      final incoming = items?.fold<int>(0, (a, i) => a + i.incoming);
-      final value = s?.itemValue;
-      return OmniTotalCard(
-        key: const ValueKey('kho-stock-hero'),
-        label: value != null ? 'Giá trị tồn' : 'Còn bán',
-        amount: value != null
-            ? KhoUi.vnd(value)
-            : (s == null ? '—' : KhoUi.pieces(s.itemAvailable)),
-        stats: [
-          OmniTotalStat(
-            value: s == null ? '—' : KhoUi.pieces(s.itemQty),
-            label: 'Tồn',
-          ),
-          OmniTotalStat(
-            value: s == null ? '—' : KhoUi.pieces(s.itemHeld),
-            label: 'Đã giữ',
-          ),
-          OmniTotalStat(
-            value: incoming == null ? '—' : KhoUi.pieces(incoming),
-            label: 'Sắp về',
-          ),
-        ],
-      );
-    }
-    final list = ref.watch(khoUnitsProvider(_tab)).valueOrNull;
+    final list = ref.watch(khoUnitsProvider(_listQuery)).valueOrNull;
     final retail = list != null && list.complete
         ? list.items.fold<double>(0, (a, u) => a + (u.rt ?? 0))
         : null;
-    final cost = _tab == KhoStockTab.available
-        ? s?.costAvailable
-        : s?.costReserved;
-    final count = _tab == KhoStockTab.available ? s?.available : s?.reserved;
+    final tab = _q.tab;
+    final count = s?.tabs[tab.wire];
+    final costs = perms.cost ? s?.costs : null;
+    final cost = costs == null ? null : costs[tab.wire];
+    final other = tab == KhoStockTab.reserved
+        ? KhoStockTab.available
+        : KhoStockTab.reserved;
+    final aged = s?.tabs['aged'];
     return OmniTotalCard(
       key: const ValueKey('kho-stock-hero'),
       label: 'Giá lẻ',
-      amount: retail == null ? '—' : KhoUi.vnd(retail),
+      trailingLabel: count == null ? null : KhoUi.units(count),
+      amount: _vnd(retail),
       stats: [
-        if (perms.cost && cost != null)
-          OmniTotalStat(value: KhoUi.vnd(cost), label: 'Vốn', flex: 14),
+        if (cost != null)
+          OmniTotalStat(value: _vnd(cost), label: 'Vốn', flex: 14),
         OmniTotalStat(
-          value: count == null ? '—' : KhoUi.units(count),
-          label: _tab.label,
+          key: ValueKey('kho-stock-stat-${other.wire}'),
+          value: s == null ? '—' : KhoUi.units(s.tabs[other.wire] ?? 0),
+          label: other.label,
           flex: 10,
+          onTap: () => _setQuery(_q.copyWith(tab: other)),
         ),
         OmniTotalStat(
           key: const ValueKey('kho-stock-aged'),
-          value: s == null ? '—' : KhoUi.units(s.aged),
+          value: aged == null ? '—' : KhoUi.units(aged),
           label: 'Tồn lâu',
-          warning: (s?.aged ?? 0) > 0,
+          warning: (aged ?? 0) > 0,
           flex: 10,
-          // Đợt 5 (câu 40, artifact `a-aged`): ô Tồn lâu mở màn Tồn lâu.
           onTap: () =>
               GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoAged),
         ),
@@ -424,57 +685,80 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     );
   }
 
-  List<Widget> _unitSlivers(KhoMeta meta, bool canSell, int filters) {
-    final res = ref.watch(khoUnitsProvider(_tab));
+  List<Widget> _listSlivers(
+    KhoMeta meta,
+    KhoMoiPerms perms,
+    KhoUnitSummary? s,
+  ) {
+    final res = ref.watch(khoUnitsProvider(_listQuery));
     final state = res.valueOrNull;
     if (state == null) {
       return [
         SliverToBoxAdapter(
           child: res.hasError
               ? OmniErrorView(
+                  key: const ValueKey('kho-stock-error'),
                   error: res.error!,
-                  onRetry: () => ref.invalidate(khoUnitsProvider(_tab)),
+                  onRetry: () => ref.invalidate(khoUnitsProvider(_listQuery)),
                 )
               : const InvSkeleton(count: 5, height: 64),
         ),
       ];
     }
-    final f = ref.read(khoStockFilterProvider);
     if (state.items.isEmpty) {
-      if (filters > 0 || f.q.trim().isNotEmpty) {
-        return [
-          SliverToBoxAdapter(
-            child: OmniEmptyState.filtered(
-              title: 'Không có cây khớp',
-              onAction: () => _filter.update(
-                (_) => (q: f.q, kindId: null, work: null, supplierId: null),
-              ),
-            ),
-          ),
-        ];
-      }
-      return [
-        SliverToBoxAdapter(
-          child: _tab == KhoStockTab.available
-              ? OmniEmptyState(
-                  key: const ValueKey('kho-stock-empty'),
-                  icon: LucideIcons.box,
-                  title: 'Kho chưa có cây',
-                  message: 'Cây vào khi nhận lô hoặc nhập kho trên web.',
-                  actionLabel: 'Xem lô hàng',
-                  onAction: () => GoRouter.maybeOf(
-                    context,
-                  )?.goNamed(InventoryRoutes.khoLots),
-                )
-              : const OmniEmptyState(
-                  compact: true,
-                  icon: LucideIcons.bookmark,
-                  title: 'Không có cây đang giữ',
-                ),
-        ),
-      ];
+      return [SliverToBoxAdapter(child: _empty(s))];
     }
+    return [
+      ...(_grouped
+          ? _groupSlivers(state, meta, perms)
+          : _unitSlivers(state, meta, perms)),
+      if (state.loadingMore)
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.all(OmniSpacing.lg),
+            child: Center(child: CircularProgressIndicator.adaptive()),
+          ),
+        ),
+    ];
+  }
 
+  /// Trống: vì lọc / tìm → "Bỏ lọc"; kho không có cây nào → câu web + Lô hàng;
+  /// phân đoạn rỗng → một câu.
+  Widget _empty(KhoUnitSummary? s) {
+    if (_q.filterCount > 0 || _q.q.trim().isNotEmpty) {
+      return OmniEmptyState.filtered(
+        key: const ValueKey('kho-stock-nomatch'),
+        title: 'Không có cây nào khớp bộ lọc.',
+        onAction: () => _setQuery(_q.clearFilters().copyWith(q: '')),
+      );
+    }
+    if ((s?.tabs['all'] ?? 0) == 0) {
+      return OmniEmptyState(
+        key: const ValueKey('kho-stock-empty'),
+        icon: LucideIcons.box,
+        title: 'Tồn kho đang trống',
+        message: 'Cây vào đây khi nhận một lô, lập phiếu mua hoặc nhập lẻ.',
+        actionLabel: 'Xem lô hàng',
+        onAction: () =>
+            GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoLots),
+      );
+    }
+    return OmniEmptyState(
+      key: const ValueKey('kho-stock-tab-empty'),
+      compact: true,
+      icon: LucideIcons.box,
+      title: 'Không có cây ở mục ${_q.tab.label}',
+    );
+  }
+
+  List<Widget> _unitSlivers(
+    KhoUnitsState state,
+    KhoMeta meta,
+    KhoMoiPerms perms,
+  ) {
+    final cols = ref
+        .watch(khoStockViewProvider)
+        .visible(cost: perms.cost, multi: meta.multiWarehouse);
     // Gom theo loại, theo thứ tự loại của `/kho/meta`; loại lạ cuối cùng.
     final order = {for (final (i, k) in meta.kinds.indexed) k.id: i};
     final groups = <String, List<KhoUnit>>{};
@@ -483,150 +767,257 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     }
     final keys = groups.keys.toList()
       ..sort((a, b) => (order[a] ?? 999).compareTo(order[b] ?? 999));
-    final canPick = canSell && _tab == KhoStockTab.available;
+    // Sắp theo cột của server: giữ thứ tự server, không gom theo loại.
+    final sorted = _q.sort != null;
+    final List<(String?, List<KhoUnit>)> sections = sorted
+        ? [(null, state.items)]
+        : [for (final k in keys) (k, groups[k]!)];
 
     return [
-      for (final (gi, key) in keys.indexed) ...[
+      for (final (gi, (key, units)) in sections.indexed) ...[
         if (gi > 0)
           const SliverToBoxAdapter(
             child: SizedBox(height: OmniGroupSection.gap),
           ),
         OmniSliverGroup(
-          key: ValueKey('kho-group-$key'),
-          title: '${meta.kindName(key) ?? 'Khác'} · ${groups[key]!.length}',
-          dividerIndent: 16,
-          trailingTitle: gi == 0 && canPick
+          key: ValueKey('kho-group-${key ?? 'sorted'}'),
+          title: key == null
+              ? KhoUi.units(state.total)
+              : '${meta.kindName(key) ?? 'Khác'} · ${units.length}',
+          dividerIndent: _selecting ? 54 : 16,
+          trailingTitle: gi == 0 && !_selecting
               ? TextButton(
                   key: const ValueKey('kho-stock-multi'),
                   style: TextButton.styleFrom(
                     minimumSize: const Size(44, 44),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OmniSpacing.sm,
+                    ),
                   ),
-                  onPressed: () => setState(() {
-                    _multi = !_multi;
-                    _picked.clear();
-                  }),
-                  child: Text(_multi ? 'Xong' : 'Chọn'),
+                  onPressed: _startSelect,
+                  child: const Text('Chọn'),
                 )
               : null,
-          itemCount: groups[key]!.length,
+          itemCount: units.length,
+          itemBuilder: (context, i) => _row(units[i], meta, cols),
+        ),
+      ],
+    ];
+  }
+
+  Widget _row(KhoUnit u, KhoMeta meta, List<KhoStockCol> cols) {
+    final on = _picked.contains(u.id);
+    return OmniMoneyRow(
+      key: ValueKey('kho-unit-${u.id}'),
+      leading: _selecting ? OmniCheckMark(checked: on) : null,
+      title: u.name,
+      amount: _vnd(u.rt),
+      subtitle: _subtitle(u, meta, cols),
+      // Nhiều cột bật: ba dòng — không cắt mất số ngày / tiền.
+      subtitleMaxLines: cols.length > 4 ? 3 : 2,
+      status: u.sale == KhoSale.reserved
+          ? _HoldLabel(u.orderId)
+          : OmniStatusLabel(label: u.work.label, tone: KhoUi.workTone(u.work)),
+      semanticsLabel: _selecting
+          ? '${on ? 'Bỏ chọn' : 'Chọn'} ${u.name} ${u.serial}'
+          : null,
+      onTap: () {
+        if (_selecting) {
+          setState(() {
+            if (!_picked.remove(u.id)) _picked.add(u.id);
+          });
+          return;
+        }
+        GoRouter.maybeOf(
+          context,
+        )?.pushNamed(InventoryRoutes.khoUnit, pathParameters: {'unitId': u.id});
+      },
+      onLongPress: _selecting ? null : () => _startSelect(u.id),
+    );
+  }
+
+  /// Dòng phụ theo "Cột hiển thị": serial · lô / nguồn (cây khách trả ghi
+  /// "khách trả dd/mm") · N ngày (quá ngưỡng của loại tô cảnh báo) · kho ·
+  /// giá vốn · màu · size · pedal · giá Yên + Invoice; cây Dành bán lẻ ghi
+  /// "bán lẻ".
+  Widget _subtitle(KhoUnit u, KhoMeta meta, List<KhoStockCol> cols) {
+    final spans = <InlineSpan>[];
+    void add(String text, [TextStyle? style]) {
+      if (text.isEmpty) return;
+      if (spans.isNotEmpty) spans.add(const TextSpan(text: ' · '));
+      spans.add(TextSpan(text: text, style: style));
+    }
+
+    for (final c in cols) {
+      switch (c) {
+        case KhoStockCol.serial:
+          add(u.serial.isEmpty ? 'Chưa có serial' : u.serial);
+        case KhoStockCol.lot:
+          add(
+            u.returned
+                ? 'khách trả ${KhoUi.dayMonth(u.returnedAt)}'
+                : u.lotText ?? khoSourceLabel(u.source),
+          );
+        case KhoStockCol.days:
+          add(
+            u.days == null ? 'chưa có ngày' : '${u.days} ngày',
+            u.aged
+                ? TextStyle(
+                    color: OmniColors.warningTextOf(context),
+                    fontWeight: FontWeight.w600,
+                  )
+                : null,
+          );
+        case KhoStockCol.warehouse:
+          add(meta.warehouseName(u.warehouseId) ?? '');
+        case KhoStockCol.cost:
+          if (u.cost != null) {
+            add('vốn ${_vnd(u.cost)}${u.costFinal ? '' : ' tạm'}');
+          }
+        case KhoStockCol.spec:
+          add(
+            [
+              u.color,
+              u.size,
+              u.pedal,
+            ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
+          );
+        case KhoStockCol.yen:
+          add(
+            [
+              if (u.yen != null) KhoUi.yen(u.yen),
+              if (u.invoiceYen != null) 'Invoice ${KhoUi.yen(u.invoiceYen)}',
+            ].join(' · '),
+          );
+      }
+    }
+    if (u.retailOnly) add('bán lẻ');
+    return Text.rich(
+      TextSpan(children: spans),
+      style: TextStyle(fontFeatures: OmniType.tabular),
+      maxLines: cols.length > 4 ? 3 : 2,
+      overflow: TextOverflow.ellipsis,
+    );
+  }
+
+  /// "Gom theo mã" (artifact kho-stock-group, web `StockGroupTable`): mỗi
+  /// loại một nhóm "Loại · N mã · M cây"; dòng mã: số cây, còn · giữ · xong ·
+  /// lâu nhất, vốn trung bình (`kho.cost`). Chạm mã → danh sách cây của mã.
+  List<Widget> _groupSlivers(
+    KhoUnitsState state,
+    KhoMeta meta,
+    KhoMoiPerms perms,
+  ) {
+    final groups = khoGroupUnits(state.items);
+    final order = {for (final (i, k) in meta.kinds.indexed) k.id: i};
+    final byKind = <String, List<KhoStockGroup>>{};
+    for (final g in groups) {
+      (byKind[g.kindId] ??= []).add(g);
+    }
+    final keys = byKind.keys.toList()
+      ..sort((a, b) => (order[a] ?? 999).compareTo(order[b] ?? 999));
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: OmniSpacing.sm),
+          child: Text(
+            [
+              'Đang gom ${state.items.length} cây thành ${groups.length} mã.',
+              if (state.total > state.items.length)
+                'Tính trên các cây đã tải (${state.total} cây khớp lọc).',
+            ].join(' '),
+            key: const ValueKey('kho-group-caption'),
+            style: OmniType.caption.copyWith(color: muted),
+          ),
+        ),
+      ),
+      for (final (gi, k) in keys.indexed) ...[
+        if (gi > 0)
+          const SliverToBoxAdapter(
+            child: SizedBox(height: OmniGroupSection.gap),
+          ),
+        OmniSliverGroup(
+          key: ValueKey('kho-code-group-$k'),
+          title: '${meta.kindName(k) ?? 'Khác'} · ${byKind[k]!.length} mã',
+          trailingTitle: Text(
+            KhoUi.units(byKind[k]!.fold<int>(0, (a, g) => a + g.units)),
+            style: OmniType.caption.copyWith(color: muted),
+          ),
+          dividerIndent: 16,
+          itemCount: byKind[k]!.length,
           itemBuilder: (context, i) {
-            final u = groups[key]![i];
+            final g = byKind[k]![i];
+            final old = (g.oldest ?? 0) > 90;
             return OmniMoneyRow(
-              key: ValueKey('kho-unit-${u.id}'),
-              title: u.name,
-              amount: KhoUi.vnd(u.rt),
-              subtitle: KhoUi.unitSubtitle(context, u),
-              status: OmniStatusLabel(
-                label: u.work.label,
-                tone: KhoUi.workTone(u.work),
+              key: ValueKey('kho-code-${g.key}'),
+              title: g.name.isEmpty ? '—' : g.name,
+              amount: KhoUi.units(g.units),
+              subtitle: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: [
+                        'còn ${g.available}',
+                        if (g.reserved > 0) 'giữ ${g.reserved}',
+                        'xong ${g.ready}',
+                        '',
+                      ].join(' · '),
+                    ),
+                    TextSpan(
+                      text: g.oldest == null
+                          ? 'chưa có ngày'
+                          : 'lâu nhất ${g.oldest} ngày',
+                      style: old
+                          ? TextStyle(
+                              color: OmniColors.warningTextOf(context),
+                              fontWeight: FontWeight.w600,
+                            )
+                          : null,
+                    ),
+                  ],
+                ),
               ),
-              selected: _multi && _picked.contains(u.id),
+              subtitleMaxLines: 2,
+              status: perms.cost && g.avgCost != null
+                  ? OmniStatusLabel(label: 'vốn TB ${_vnd(g.avgCost)}')
+                  : null,
               onTap: () {
-                if (_multi) {
-                  setState(() {
-                    if (!_picked.remove(u.id)) _picked.add(u.id);
-                  });
-                  return;
-                }
-                GoRouter.maybeOf(context)?.pushNamed(
-                  InventoryRoutes.khoUnit,
-                  pathParameters: {'unitId': u.id},
-                );
+                setState(() => _grouped = false);
+                _setQuery(_q.copyWith(q: g.model));
               },
             );
           },
         ),
       ],
-      if (state.loadingMore)
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator.adaptive()),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(top: OmniSpacing.sm),
+          child: Text(
+            'Chạm một mã để xem từng cây',
+            style: OmniType.caption.copyWith(color: muted),
           ),
         ),
+      ),
     ];
   }
+}
 
-  List<Widget> _itemSlivers(KhoMeta meta, bool canSell, int filters) {
-    final res = ref.watch(khoItemsProvider);
-    final items = res.valueOrNull;
-    if (items == null) {
-      return [
-        SliverToBoxAdapter(
-          child: res.hasError
-              ? OmniErrorView(
-                  error: res.error!,
-                  onRetry: () => ref.invalidate(khoItemsProvider),
-                )
-              : const InvSkeleton(count: 4, height: 64),
-        ),
-      ];
-    }
-    final shown = items.where(_shownItem).toList();
-    if (shown.isEmpty) {
-      final f = ref.read(khoStockFilterProvider);
-      return [
-        SliverToBoxAdapter(
-          child: filters > 0 || f.q.trim().isNotEmpty
-              ? OmniEmptyState.filtered(
-                  title: 'Không có mã khớp',
-                  onAction: () => _filter.update(
-                    (_) => (q: f.q, kindId: null, work: null, supplierId: null),
-                  ),
-                )
-              : const OmniEmptyState(
-                  compact: true,
-                  icon: LucideIcons.box,
-                  title: 'Chưa có hàng mới trong kho',
-                ),
-        ),
-      ];
-    }
-    final order = {for (final (i, k) in meta.kinds.indexed) k.id: i};
-    final groups = <String, List<KhoItem>>{};
-    for (final i in shown) {
-      (groups[i.kindId] ??= []).add(i);
-    }
-    final keys = groups.keys.toList()
-      ..sort((a, b) => (order[a] ?? 999).compareTo(order[b] ?? 999));
-    return [
-      for (final (gi, key) in keys.indexed) ...[
-        if (gi > 0)
-          const SliverToBoxAdapter(
-            child: SizedBox(height: OmniGroupSection.gap),
-          ),
-        OmniSliverGroup(
-          key: ValueKey('kho-item-group-$key'),
-          title: '${meta.kindName(key) ?? 'Khác'} · ${groups[key]!.length}',
-          dividerIndent: 16,
-          itemCount: groups[key]!.length,
-          itemBuilder: (context, n) {
-            final i = groups[key]![n];
-            final sub = [
-              if (i.brand.isNotEmpty) i.brand,
-              if (i.color.isNotEmpty) i.color,
-              'tồn ${i.qty}',
-              if (i.held > 0) 'giữ ${i.held}',
-              if (i.incoming > 0) 'về ${i.incoming}',
-            ].join(' · ');
-            return OmniMoneyRow(
-              key: ValueKey('kho-item-${i.id}'),
-              title: i.name,
-              amount: KhoUi.vnd(i.rt),
-              subtitle: Text(sub),
-              status: i.soldOut
-                  ? const OmniStatusLabel(label: 'Hết', tone: OmniTone.danger)
-                  : OmniStatusLabel(
-                      label: 'Còn ${i.available}',
-                      tone: OmniTone.info,
-                    ),
-              // Chỉ xem + Bán (câu 24); hết còn bán thì không chọn được (câu 3).
-              onTap: canSell && !i.soldOut ? () => _sellItem(i) : null,
-            );
-          },
-        ),
-      ],
-    ];
+/// Nhãn cây đang giữ: "Giữ DH-…" (mã đơn đọc từ `/orders/{id}`; không đọc
+/// được thì "Đã giữ").
+class _HoldLabel extends ConsumerWidget {
+  const _HoldLabel(this.orderId);
+  final String? orderId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final id = orderId;
+    final code = id == null
+        ? null
+        : ref.watch(khoHoldOrderProvider(id)).valueOrNull?.code;
+    return OmniStatusLabel(
+      label: code == null || code.isEmpty ? 'Đã giữ' : 'Giữ $code',
+      tone: OmniTone.info,
+    );
   }
 }

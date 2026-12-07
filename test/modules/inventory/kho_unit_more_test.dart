@@ -93,9 +93,12 @@ void main() {
     await t.tap(find.text('Chuyển kho').last);
     await t.pumpAndSettle();
     expect(server.posts.single.$1, '/kho/transfers');
+    // Thân như web `StockTransferDialog` (KHO-1): kèm `items` rỗng + ghi chú.
     expect(server.posts.single.$2, {
       'to_warehouse_id': 'w2',
       'unit_ids': ['u2'],
+      'items': <Object>[],
+      'note': null,
     });
   });
 

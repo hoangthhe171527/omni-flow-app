@@ -406,11 +406,9 @@ void main() {
           of: find.byKey(ValueKey(key)),
           matching: find.byType(OmniUnreadDot),
         );
-        expect(dotIn('app-drawer-group-outbound'), findsOneWidget);
+        expect(dotIn('app-drawer-group-stock'), findsOneWidget);
         expect(dotIn('app-drawer-group-inbound'), findsNothing);
-        await tester.tap(
-          find.byKey(const ValueKey('app-drawer-group-outbound')),
-        );
+        await tester.tap(find.byKey(const ValueKey('app-drawer-group-stock')));
         await settle(tester);
         expect(dotIn('app-drawer-item-kho_adjust'), findsOneWidget);
         expect(dotIn('app-drawer-item-inventory_reservations'), findsNothing);

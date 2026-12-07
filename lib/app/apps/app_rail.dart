@@ -6,7 +6,9 @@ import 'app_shell_layout.dart';
 /// Cột nhóm của ngăn menu (duyệt 05/12/2026, artifact "Menu app theo web"):
 /// cùng luật với cột tính năng của web (`omni-flow/src/config/app-rail.ts`).
 ///
-/// - Kho gộp ba nhóm như web: Hàng hoá · Nhập hàng · Xuất & kiểm.
+/// - Kho năm nhóm như web `APP_MENU_GROUPS.stock` (artifact kho-menu
+///   07/12/2026): Nhập hàng · Tồn kho · Xuất hàng · Danh mục · Báo cáo kho.
+///   Mục chưa có màn app không có khoá ở `appItemSpecs` nên tự ẩn.
 /// - Nhập khẩu bốn nhóm như web `APP_MENU_GROUPS.import`: Tổng quan · Đơn mua
 ///   · Thông quan và vận chuyển · Báo cáo (artifact nk-menu 07/12/2026).
 /// - Nhân sự gộp ba nhóm CHỈ trên app (web 6 mục nên giữ phẳng): Của tôi ·
@@ -76,11 +78,6 @@ const _groupsByApp = <String, List<_Group>>{
     ]),
   ],
   'stock': [
-    _Group('goods', 'Hàng hoá', LucideIcons.warehouse, [
-      'kho_stock',
-      'kho_new_goods',
-      'kho_catalog',
-    ]),
     _Group('inbound', 'Nhập hàng', LucideIcons.arrowDownToLine, [
       'kho_in',
       'kho_purchases',
@@ -88,12 +85,21 @@ const _groupsByApp = <String, List<_Group>>{
       'kho_suppliers',
       'kho_costs',
     ]),
-    _Group('outbound', 'Xuất & kiểm', LucideIcons.scanLine, [
+    _Group('stock', 'Tồn kho', LucideIcons.package, [
+      'kho_stock',
+      'kho_new_goods',
       'kho_moves',
       'kho_counts',
       'kho_adjust',
+    ]),
+    _Group('outbound', 'Xuất hàng', LucideIcons.arrowUpFromLine, [
       'kho_out',
       'kho_returns',
+      'kho_vat',
+    ]),
+    _Group('catalog', 'Danh mục', LucideIcons.layoutGrid, [
+      'kho_catalog',
+      'kho_warehouses',
     ]),
   ],
   'hr': [
@@ -115,6 +121,10 @@ const _groupsByApp = <String, List<_Group>>{
     ]),
   ],
 };
+
+/// Tên nhóm Báo cáo theo ứng dụng (web `nav.grp.stockReports`); mặc định
+/// "Báo cáo".
+const _reportsLabel = <String, String>{'stock': 'Báo cáo kho'};
 
 /// Mục có thuộc khoá [key] của nhóm không: đúng khoá, hoặc cùng màn với khoá
 /// đó (Kho cũ `inventory_stock` và Kho mới `kho_stock` mở cùng một màn —
@@ -162,7 +172,7 @@ List<RailEntry> railEntriesOf(ShellApp app) {
     out.add(
       RailEntry(
         key: 'group:reports',
-        label: 'Báo cáo',
+        label: _reportsLabel[app.key] ?? 'Báo cáo',
         icon: LucideIcons.chartColumn,
         items: app.reports,
         divider: true,

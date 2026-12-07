@@ -132,9 +132,10 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
         );
         if (res == nkLotDeleted && mounted) Navigator.of(context).maybePop();
       case 'stock':
+        // Tồn kho lọc sẵn theo lô (KHO-1) — thay trang cây của lô tạm dùng.
         await GoRouter.of(context).pushNamed(
-          InventoryRoutes.khoLotPart,
-          pathParameters: {'lotId': lot.id, 'part': 'units'},
+          InventoryRoutes.khoStockLot,
+          pathParameters: {'lotId': lot.id},
         );
       case 'print':
         await nkPushSub<void>(context, ImportRoutes.lotPrintPath);

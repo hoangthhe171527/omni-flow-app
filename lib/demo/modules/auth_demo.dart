@@ -12,6 +12,10 @@ const _permissions = <String>[
   'kho.settings',
   // Chốt giá vốn từ Chi phí nhập hàng (NK-5, `POST /kho/lots/{id}/close`).
   'kho.close',
+  // Tồn kho (KHO-1): Sửa nhanh (`PUT /kho/units/{id}`), Bán / Đặt trước từ
+  // cây (`inventory.reserve` + `orders.write`).
+  'kho.adjust',
+  'inventory.reserve',
   // Nhắn tin nội bộ (CN-3).
   'chat.use',
   'nk.read',
@@ -318,6 +322,7 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'kho_adjust'},
             {'key': 'kho_out'},
             {'key': 'kho_returns'},
+            {'key': 'kho_vat'},
             {'key': 'kho_nxt', 'group': 'reports'},
             {'key': 'kho_card', 'group': 'reports'},
             {'key': 'kho_aged', 'group': 'reports'},

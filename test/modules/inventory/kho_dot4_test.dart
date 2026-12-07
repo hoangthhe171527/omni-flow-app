@@ -304,10 +304,12 @@ void main() {
       final server = await pump(t, const KhoStockPage(), api());
       await t.tap(find.byKey(const ValueKey('kho-stock-filter')));
       await t.pumpAndSettle();
-      expect(find.text('NHÀ CUNG CẤP'), findsOneWidget);
+      // KHO-1: NCC là dòng chọn của khay Lọc (artifact kho-stock-filter).
+      await t.tap(find.byKey(const ValueKey('kho-filter-supplier')));
+      await t.pumpAndSettle();
       await t.tap(find.text('Tanaka Gakki'));
-      await t.pump();
-      await t.tap(find.text('Áp dụng'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-filter-apply')));
       await t.pumpAndSettle();
       expect(find.text('NCC: Tanaka Gakki'), findsOneWidget);
       final units = server.gets.where((g) => g.$1 == '/kho/units').last;
@@ -320,7 +322,8 @@ void main() {
       await pump(t, const KhoStockPage(), api(), caps: const {'kho'});
       await t.tap(find.byKey(const ValueKey('kho-stock-filter')));
       await t.pumpAndSettle();
-      expect(find.text('NHÀ CUNG CẤP'), findsNothing);
+      expect(find.byKey(const ValueKey('kho-filter-supplier')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-filter-lot')), findsOneWidget);
     });
   });
 
@@ -384,14 +387,15 @@ void main() {
       );
       expect(find.text('CHỨNG TỪ · 1/4'), findsOneWidget);
       expect(find.text('Thiếu'), findsNWidgets(3));
-      expect(find.text('Vận đơn B/L'), findsOneWidget);
+      // Nhãn loại tệp theo web `lotFiles.types` (KHO-1).
+      expect(find.text('Bill of Lading'), findsOneWidget);
       expect(find.text('PDF · 210 KB · 12/11'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('kho-lot-file-add')));
       await t.pumpAndSettle();
       await t.tap(find.text('Chọn tệp'));
       await t.pumpAndSettle();
       expect(find.text('Loại chứng từ'), findsOneWidget);
-      await t.tap(find.text('Vận đơn B/L').last);
+      await t.tap(find.text('Bill of Lading').last);
       await t.pumpAndSettle();
       final put = server.writes.single;
       expect(put.$1, 'PUT /kho/lots/l1/files');

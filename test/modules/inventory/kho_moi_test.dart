@@ -15,6 +15,7 @@ import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/domain/kho_moi_adapters.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_counts_page.dart';
+import 'package:omni_app/modules/inventory/presentation/kho_new_goods_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_stock_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 
@@ -244,7 +245,11 @@ void main() {
   );
 
   group('Màn Tồn kho (Kho mới)', () {
-    Future<void> pump(WidgetTester t, {bool sell = true}) async {
+    Future<void> pump(
+      WidgetTester t, {
+      bool sell = true,
+      Widget home = const KhoStockPage(),
+    }) async {
       t.view.physicalSize = const Size(390, 1400);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -259,7 +264,7 @@ void main() {
               InventoryPerms(read: true, reserve: sell, sell: sell),
             ),
           ],
-          child: const MaterialApp(home: KhoStockPage()),
+          child: MaterialApp(home: home),
         ),
       );
       await t.pumpAndSettle();
@@ -268,11 +273,12 @@ void main() {
     testWidgets('khối tổng, phân đoạn, nhóm theo loại, dòng cây', (t) async {
       await pump(t);
       expect(find.text('Giá lẻ'), findsOneWidget);
-      // Đã tải hết (3/3 cây): cộng giá lẻ trên danh sách.
-      expect(find.text('122.000.000 ₫'), findsOneWidget);
-      expect(find.text('1.912.400.000 ₫'), findsOneWidget);
+      // Đã tải hết (3/3 cây): cộng giá lẻ trên danh sách; tiền đủ số "đ".
+      expect(find.text('122.000.000đ'), findsOneWidget);
+      expect(find.text('1.912.400.000đ'), findsOneWidget);
       expect(find.text('6 cây'), findsOneWidget);
-      expect(find.text('Hàng mới'), findsOneWidget);
+      // KHO-1: Hàng mới tách khỏi phân đoạn (web câu 22).
+      expect(find.text('Hàng mới'), findsNothing);
       expect(find.text('PIANO UPRIGHT CŨ · 1'), findsOneWidget);
       expect(find.text('YAMAHA U1H'), findsOneWidget);
       expect(find.text('Chờ làm'), findsOneWidget);
@@ -284,30 +290,37 @@ void main() {
       );
     });
 
-    testWidgets('Chọn → khay "Bán / Đặt trước · n cây"', (t) async {
+    testWidgets('Chọn → khay "N cây · Thao tác" có Bán / Đặt trước', (t) async {
       await pump(t);
       await t.tap(find.byKey(const ValueKey('kho-stock-multi')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('kho-unit-u1')));
       await t.pumpAndSettle();
-      expect(find.text('Bán / Đặt trước · 1 cây'), findsOneWidget);
+      expect(find.text('1 đã chọn'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-stock-actions')));
+      await t.pumpAndSettle();
+      expect(find.text('Bán / Đặt trước'), findsOneWidget);
     });
 
-    testWidgets('không quyền bán: không có "Chọn"', (t) async {
+    testWidgets('không quyền bán: Thao tác không có Bán / Đặt trước', (
+      t,
+    ) async {
       await pump(t, sell: false);
-      expect(find.byKey(const ValueKey('kho-stock-multi')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('kho-stock-multi')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-unit-u1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-stock-actions')));
+      await t.pumpAndSettle();
+      expect(find.text('Bán / Đặt trước'), findsNothing);
     });
 
-    testWidgets('Hàng mới: tồn · giữ · về, "Còn n" hoặc "Hết"', (t) async {
-      await pump(t);
-      await t.ensureVisible(find.text('Hàng mới'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Hàng mới'));
-      await t.pumpAndSettle();
+    testWidgets('Hàng mới: tồn · giữ · về, "Còn bán n" hoặc "Hết"', (t) async {
+      await pump(t, home: const KhoNewGoodsPage());
       expect(find.text('Giá trị tồn'), findsOneWidget);
       expect(find.text('Ghế piano BC-1'), findsOneWidget);
       expect(find.text('YAMAHA · Đen · tồn 10 · giữ 2'), findsOneWidget);
-      expect(find.text('Còn 8'), findsOneWidget);
+      expect(find.text('Còn bán 8'), findsOneWidget);
       expect(find.text('Hết'), findsOneWidget);
     });
   });

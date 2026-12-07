@@ -554,8 +554,12 @@ class KhoLot {
   double? get rateInUse =>
       closed && closedRate != null ? closedRate : (appliedRate ?? rate);
 
-  /// Còn chặn chốt giá vốn: còn nợ NCC hoặc còn khoản chưa trả (API #173).
-  bool get closeBlocked => (totals.dueYen ?? 0) > 0 || totals.plannedCosts > 0;
+  /// Còn chặn chốt giá vốn (API `KhoLots::close` blockers): còn nợ NCC, còn
+  /// khoản chưa trả, hoặc khoản ¥ đã trả mà chưa ghi số ₫ (`yen_without_vnd`).
+  bool get closeBlocked =>
+      (totals.dueYen ?? 0) > 0 ||
+      totals.plannedCosts > 0 ||
+      totals.yenWithoutVnd > 0;
 
   /// Khoản chưa trả — mục "Còn chặn chốt" (hạn trả gần nhất lên đầu).
   List<KhoLotCost> get openCosts {

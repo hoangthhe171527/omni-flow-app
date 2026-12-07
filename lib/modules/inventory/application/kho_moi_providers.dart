@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/storage/preferences_store.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/kho_moi_api.dart';
@@ -11,17 +12,20 @@ import '../domain/kho_files.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
+import '../domain/kho_stock.dart';
 import '../domain/kho_suppliers.dart';
 import 'inventory_providers.dart';
 
 export '../data/kho_moi_api.dart' show KhoMoiApi, khoMoiApiProvider;
 export '../domain/kho_adjust_models.dart';
 export '../domain/kho_files.dart';
+export '../domain/kho_stock.dart';
 
 /// Khoá của Kho mới (web `api-capabilities.ts` `kho`).
 abstract final class KhoMoiKeys {
   static const capability = 'kho';
   static const read = 'kho.read';
+  static const write = 'kho.write';
   static const adjust = 'kho.adjust';
   static const cost = 'kho.cost';
   static const close = 'kho.close';
@@ -40,12 +44,16 @@ bool khoReadable(
 class KhoMoiPerms {
   const KhoMoiPerms({
     this.read = false,
+    this.write = false,
     this.adjust = false,
     this.cost = false,
     this.close = false,
   });
 
   final bool read;
+
+  /// Nhập, chuyển kho, Dành bán lẻ (`kho.write`).
+  final bool write;
 
   /// Kiểm kê (`kho.adjust`).
   final bool adjust;
@@ -63,6 +71,7 @@ final khoMoiPermsProvider = Provider<KhoMoiPerms>((ref) {
   final p = s.policy;
   return KhoMoiPerms(
     read: true,
+    write: p.can(KhoMoiKeys.write),
     adjust: p.can(KhoMoiKeys.adjust),
     cost: p.can(KhoMoiKeys.cost),
     close: p.can(KhoMoiKeys.close),
@@ -90,37 +99,16 @@ final nkDot4Provider = Provider<bool>(
   (ref) => ref.watch(sessionProvider).apiSupports(nkDot4Capability),
 );
 
-/// Ô tìm + lọc của Tồn kho (Kho mới) — chung cho ba phân đoạn. Lọc Tân
-/// trang và NCC (Đợt 4) chỉ áp cho cây (`?work=`, `?supplier_id=`), Loại cho
-/// cả cây và Hàng mới.
-typedef KhoStockFilter = ({
-  String q,
-  String? kindId,
-  KhoWork? work,
-  String? supplierId,
-});
+/// Ô số + số trên phân đoạn của Tồn kho theo lọc ([KhoStockQuery.summaryKey]
+/// — đổi phân đoạn / sắp xếp không tải lại).
+final khoStockSummaryProvider = FutureProvider.autoDispose
+    .family<KhoUnitSummary, KhoStockQuery>((ref, q) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoMoiPermsProvider).read) return const KhoUnitSummary();
+      return ref.watch(khoMoiApiProvider).stockSummary(q);
+    });
 
-final khoStockFilterProvider = StateProvider.autoDispose<KhoStockFilter>(
-  (ref) => (q: '', kindId: null, work: null, supplierId: null),
-);
-
-final khoUnitSummaryProvider = FutureProvider.autoDispose<KhoUnitSummary>((
-  ref,
-) async {
-  watchInventoryUnits(ref);
-  if (!ref.watch(khoMoiPermsProvider).read) return const KhoUnitSummary();
-  final f = ref.watch(khoStockFilterProvider);
-  return ref
-      .watch(khoMoiApiProvider)
-      .unitSummary(
-        q: f.q,
-        kindId: f.kindId,
-        work: f.work,
-        supplierId: f.supplierId,
-      );
-});
-
-/// Cây đã tải của một phân đoạn (tải thêm khi cuộn tới cuối).
+/// Cây đã tải của một truy vấn Tồn kho (tải thêm khi cuộn tới cuối).
 @immutable
 class KhoUnitsState {
   const KhoUnitsState({
@@ -143,25 +131,13 @@ class KhoUnitsState {
 }
 
 class KhoUnitsController
-    extends AutoDisposeFamilyAsyncNotifier<KhoUnitsState, KhoStockTab> {
-  Future<KhoUnitPage> _fetch(int page) {
-    final f = ref.read(khoStockFilterProvider);
-    return ref
-        .read(khoMoiApiProvider)
-        .units(
-          tab: arg.wire,
-          q: f.q,
-          kindId: f.kindId,
-          work: f.work,
-          supplierId: f.supplierId,
-          page: page,
-        );
-  }
+    extends AutoDisposeFamilyAsyncNotifier<KhoUnitsState, KhoStockQuery> {
+  Future<KhoUnitPage> _fetch(int page) =>
+      ref.read(khoMoiApiProvider).stockUnits(arg, page: page);
 
   @override
-  Future<KhoUnitsState> build(KhoStockTab arg) async {
+  Future<KhoUnitsState> build(KhoStockQuery arg) async {
     watchInventoryUnits(ref);
-    ref.watch(khoStockFilterProvider);
     if (!ref.watch(khoMoiPermsProvider).read) {
       return const KhoUnitsState(items: [], total: 0, page: 1);
     }
@@ -183,7 +159,7 @@ class KhoUnitsController
     try {
       final p = await _fetch(cur.page + 1);
       final now = state.valueOrNull;
-      // Ô tìm đổi trong lúc chờ (danh sách đã tải lại): bỏ trang này.
+      // Danh sách đã tải lại trong lúc chờ: bỏ trang này.
       if (now == null || !identical(now.items, cur.items)) return;
       final seen = {for (final u in cur.items) u.id};
       state = AsyncData(
@@ -206,15 +182,124 @@ final khoUnitsProvider =
     AutoDisposeAsyncNotifierProviderFamily<
       KhoUnitsController,
       KhoUnitsState,
-      KhoStockTab
+      KhoStockQuery
     >(KhoUnitsController.new);
 
+/// Giá trị của một cột trong các cây khớp lọc (sheet "Lọc cột …").
+final khoUnitValuesProvider = FutureProvider.autoDispose
+    .family<List<KhoUnitValue>, (KhoValueField, KhoStockQuery)>((
+      ref,
+      arg,
+    ) async {
+      watchInventoryUnits(ref);
+      return ref.watch(khoMoiApiProvider).unitValues(arg.$1, arg.$2);
+    });
+
+/// Mọi mã Hàng mới (danh sách có trần 2.000 mã ở server); màn lọc tại chỗ.
 final khoItemsProvider = FutureProvider.autoDispose<List<KhoItem>>((ref) async {
   watchInventoryUnits(ref);
   if (!ref.watch(khoMoiPermsProvider).read) return const [];
-  final f = ref.watch(khoStockFilterProvider);
-  return ref.watch(khoMoiApiProvider).items(q: f.q, kindId: f.kindId);
+  return ref.watch(khoMoiApiProvider).items();
 });
+
+/// Cột hiển thị của Tồn kho, lưu tại máy (web `useColumns` lưu
+/// localStorage). Thiếu bộ nhớ (test không ghi đè) → mặc định, không lưu.
+class KhoStockViewController extends Notifier<KhoStockView> {
+  static const storageKey = 'omni.kho.stock.cols.v1';
+
+  PreferencesStore? get _store {
+    try {
+      return ref.read(preferencesStoreProvider);
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  KhoStockView build() => KhoStockView.decode(_store?.getString(storageKey));
+
+  void set(KhoStockView v) {
+    state = v;
+    _store?.setString(storageKey, v.isStandard ? null : v.encode()).ignore();
+  }
+}
+
+final khoStockViewProvider =
+    NotifierProvider<KhoStockViewController, KhoStockView>(
+      KhoStockViewController.new,
+    );
+
+/// Lượt ghi + đọc hàng loạt của màn Tồn kho (KHO-1) — màn chỉ gọi qua đây
+/// (`core_layer_test`). Ghi xong báo mọi màn Kho đọc lại.
+class KhoStockActions {
+  const KhoStockActions(this._ref, this._api);
+  final Ref _ref;
+  final KhoMoiApi _api;
+
+  void _bump() => _ref.read(inventoryRevisionProvider.notifier).state++;
+
+  /// Dành bán lẻ / bỏ cho các cây (≤ [khoRetailMax]); trả số cây đã đổi.
+  Future<int> setRetail(List<String> ids, bool on) async {
+    final n = await _api.setRetail(ids, on);
+    _bump();
+    return n;
+  }
+
+  /// Chuyển cây sang kho khác (phiếu CK, `Idempotency-Key`); trả mã phiếu.
+  Future<String?> transfer(
+    List<String> unitIds,
+    String toWarehouseId, {
+    String? note,
+  }) async {
+    final code = await _api.transferUnits(unitIds, toWarehouseId, note: note);
+    _bump();
+    return code;
+  }
+
+  /// Sửa nhanh Màu / Size / Pedal / Giá sỉ / Giá lẻ (`PUT /kho/units/{id}`,
+  /// `kho.adjust`) — [changes] chỉ gồm trường đổi.
+  Future<KhoUnit> quickEdit(String id, Map<String, Object?> changes) async {
+    final u = await _api.updateUnit(id, changes);
+    _bump();
+    return u;
+  }
+
+  /// Mọi cây khớp [query] (Xuất Excel — không chỉ trang đang xem, như web
+  /// `fetchAllKhoUnits`). Trần [maxPages] trang 100 cây.
+  Future<List<KhoUnit>> fetchAll(
+    KhoStockQuery query, {
+    int maxPages = 50,
+  }) async {
+    final out = <KhoUnit>[];
+    for (var page = 1; page <= maxPages; page++) {
+      final p = await _api.stockUnits(query, page: page);
+      out.addAll(p.items);
+      if (p.items.isEmpty || out.length >= p.total) break;
+    }
+    return out;
+  }
+
+  /// Tìm cây theo serial (màn Quét): mọi phân đoạn, serial trùng khớp lên
+  /// đầu.
+  Future<List<KhoUnit>> findSerial(String serial) async {
+    final s = serial.trim();
+    if (s.isEmpty) return const [];
+    final p = await _api.stockUnits(
+      KhoStockQuery(tab: KhoStockTab.all, q: s),
+      perPage: 20,
+    );
+    final exact = s.toLowerCase();
+    return [...p.items]..sort(
+      (a, b) =>
+          (a.serial.toLowerCase() == exact ? 0 : 1) -
+          (b.serial.toLowerCase() == exact ? 0 : 1),
+    );
+  }
+}
+
+final khoStockActionsProvider = Provider<KhoStockActions>(
+  (ref) => KhoStockActions(ref, ref.watch(khoMoiApiProvider)),
+);
 
 final khoUnitProvider = FutureProvider.autoDispose
     .family<KhoUnitDetail, String>((ref, id) async {
@@ -224,7 +309,7 @@ final khoUnitProvider = FutureProvider.autoDispose
 
 // ---------------- ghi một cây (treo C + D) ----------------
 
-/// Chuyển cây sang kho khác (`POST /kho/transfers`).
+/// Chuyển cây sang kho khác (`POST /kho/transfers`, `Idempotency-Key`).
 Future<void> transferKhoUnits(
   WidgetRef ref,
   List<String> unitIds,

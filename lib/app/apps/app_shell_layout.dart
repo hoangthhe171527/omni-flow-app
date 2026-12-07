@@ -130,10 +130,10 @@ const appItemSpecs = <String, AppItemSpec>{
     capabilities: [_kho],
     shellOnly: true,
   ),
-  // Kho (artifact `kho.html` › App): Lô hàng · Tồn kho · Kiểm kê · Đã giao.
-  // Hàng sắp về thành Lô hàng (câu 25); "Đang giữ" thành phân đoạn Đã giữ
-  // trong Tồn kho, Kiểm kê lên chỗ của nó; Kiểm kê cũ và Danh mục hàng (chưa
-  // có màn app) không có khoá → không vẽ.
+  // Kho (artifact kho-menu 07/12/2026): đủ mục / nhóm như web
+  // (`app_rail.dart`); mục chưa có màn app (Nhập kho, Mua trong nước, Chuyển
+  // kho, Khách trả, VAT, Danh mục, Danh sách kho, NXT, Thẻ kho, Luồng hàng —
+  // KHO-2..7) chưa có khoá → không vẽ, bật dần.
   'inventory_lots': _khoLots,
   'inventory_stock': _khoStock,
   'inventory_reservations': _khoCounts,
@@ -144,6 +144,14 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_counts': _khoCounts,
   'kho_out': _khoOut,
   'kho_suppliers': _khoSuppliers,
+  // Hàng mới (KHO-1): tách khỏi phân đoạn của Tồn kho như web `/kho/new-goods`.
+  'kho_new_goods': AppItemSpec(
+    'kho.newGoods',
+    label: 'Hàng mới',
+    icon: LucideIcons.packagePlus,
+    selectedIcon: LucideIcons.packagePlus,
+    capabilities: [_kho],
+  ),
   // Phiếu điều chỉnh (Đợt 3a, artifact `artifact-app-3ab`): mục điều hướng
   // của Kho (`InventoryModule`) — nhãn, quyền, chấm chờ duyệt lấy từ mục đó.
   'kho_adjust': AppItemSpec('kho.adjust', capabilities: [_kho, 'kho.dot3a']),

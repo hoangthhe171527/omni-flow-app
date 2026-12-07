@@ -260,11 +260,13 @@ void main() {
       expect(moreKeys(t), ['edit', 'stock', 'print']);
     });
 
-    testWidgets('Xem cây trong Tồn kho → cây của lô Kho', (t) async {
+    testWidgets('Xem cây trong Tồn kho → Tồn kho lọc theo lô (KHO-1)', (
+      t,
+    ) async {
       await pumpNk(t, initialLocation: '/t/l63');
       await tapKey(t, 'nk-lot-more');
       await tapKey(t, 'nk-lot-more-stock');
-      expect(find.text('Cây lô l63 units'), findsOneWidget);
+      expect(find.text('Tồn kho lô l63'), findsOneWidget);
     });
 
     testWidgets('Bỏ nhập kho hỏi lại rồi gửi', (t) async {

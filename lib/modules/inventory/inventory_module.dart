@@ -11,8 +11,10 @@ import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_counts_page.dart';
 import 'presentation/kho_lot_page.dart';
 import 'presentation/kho_lots_page.dart';
+import 'presentation/kho_new_goods_page.dart';
 import 'presentation/kho_out_page.dart';
 import 'presentation/kho_stock_page.dart';
+import 'presentation/kho_stock_scan_page.dart';
 import 'presentation/kho_unit_page.dart';
 import 'presentation/suppliers_page.dart';
 import 'routes.dart';
@@ -43,11 +45,37 @@ class InventoryModule extends OmniModule {
   @override
   List<ModuleRoute> routes() => [
     // Màn Kho mới tự ẩn nội dung khi capability `kho` thiếu.
+    // `?lot=<id>`: Tồn kho lọc sẵn theo lô (KHO-1).
     ModuleRoute(
       path: InventoryRoutes.khoStockPath,
       name: InventoryRoutes.khoStock,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
-      builder: (_, _) => const KhoStockPage(),
+      builder: (_, state) =>
+          KhoStockPage(lotId: state.uri.queryParameters['lot']),
+    ),
+    // Cây của một lô trong Tồn kho (lối từ lô Nhập khẩu) — màn đẩy lên.
+    ModuleRoute(
+      path: InventoryRoutes.khoStockLotPath,
+      name: InventoryRoutes.khoStockLot,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) => KhoStockPage(lotId: state.pathParameters['lotId']),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoStockScanPath,
+      name: InventoryRoutes.khoStockScan,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoStockScanPage(),
+    ),
+    // Hàng mới (web `/kho/new-goods`): Kho › Tồn kho › Hàng mới, hoặc ⋯ của
+    // Tồn kho.
+    ModuleRoute(
+      path: InventoryRoutes.khoNewGoodsPath,
+      name: InventoryRoutes.khoNewGoods,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoNewGoodsPage(),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoUnitPath,
