@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/utils/decimal_input.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
@@ -202,7 +203,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
       _set(_d.copyWith(rate: () => null), 'rate');
       return;
     }
-    final n = double.tryParse(v.replaceAll('.', '').replaceAll(',', '.'));
+    final n = parseDecimalInput(v);
     if (n == null || n <= 0) {
       setState(() => _errors = {..._errors, 'rate': 'Nhập tỉ lệ lớn hơn 0.'});
       return;

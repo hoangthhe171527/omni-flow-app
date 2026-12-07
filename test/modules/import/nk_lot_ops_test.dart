@@ -109,6 +109,11 @@ void main() {
       expect(nkParseRate('212,50'), 212.5);
       expect(nkParseRate('212.5'), 212.5);
       expect(nkParseRate('1.212,5'), 1212.5);
+      // Chốt 07/12: "168.52" là thập phân; "1.234" là phân nhóm nghìn.
+      expect(nkParseRate('168.52'), 168.52);
+      expect(nkParseRate('168.5'), 168.5);
+      expect(nkParseRate('1.234'), 1234);
+      expect(nkParseRate('1.234.567'), 1234567);
       expect(nkParseRate('abc'), isNull);
     });
 

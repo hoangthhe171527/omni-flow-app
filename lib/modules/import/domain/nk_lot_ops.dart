@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../core/utils/decimal_input.dart';
 
 import '../../../core/utils/json.dart';
 import '../../../core/utils/text_search.dart';
@@ -316,14 +317,8 @@ bool nkCloseBlocked(KhoLot l) =>
     l.totals.plannedCosts > 0 ||
     l.totals.yenWithoutVnd > 0;
 
-/// Đọc tỉ lệ người dùng gõ ("212,50" / "212.5") → số; sai → null.
-double? nkParseRate(String raw) {
-  final t = raw.trim();
-  if (t.isEmpty) return null;
-  // Có dấu phẩy: phẩy là thập phân, chấm là phân nhóm (kiểu Việt).
-  final s = t.contains(',') ? t.replaceAll('.', '').replaceAll(',', '.') : t;
-  return double.tryParse(s);
-}
+/// Đọc tỉ lệ người dùng gõ → số; sai → null (luật chung [parseDecimalInput]).
+double? nkParseRate(String raw) => parseDecimalInput(raw);
 
 // ---------------------------------------------------------------- đặt trước
 
