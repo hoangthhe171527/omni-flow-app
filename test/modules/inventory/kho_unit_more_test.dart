@@ -75,7 +75,7 @@ void main() {
 
   testWidgets('giá sàn + hạn tân trang', (t) async {
     await pump(t);
-    expect(find.text('sàn 30.000.000 ₫'), findsOneWidget);
+    expect(find.text('sàn 30.000.000đ'), findsOneWidget);
     expect(find.text('Đội đàn cơ · hạn 05/12'), findsOneWidget);
   });
 
@@ -161,7 +161,7 @@ void main() {
       await t.tap(find.text('Tiền mặt quầy'));
       await t.pumpAndSettle();
       expect(
-        find.textContaining('thu 9.500.000 ₫ vào Tiền mặt quầy.'),
+        find.textContaining('thu 9.500.000đ vào Tiền mặt quầy.'),
         findsOneWidget,
       );
       await t.tap(find.text('Điều chỉnh').last);
@@ -340,7 +340,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('kho-unit-edit')));
     await t.pumpAndSettle();
-    expect(find.text('Sửa thông tin'), findsOneWidget);
+    expect(find.text('Sửa thông tin cây'), findsOneWidget);
     expect(find.byKey(const ValueKey('kho-edit-save')), findsOneWidget);
   });
 

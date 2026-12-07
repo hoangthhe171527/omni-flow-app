@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../domain/inventory_format.dart';
@@ -7,9 +8,9 @@ import '../../domain/kho_moi_models.dart';
 
 /// Mẩu chữ dùng chung của các màn Kho mới (artifact `kho.html` › App).
 abstract final class KhoUi {
-  /// Tiền đủ số, ký hiệu "₫" sau số (câu 20): `38.500.000 ₫`.
-  static String vnd(num? n) =>
-      n == null ? '—' : '${InventoryFormat.number(n)} ₫';
+  /// Tiền đủ số như mọi màn app (`Formatters.vnd`, KHO-2 thống nhất):
+  /// `38.500.000đ`.
+  static String vnd(num? n) => Formatters.vnd(n?.round());
 
   static String units(int n) => '${InventoryFormat.number(n)} cây';
 

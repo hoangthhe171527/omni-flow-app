@@ -373,7 +373,7 @@ void main() {
       final total = find.byKey(const ValueKey('kho-out-total'));
       Finder inTotal(String s) =>
           find.descendant(of: total, matching: find.text(s));
-      expect(inTotal('51.000.000 ₫'), findsOneWidget);
+      expect(inTotal('51.000.000đ'), findsOneWidget);
       expect(inTotal('1 cây + 2'), findsOneWidget, reason: 'cây + chiếc');
       expect(inTotal('Giá bán'), findsNothing);
       expect(find.text('Lãi'), findsOneWidget);

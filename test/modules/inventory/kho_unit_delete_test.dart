@@ -16,10 +16,11 @@ import 'package:omni_app/modules/inventory/presentation/kho_unit_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
-/// "Xoá cây" ở menu … của chi tiết cây (KH-21, như web `canDeleteUnit`):
-/// chỉ người có `kho.adjust`, cây còn bán chỉ có phiếu nhập lẻ; hỏi lại rồi
-/// `DELETE /kho/units/{id}`; 422 / 403 hiện câu của server; bấm hai lần chỉ
-/// gửi một lượt.
+/// "Xoá cây" cuối màn Sửa thông tin (KH-21, KHO-2 artifact kho-unit-edit2 +
+/// kho-confirm-del, như web `canDeleteUnit`): chỉ người có `kho.adjust`, cây
+/// còn bán chỉ có phiếu nhập lẻ; hỏi lại nêu cây + hệ quả rồi `DELETE
+/// /kho/units/{id}`; 422 / 403 hiện câu của server, ở lại màn sửa; bấm hai
+/// lần chỉ gửi một lượt.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -87,11 +88,24 @@ void main() {
     return server;
   }
 
-  Future<void> openDelete(WidgetTester t) async {
+  Future<void> openEdit(WidgetTester t) async {
     await t.tap(find.byKey(const ValueKey('kho-unit-more')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('kho-unit-delete')));
+    await t.tap(find.byKey(const ValueKey('kho-unit-edit')));
     await t.pumpAndSettle();
+  }
+
+  Future<void> tapDelete(WidgetTester t) async {
+    final row = find.byKey(const ValueKey('kho-edit-delete'));
+    await t.ensureVisible(row);
+    await t.pumpAndSettle();
+    await t.tap(row);
+    await t.pumpAndSettle();
+  }
+
+  Future<void> openDelete(WidgetTester t) async {
+    await openEdit(t);
+    await tapDelete(t);
   }
 
   testWidgets('hỏi lại → Xoá cây → DELETE /kho/units/u2', (t) async {
@@ -112,15 +126,14 @@ void main() {
     expect(server.deletes, isEmpty);
   });
 
-  testWidgets('không quyền điều chỉnh kho: không có Xoá cây', (t) async {
+  testWidgets('không quyền điều chỉnh kho: không có Sửa thông tin / Xoá', (
+    t,
+  ) async {
     await pump(t, adjust: false);
-    // Không quyền nào trong menu → không có nút …
-    expect(find.byKey(const ValueKey('kho-unit-delete')), findsNothing);
-    if (find.byKey(const ValueKey('kho-unit-more')).evaluate().isNotEmpty) {
-      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('kho-unit-delete')), findsNothing);
-    }
+    await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('kho-unit-edit')), findsNothing);
+    expect(find.byKey(const ValueKey('kho-edit-delete')), findsNothing);
   });
 
   testWidgets('cây đã qua phiếu khác: không có Xoá cây', (t) async {
@@ -131,10 +144,9 @@ void main() {
         {'id': 'r2', 'doc_id': 'd2', 'doc_type': 'CK'},
       ],
     );
-    await t.tap(find.byKey(const ValueKey('kho-unit-more')));
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('kho-unit-edit')), findsOneWidget);
-    expect(find.byKey(const ValueKey('kho-unit-delete')), findsNothing);
+    await openEdit(t);
+    expect(find.byKey(const ValueKey('kho-edit-save')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kho-edit-delete')), findsNothing);
   });
 
   testWidgets('422 (cây đã có sổ chuyển động): hiện câu server, ở lại màn', (
@@ -147,7 +159,8 @@ void main() {
     await t.pumpAndSettle();
     expect(server.deletes, ['/kho/units/u2']);
     expect(find.text(msg), findsOneWidget);
-    expect(find.byKey(const ValueKey('kho-unit-hero')), findsOneWidget);
+    // Ở lại màn sửa.
+    expect(find.byKey(const ValueKey('kho-edit-save')), findsOneWidget);
   });
 
   testWidgets('403: hiện câu server', (t) async {
@@ -170,8 +183,9 @@ void main() {
     await openDelete(t);
     await t.tap(find.text('Xoá cây').last);
     await t.pump();
-    // Lượt đầu còn treo: chọn lại Xoá cây không hỏi, không gửi thêm.
-    await openDelete(t);
+    // Lượt đầu còn treo: dòng Xoá cây khoá, chạm không hỏi, không gửi thêm.
+    await t.tap(find.byKey(const ValueKey('kho-edit-delete')));
+    await t.pumpAndSettle();
     expect(find.text('Xoá cây YAMAHA U1H 3156821?'), findsNothing);
     gate.complete();
     await t.pumpAndSettle();

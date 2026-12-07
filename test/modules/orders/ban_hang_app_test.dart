@@ -460,7 +460,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
       await t.pumpAndSettle();
-      expect(find.text('38.500.000 ₫'), findsOneWidget);
+      expect(find.text('38.500.000đ'), findsOneWidget);
 
       await t.tap(find.byKey(const ValueKey('inv-sell-deposit')));
       await t.pumpAndSettle();

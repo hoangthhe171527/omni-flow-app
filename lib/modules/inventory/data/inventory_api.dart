@@ -84,6 +84,8 @@ class InventoryApi {
     String? deliverOn,
     String? note,
     String? holdUntil,
+    String? vatMode,
+    num? vatAmount,
   }) async {
     final res = await _api.post(
       '/orders/from-units',
@@ -110,6 +112,10 @@ class InventoryApi {
         // hôm nay + 7.
         'hold_until': ?holdUntil,
         if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        // Hóa đơn VAT của đơn mới (TC-2): `8` = 8% tiền hàng (server tính),
+        // `custom` = số tiền nhập tay; không gửi = không xuất.
+        'vat_mode': ?vatMode,
+        if (vatMode == 'custom') 'vat_amount': vatAmount ?? 0,
       },
     );
     final o = res.object;

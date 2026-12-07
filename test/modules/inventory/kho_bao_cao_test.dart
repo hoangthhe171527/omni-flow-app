@@ -164,7 +164,7 @@ void main() {
       await t.pumpWidget(app(const KhoAgedPage()));
       await t.pumpAndSettle();
       expect(find.text('Vốn nằm quá ngưỡng'), findsOneWidget);
-      expect(find.text('265.500.000 ₫'), findsOneWidget);
+      expect(find.text('265.500.000đ'), findsOneWidget);
       expect(find.text('4 cây'), findsOneWidget);
       expect(find.text('trên 180 · 1'), findsOneWidget);
       // Bốn đoạn thanh tuổi thấy được (cao 8, rộng theo số cây).
@@ -179,8 +179,8 @@ void main() {
         greaterThan(t.getSize(segs.first).width),
       );
       // Dòng cây hiện giá vốn (khớp tổng vốn), không hiện giá lẻ.
-      expect(find.text('20.000.000 ₫'), findsOneWidget);
-      expect(find.text('52.000.000 ₫'), findsNothing);
+      expect(find.text('20.000.000đ'), findsOneWidget);
+      expect(find.text('52.000.000đ'), findsNothing);
       expect(find.text('PIANO UPRIGHT CŨ · QUÁ 90 NGÀY'), findsOneWidget);
       expect(find.text('PIANO GRAND CŨ · QUÁ 180 NGÀY'), findsOneWidget);
       expect(
@@ -195,9 +195,9 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Cây quá ngưỡng'), findsOneWidget);
       expect(find.text('Vốn nằm quá ngưỡng'), findsNothing);
-      expect(find.text('265.500.000 ₫'), findsNothing);
+      expect(find.text('265.500.000đ'), findsNothing);
       // Thiếu quyền giá vốn: dòng cây hiện giá lẻ.
-      expect(find.text('52.000.000 ₫'), findsOneWidget);
+      expect(find.text('52.000.000đ'), findsOneWidget);
     });
 
     testWidgets('không cây quá ngưỡng: trạng thái trống', (t) async {
@@ -209,21 +209,37 @@ void main() {
     });
   });
 
-  group('Thẻ kho trong chi tiết cây', () {
-    testWidgets('giữ cho đơn đầu thẻ, tên dòng nói việc, mới nhất trước', (
+  group('Thẻ kho của cây (Lịch sử ›)', () {
+    testWidgets('chi tiết cây: Giữ cho đơn + dòng Lịch sử đếm dòng thẻ', (
       t,
     ) async {
       await size(t);
       await t.pumpWidget(app(const KhoUnitPage(unitId: 'u1')));
       await t.pumpAndSettle();
-      expect(find.text('Giữ cho DH-0253'), findsOneWidget);
+      expect(find.text('DH-0253'), findsOneWidget);
       expect(find.text('Chị Lan Anh'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('kho-unit-history')),
+          matching: find.text('3'),
+        ),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const ValueKey('kho-unit-history')));
+      await t.pumpAndSettle();
+      expect(find.byType(KhoUnitCardPage), findsOneWidget);
+    });
+
+    testWidgets('tên dòng nói việc, mới nhất trước', (t) async {
+      await size(t);
+      await t.pumpWidget(app(const KhoUnitCardPage(unitId: 'u1')));
+      await t.pumpAndSettle();
       expect(find.text('Chuyển sang Showroom Cầu Giấy'), findsOneWidget);
       expect(find.text('tồn 1'), findsOneWidget);
       expect(find.text('Chốt giá vốn lô EP 63'), findsOneWidget);
-      expect(find.text('24.180.000 ₫'), findsWidgets);
+      expect(find.text('24.180.000đ'), findsWidgets);
       expect(
-        find.text('29/11/2026 · trước 24.300.000 ₫ · Kho chính'),
+        find.text('29/11/2026 · trước 24.300.000đ · Kho chính'),
         findsOneWidget,
       );
       expect(find.text('Nhận lô EP 63'), findsOneWidget);
@@ -236,7 +252,7 @@ void main() {
 
     testWidgets('thiếu kho.cost: chốt giá vốn không ghi tiền', (t) async {
       await size(t);
-      await t.pumpWidget(app(const KhoUnitPage(unitId: 'u1'), cost: false));
+      await t.pumpWidget(app(const KhoUnitCardPage(unitId: 'u1'), cost: false));
       await t.pumpAndSettle();
       expect(find.text('Chốt giá vốn lô EP 63'), findsOneWidget);
       expect(find.textContaining('trước'), findsNothing);

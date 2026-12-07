@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
@@ -87,7 +88,7 @@ void main() {
   ) async {
     await pump(t, units: [inStock]);
 
-    expect(find.text('35.500.000 ₫'), findsWidgets);
+    expect(find.text('35.500.000đ'), findsWidgets);
     expect(saveButton(t).onPressed, isNull);
 
     await pickLong(t);
@@ -224,5 +225,151 @@ void main() {
     expect(api.created.single, ('Anh Bình', '0909778345'));
     expect(find.text('Anh Bình'), findsOneWidget);
     expect(saveButton(t).onPressed, isNotNull);
+  });
+
+  // ---------------- KHO-2: đúng form web `sell-units-dialog` ----------------
+
+  const both = InventoryUnit(
+    id: 's3',
+    lotId: 'l61',
+    maker: 'YAMAHA',
+    model: 'U3H',
+    serial: '2076942',
+    listPrice: 35500000,
+    wholesalePrice: 32000000,
+    place: UnitPlace.inStock,
+  );
+
+  testWidgets('Giá theo: một chạm đổi giá lẻ ↔ giá sỉ', (t) async {
+    await pump(t, units: [both]);
+    await pickLong(t);
+    expect(find.text('35.500.000đ'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('inv-sell-tier-wholesale')));
+    await t.pumpAndSettle();
+    expect(find.text('32.000.000đ'), findsOneWidget);
+    expect(find.text('Tạo đơn · 32.000.000đ'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('inv-sell-tier-retail')));
+    await t.pumpAndSettle();
+    expect(find.text('Tạo đơn · 35.500.000đ'), findsOneWidget);
+  });
+
+  Future<void> pickVat(WidgetTester t, String label) async {
+    final row = find.byKey(const ValueKey('inv-sell-vat'));
+    await t.ensureVisible(row);
+    await t.pumpAndSettle();
+    await t.tap(row);
+    await t.pumpAndSettle();
+    await t.tap(find.text(label));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> saveWithHold(WidgetTester t) async {
+    await t.tap(find.byKey(const ValueKey('inv-sell-save')));
+    await t.pumpAndSettle();
+    // Chưa cọc: chọn "Giữ đến" rồi mới gửi.
+    await t.tap(find.text('Xong').last);
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('Xuất hóa đơn VAT 8%: nút mang tổng gồm VAT, gửi vat_mode', (
+    t,
+  ) async {
+    final api = await pump(t, units: [both]);
+    await pickLong(t);
+    await pickVat(t, 'Mặc định 8%');
+    // 35.500.000 × 1,08 (làm tròn đồng như `OrderMoney::vatFor`).
+    expect(find.text('Tạo đơn · 38.340.000đ'), findsOneWidget);
+    expect(find.text('Mặc định 8% · 2.840.000đ'), findsOneWidget);
+    await saveWithHold(t);
+    expect(api.sells.single['vat_mode'], '8');
+    expect(api.sells.single.containsKey('vat_amount'), isFalse);
+  });
+
+  testWidgets('Thêm vào đơn có sẵn: không VAT, cọc ghi ở trang đơn', (t) async {
+    await pump(
+      t,
+      units: [both],
+      open: const [OpenOrder(id: 'o9', code: 'DH-1042')],
+    );
+    await pickLong(t);
+    expect(find.byKey(const ValueKey('inv-sell-vat')), findsOneWidget);
+    await t.tap(find.text('Thêm vào DH-1042'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('inv-sell-vat')), findsNothing);
+    expect(
+      find.text('Thêm vào đơn có sẵn: ghi cọc ở trang đơn.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('422 vat_amount: câu dưới dòng VAT, sheet ở lại', (t) async {
+    final api = await pump(t, units: [both]);
+    api.sellError = const ValidationException(
+      'Số tiền VAT vượt tiền hàng.',
+      errors: {
+        'vat_amount': ['Số tiền VAT vượt tiền hàng.'],
+      },
+    );
+    await pickLong(t);
+    await pickVat(t, 'Tự nhập số tiền');
+    for (final d in '99'.split('')) {
+      await t.tap(find.byKey(ValueKey('inv-key-$d')));
+    }
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('inv-keypad-done')));
+    await t.pumpAndSettle();
+    await saveWithHold(t);
+    expect(api.sells.single['vat_mode'], 'custom');
+    expect(api.sells.single['vat_amount'], 99);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('inv-sell-vat')),
+        matching: find.text('Số tiền VAT vượt tiền hàng.'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('inv-sell-save')), findsOneWidget);
+  });
+
+  testWidgets('409 cây vừa bị giữ: báo rõ, đóng sheet', (t) async {
+    final api = await pump(t, units: [both]);
+    api.sellError = const RequestRejectedException('Conflict', code: '409');
+    await pickLong(t);
+    await saveWithHold(t);
+    expect(find.byKey(const ValueKey('inv-sell-save')), findsNothing);
+    expect(
+      find.text(
+        'Có cây vừa được giữ cho đơn khác. Danh sách đã tải lại, chọn lại '
+        'cây còn bán.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  test('lỗi 422 gắn về đúng dòng của sheet', () {
+    final m = sellFieldErrors(
+      const ValidationException(
+        'x',
+        errors: {
+          'unit_ids.0': ['Cây dành bán lẻ.'],
+          'items.1.qty': ['Chỉ còn 2 chiếc còn bán.'],
+          'lot_lines.2.qty': ['Vượt số còn mở bán.'],
+          'vat_mode': ['VAT không hợp lệ.'],
+          'deposit_account_id': ['Chọn tài khoản.'],
+          'hold_until': ['Ngày giữ không hợp lệ.'],
+          'customer_id': ['Khách không tồn tại.'],
+        },
+      ),
+      items: 2,
+      lotIndex: const [0, 0, 1],
+    );
+    expect(m, {
+      'units': 'Cây dành bán lẻ.',
+      'item.1': 'Chỉ còn 2 chiếc còn bán.',
+      'lot.1': 'Vượt số còn mở bán.',
+      'vat': 'VAT không hợp lệ.',
+      'deposit': 'Chọn tài khoản.',
+      'hold': 'Ngày giữ không hợp lệ.',
+    });
   });
 }

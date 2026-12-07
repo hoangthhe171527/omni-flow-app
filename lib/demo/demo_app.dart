@@ -34,6 +34,8 @@ DemoRoutes buildDemoRoutes() {
   registerHrDemo(routes);
   // KPI dùng chung (`/kpi/my`…) — khác `/kpi/me` của KPI đội cũ ở hr_demo.
   registerKpiDemo(routes);
+  // `/orders/money-accounts` phải đứng trước `/orders/{id}` của Nhập khẩu.
+  registerKhoOrderDemo(routes);
   registerImportDemo(routes);
   // Tồn kho (KHO-1): `/kho/units*`, `/kho/items`, chuyển kho.
   registerKhoDemo(routes);
