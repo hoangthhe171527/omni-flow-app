@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -349,7 +350,31 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
               key: const ValueKey('nk-recv-search'),
               hint: 'Tìm model, serial…',
               debounce: Duration.zero,
+              value: _q,
               onChanged: (v) => setState(() => _q = v),
+              // Quét serial trên cây bằng camera → lọc đúng cây đó.
+              trailing: IconButton(
+                key: const ValueKey('nk-recv-scan'),
+                tooltip: 'Quét serial',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                onPressed: () async {
+                  final code = await showOmniBarcodeScanner(
+                    context,
+                    title: 'Quét serial',
+                    manualTitle: 'Nhập serial',
+                  );
+                  if (!mounted || code == null) return;
+                  setState(() => _q = code.trim());
+                },
+                icon: const Icon(
+                  LucideIcons.scanBarcode,
+                  size: OmniIconSize.md,
+                ),
+              ),
             ),
             const SizedBox(height: OmniGroupSection.gap),
             OmniGroupSection(

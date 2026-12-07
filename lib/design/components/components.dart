@@ -8,6 +8,7 @@ export 'omni_anchored_menu.dart';
 export 'omni_app_bar.dart';
 export 'omni_avatar.dart';
 export 'omni_backdrop.dart';
+export 'omni_barcode_scanner.dart';
 export 'omni_brand.dart';
 export 'omni_card.dart';
 export 'omni_check.dart';

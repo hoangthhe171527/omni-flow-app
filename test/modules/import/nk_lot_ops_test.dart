@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omni_app/core/device/barcode_camera.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/modules/import/application/nk_providers.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
@@ -7,6 +8,7 @@ import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/routes.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 
+import '../../support/fake_barcode_camera.dart';
 import 'nk_fakes.dart';
 
 /// NK-3 (artifact nk-receive · nk-lot-more · nk-rcvdate · nk-reopen ·
@@ -174,6 +176,24 @@ void main() {
   });
 
   group('Nhập kho', () {
+    testWidgets('quét serial bằng camera → lọc đúng cây đó', (t) async {
+      final cam = FakeBarcodeCamera();
+      await pumpNk(
+        t,
+        initialLocation: '/t/l63b/receive',
+        overrides: [barcodeCameraProvider.overrideWithValue(cam)],
+      );
+      expect(find.byKey(const ValueKey('nk-recv-item-b2')), findsOneWidget);
+      await tapKey(t, 'nk-recv-scan');
+      expect(find.byKey(const ValueKey('omni-scan-camera')), findsOneWidget);
+      cam.session!.read('4410031');
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('omni-scan')), findsNothing);
+      expect(find.byKey(const ValueKey('nk-recv-item-b1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('nk-recv-item-b2')), findsNothing);
+      expect(find.text('4410031'), findsWidgets);
+    });
+
     testWidgets('bỏ tích = báo thiếu; gửi đúng cây tích', (t) async {
       final api = await pumpNk(t, initialLocation: '/t/l63b/receive');
       expect(find.text('Nhập kho'), findsWidgets);

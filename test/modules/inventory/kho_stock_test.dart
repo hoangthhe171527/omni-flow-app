@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/device/barcode_camera.dart';
 import 'package:omni_app/core/files/file_io.dart';
 import 'package:omni_app/core/net/idempotency.dart';
 import 'package:omni_app/core/network/api_client.dart';
@@ -19,6 +20,8 @@ import 'package:omni_app/modules/inventory/presentation/kho_stock_scan_page.dart
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
+
+import '../../support/fake_barcode_camera.dart';
 
 /// KHO-1 — Tồn kho theo artifact `kho.src.html` (kho-stock, kho-stock-filter,
 /// kho-stock-values, kho-stock-select, kho-stock-more, kho-stock-view,
@@ -669,6 +672,63 @@ void main() {
       expect(find.byKey(const ValueKey('kho-scan-unit-u1')), findsOneWidget);
       expect(find.byKey(const ValueKey('kho-scan-open')), findsOneWidget);
     });
+
+    testWidgets('camera đọc được serial → tra như máy quét cầm tay', (t) async {
+      final cam = FakeBarcodeCamera();
+      final server = await _pump(
+        t,
+        home: const KhoStockScanPage(),
+        overrides: [barcodeCameraProvider.overrideWithValue(cam)],
+      );
+      await t.tap(find.byKey(const ValueKey('kho-scan-camera')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('omni-scan-camera')), findsOneWidget);
+      expect(find.text('Quét serial'), findsWidgets);
+
+      cam.session!.read('4410023');
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('omni-scan')), findsNothing);
+      final q = server.gets.where((g) => g.$1 == '/kho/units').last.$2;
+      expect(q['tab'], 'all');
+      expect(q['q'], '4410023');
+      expect(
+        t
+            .widget<TextField>(find.byKey(const ValueKey('kho-scan-field')))
+            .controller!
+            .text,
+        '4410023',
+      );
+      expect(find.byKey(const ValueKey('kho-scan-unit-u1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('kho-scan-open')), findsOneWidget);
+    });
+
+    testWidgets('camera bị từ chối → Nhập tay vẫn tra được serial', (t) async {
+      final cam = FakeBarcodeCamera(initial: BarcodeCameraAccess.denied);
+      final server = await _pump(
+        t,
+        home: const KhoStockScanPage(),
+        overrides: [barcodeCameraProvider.overrideWithValue(cam)],
+      );
+      await t.tap(find.byKey(const ValueKey('kho-scan-camera')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('omni-scan-denied')), findsOneWidget);
+      expect(find.byKey(const ValueKey('omni-scan-settings')), findsOneWidget);
+      expect(cam.opened, 0);
+
+      await t.tap(find.byKey(const ValueKey('omni-scan-manual')));
+      await t.pumpAndSettle();
+      expect(find.text('Nhập serial'), findsOneWidget);
+      await t.enterText(
+        find.byKey(const ValueKey('omni-scan-manual-field')),
+        '4410023',
+      );
+      await t.pump();
+      await t.tap(find.text('Xong'));
+      await t.pumpAndSettle();
+      final q = server.gets.where((g) => g.$1 == '/kho/units').last.$2;
+      expect(q['q'], '4410023');
+      expect(find.byKey(const ValueKey('kho-scan-unit-u1')), findsOneWidget);
+    });
   });
 
   group('Hàng mới (tách khỏi Tồn kho)', () {
@@ -782,6 +842,7 @@ Future<_Kho> _pump(
   Map<String, Object? Function(RequestOptions o)> extra = const {},
   BytesFileSaver? saver,
   String? locked,
+  List<Override> overrides = const [],
 }) async {
   t.view.physicalSize = const Size(390, 1800);
   t.view.devicePixelRatio = 1;
@@ -802,6 +863,7 @@ Future<_Kho> _pump(
             apiCapabilities: const {'kho', 'kho.dot4'},
           ),
         ),
+        ...overrides,
       ],
       child: MaterialApp(home: home),
     ),

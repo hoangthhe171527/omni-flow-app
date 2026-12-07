@@ -44,7 +44,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Dùng camera để chụp ảnh gửi cho khách trong hộp thư.</string>
+	<string>Viomni dùng camera để quét mã vạch, serial trên hàng trong kho và chụp ảnh gửi cho khách trong hộp thư.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Viomni dùng vị trí để xác nhận bạn chấm công tại xưởng.</string>
 	<key>NSMicrophoneUsageDescription</key>
