@@ -2,6 +2,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/text_search.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
+import 'ep_demo.dart';
 import 'kho_demo.dart' show demoKhoUnitSummary;
 
 /// Dữ liệu mẫu: công việc, dự án (kế hoạch), đội nhóm, thành viên, nhãn việc.
@@ -1888,6 +1889,8 @@ class _WorkDemo {
     });
 
     r.get('/tasks/{id}', (req) {
+      // Việc Đàn điện (VIEC-3) sống ở ep_demo.
+      if (epDemoTaskGet(req.params['id']) case final res?) return res;
       final t = _task(req.params['id']);
       if (t == null) return notFound('Không tìm thấy công việc.');
       // Người mở việc được ghi vào "đã xem", như API.
@@ -1899,6 +1902,9 @@ class _WorkDemo {
     });
 
     r.put('/tasks/{id}', (req) {
+      if (epDemoTaskPut(req.params['id'], req.json) case final res?) {
+        return res;
+      }
       final t = _task(req.params['id']);
       if (t == null) return notFound('Không tìm thấy công việc.');
       if (t['locked'] == true) return _locked();
@@ -1972,6 +1978,7 @@ class _WorkDemo {
     });
 
     r.delete('/tasks/{id}', (req) {
+      if (epDemoTaskDelete(req.params['id']) case final res?) return res;
       final t = _task(req.params['id']);
       if (t == null) return notFound('Không tìm thấy công việc.');
       if (t['locked'] == true) return _locked();
@@ -1986,6 +1993,7 @@ class _WorkDemo {
     });
 
     r.post('/tasks/{id}/restore', (req) {
+      if (epDemoTaskRestore(req.params['id']) case final res?) return res;
       final id = req.params['id'];
       final t = _trashedTasks.where((x) => x['id'] == id).firstOrNull;
       if (t == null) return notFound('Không tìm thấy công việc.');
@@ -2252,6 +2260,7 @@ class _WorkDemo {
 
     // ── Tệp đính kèm: chỉ giữ tên, không có URL ──
     r.post('/tasks/{id}/attachments', (req) {
+      if (epDemoTaskAttach(req.params['id']) case final res?) return res;
       final t = _task(req.params['id']);
       if (t == null) return notFound('Không tìm thấy công việc.');
       if (t['locked'] == true) return _locked();

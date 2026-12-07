@@ -1,14 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_path.dart';
 import '../domain/ep_refurb.dart';
 
-/// Tân trang đàn điện — lời gọi API (omni-flow-api `omni-flow-docs/api/TNP_TAN_TRANG_DAN_DIEN.md` §3).
+/// Tân trang đàn điện — lời gọi API (omni-flow-api `omni-flow-docs/api/TNP_TAN_TRANG_DAN_DIEN.md` §3,
+/// routes `modules/Tasks/Interfaces/routes.php:50-70`).
 class EpRefurbApi {
-  EpRefurbApi(this._client);
+  EpRefurbApi(this._client, [IdempotencyKeys? keys])
+    : _keys = keys ?? IdempotencyKeys();
 
   final ApiClient _client;
+  final IdempotencyKeys _keys;
 
   /// `GET /tasks/ep?scope=open|done` — dòng việc + số đếm cho thanh lọc và dải KPI.
   Future<EpList> list({bool done = false}) async {
@@ -26,7 +30,8 @@ class EpRefurbApi {
     );
   }
 
-  /// Thợ đánh dấu / ghi chú; admin đổi yêu cầu.
+  /// Thợ đánh dấu / ghi chú; admin đổi yêu cầu (`PATCH /tasks/{id}/ep`).
+  /// `mark` gửi đúng tên API: `todo` | `ready` | `error` | `missing`.
   Future<void> update(
     String taskId, {
     EpMark? mark,
@@ -43,10 +48,14 @@ class EpRefurbApi {
 
   /// Admin duyệt cây đã xong, hoặc xác nhận cờ Lỗi / Không thấy (Đợt 3b
   /// DD-03, `meta.flag_confirmed`); trả số cây mỗi loại và lý do bị bỏ qua.
+  /// Route có middleware `idempotency` (`routes.php:57`): gửi
+  /// `Idempotency-Key` — bấm lại khi lượt trước chưa có trả lời dùng lại khoá.
   Future<EpConfirmResult> confirm(List<String> taskIds) async {
-    final res = await _client.post(
-      '/tasks/ep/confirm',
-      body: {'task_ids': taskIds},
+    const path = '/tasks/ep/confirm';
+    final body = {'task_ids': taskIds};
+    final res = await _keys.run(
+      IdempotencyKeys.signature('POST', path, body),
+      (headers) => _client.send('POST', path, body: body, headers: headers),
     );
     final meta = res.raw['meta'];
     final m = meta is Map
@@ -62,6 +71,8 @@ class EpRefurbApi {
           .whereType<Map>()
           .map((e) => '${e['reason'] ?? ''}')
           .toList(),
+      kpiCounted: m['kpi_counted'] is bool ? m['kpi_counted'] as bool : null,
+      kpiReason: m['kpi_reason'] is String ? m['kpi_reason'] as String : null,
     );
   }
 
@@ -72,6 +83,76 @@ class EpRefurbApi {
     return EpKpi.fromJson(
       data is Map ? data.cast<String, dynamic>() : const {},
     );
+  }
+
+  /// `GET /tasks/ep/candidates?q=&limit=` — cây đàn điện trong kho cho "Tạo
+  /// việc" (chỉ quản lý; không cần quyền Kho / Đơn).
+  Future<List<EpCandidate>> candidates(String q) async {
+    final res = await _client.get(
+      '/tasks/ep/candidates',
+      query: {if (q.trim().isNotEmpty) 'q': q.trim(), 'limit': 200},
+    );
+    return res.list.map(EpCandidate.fromJson).toList();
+  }
+
+  /// `POST /tasks/ep/from-units` — mỗi cây một việc, kèm yêu cầu từng cây
+  /// (`requests[unit_id]`) và yêu cầu mặc định.
+  Future<EpCreateResult> fromUnits(
+    Map<String, EpRequest> units,
+    EpRequest defaultRequest,
+  ) async {
+    final res = await _client.post(
+      '/tasks/ep/from-units',
+      body: {
+        'unit_ids': units.keys.toList(),
+        'requests': {for (final e in units.entries) e.key: e.value.name},
+        'default_request': defaultRequest.name,
+      },
+    );
+    final meta = res.raw['meta'];
+    final m = meta is Map
+        ? meta.cast<String, dynamic>()
+        : const <String, dynamic>{};
+    int n(String k) => m[k] is List ? (m[k] as List).length : 0;
+    return EpCreateResult(
+      created: m['created'] is num ? (m['created'] as num).toInt() : 0,
+      taskIds: [for (final t in res.list) '${t['id'] ?? ''}'],
+      skipped: n('skipped'),
+      notElectric: n('not_electric'),
+      noRefurb: n('no_refurb'),
+      notInStock: n('not_in_stock'),
+      confirmed: n('confirmed'),
+    );
+  }
+
+  /// Hẹn giao = hạn của việc (`PUT /tasks/{id}` {due_date}); null = bỏ hạn.
+  Future<void> setDue(String taskId, String? dueDate) =>
+      _client.put('/tasks/${pathSegment(taskId)}', body: {'due_date': dueDate});
+
+  /// Thứ tự ưu tiên (`PUT /tasks/{id}` {order}).
+  Future<void> move(String taskId, double position) =>
+      _client.put('/tasks/${pathSegment(taskId)}', body: {'order': position});
+
+  /// Bỏ khỏi danh sách = xoá việc (vào thùng rác).
+  Future<void> remove(String taskId) =>
+      _client.delete('/tasks/${pathSegment(taskId)}');
+
+  /// Hoàn tác "Bỏ khỏi danh sách".
+  Future<void> restore(String taskId) =>
+      _client.post('/tasks/${pathSegment(taskId)}/restore');
+
+  /// Lịch sử của cây: các dòng `ep_*` trong `activity` của `GET /tasks/{id}`,
+  /// mới nhất trước.
+  Future<List<EpHistoryEntry>> history(String taskId) async {
+    final res = await _client.get('/tasks/${pathSegment(taskId)}');
+    final data = res.raw['data'];
+    final act = data is Map ? data['activity'] : null;
+    final out = <EpHistoryEntry>[
+      if (act is List)
+        for (final a in act.whereType<Map>())
+          ?EpHistoryEntry.fromJson(a.cast<String, dynamic>()),
+    ];
+    return out.reversed.toList();
   }
 
   /// Khách báo lỗi do tân trang → `customer_defect` trong KPI đội tháng này.
@@ -96,5 +177,8 @@ class EpRefurbApi {
 }
 
 final epRefurbApiProvider = Provider<EpRefurbApi>(
-  (ref) => EpRefurbApi(ref.watch(apiClientProvider)),
+  (ref) => EpRefurbApi(
+    ref.watch(apiClientProvider),
+    ref.watch(idempotencyKeysProvider),
+  ),
 );

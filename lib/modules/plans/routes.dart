@@ -20,4 +20,12 @@ abstract final class PlanRoutes {
   /// Tân trang đàn điện: danh sách cây + chi tiết một cây.
   static const electric = 'plans.electric';
   static const electricDetail = 'plans.electricDetail';
+
+  /// Tạo việc đàn điện (artifact viec-dien-tao) — màn con của Đàn điện.
+  static const electricCreate = 'plans.electricCreate';
+
+  /// Đoạn đường dẫn con dưới `/work/electric` (mở tương đối để thanh tab giữ
+  /// mục "Đàn điện" cả ở bản sao `/a/work/electric`).
+  static const electricCreatePath = 'tao-viec';
+  static const electricDetailPath = ':id';
 }
