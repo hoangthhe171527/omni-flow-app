@@ -86,6 +86,52 @@ void main() {
     expect(open.reclose, isTrue);
   });
 
+  test('NK-5: khoản chia nhiều lô — đọc, chặn phí DV HQ, tạo, xoá', () async {
+    final groups = await nk.costSplits();
+    final bh = groups.firstWhere((g) => g.id == 'sp-bh');
+    expect(bh.lots.map((x) => x.amount), [2860000, 4950000]);
+    expect(bh.paid, isTrue);
+    // EP 64 có bảng kê Sao Mai → khoản "dịch vụ hải quan" bị chặn.
+    await expectLater(
+      nk.saveCostSplit(null, {
+        'name': 'Dịch vụ hải quan',
+        'amount': 1000000,
+        'date': '2026-12-01',
+        'status': 'planned',
+        'by': 'yen',
+        'lots': [
+          {'lot_id': 'nk-64'},
+        ],
+      }),
+      throwsA(
+        isA<ValidationException>().having(
+          (e) => e.errors.keys,
+          'errors',
+          contains('lots'),
+        ),
+      ),
+    );
+    final made = await nk.saveCostSplit(null, {
+      'name': 'Phí LCC',
+      'amount': 1000000,
+      'date': '2026-12-01',
+      'status': 'planned',
+      'by': 'units',
+      'lots': [
+        {'lot_id': 'nk-61'},
+        {'lot_id': 'nk-65'},
+      ],
+    });
+    // Theo số món 8 : 18.
+    expect(made.lots.map((x) => x.amount), [307692, 692308]);
+    await nk.deleteCostSplit(made.id);
+    expect((await nk.costSplits()).any((g) => g.id == made.id), isFalse);
+    // Thẻ Chi phí nhập hàng: EP 61 về kho, trả đủ → chốt được ngay.
+    final l61 = (await kho.lots()).firstWhere((l) => l.id == 'nk-61');
+    expect(l61.totals.readyToClose, isTrue);
+    expect(l61.totals.paidVnd, 338240000);
+  });
+
   test('tệp của lô + đặt trước (sửa giá, bỏ)', () async {
     final lot = await kho.lot('nk-63b');
     expect(lot.files, hasLength(2));

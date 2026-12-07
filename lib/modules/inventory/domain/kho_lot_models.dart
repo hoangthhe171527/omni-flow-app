@@ -230,6 +230,8 @@ class KhoLotCost {
     this.dueDate,
     this.perUnit = false,
     this.note,
+    this.splitId,
+    this.billId,
   });
 
   factory KhoLotCost.fromJson(Map<String, dynamic> j) => KhoLotCost(
@@ -243,6 +245,8 @@ class KhoLotCost {
     dueDate: j.str('due_date'),
     perUnit: j.str('alloc') == 'per_unit',
     note: j.str('note'),
+    splitId: j['split'] is Map ? j.child('split').str('id') : null,
+    billId: j.str('bill_id'),
   );
 
   final String cid;
@@ -259,6 +263,12 @@ class KhoLotCost {
   /// Chia đều theo cây (không theo ¥).
   final bool perUnit;
   final String? note;
+
+  /// Nhóm "chia nhiều lô" của khoản (`split.id`, NK-12).
+  final String? splitId;
+
+  /// Khoản sinh từ bảng kê phí đại lý (`bill_id`).
+  final String? billId;
 
   bool get open => status != KhoCostStatus.paid;
 }
@@ -287,6 +297,9 @@ class KhoLotTotals {
     this.receivedYen,
     this.perUnitShare,
     this.yenWithoutVnd = 0,
+    this.paidVnd,
+    this.diffVnd,
+    this.readyToClose = false,
   });
 
   factory KhoLotTotals.fromJson(Map<String, dynamic> j) => KhoLotTotals(
@@ -310,6 +323,9 @@ class KhoLotTotals {
     receivedYen: j.dbl('received_yen'),
     perUnitShare: j.dbl('per_unit_share'),
     yenWithoutVnd: j.intOr('yen_without_vnd'),
+    paidVnd: j.dbl('paid_vnd'),
+    diffVnd: j.dbl('diff_vnd'),
+    readyToClose: j.flag('ready_to_close'),
   );
 
   final int units;
@@ -344,6 +360,15 @@ class KhoLotTotals {
 
   /// Khoản Đã trả có ¥ mà chưa ghi số ₫ — chặn chốt (API `close_yen_no_vnd`).
   final int yenWithoutVnd;
+
+  /// ₫ đã trả của các khoản (Chi phí nhập hàng: "Đã chi cho các lô này").
+  final double? paidVnd;
+
+  /// Chênh lệch giá vốn ghi sổ (₫) — chỉ khi lô đã trả đủ tiền hàng.
+  final double? diffVnd;
+
+  /// Về kho, trả đủ, không khoản dự kiến, chưa chốt: chốt giá vốn được ngay.
+  final bool readyToClose;
 }
 
 /// Một lô (`GET /kho/lots`, `/kho/lots/{id}`).

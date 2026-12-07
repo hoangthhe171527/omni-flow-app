@@ -4,6 +4,7 @@ import '../../inventory/domain/kho_files.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../../inventory/inventory.dart' show inventoryRevisionProvider;
 import '../data/nk_api.dart';
+import '../domain/nk_costs.dart';
 import '../domain/nk_lot_grid.dart';
 import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart';
@@ -164,6 +165,15 @@ class NkActions {
 
   Future<NkLot> deleteCost(String lotId, String cid) =>
       _bump(_api.deleteCost(lotId, cid));
+
+  // ---------------- chia khoản chi nhiều lô (NK-5) ----------------
+
+  /// Tạo / sửa khoản chia nhiều lô: lô Kho cùng đọc lại.
+  Future<NkCostSplit> saveCostSplit(String? sid, Map<String, Object?> body) =>
+      _bumpAll(_api.saveCostSplit(sid, body));
+
+  Future<void> deleteCostSplit(String sid) =>
+      _bumpAll(_api.deleteCostSplit(sid));
 
   /// Thứ tự khoản / Giá trên invoice (`PUT /kho/lots/{id}/costs`).
   Future<NkLot> saveCostGrid(

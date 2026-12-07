@@ -10,6 +10,8 @@ const _permissions = <String>[
   'kho.cost',
   // Xoá lô (NK-2, `DELETE /kho/lots/{id}`).
   'kho.settings',
+  // Chốt giá vốn từ Chi phí nhập hàng (NK-5, `POST /kho/lots/{id}/close`).
+  'kho.close',
   // Nhắn tin nội bộ (CN-3).
   'chat.use',
   'nk.read',

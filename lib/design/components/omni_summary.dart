@@ -233,7 +233,7 @@ class _Stat extends StatelessWidget {
         ),
         Text(
           stat.label,
-          maxLines: 2,
+          maxLines: 3,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 12,

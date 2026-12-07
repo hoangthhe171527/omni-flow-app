@@ -5,6 +5,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_files.dart';
 import '../../inventory/domain/kho_lot_models.dart';
+import '../domain/nk_costs.dart';
 import '../domain/nk_history.dart';
 import '../domain/nk_lot_grid.dart';
 import '../domain/nk_lot_ops.dart';
@@ -300,6 +301,37 @@ class NkApi {
       ],
     if (setInvoice) 'invoice_yen': invoiceYen,
   });
+
+  // ---------------- chia khoản chi nhiều lô (NK-5) ----------------
+
+  /// Các khoản chia nhiều lô (`GET /kho/cost-splits`, `kho.write` |
+  /// `finance.expenses` + `kho.cost`), mới nhất trước.
+  Future<List<NkCostSplit>> costSplits() async {
+    final res = await _api.get('/kho/cost-splits');
+    return res.list.map(NkCostSplit.fromJson).toList();
+  }
+
+  /// Tạo ([sid] null, `POST`) hoặc sửa cả nhóm (`PUT /kho/cost-splits/{sid}`),
+  /// middleware `idempotency`. 422: `name`, `amount`, `date` (ngày tương lai /
+  /// tháng khoá sổ), `lots` (tổng tự nhập lệch, không có nền, lô đã có phí dịch
+  /// vụ hải quan).
+  Future<NkCostSplit> saveCostSplit(String? sid, Map<String, Object?> body) =>
+      _khoWrite(
+        sid == null ? 'POST' : 'PUT',
+        sid == null ? '/kho/cost-splits' : '/kho/cost-splits/${_e(sid)}',
+        body,
+        NkCostSplit.fromJson,
+      );
+
+  /// Xoá cả nhóm khỏi mọi lô (`DELETE /kho/cost-splits/{sid}`, idempotency).
+  Future<void> deleteCostSplit(String sid) {
+    final path = '/kho/cost-splits/${_e(sid)}';
+    return _keys.run(IdempotencyKeys.signature('DELETE', path), (
+      headers,
+    ) async {
+      await _api.send('DELETE', path, headers: headers);
+    });
+  }
 
   Future<NkSettings> settings() async {
     final res = await _api.get('/nk/settings');

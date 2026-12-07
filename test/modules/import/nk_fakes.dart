@@ -7,6 +7,7 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/import/application/nk_providers.dart';
 import 'package:omni_app/core/module/module_route.dart';
 import 'package:omni_app/modules/import/data/nk_api.dart';
+import 'package:omni_app/modules/import/domain/nk_costs.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
 import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/domain/nk_history.dart';
@@ -320,6 +321,34 @@ class FakeNkApi extends NkApi {
       invoiceYen: setInvoice ? invoiceYen : l.invoiceYen,
       clearInvoice: setInvoice && invoiceYen == null,
     );
+  }
+
+  // ---------------- NK-5: khoản chia nhiều lô ----------------
+  List<NkCostSplit> splits = const [];
+  final splitSaves = <(String?, Map<String, Object?>)>[];
+  final splitDeletes = <String>[];
+
+  @override
+  Future<List<NkCostSplit>> costSplits() async => splits;
+
+  @override
+  Future<NkCostSplit> saveCostSplit(
+    String? sid,
+    Map<String, Object?> body,
+  ) async {
+    _maybeFail();
+    splitSaves.add((sid, body));
+    return NkCostSplit(id: sid ?? 'sp-new', name: body['name']! as String);
+  }
+
+  @override
+  Future<void> deleteCostSplit(String sid) async {
+    _maybeFail();
+    splitDeletes.add(sid);
+    splits = [
+      for (final s in splits)
+        if (s.id != sid) s,
+    ];
   }
 
   // ---------------- NK-3 ----------------
