@@ -18,6 +18,9 @@ class KhoKind {
     required this.name,
     this.parentId,
     this.byQty = false,
+    this.refurbTpl,
+    this.warrantyMonths,
+    this.agedDays,
   });
 
   factory KhoKind.fromJson(Map<String, dynamic> j) => KhoKind(
@@ -25,6 +28,9 @@ class KhoKind {
     name: j.strOr('name', ''),
     parentId: j.str('parent_id'),
     byQty: j.str('tracking') == 'qty',
+    refurbTpl: j.str('refurb_tpl'),
+    warrantyMonths: j.dbl('warranty_months')?.round(),
+    agedDays: j.dbl('aged_days')?.round(),
   );
 
   final String id;
@@ -33,6 +39,16 @@ class KhoKind {
 
   /// Hàng theo số lượng (Hàng mới), không theo từng cây.
   final bool byQty;
+
+  /// Tân trang mặc định: `acoustic` | `electric` | `none` (KHO-3, Danh mục
+  /// hàng › Loại hàng).
+  final String? refurbTpl;
+
+  /// Bảo hành mặc định (tháng).
+  final int? warrantyMonths;
+
+  /// Tồn lâu sau N ngày (chỉ loại theo cây); null = theo loại cha, rồi 90.
+  final int? agedDays;
 }
 
 /// Kho (`GET /kho/meta` → `warehouses`).
@@ -707,6 +723,13 @@ class KhoItem {
     this.available = 0,
     this.incoming = 0,
     this.value,
+    this.avgCost,
+    this.retailQty = 0,
+    this.stock = const [],
+    this.heldOrders = const [],
+    this.incomingLots = const [],
+    this.photo,
+    this.note,
   });
 
   factory KhoItem.fromJson(Map<String, dynamic> j) => KhoItem(
@@ -723,6 +746,21 @@ class KhoItem {
     available: j.intOr('available'),
     incoming: j.intOr('incoming'),
     value: j.dbl('value'),
+    avgCost: j.dbl('avg_cost'),
+    retailQty: j.intOr('retail_qty'),
+    stock: [
+      for (final s in j.mapList('stock'))
+        (
+          warehouseId: s.strOr('warehouse_id', ''),
+          qty: s.intOr('qty'),
+          held: s.intOr('held'),
+          retailQty: s.intOr('retail_qty'),
+        ),
+    ],
+    heldOrders: j.strList('held_orders'),
+    incomingLots: j.strList('incoming_lots'),
+    photo: j.str('photo'),
+    note: j.str('note'),
   );
 
   final String id;
@@ -743,11 +781,41 @@ class KhoItem {
   final int incoming;
   final double? value;
 
+  /// Vốn bình quân / chiếc; null khi thiếu `kho.cost`.
+  final double? avgCost;
+
+  /// Số chiếc dành bán lẻ (KH-11): không bán cho khách đại lý.
+  final int retailQty;
+
+  /// Tồn theo kho (kho người gọi được xem).
+  final List<KhoItemStock> stock;
+
+  /// Id đơn đang giữ mã này.
+  final List<String> heldOrders;
+
+  /// Mã lô đang về có mã này.
+  final List<String> incomingLots;
+
+  /// Ảnh (url từ `POST /kho/files`).
+  final String? photo;
+  final String? note;
+
   /// Tên dòng: model (artifact "Ghế piano BC-1", "YAMAHA P-145").
   String get name => model.isNotEmpty ? model : code;
 
+  /// Tên đủ như web `unitName`: hãng + model, màu sau dấu "·" (artifact
+  /// "Ghế piano Yamaha · Đen").
+  String get fullName {
+    final head = [brand, model].where((s) => s.trim().isNotEmpty).join(' ');
+    final n = head.isEmpty ? code : head;
+    return color.trim().isEmpty ? n : '$n · $color';
+  }
+
   bool get soldOut => available <= 0;
 }
+
+/// Tồn một mã hàng mới ở một kho (`items[].stock`).
+typedef KhoItemStock = ({String warehouseId, int qty, int held, int retailQty});
 
 /// Kết quả từng cây trong phiếu kiểm (`lines[].r`).
 enum KhoCountMark { pending, seen, missing }

@@ -36,6 +36,8 @@ DemoRoutes buildDemoRoutes() {
   registerKpiDemo(routes);
   // `/orders/money-accounts` phải đứng trước `/orders/{id}` của Nhập khẩu.
   registerKhoOrderDemo(routes);
+  // Danh mục hàng (KHO-3): `GET /kho/catalog` sửa được — trước Nhập khẩu.
+  registerKhoCatalogDemo(routes);
   registerImportDemo(routes);
   // Tồn kho (KHO-1): `/kho/units*`, `/kho/items`, chuyển kho.
   registerKhoDemo(routes);

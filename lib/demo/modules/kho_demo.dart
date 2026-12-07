@@ -272,6 +272,8 @@ final _units = <Map<String, dynamic>>[
   ),
 ];
 
+/// Mã hàng mới demo (KHO-3): tồn theo kho, đơn giữ, lô sắp về, dành bán lẻ.
+/// Số tồn / giữ / còn bán / giá trị tính lại ở [_itemOut] như `KhoItems`.
 final _items = <Map<String, dynamic>>[
   {
     'id': 'it-ghe',
@@ -282,11 +284,15 @@ final _items = <Map<String, dynamic>>[
     'color': 'Đen',
     'ws': 1200000,
     'rt': 1500000,
-    'qty': 10,
-    'held': 2,
-    'available': 8,
+    'avg_cost': 900000,
+    'stock': [
+      {'warehouse_id': 'w-main', 'qty': 6, 'held': 2, 'retail_qty': 2},
+      {'warehouse_id': 'w-q7', 'qty': 4, 'held': 0, 'retail_qty': 0},
+    ],
+    'held_orders': ['dh-148'],
     'incoming': 0,
-    'value': 9000000,
+    'incoming_lots': <String>[],
+    'photo': null,
   },
   {
     'id': 'it-p145',
@@ -297,11 +303,14 @@ final _items = <Map<String, dynamic>>[
     'color': 'Đen',
     'ws': 10500000,
     'rt': 11900000,
-    'qty': 6,
-    'held': 0,
-    'available': 6,
+    'avg_cost': 9000000,
+    'stock': [
+      {'warehouse_id': 'w-main', 'qty': 6, 'held': 0, 'retail_qty': 0},
+    ],
+    'held_orders': <String>[],
     'incoming': 2,
-    'value': 54000000,
+    'incoming_lots': ['EP 63'],
+    'photo': null,
   },
   {
     'id': 'it-led',
@@ -312,13 +321,109 @@ final _items = <Map<String, dynamic>>[
     'color': '',
     'ws': 250000,
     'rt': 390000,
-    'qty': 0,
-    'held': 0,
-    'available': 0,
+    'avg_cost': 180000,
+    'stock': <Map<String, dynamic>>[],
+    'held_orders': <String>[],
     'incoming': 0,
-    'value': 0,
+    'incoming_lots': <String>[],
+    'photo': null,
   },
 ];
+
+var _itemSeq = 3;
+var _nkSeq = 52;
+
+Map<String, dynamic> _itemOut(Map<String, dynamic> i) {
+  final stock = (i['stock'] as List).cast<Map<String, dynamic>>();
+  final qty = stock.fold<int>(0, (a, r) => a + (r['qty'] as int));
+  final held = stock.fold<int>(0, (a, r) => a + (r['held'] as int));
+  final retail = stock.fold<int>(0, (a, r) => a + (r['retail_qty'] as int));
+  return {
+    ...i,
+    'qty': qty,
+    'held': held,
+    'available': qty - held < 0 ? 0 : qty - held,
+    'retail_qty': retail,
+    'value': qty * ((i['avg_cost'] as int?) ?? 0),
+    'held_orders': held > 0 ? i['held_orders'] : const <String>[],
+  };
+}
+
+/// Sổ hàng mới demo theo mã (`ledger` của `GET /kho/items/{id}`).
+final _itemLedger = <String, List<Map<String, dynamic>>>{
+  'it-ghe': [
+    _lrow('it-ghe', 'nk-50', 'NK', 'NK-0050', '2026-11-20', 'w-main', 6, 0),
+    _lrow('it-ghe', 'nk-52', 'NK', 'NK-0052', '2026-12-04', 'w-main', 6, 0),
+    _lrow('it-ghe', 'xk-204', 'XK', 'XK-0204', '2026-12-05', 'w-main', 0, 2),
+    _lrow(
+      'it-ghe',
+      'ck-12',
+      'CK',
+      'CK-0012',
+      '2026-12-06',
+      'w-main',
+      0,
+      4,
+      kind: 'transfer_out',
+    ),
+    _lrow(
+      'it-ghe',
+      'ck-12',
+      'CK',
+      'CK-0012',
+      '2026-12-06',
+      'w-q7',
+      4,
+      0,
+      kind: 'transfer_in',
+    ),
+  ],
+  'it-p145': [
+    _lrow('it-p145', 'nk-51', 'NK', 'NK-0051', '2026-11-28', 'w-main', 6, 0),
+  ],
+};
+
+Map<String, dynamic> _lrow(
+  String item,
+  String doc,
+  String type,
+  String code,
+  String date,
+  String wh,
+  int qtyIn,
+  int qtyOut, {
+  String? kind,
+  int price = 900000,
+}) => {
+  'id': 'lg-$doc-$wh',
+  'at': '${date}T09:00:00+07:00',
+  'date': date,
+  'doc_id': doc,
+  'doc_type': type,
+  'doc_code': code,
+  'kind': kind ?? (qtyIn > 0 ? 'in' : 'out'),
+  'item_id': item,
+  'warehouse_id': wh,
+  'qty_in': qtyIn,
+  'qty_out': qtyOut,
+  'value_in': qtyIn * price,
+  'value_out': qtyOut * price,
+};
+
+/// Tổng một số của mọi mã hàng mới (ô số Tồn kho, KHO-1).
+int _itemSum(String key) =>
+    _items.fold<int>(0, (a, i) => a + (_itemOut(i)[key] as int));
+
+String _itemName(Map<String, dynamic> i) => [
+  i['brand'],
+  i['model'],
+  i['color'],
+].where((x) => x is String && x.isNotEmpty).join(' ');
+
+/// Khoá so trùng như API `Text::key` (demo: chữ thường, bỏ khoảng trắng).
+String _demoKey(List<Object?> parts) => parts
+    .map((p) => '${p ?? ''}'.toLowerCase().replaceAll(RegExp(r'\s+'), ''))
+    .join('|');
 
 var _ckSeq = 12;
 
@@ -514,10 +619,10 @@ void registerKhoDemo(DemoRoutes r) {
           .length,
       'items': {
         'models': _items.length,
-        'qty': _items.fold<int>(0, (a, i) => a + (i['qty'] as int)),
-        'held': _items.fold<int>(0, (a, i) => a + (i['held'] as int)),
-        'available': _items.fold<int>(0, (a, i) => a + (i['available'] as int)),
-        'value': _items.fold<int>(0, (a, i) => a + (i['value'] as int)),
+        'qty': _itemSum('qty'),
+        'held': _itemSum('held'),
+        'available': _itemSum('available'),
+        'value': _itemSum('value'),
       },
     });
   });
@@ -656,6 +761,7 @@ void registerKhoDemo(DemoRoutes r) {
 
   // Thẻ kho của một cây (`/kho/reports/card?unit_id=`): dòng nhập + giữ.
   r.get('/kho/reports/card', (req) {
+    if (req.q('item_id') case final itemId?) return _itemCard(itemId, req);
     final u = _units.where((x) => x['id'] == req.q('unit_id')).firstOrNull;
     if (u == null) {
       return ok({
@@ -783,7 +889,195 @@ void registerKhoDemo(DemoRoutes r) {
   // Việc lẻ: demo không có kế hoạch hệ thống — việc tạo không thuộc bảng.
   r.get('/tasks/loose/project', (_) => ok({'id': ''}));
 
-  r.get('/kho/items', (_) => ok(_items));
+  // ---------------- KHO-3: Hàng mới ----------------
+  r.get('/kho/items', (req) {
+    final kind = req.q('kind_id');
+    final wh = req.q('warehouse_id');
+    return ok([
+      for (final i in _items)
+        if (kind == null || i['kind_id'] == kind)
+          if (wh == null)
+            _itemOut(i)
+          else
+            _itemOut({
+              ...i,
+              'stock': [
+                for (final r
+                    in (i['stock'] as List).cast<Map<String, dynamic>>())
+                  if (r['warehouse_id'] == wh) r,
+              ],
+            }),
+    ]);
+  });
+  r.get('/kho/items-ledger', (req) {
+    final rows = [
+      for (final e in _itemLedger.entries)
+        for (final r in e.value)
+          {
+            ...r,
+            'name': switch (_items.where((i) => i['id'] == e.key).firstOrNull) {
+              final i? => _itemName(i),
+              null => null,
+            },
+          },
+    ]..sort((a, b) => '${b['at']}'.compareTo('${a['at']}'));
+    final limit = int.tryParse(req.q('limit') ?? '') ?? 10;
+    return ok(rows.take(limit).toList());
+  });
+  r.get('/kho/items/{id}', (req) {
+    final i = _items.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (i == null) return notFound();
+    return ok({..._itemOut(i), 'ledger': _itemLedger[i['id']] ?? const []});
+  });
+  r.put('/kho/items/{id}/retail-qty', (req) {
+    final i = _items.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (i == null) return notFound();
+    final n = req.json['retail_qty'];
+    final qty = _itemOut(i)['qty'] as int;
+    if (n is! int || n < 0) {
+      return _fieldError('retail_qty', 'Số chiếc không hợp lệ.');
+    }
+    if (n > qty) {
+      return _fieldError('retail_qty', 'Tối đa $qty chiếc (số đang tồn).');
+    }
+    final stock = (i['stock'] as List).cast<Map<String, dynamic>>();
+    var left = n;
+    for (final r in stock) {
+      final take = left < (r['qty'] as int) ? left : r['qty'] as int;
+      r['retail_qty'] = take;
+      left -= take;
+    }
+    return ok(_itemOut(i));
+  });
+  r.put('/kho/items/{id}', (req) {
+    final i = _items.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (i == null) return notFound();
+    final b = req.json;
+    final model = '${b['model'] ?? i['model']}'.trim();
+    if (model.isEmpty) return _fieldError('model', 'Nhập model / tên hàng.');
+    final key = _demoKey([
+      b['brand'] ?? i['brand'],
+      model,
+      b['color'] ?? i['color'],
+    ]);
+    final dup = _items.any(
+      (x) => x != i && _demoKey([x['brand'], x['model'], x['color']]) == key,
+    );
+    if (dup) return _fieldError('model', 'Model này đã có trong Hàng mới.');
+    for (final k in const [
+      'kind_id',
+      'brand',
+      'model',
+      'color',
+      'ws',
+      'rt',
+      'photo',
+      'note',
+    ]) {
+      if (b.containsKey(k)) {
+        i[k] = b[k] ?? (k == 'brand' || k == 'color' ? '' : null);
+      }
+    }
+    return ok(_itemOut(i));
+  });
+  r.delete('/kho/items/{id}', (req) {
+    final i = _items.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (i == null) return notFound();
+    final o = _itemOut(i);
+    if ((o['qty'] as int) > 0 || (o['held'] as int) > 0) {
+      return _fieldError(
+        'id',
+        'Mã hàng còn tồn hoặc đang giữ cho đơn, không xoá được.',
+      );
+    }
+    _items.remove(i);
+    return ok({'deleted': true});
+  });
+  // Nhập hàng mới (`POST /kho/new-goods`): mã có sẵn hoặc mã mới, Kho chính.
+  r.post('/kho/new-goods', (req) {
+    final lines = (req.json['lines'] as List?)?.cast<Map<String, dynamic>>();
+    if (lines == null || lines.isEmpty) {
+      return _fieldError('lines', 'Chưa có dòng hàng nào.');
+    }
+    final l = lines.first;
+    final price = l['price'];
+    final qty = l['qty'];
+    if (price is! int || price < 1) {
+      return _fieldError('lines.0.price', 'Đơn giá nhập phải từ 1đ.');
+    }
+    if (qty is! int || qty < 1) {
+      return _fieldError('lines.0.qty', 'Số lượng phải từ 1.');
+    }
+    Map<String, dynamic>? item;
+    if (l['item_id'] case final String id) {
+      item = _items.where((x) => x['id'] == id).firstOrNull;
+      if (item == null) {
+        return _fieldError('lines.0.item_id', 'Không tìm thấy.');
+      }
+    } else {
+      final n = (l['item'] as Map?)?.cast<String, dynamic>() ?? const {};
+      final model = '${n['model'] ?? ''}'.trim();
+      if (model.isEmpty) return _fieldError('model', 'Nhập model.');
+      final key = _demoKey([n['brand'], model, n['color']]);
+      if (_items.any(
+        (x) => _demoKey([x['brand'], x['model'], x['color']]) == key,
+      )) {
+        return _fieldError('model', 'Model này đã có trong Hàng mới.');
+      }
+      _itemSeq++;
+      item = {
+        'id': 'it-new-$_itemSeq',
+        'code': 'N-${_itemSeq.toString().padLeft(4, '0')}',
+        'kind_id': n['kind_id'] ?? 'k-acc',
+        'brand': n['brand'] ?? '',
+        'model': model,
+        'color': n['color'] ?? '',
+        'ws': n['ws'],
+        'rt': n['rt'],
+        'avg_cost': price,
+        'stock': <Map<String, dynamic>>[],
+        'held_orders': <String>[],
+        'incoming': 0,
+        'incoming_lots': <String>[],
+        'photo': null,
+      };
+      _items.add(item);
+    }
+    final stock = (item['stock'] as List).cast<Map<String, dynamic>>();
+    final main = stock.where((r) => r['warehouse_id'] == 'w-main').firstOrNull;
+    final before = _itemOut(item)['qty'] as int;
+    final avg = (item['avg_cost'] as int?) ?? 0;
+    item['avg_cost'] = before + qty == 0
+        ? price
+        : ((before * avg + qty * price) / (before + qty)).round();
+    if (main == null) {
+      stock.add({
+        'warehouse_id': 'w-main',
+        'qty': qty,
+        'held': 0,
+        'retail_qty': 0,
+      });
+    } else {
+      main['qty'] = (main['qty'] as int) + qty;
+    }
+    _nkSeq++;
+    final code = 'NK-${_nkSeq.toString().padLeft(4, '0')}';
+    final date = '${req.json['date'] ?? '2026-12-07'}';
+    (_itemLedger[item['id'] as String] ??= []).add(
+      _lrow(
+        item['id'] as String,
+        'nk-$_nkSeq',
+        'NK',
+        code,
+        date,
+        'w-main',
+        qty,
+        0,
+        price: price,
+      ),
+    );
+    return created({'id': 'nk-$_nkSeq', 'type': 'NK', 'code': code});
+  });
 
   // Dành bán lẻ hàng loạt: cây đang giữ cho đơn bỏ qua (KH-22).
   r.post('/kho/units-retail', (req) {
@@ -823,5 +1117,443 @@ void registerKhoDemo(DemoRoutes r) {
       },
       'warnings': const <Object>[],
     });
+  });
+}
+
+/// Thẻ kho của một mã hàng mới demo (`/kho/reports/card?item_id=`): đầu kỳ
+/// = dòng trước `from`; mọi kho thì hai vế chuyển kho thành một dòng xám.
+DemoResponse _itemCard(String itemId, DemoRequest req) {
+  final i = _items.where((x) => x['id'] == itemId).firstOrNull;
+  if (i == null) return notFound();
+  final from = req.q('from') ?? '2000-01-01';
+  final wh = req.q('warehouse_id');
+  final avg = (i['avg_cost'] as int?) ?? 0;
+  final all = [
+    for (final r in _itemLedger[itemId] ?? const <Map<String, dynamic>>[])
+      if (wh == null || r['warehouse_id'] == wh) r,
+  ]..sort((a, b) => '${a['at']}'.compareTo('${b['at']}'));
+  var qty = 0;
+  for (final r in all) {
+    if ('${r['date']}'.compareTo(from) >= 0) break;
+    qty += (r['qty_in'] as int) - (r['qty_out'] as int);
+  }
+  final opening = qty;
+  var inQty = 0, outQty = 0;
+  final rows = <Map<String, dynamic>>[];
+  final seen = <String>{};
+  for (final r in all) {
+    if ('${r['date']}'.compareTo(from) < 0) continue;
+    final transfer = '${r['kind']}'.startsWith('transfer');
+    if (transfer && wh == null) {
+      if (!seen.add('${r['doc_id']}')) continue;
+      rows.add({
+        'date': r['date'],
+        'doc_id': r['doc_id'],
+        'doc_type': 'CK',
+        'doc_label': 'Chuyển kho',
+        'doc_code': r['doc_code'],
+        'kind': 'transfer',
+        'muted': true,
+        'qty_in': 0,
+        'qty_out': 0,
+        'value': 0,
+        'from_warehouse_ids': ['w-main'],
+        'to_warehouse_ids': ['w-q7'],
+        'balance': {'qty': qty, 'value': qty * avg},
+        'note': const <String, Object?>{},
+      });
+      continue;
+    }
+    final d = (r['qty_in'] as int) - (r['qty_out'] as int);
+    qty += d;
+    if (d > 0) inQty += d;
+    if (d < 0) outQty -= d;
+    rows.add({
+      'date': r['date'],
+      'doc_id': r['doc_id'],
+      'doc_type': r['doc_type'],
+      'doc_label': r['doc_type'] == 'NK' ? 'Nhập hàng mới' : 'Xuất bán',
+      'doc_code': r['doc_code'],
+      'kind': d >= 0 ? 'inbound' : 'outbound',
+      'warehouse_id': r['warehouse_id'],
+      'qty_in': r['qty_in'],
+      'qty_out': r['qty_out'],
+      'value': (r['value_in'] as int) - (r['value_out'] as int),
+      'balance': {'qty': qty, 'value': qty * avg},
+      'note': r['doc_type'] == 'XK'
+          ? const {'order_code': 'DH-2026-0139'}
+          : const <String, Object?>{},
+    });
+  }
+  return ok({
+    'subject': {'type': 'item', 'id': itemId, 'label': _itemName(i)},
+    'opening': {'qty': opening, 'value': opening * avg},
+    'rows': rows,
+    'totals': {
+      'in': {'qty': inQty, 'value': inQty * avg},
+      'out': {'qty': outQty, 'value': outQty * avg},
+    },
+    'closing': {'qty': qty, 'value': qty * avg},
+    'truncated': false,
+  });
+}
+
+// ---------------- KHO-3: Danh mục hàng ----------------
+
+/// Loại hàng đủ trường (`/kho/kinds`): cùng id với `/kho/meta` của demo
+/// Nhập khẩu, thêm loại cha "Piano cơ".
+final _kindsFull = <Map<String, dynamic>>[
+  {
+    'id': 'k-pc',
+    'name': 'Piano cơ',
+    'tracking': 'unit',
+    'refurb_tpl': 'acoustic',
+    'aged_days': 90,
+    'warranty_months': null,
+    'parent_id': null,
+  },
+  {
+    'id': 'k-up',
+    'name': 'Piano Upright cũ',
+    'tracking': 'unit',
+    'refurb_tpl': 'acoustic',
+    'aged_days': 180,
+    'warranty_months': 12,
+    'parent_id': 'k-pc',
+  },
+  {
+    'id': 'k-grand',
+    'name': 'Grand mới',
+    'tracking': 'unit',
+    'refurb_tpl': 'acoustic',
+    'aged_days': null,
+    'warranty_months': null,
+    'parent_id': 'k-pc',
+  },
+  {
+    'id': 'k-ep',
+    'name': 'Piano điện cũ',
+    'tracking': 'unit',
+    'refurb_tpl': 'electric',
+    'aged_days': 90,
+    'warranty_months': 6,
+    'parent_id': null,
+  },
+  {
+    'id': 'k-new',
+    'name': 'Piano điện mới',
+    'tracking': 'qty',
+    'refurb_tpl': 'none',
+    'aged_days': null,
+    'warranty_months': 12,
+    'parent_id': null,
+  },
+  {
+    'id': 'k-acc',
+    'name': 'Phụ kiện',
+    'tracking': 'qty',
+    'refurb_tpl': 'none',
+    'aged_days': null,
+    'warranty_months': null,
+    'parent_id': null,
+  },
+];
+
+final _catalog = <Map<String, dynamic>>[
+  {
+    'id': 'cat-1',
+    'kind_id': 'k-up',
+    'brand': 'YAMAHA',
+    'model': 'U3H',
+    'name': 'YAMAHA U3H',
+    'size': '131',
+    'keys': 88,
+    'pedal': '3',
+    'ws': 33000000,
+    'rt': 35500000,
+    'floor': 32000000,
+    'refurb_tpl': null,
+    'desc': 'Đàn Nhật nội địa, máy cơ zin',
+    'note': null,
+    'photo': null,
+  },
+  {
+    'id': 'cat-2',
+    'kind_id': 'k-up',
+    'brand': 'KAWAI',
+    'model': 'KS-2F',
+    'name': 'KAWAI KS-2F',
+    'size': '128',
+    'keys': 88,
+    'pedal': '3',
+    'ws': 21000000,
+    'rt': 24900000,
+    'floor': null,
+    'refurb_tpl': null,
+    'desc': null,
+    'note': null,
+    'photo': null,
+  },
+  {
+    'id': 'cat-3',
+    'kind_id': 'k-up',
+    'brand': 'YAMAHA',
+    'model': 'U1H',
+    'name': 'YAMAHA U1H',
+    'size': '121',
+    'keys': 88,
+    'pedal': '3',
+    'ws': 26500000,
+    'rt': 28900000,
+    'floor': 25000000,
+    'refurb_tpl': null,
+    'desc': null,
+    'note': null,
+    'photo': null,
+  },
+  {
+    'id': 'cat-4',
+    'kind_id': 'k-up',
+    'brand': 'KAWAI',
+    'model': 'K-300',
+    'name': 'KAWAI K-300',
+    'size': '122',
+    'keys': 88,
+    'pedal': '3',
+    'ws': 48500000,
+    'rt': 52000000,
+    'floor': 46000000,
+    'refurb_tpl': null,
+    'desc': null,
+    'note': null,
+    'photo': null,
+  },
+  {
+    'id': 'cat-5',
+    'kind_id': 'k-acc',
+    'brand': 'YAMAHA',
+    'model': 'Ghế piano BC-1',
+    'name': 'Ghế piano Yamaha',
+    'size': null,
+    'keys': null,
+    'pedal': null,
+    'ws': 1200000,
+    'rt': 1500000,
+    'floor': null,
+    'refurb_tpl': 'none',
+    'desc': null,
+    'note': null,
+    'photo': null,
+  },
+];
+var _catSeq = 5;
+var _kindSeq = 0;
+
+Map<String, int> _modelStock() {
+  final out = <String, int>{};
+  for (final u in _units) {
+    if (!_inStock(u)) continue;
+    final k = _demoKey([u['brand'], u['model']]);
+    out[k] = (out[k] ?? 0) + 1;
+  }
+  return out;
+}
+
+DemoResponse? _catalogInvalid(Map<String, dynamic> b, {String? selfId}) {
+  final model = '${b['model'] ?? ''}'.trim();
+  if (model.isEmpty) return _fieldError('model', 'Nhập mã hàng.');
+  if (!_kindsFull.any((k) => k['id'] == b['kind_id'])) {
+    return _fieldError('kind_id', 'Chọn loại hàng.');
+  }
+  final key = _demoKey([b['brand'], model]);
+  final dup = _catalog.any(
+    (c) => c['id'] != selfId && _demoKey([c['brand'], c['model']]) == key,
+  );
+  if (dup) {
+    return _fieldError(
+      'model',
+      'Mã ${'${b['brand'] ?? ''} $model'.trim()} đã có trong danh mục.',
+    );
+  }
+  return null;
+}
+
+Map<String, dynamic> _catalogAttrs(Map<String, dynamic> b) {
+  final brand = '${b['brand'] ?? ''}'.trim();
+  final model = '${b['model']}'.trim();
+  final name = '${b['name'] ?? ''}'.trim();
+  return {
+    for (final k in const [
+      'kind_id',
+      'size',
+      'keys',
+      'pedal',
+      'ws',
+      'rt',
+      'floor',
+      'refurb_tpl',
+      'desc',
+      'note',
+      'photo',
+    ])
+      k: b[k],
+    'brand': brand,
+    'model': model,
+    'name': name.isEmpty ? '$brand $model'.trim() : name,
+  };
+}
+
+/// Danh mục hàng (KHO-3): đăng ký TRƯỚC demo Nhập khẩu để `GET /kho/catalog`
+/// đọc bảng có thể sửa ở đây.
+void registerKhoCatalogDemo(DemoRoutes r) {
+  r.get('/kho/kinds', (_) => ok(_kindsFull));
+  r.get('/kho/kinds/{id}/usage', (req) {
+    final id = req.params['id'];
+    final children = _kindsFull.where((k) => k['parent_id'] == id).length;
+    final catalog = _catalog.where((c) => c['kind_id'] == id).length;
+    final units = _units.where((u) => u['kind_id'] == id).length;
+    final items = _items.where((i) => i['kind_id'] == id).length;
+    return ok({
+      'catalog': catalog,
+      'units': units,
+      'items': items,
+      'lots': units > 0 ? 1 : 0,
+      'children': children,
+      'deletable': children == 0 && catalog == 0 && units == 0 && items == 0,
+    });
+  });
+  DemoResponse? kindInvalid(Map<String, dynamic> b, String? selfId) {
+    final name = '${b['name'] ?? ''}'.trim();
+    if (name.isEmpty) return _fieldError('name', 'Nhập tên loại.');
+    final taken = _kindsFull.any(
+      (k) =>
+          k['id'] != selfId &&
+          '${k['name']}'.toLowerCase() == name.toLowerCase(),
+    );
+    if (taken) return _fieldError('name', 'Tên loại hàng đã có.');
+    final aged = b['aged_days'];
+    if (aged is int && (aged < 1 || aged > 3650)) {
+      return _fieldError('aged_days', 'Số ngày tồn lâu từ 1 đến 3650.');
+    }
+    return null;
+  }
+
+  Map<String, dynamic> kindAttrs(Map<String, dynamic> b) {
+    final qty = b['tracking'] == 'qty';
+    return {
+      'name': '${b['name']}'.trim(),
+      'parent_id': b['parent_id'],
+      'tracking': qty ? 'qty' : 'unit',
+      'refurb_tpl': qty ? 'none' : (b['refurb_tpl'] ?? 'acoustic'),
+      'warranty_months': b['warranty_months'],
+      'aged_days': qty ? null : b['aged_days'],
+    };
+  }
+
+  r.post('/kho/kinds', (req) {
+    if (kindInvalid(req.json, null) case final e?) return e;
+    _kindSeq++;
+    final k = {'id': 'k-demo-$_kindSeq', ...kindAttrs(req.json)};
+    _kindsFull.add(k);
+    return created(k);
+  });
+  r.put('/kho/kinds/{id}', (req) {
+    final k = _kindsFull.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (k == null) return notFound();
+    if (kindInvalid(req.json, k['id'] as String) case final e?) return e;
+    k.addAll(kindAttrs(req.json));
+    return ok(k);
+  });
+  r.delete('/kho/kinds/{id}', (req) {
+    final id = req.params['id'];
+    final used =
+        _kindsFull.any((k) => k['parent_id'] == id) ||
+        _catalog.any((c) => c['kind_id'] == id) ||
+        _units.any((u) => u['kind_id'] == id) ||
+        _items.any((i) => i['kind_id'] == id);
+    if (used) {
+      return _fieldError('id', 'Loại hàng đang được dùng nên không xoá được.');
+    }
+    _kindsFull.removeWhere((k) => k['id'] == id);
+    return ok({'deleted': true});
+  });
+  r.get('/kho/catalog', (_) => ok(_catalog));
+  r.post('/kho/catalog', (req) {
+    if (_catalogInvalid(req.json) case final e?) return e;
+    _catSeq++;
+    final c = {'id': 'cat-$_catSeq', ..._catalogAttrs(req.json)};
+    _catalog.add(c);
+    return created(c);
+  });
+  r.put('/kho/catalog/{id}', (req) {
+    final c = _catalog.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (c == null) return notFound();
+    final merged = {...c, ...req.json};
+    if (_catalogInvalid(merged, selfId: c['id'] as String) case final e?) {
+      return e;
+    }
+    c.addAll(_catalogAttrs(merged));
+    return ok(c);
+  });
+  r.delete('/kho/catalog/{id}', (req) {
+    _catalog.removeWhere((c) => c['id'] == req.params['id']);
+    return ok({'deleted': true});
+  });
+  r.get('/kho/stats', (_) {
+    final kinds = <String, Map<String, int>>{};
+    for (final u in _units.where(_inStock)) {
+      final k = kinds[u['kind_id'] as String] ??= {'units': 0, 'items': 0};
+      k['units'] = k['units']! + 1;
+    }
+    return ok({
+      'warehouses': const <String, Object>{},
+      'kinds': kinds,
+      'models': _modelStock(),
+      'refurb': {
+        for (final u in _units.where(_inStock))
+          if ((u['work'] as Map?)?['state'] case 'todo' || 'doing')
+            _demoKey([u['brand'], u['model']]): 1,
+      },
+    });
+  });
+  List<Map<String, dynamic>> candidates() {
+    final have = {
+      for (final c in _catalog) _demoKey([c['brand'], c['model']]),
+    };
+    final out = <String, Map<String, dynamic>>{};
+    for (final u in _units.where(_inStock)) {
+      final key = _demoKey([u['brand'], u['model']]);
+      if (have.contains(key)) continue;
+      final c = out[key];
+      if (c != null) {
+        c['units'] = (c['units'] as int) + 1;
+        continue;
+      }
+      out[key] = {
+        'key': key,
+        'brand': u['brand'],
+        'model': u['model'],
+        'kind_id': u['kind_id'],
+        'size': u['size'],
+        'pedal': u['pedal'],
+        'ws': u['ws'],
+        'rt': u['rt'],
+        'units': 1,
+      };
+    }
+    return out.values.toList();
+  }
+
+  r.get('/kho/catalog-pull', (_) => ok(candidates()));
+  r.post('/kho/catalog-pull', (req) {
+    final keys = (req.json['keys'] as List?)?.cast<String>();
+    var n = 0;
+    for (final c in candidates()) {
+      if (keys != null && !keys.contains(c['key'])) continue;
+      _catSeq++;
+      _catalog.add({'id': 'cat-$_catSeq', ..._catalogAttrs(c)});
+      n++;
+    }
+    return ok({'created': n});
   });
 }

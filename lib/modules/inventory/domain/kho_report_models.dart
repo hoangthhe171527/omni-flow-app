@@ -251,14 +251,34 @@ class KhoCard {
     this.openingQty = 0,
     this.closingQty = 0,
     this.truncated = false,
+    this.openingValue,
+    this.closingValue,
+    this.inQty = 0,
+    this.outQty = 0,
   });
 
-  factory KhoCard.fromJson(Map<String, dynamic> j) => KhoCard(
-    rows: j.mapList('rows').map(KhoCardRow.fromJson).toList(),
-    openingQty: j.child('opening').intOr('qty'),
-    closingQty: j.child('closing').intOr('qty'),
-    truncated: j.flag('truncated'),
-  );
+  factory KhoCard.fromJson(Map<String, dynamic> j) {
+    final totals = j.child('totals');
+    return KhoCard(
+      rows: j.mapList('rows').map(KhoCardRow.fromJson).toList(),
+      openingQty: j.child('opening').intOr('qty'),
+      closingQty: j.child('closing').intOr('qty'),
+      truncated: j.flag('truncated'),
+      openingValue: j.child('opening').dbl('value'),
+      closingValue: j.child('closing').dbl('value'),
+      inQty: totals.child('in').intOr('qty'),
+      outQty: totals.child('out').intOr('qty'),
+    );
+  }
+
+  /// Giá trị đầu / cuối kỳ; null khi thiếu `kho.cost` (KHO-3 thẻ kho mã hàng
+  /// mới).
+  final double? openingValue;
+  final double? closingValue;
+
+  /// Cộng kỳ: số nhập, số xuất (`totals.in.qty`, `totals.out.qty`).
+  final int inQty;
+  final int outQty;
 
   /// Cũ → mới (tồn chạy). Màn vẽ mới nhất trước.
   final List<KhoCardRow> rows;

@@ -116,4 +116,100 @@ void main() {
       expect(card.rows, isNotEmpty);
     },
   );
+
+  test('KHO-3 Hàng mới: chi tiết, sổ, nhập, dành bán lẻ, thẻ kho', () async {
+    final items = await kho.items();
+    final ghe = items.firstWhere((i) => i.id == 'it-ghe');
+    expect(ghe.stock, hasLength(2));
+    expect(ghe.available, ghe.qty - ghe.held);
+    expect(ghe.heldOrders, ['dh-148']);
+    final d = await kho.item('it-ghe');
+    expect(d.ledger, isNotEmpty);
+    expect(await kho.itemsLedger(), isNotEmpty);
+
+    final code = await kho.receiveNewGoods({
+      'date': '2026-12-07',
+      'lines': [
+        {'item_id': 'it-ghe', 'qty': 3, 'price': 700000},
+      ],
+    });
+    expect(code, startsWith('NK-'));
+    expect((await kho.item('it-ghe')).item.qty, ghe.qty + 3);
+    await expectLater(
+      kho.receiveNewGoods({
+        'lines': [
+          {'item_id': 'it-ghe', 'qty': 1, 'price': 0},
+        ],
+      }),
+      throwsA(isA<ValidationException>()),
+    );
+    final made = await kho.receiveNewGoods({
+      'date': '2026-12-07',
+      'lines': [
+        {
+          'item': {'kind_id': 'k-new', 'brand': 'Roland', 'model': 'FP-30X'},
+          'qty': 8,
+          'price': 9000000,
+        },
+      ],
+    });
+    expect(made, startsWith('NK-'));
+    expect((await kho.items()).map((i) => i.model), contains('FP-30X'));
+
+    await expectLater(
+      kho.setItemRetailQty('it-ghe', 999),
+      throwsA(isA<ValidationException>()),
+    );
+    expect((await kho.setItemRetailQty('it-ghe', 5)).retailQty, 5);
+    await expectLater(
+      kho.deleteItem('it-ghe'),
+      throwsA(isA<ValidationException>()),
+    );
+    final card = await kho.itemCard('it-ghe', from: '2026-12-01');
+    expect(card.rows, isNotEmpty);
+    expect(card.closingQty, (await kho.item('it-ghe')).item.qty);
+  });
+
+  test('KHO-3 Danh mục: loại hàng, mã hàng, trùng mã, lấy mã từ tồn', () async {
+    final kinds = await kho.kinds();
+    expect(kinds.map((k) => k.id), containsAll(['k-pc', 'k-up', 'k-acc']));
+    expect((await kho.kindUsage('k-up')).deletable, isFalse);
+    expect((await kho.kindUsage('k-grand')).deletable, isTrue);
+    final kind = await kho.createKind({
+      'name': 'Đàn organ',
+      'tracking': 'unit',
+      'aged_days': 120,
+    });
+    expect(kind.agedDays, 120);
+    await kho.deleteKind(kind.id);
+
+    final list = await kho.catalog();
+    expect(list, isNotEmpty);
+    await expectLater(
+      kho.createCatalog({'kind_id': 'k-up', 'brand': 'yamaha', 'model': 'U1H'}),
+      throwsA(isA<ValidationException>()),
+    );
+    final c = await kho.createCatalog({
+      'kind_id': 'k-up',
+      'brand': 'KAWAI',
+      'model': 'K-500',
+      'rt': 60000000,
+    });
+    expect(c.label, 'KAWAI K-500');
+    expect(
+      (await kho.updateCatalog(c.id, {'floor': 55000000})).floor,
+      55000000,
+    );
+    await kho.deleteCatalog(c.id);
+
+    final stats = await kho.stats();
+    expect(stats.models.values.fold<int>(0, (a, b) => a + b), greaterThan(0));
+    final pull = await kho.catalogPullPreview();
+    expect(pull, isNotEmpty);
+    expect(await kho.catalogPull([pull.first.key]), 1);
+    expect(
+      (await kho.catalogPullPreview()).map((p) => p.key),
+      isNot(contains(pull.first.key)),
+    );
+  });
 }

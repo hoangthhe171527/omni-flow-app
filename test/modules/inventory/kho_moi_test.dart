@@ -125,8 +125,7 @@ void main() {
   group('Khung ứng dụng Kho (Kho cũ gỡ 03/12/2026)', () {
     const module = InventoryModule();
     // Bản khai báo của API sau khi gỡ Kho cũ: bốn khoá `inventory_*` giữ cho
-    // app cũ, kèm các khoá `kho_*` (khoá chưa có màn app như `kho_catalog`
-    // bị bỏ qua).
+    // app cũ, kèm các khoá `kho_*` (`kho_catalog` có màn từ KHO-3).
     const legacy = [
       ManifestItem('inventory_lots'),
       ManifestItem('inventory_stock'),
@@ -189,8 +188,12 @@ void main() {
         'Kiểm kê',
         'Đã giao',
       ]);
-      // Nhà cung cấp đọc `/kho/suppliers`, vào "Thêm"; Tồn lâu ở Báo cáo.
-      expect(app.more.map((i) => i.entry.routeName), ['kho.suppliers']);
+      // Nhà cung cấp đọc `/kho/suppliers`, Danh mục hàng (KHO-3) vào
+      // "Thêm"; Tồn lâu ở Báo cáo.
+      expect(app.more.map((i) => i.entry.routeName), [
+        'kho.catalog',
+        'kho.suppliers',
+      ]);
       expect(app.reports.map((i) => i.entry.routeName), ['kho.aged']);
       // Khoá cũ và khoá `kho_*` của cùng màn: mỗi màn đúng một lần.
       final routes = app.all.map((i) => i.entry.routeName).toList();
@@ -202,6 +205,7 @@ void main() {
       final app = layout({'kho.read'}, items: khoKeys).apps.single;
       expect(app.all.map((i) => i.entry.routeName).toSet(), {
         'kho.stock',
+        'kho.catalog',
         'kho.lots',
         'kho.suppliers',
         'kho.counts',
@@ -318,10 +322,18 @@ void main() {
     testWidgets('Hàng mới: tồn · giữ · về, "Còn bán n" hoặc "Hết"', (t) async {
       await pump(t, home: const KhoNewGoodsPage());
       expect(find.text('Giá trị tồn'), findsOneWidget);
-      expect(find.text('Ghế piano BC-1'), findsOneWidget);
-      expect(find.text('YAMAHA · Đen · tồn 10 · giữ 2'), findsOneWidget);
+      // KHO-3: tên đủ như web (hãng model · màu), dòng phụ mã · tồn · giữ.
+      expect(find.text('YAMAHA Ghế piano BC-1 · Đen'), findsOneWidget);
+      expect(find.text('N-0001 · tồn 10 · giữ 2'), findsOneWidget);
       expect(find.text('Còn bán 8'), findsOneWidget);
-      expect(find.text('Hết'), findsOneWidget);
+      // "Hết" của dòng (viên phân đoạn "Hết" cũng có chữ này).
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('kho-item-i-casio')),
+          matching: find.text('Hết'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 
