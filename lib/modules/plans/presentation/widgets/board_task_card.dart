@@ -19,6 +19,7 @@ import '../../../../design/tokens/tokens.dart';
 import '../../../tasks/application/tasks_providers.dart';
 import '../../../tasks/domain/progress_level.dart';
 import '../../../tasks/domain/task.dart';
+import '../../../tasks/domain/task_status_labels.dart';
 import '../../../tasks/tasks.dart';
 import '../../application/plans_providers.dart';
 
@@ -134,9 +135,9 @@ class _BoardTaskCardState extends ConsumerState<BoardTaskCard>
     if (OmniMotion.enabled(context)) unawaited(_tick.forward(from: 0));
 
     try {
-      // `doing` — mã chuẩn của server, cùng đường với nút Hoàn thành ở chi
-      // tiết (vòng tick ở dòng tên — TitleRow).
-      await api.setStatus(widget.task.id, next ? 'done' : 'doing');
+      // Mở lại gửi `todo` như web (`kReopenStatus`), cùng đường với nút
+      // Hoàn thành ở chi tiết (vòng tick ở dòng tên — TitleRow).
+      await api.setStatus(widget.task.id, next ? 'done' : kReopenStatus);
       if (planId != null) container.invalidate(planTasksProvider(planId));
       // Việc xưởng xong / mở lại: server đổi tình trạng cây, Kho tải lại.
       if (widget.task.subject != null) {
@@ -194,7 +195,7 @@ class _BoardTaskCardState extends ConsumerState<BoardTaskCard>
         DueChip(
           task: done == task.isDone
               ? task
-              : task.copyWith(status: done ? 'done' : 'doing'),
+              : task.copyWith(status: done ? 'done' : kReopenStatus),
           icon: LucideIcons.calendar,
         ),
       if (task.priority == 'high') const OmniTaskChip.high('Ưu tiên cao'),

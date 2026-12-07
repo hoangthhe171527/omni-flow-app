@@ -14,6 +14,10 @@ class TaskProject {
     this.memberIds = const [],
     this.memberRoles = const {},
     this.customFields = const [],
+    this.defaultPoints = 0,
+    this.statuses = const [],
+    this.kpiSectionNames = const [],
+    this.kind,
   });
 
   factory TaskProject.fromJson(Map<String, dynamic> json) => TaskProject(
@@ -29,12 +33,42 @@ class TaskProject {
         .mapList('custom_fields')
         .map(CustomFieldDef.fromJson)
         .toList(),
+    defaultPoints: json.intOr('default_points'),
+    // Bộ trạng thái riêng của kế hoạch (`statuses`), theo `order`. Rỗng =
+    // bộ mặc định (`taskStatusLabels`), như web `resolveStatuses`.
+    statuses: [
+      for (final st in [
+        ...json.mapList('statuses'),
+      ]..sort((a, b) => a.intOr('order').compareTo(b.intOr('order'))))
+        if ((st.str('id') ?? '').isNotEmpty)
+          (id: st.str('id')!, name: st.strOr('name', st.str('id')!)),
+    ],
+    kpiSectionNames: [
+      for (final sec in json.mapList('sections'))
+        if (sec.flag('counts_for_kpi')) sec.strOr('name', ''),
+    ],
+    kind: json.str('kind'),
   );
 
   final String? ownerId;
   final List<String> memberIds;
   final Map<String, String> memberRoles;
   final List<CustomFieldDef> customFields;
+
+  /// Điểm KPI mặc định mỗi việc (`default_points`); 0 = không dùng điểm.
+  final int defaultPoints;
+
+  /// Bộ trạng thái riêng (`statuses`): id + tên. Rỗng = bộ mặc định.
+  final List<({String id, String name})> statuses;
+
+  /// Tên các nhóm việc "Đếm vào KPI tháng" (`sections[].counts_for_kpi`).
+  final List<String> kpiSectionNames;
+
+  /// `kind` của kế hoạch hệ thống (`loose_tasks`…); null với dự án thường.
+  final String? kind;
+
+  /// Kế hoạch "Việc lẻ" (`SystemProjects::KIND_LOOSE`).
+  bool get isLoose => kind == 'loose_tasks';
 
   /// `ProjectAccessService::roleFromAttributes`: chủ, rồi vai ghi rõ, rồi
   /// `member` nếu có trong `member_ids`, còn lại null.
@@ -47,12 +81,11 @@ class TaskProject {
     return memberIds.contains(userId) ? 'member' : null;
   }
 
-  /// `assertCanManage`: `manage.all`, kế hoạch legacy (không chủ), hoặc vai
-  /// owner / manager.
+  /// `assertCanManage`: `manage.all` hoặc vai owner / manager. Kế hoạch cũ
+  /// chưa có chủ KHÔNG mở cho mọi người (API `roleFromAttributes` trả null
+  /// → 403), như `PlanPermissions` bên plans.
   bool canManage(String? userId, {required bool manageAll}) =>
-      manageAll ||
-      ownerId == null ||
-      const {'owner', 'manager'}.contains(roleOf(userId));
+      manageAll || const {'owner', 'manager'}.contains(roleOf(userId));
 
   /// `assertCanEditTasks`: chỉ vai `viewer` ghi rõ là chỉ xem.
   bool isViewer(String? userId) => roleOf(userId) == 'viewer';

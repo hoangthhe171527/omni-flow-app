@@ -10,7 +10,7 @@ import '../../domain/task_activity.dart';
 import 'task_detail/detail_card.dart';
 import 'task_detail/task_viewers.dart';
 
-/// Thẻ Nhật ký hoạt động (`TaskDetail.dc.html`): đầu thẻ có nút "Xem" (mở cả
+/// Thẻ Lịch sử hoạt động (`TaskDetail.dc.html`): đầu thẻ có nút "Xem" (mở cả
 /// nhật ký trong một sheet), thân là dòng "Đã xem việc này" cùng avatar 24
 /// chồng ([TaskViewers]).
 ///
@@ -36,7 +36,7 @@ class ActivityCard extends StatelessWidget {
       children: [
         DetailCardHeader(
           icon: LucideIcons.clock,
-          title: 'Nhật ký hoạt động',
+          title: 'Lịch sử hoạt động',
           actions: [
             if (entries.isNotEmpty)
               TextButton(
@@ -53,7 +53,7 @@ class ActivityCard extends StatelessWidget {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                child: Text('Xem', semanticsLabel: 'Xem nhật ký hoạt động'),
+                child: Text('Xem', semanticsLabel: 'Xem lịch sử hoạt động'),
               ),
           ],
         ),
@@ -97,10 +97,10 @@ class _ActivityLogSheetState extends State<ActivityLogSheet> {
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      label: 'Nhật ký hoạt động',
+      label: 'Lịch sử hoạt động',
       child: OmniSheetBody(
         header: OmniSheetHeader(
-          title: 'Nhật ký hoạt động (${newestFirst.length})',
+          title: 'Lịch sử hoạt động (${newestFirst.length})',
         ),
         children: [
           OmniGroupSection(

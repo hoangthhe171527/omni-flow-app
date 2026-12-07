@@ -253,12 +253,12 @@ void main() {
     );
   });
 
-  testWidgets('Sao chép công việc: sheet mới, Sao chép → POST copy, SnackBar '
-      '"Đã tạo bản sao trong …" + "Mở" mở việc mới', (t) async {
+  testWidgets('Nhân bản (có tasks.copy): sheet Sao chép, Sao chép → POST '
+      'copy, SnackBar "Đã tạo bản sao trong …" + "Mở" mở việc mới', (t) async {
     await pump(t);
     await openMenu(t);
-    expect(find.text('Nhắc việc'), findsOneWidget);
-    await t.tap(find.text('Sao chép công việc'));
+    expect(find.text('chọn kế hoạch, nhóm'), findsOneWidget);
+    await t.tap(find.text('Nhân bản'));
     await t.pumpAndSettle();
     expect(find.byType(CopyTaskSheet), findsOneWidget);
     expect(find.text('YAMAHA U3E (bản sao)'), findsOneWidget);
@@ -291,7 +291,7 @@ void main() {
       },
     );
     await openMenu(t);
-    await t.tap(find.text('Sao chép công việc'));
+    await t.tap(find.text('Nhân bản'));
     await t.pumpAndSettle();
     await t.tap(find.widgetWithText(FilledButton, 'Sao chép'));
     await t.pumpAndSettle();
@@ -417,7 +417,7 @@ void main() {
     final long = 'Đ' * 255;
     await pump(t, data: {...json(), 'title': long});
     await openMenu(t);
-    await t.tap(find.text('Sao chép công việc'));
+    await t.tap(find.text('Nhân bản'));
     await t.pumpAndSettle();
     final field = t.widget<TextField>(
       find.descendant(
@@ -432,17 +432,21 @@ void main() {
   });
 
   testWidgets(
-    'người xem kế hoạch: ⋯ chỉ có "Nhắc việc" và "Sao chép liên kết"',
+    'người xem kế hoạch: ⋯ chỉ "Sao chép liên kết"; Nhắc việc ở Thông tin thêm',
     (t) async {
       await pump(
         t,
         project: const TaskProject(ownerId: 'u0', memberRoles: {me: 'viewer'}),
       );
       await openMenu(t);
-      expect(find.text('Nhắc việc'), findsOneWidget);
       expect(find.text('Sao chép liên kết'), findsOneWidget);
-      expect(find.text('Sao chép công việc'), findsNothing);
-      expect(find.text('Đổi tên việc'), findsNothing);
+      expect(find.text('Nhân bản'), findsNothing);
+      expect(find.text('Lưu trữ'), findsNothing);
+      Navigator.of(t.element(find.text('Sao chép liên kết'))).pop();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('task-info-more')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('more-reminders')), findsOneWidget);
     },
   );
 
@@ -464,6 +468,8 @@ void main() {
       2000,
     );
     await t.tapAt(const Offset(10, 10));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('task-info-more')));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Sửa mô tả'));
     await t.pumpAndSettle();
@@ -677,27 +683,49 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    testWidgets('liệt kê; thêm "Mọi người trong việc" → POST audience '
-        'everyone; giờ đã qua thì báo, không gửi', (t) async {
-      final at = DateTime.now().add(const Duration(hours: 2));
-      await open(t, pickAt: at);
+    testWidgets('liệt kê; mốc nhanh "Sáng mai" + "Mọi người" → POST audience '
+        'everyone, nút đáy ghi giờ', (t) async {
+      await open(t, pickAt: null);
       expect(find.text('Chưa có lời nhắc nào.'), findsOneWidget);
-      await t.tap(find.text('Mọi người trong việc'));
+      // Chưa chọn mốc: nút đáy mờ.
+      expect(
+        t.widget<FilledButton>(find.byKey(const Key('reminder-set'))).onPressed,
+        isNull,
+      );
+      await t.tap(find.text('Mọi người'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Thêm lời nhắc'));
+      await t.tap(find.text('Sáng mai'));
       await t.pumpAndSettle();
-      expect(api.calls.last, ('remind', (at, true)));
+      expect(find.textContaining('Đặt nhắc 08:00 ngày mai'), findsOneWidget);
+      await t.tap(find.byKey(const Key('reminder-set')));
+      await t.pumpAndSettle();
+      final sent = api.calls.last;
+      expect(sent.$1, 'remind');
+      final (at, everyone) = sent.$2! as (DateTime, bool);
+      expect(everyone, isTrue);
+      // 08:00 giờ VN = 01:00 UTC, không theo múi giờ máy.
+      expect(at.toUtc().hour, 1);
+      expect(at.toUtc().minute, 0);
       expect(find.byKey(const ValueKey('reminder-r1')), findsOneWidget);
     });
 
-    testWidgets('giờ đã qua: báo, không gửi', (t) async {
+    testWidgets('"Chọn ngày giờ…" giờ đã qua: báo dưới mốc, không gửi', (
+      t,
+    ) async {
       await open(
         t,
         pickAt: DateTime.now().subtract(const Duration(minutes: 5)),
       );
-      await t.tap(find.text('Thêm lời nhắc'));
+      await t.tap(find.text('Chọn ngày giờ…'));
       await t.pumpAndSettle();
-      expect(find.text('Chọn một thời điểm sau bây giờ.'), findsOneWidget);
+      expect(
+        find.text('Chọn một thời điểm trong tương lai, trong vòng một năm.'),
+        findsOneWidget,
+      );
+      expect(
+        t.widget<FilledButton>(find.byKey(const Key('reminder-set'))).onPressed,
+        isNull,
+      );
       expect(api.calls.where((c) => c.$1 == 'remind'), isEmpty);
     });
 
@@ -705,12 +733,14 @@ void main() {
       t,
     ) async {
       await open(t, pickAt: DateTime.now().add(const Duration(hours: 2)));
-      api.gate = Completer<void>();
-      await t.tap(find.text('Thêm lời nhắc'));
-      await t.pump();
-      Navigator.of(t.element(find.text('Thêm lời nhắc'))).pop();
+      await t.tap(find.text('Chọn ngày giờ…'));
       await t.pumpAndSettle();
-      expect(find.text('Thêm lời nhắc'), findsNothing);
+      api.gate = Completer<void>();
+      await t.tap(find.byKey(const Key('reminder-set')));
+      await t.pump();
+      Navigator.of(t.element(find.byKey(const Key('reminder-set')))).pop();
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('reminder-set')), findsNothing);
       api.gate!.complete();
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
@@ -738,7 +768,10 @@ void main() {
         },
       ];
       await open(t, pickAt: null, canEveryone: false, reminders: rows);
-      expect(find.text('Mọi người trong việc'), findsNothing);
+      expect(find.byKey(const Key('reminder-audience')), findsNothing);
+      // Dòng lời nhắc: "Chỉ tôi · Chờ gửi", "Mọi người · Chờ gửi · Trần Hưng".
+      expect(find.text('Chỉ tôi · Chờ gửi'), findsOneWidget);
+      expect(find.text('Mọi người · Chờ gửi · Trần Hưng'), findsOneWidget);
       expect(find.byTooltip('Xoá lời nhắc'), findsOneWidget);
       await t.tap(find.byTooltip('Xoá lời nhắc'));
       await t.pumpAndSettle();

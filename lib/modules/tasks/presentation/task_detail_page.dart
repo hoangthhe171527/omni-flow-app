@@ -24,7 +24,10 @@ import '../data/tasks_api.dart';
 import '../domain/custom_field.dart';
 import '../domain/task.dart';
 import '../domain/task_permissions.dart';
+import '../domain/task_points.dart';
 import '../domain/task_project.dart';
+import '../domain/task_status_labels.dart';
+import '../domain/task_unit_option.dart';
 import '../routes.dart';
 import 'widgets/activity_log.dart';
 import 'widgets/assign_task_sheet.dart';
@@ -42,13 +45,18 @@ import 'widgets/task_detail/description_card.dart';
 import 'widgets/task_detail/detail_header.dart';
 import 'widgets/task_detail/files_card.dart';
 import 'widgets/task_detail/label_strip.dart';
-import 'widgets/task_detail/move_task_sheet.dart';
 import 'widgets/task_detail/option_sheet.dart';
+import 'widgets/task_detail/depends_sheet.dart';
+import 'widgets/task_detail/points_sheet.dart';
+import 'widgets/task_detail/repeat_sheet.dart';
+import 'widgets/task_detail/unit_link_sheet.dart';
 import 'widgets/task_detail/subtasks_card.dart';
 import 'widgets/task_detail/task_info_card.dart';
 import 'widgets/task_detail/task_menu_sheet.dart';
 import 'widgets/task_detail/title_row.dart';
 import 'widgets/task_detail/issue_widgets.dart';
+
+part 'task_more_page.dart';
 
 /// Chi tiết một việc (`TaskDetail.dc.html`).
 ///
@@ -119,47 +127,23 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     final detail = ref.watch(taskDetailProvider(taskId));
     final access = ref.watch(taskAccessProvider);
     final loadedTask = detail.valueOrNull?.visible;
-    final canWrite = access.canUpdate || access.canComplete;
     final me = ref.watch(sessionProvider.select((s) => s.user?.id));
-    final hasLabels = ref.watch(
-      taskLabelsProvider.select((v) => v.valueOrNull?.isNotEmpty ?? false),
-    );
-    final viewer = loadedTask != null && _isPlanViewer(ref, loadedTask, me);
     bool api(String name) => ref.watch(apiSupportsProvider(name));
-    final canRemind = api(ApiCapability.taskReminders) && access.canRead;
+    // ⋯ việc (artifact viec-the-menu): chỉ quản lý kế hoạch thấy các mục
+    // ghi; ai cũng còn "Sao chép liên kết".
+    final manager =
+        loadedTask != null && _canEditTask(ref, loadedTask, me, access);
     final groups = loadedTask == null
         ? const <List<TaskMenuAction>>[]
-        // Người xem kế hoạch: chỉ "Nhắc việc" (nhắc riêng mình — server cho
-        // mọi người đọc được việc) và "Sao chép liên kết" (chỉ đọc).
-        : viewer
-        ? [
-            if (canRemind) [TaskMenuAction.reminders],
-            [TaskMenuAction.copyLink],
-          ]
         : taskMenuGroups(
-            // Thợ có danh mục qua `/system-options/task-labels` (Nhóm 2)
-            // cũng bật/tắt nhãn được; sửa danh mục vẫn cần system_options.
-            canLabels: canWrite && (access.canReadLabels || hasLabels),
-            isAssigner: access.isAssigner,
+            canManage: manager,
             archived: loadedTask.archived,
-            canFollow: api(ApiCapability.taskFollow) && access.canRead,
-            canPin: api(ApiCapability.taskPin) && access.canUpdate,
+            canPin: api(ApiCapability.taskPin),
             pinned: loadedTask.isPinned,
-            canLock:
-                api(ApiCapability.taskLock) &&
-                access.canUpdate &&
-                _canManageTask(loadedTask, me, access.isAssigner),
+            canLock: api(ApiCapability.taskLock) && manager,
             locked: loadedTask.isLocked,
-            // Nhắc "mình" chỉ cần đọc được việc; "mọi người" xét trong sheet.
-            canRemind: canRemind,
-            canCopy: api(ApiCapability.taskCopy) && access.canUpdate,
-            canResolveIssue:
-                loadedTask.issue != null &&
-                access.canUpdate &&
-                _canManageTask(loadedTask, me, access.isAssigner),
+            canResolveIssue: loadedTask.issue != null && manager,
           );
-    final showFollowers =
-        loadedTask != null && api(ApiCapability.taskFollow) && access.canRead;
 
     return Scaffold(
       // Nền xám để các thẻ nhóm lồng nổi lên.
@@ -169,31 +153,6 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       appBar: DetailHeader(
         title: loadedTask?.title ?? '',
         titleShown: _titleShown,
-        followers: showFollowers
-            ? IconButton(
-                tooltip: 'Người theo dõi',
-                onPressed: () => showFollowersSheet(
-                  context,
-                  taskId: taskId,
-                  myUserId: me,
-                  canEditOthers:
-                      access.isAssigner &&
-                      access.canUpdate &&
-                      !loadedTask.isLocked,
-                ),
-                style: IconButton.styleFrom(
-                  minimumSize: const Size(44, 44),
-                  maximumSize: const Size(44, 44),
-                  padding: EdgeInsets.zero,
-                  shape: const CircleBorder(),
-                ),
-                icon: Icon(
-                  LucideIcons.eye,
-                  size: OmniIconSize.lg,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              )
-            : null,
         // Không mục nào hiện thì không có ⋯.
         menu: groups.isEmpty
             ? null
@@ -229,35 +188,21 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     );
   }
 
-  /// Quản lý được việc này (khoá / mở khoá): như `ProjectAccessService::
-  /// canManage` — `manage.all`; việc cá nhân thì người tạo; việc trong kế
-  /// hoạch thì chủ / quản lý (kế hoạch legacy không chủ: mở). Kế hoạch chưa
-  /// đọc được thì chỉ `manage.all`.
-  bool _canManageTask(Task task, String? me, bool manageAll) =>
-      canManageTask(ref, task, me, manageAll: manageAll);
-
-  Rect? _menuAnchor() {
-    final box = _menuButtonKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) return null;
-    return box.localToGlobal(Offset.zero) & box.size;
-  }
-
-  /// Menu việc (`TaskMenu.dc.html`): mở ngay tại nút `…` rồi chạy mục đã chọn.
+  /// Menu ⋯ việc (artifact viec-the-menu): sheet có tên việc + "Tạo lúc …
+  /// · Hạn …", rồi chạy mục đã chọn.
   Future<void> _openMenu(
     BuildContext context,
     Task task,
     List<List<TaskMenuAction>> groups,
   ) async {
-    final anchor = _menuAnchor();
-    if (anchor == null) return;
     final controller = ref.read(taskDetailProvider(widget.taskId).notifier);
-    final access = ref.read(taskAccessProvider);
-    final me = ref.read(sessionProvider).user?.id;
-    final action = await showTaskMenu(
+    final copySheet = ref.read(apiSupportsProvider(ApiCapability.taskCopy));
+    final action = await showTaskMenuSheet(
       context,
-      anchor: anchor,
+      title: task.title,
+      subtitle: _menuSubtitle(task),
       groups: groups,
-      followerCount: task.followers.length,
+      copySheet: copySheet,
     );
     if (action == null || !context.mounted) return;
 
@@ -268,14 +213,6 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
           controller.resolveIssue,
           'Đã tắt cờ vấn đề.',
           bumpBoard: true,
-        );
-      case TaskMenuAction.followers:
-        await showFollowersSheet(
-          context,
-          taskId: widget.taskId,
-          myUserId: me,
-          canEditOthers:
-              access.isAssigner && access.canUpdate && !task.isLocked,
         );
       case TaskMenuAction.pin:
       case TaskMenuAction.unpin:
@@ -294,35 +231,66 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
               ? 'Đã khoá công việc.'
               : 'Đã mở khoá công việc.',
         );
-      case TaskMenuAction.reminders:
-        await showReminderSheet(
-          context,
-          taskId: widget.taskId,
-          myUserId: me,
-          canEveryone:
-              (access.canUpdate || access.canComplete) &&
-              !_isPlanViewer(ref, task, me),
-          canManage: canManageTask(ref, task, me, manageAll: access.isAssigner),
-        );
       case TaskMenuAction.copy:
-        await _copy(context, task);
+        // Có `tasks.copy`: sheet chọn kế hoạch / nhóm; không thì nhân bản
+        // nhanh "(bản sao)" như web `handleDuplicate`.
+        await (copySheet
+            ? _copy(context, task)
+            : _duplicate(context, controller));
       case TaskMenuAction.copyLink:
         await copyLinkToClipboard(
           ScaffoldMessenger.of(context),
           WebLinks.task(task.id),
         );
-      case TaskMenuAction.labels:
-        await _openLabels(context, widget.taskId, controller, task);
-      case TaskMenuAction.rename:
-        await _editTitle(context, TaskDetailActions(controller), task);
-      case TaskMenuAction.move:
-        await _move(context, controller, task);
       case TaskMenuAction.archive:
         await _archive(context, controller, archived: true);
       case TaskMenuAction.unarchive:
         await _archive(context, controller, archived: false);
       case TaskMenuAction.delete:
         await _deleteTask(context, task);
+    }
+  }
+
+  /// "Tạo lúc 01/12 09:12 · Hạn 06/12" (web `detail.createdAt` + `dueSuffix`).
+  static String? _menuSubtitle(Task task) {
+    final created = task.createdAt;
+    final due = task.dueDate;
+    final parts = [
+      if (created != null)
+        'Tạo lúc ${Formatters.dayMonth(created)} ${Formatters.time(created)}',
+      if (due != null) 'Hạn ${Formatters.dayMonth(due)}',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  /// Nhân bản nhanh: tạo "(bản sao)" rồi báo bảng tải lại; SnackBar có "Mở".
+  Future<void> _duplicate(
+    BuildContext context,
+    TaskController controller,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final container = ProviderScope.containerOf(context);
+    final router = GoRouter.maybeOf(context);
+    try {
+      final copy = await controller.duplicate();
+      if (copy == null) return;
+      container.read(taskRealtimeSignalProvider.notifier).bump();
+      showOmniToast(
+        null,
+        'Đã nhân bản công việc.',
+        messenger: messenger,
+        actionLabel: copy.id.isEmpty || router == null ? null : 'Mở',
+        onAction: copy.id.isEmpty || router == null
+            ? null
+            : () => unawaited(
+                router.pushNamed(
+                  TaskRoutes.detail,
+                  pathParameters: {'id': copy.id},
+                ),
+              ),
+      );
+    } on AppException catch (e) {
+      showOmniToast(null, e.message, messenger: messenger);
     }
   }
 
@@ -402,57 +370,6 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
       await write();
       if (bumpBoard) container.read(taskRealtimeSignalProvider.notifier).bump();
       showOmniToast(null, done, messenger: messenger);
-    } on AppException catch (e) {
-      showOmniToast(null, e.message, messenger: messenger);
-    }
-  }
-
-  /// Chuyển sang nhóm / kế hoạch khác. Xong thì báo bảng (cũ và mới) tải lại
-  /// qua tín hiệu realtime chung.
-  Future<void> _move(
-    BuildContext context,
-    TaskController controller,
-    Task task,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final container = ProviderScope.containerOf(context);
-    final target = await showMoveTaskSheet(
-      context,
-      currentProjectId: task.projectId,
-      currentSectionId: task.sectionId,
-    );
-    if (target == null) return;
-    if (target.projectId == task.projectId &&
-        target.sectionId == task.sectionId) {
-      return;
-    }
-
-    try {
-      await controller.moveTask(
-        projectId: target.projectId,
-        sectionId: target.sectionId,
-      );
-      container.read(taskRealtimeSignalProvider.notifier).bump();
-      final fromProject = task.projectId;
-      // Hoàn tác: về kế hoạch / nhóm cũ (nang-suat luồng C).
-      showOmniToast(
-        null,
-        'Đã chuyển công việc.',
-        messenger: messenger,
-        actionLabel: fromProject == null ? null : omniUndoLabel,
-        onAction: fromProject == null
-            ? null
-            : () => _undo(
-                container,
-                messenger,
-                task.id,
-                (api) => api.moveTask(
-                  task.id,
-                  projectId: fromProject,
-                  sectionId: task.sectionId,
-                ),
-              ),
-      );
     } on AppException catch (e) {
       showOmniToast(null, e.message, messenger: messenger);
     }
@@ -585,61 +502,60 @@ class _Loaded extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final task = state.visible;
     final access = ref.watch(taskAccessProvider);
-    // Việc đã khoá: server trả 423 cho MỌI lượt sửa, nên ẩn mọi nút sửa.
-    // Còn lại: bình luận, thích, theo dõi (server vẫn cho).
     // `select`: màn này chỉ cần id người đang cầm máy.
     final myUserId = ref.watch(sessionProvider.select((s) => s.user?.id));
-    // Người XEM của kế hoạch (vai đọc từ `GET /projects/{id}`, đúng lượt
-    // gọi định nghĩa trường đã dùng): server chặn MỌI lượt ghi việc, kể cả
-    // bình luận — nên ẩn hết như việc đã khoá.
-    final viewer = _isPlanViewer(ref, task, myUserId);
-    final locked = task.isLocked;
-    // Xoá bình luận người khác & quản lý việc: như `ProjectAccessService::canManage`.
-    final canModerate =
-        !viewer &&
-        canManageTask(ref, task, myUserId, manageAll: access.isAssigner);
-    final isAssigner = access.isAssigner && !locked && !viewer;
-    final canManage = canModerate && !locked;
-    final canWrite =
-        (access.canUpdate || access.canComplete) && !locked && !viewer;
-    final canComplete = access.canComplete && !locked && !viewer;
-    final canCompleteParent =
-        canComplete && task.canCompleteParentTask(canManage: canManage);
-    final canComment = access.canComplete && !viewer;
-    final canLike = (access.canUpdate || access.canComplete) && !viewer;
+    final p = _TaskPerms.of(ref, task, myUserId, access);
     final controller = ref.read(taskDetailProvider(taskId).notifier);
     final actions = TaskDetailActions(controller);
-    final catalog = ref.watch(taskLabelsProvider).valueOrNull ?? const [];
-    final canLabels = access.canReadLabels || catalog.isNotEmpty;
+    final project = _projectOf(ref, task);
 
-    // §3 là pull-based: ai rảnh TỰ NHẬN. Chỉ khi mình CHƯA có tên trong việc.
+    // §3 là pull-based: ai rảnh TỰ NHẬN (`POST /tasks/{id}/claim`). Chỉ khi
+    // mình CHƯA có tên trong việc và không sửa được việc.
     final canClaim =
-        !isAssigner &&
-        canWrite &&
+        !p.edit &&
+        p.write &&
         myUserId != null &&
         !task.assigneeIds.contains(myUserId);
 
-    final description = task.description?.trim() ?? '';
     final projectId = task.projectId;
     final canOpenBoard =
         access.canRead &&
         projectId != null &&
         GoRouter.maybeOf(context) != null;
     final sectionName =
-        task.sectionName ?? (access.isAssigner ? 'Chưa xếp nhóm việc' : null);
-    final normalPriority = task.priority == 'med' || task.priority == 'medium';
-    final onAddLabel = canWrite && canLabels
-        ? () => _openLabels(context, taskId, controller, task)
+        task.sectionName ??
+        (task.planSections.isNotEmpty ? 'Chưa xếp nhóm việc' : null);
+
+    // Cây trong Kho (viec-gan-cay): gắn / gỡ cần quản lý việc + `kho.read`
+    // (tìm cây gọi `/kho/units`); mở cây cần `kho.read`.
+    final canSeeStock = ref.watch(accessProvider).can('kho.read');
+    final canLinkUnit = p.edit && canSeeStock;
+    final unit = task.unit;
+    final unitLabel = task.subject != null
+        ? (unit == null
+              ? 'Cây không còn trong Kho'
+              : canSeeStock
+              ? 'Mở cây'
+              : [unit.name, ?unit.serial].join(' · '))
+        : canLinkUnit
+        ? 'Gắn cây'
         : null;
+
+    // Điểm KPI (viec-diem): khả năng `tasks.points` + khoá `points` trong
+    // việc. Sửa: `tasks.write` + quản lý được việc — KHÔNG bị khoá chặn.
+    final hasPoints =
+        task.hasPoints &&
+        ref.watch(apiSupportsProvider(ApiCapability.taskPoints));
+    final effective = effectiveTaskPoints(task, project);
+    final canEditPoints = hasPoints && p.manager;
+    final showPoints = hasPoints && (canEditPoints || effective > 0);
+
+    final next = _nextSection(task);
 
     final top = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (task.labels.isNotEmpty || onAddLabel != null) ...[
-          LabelStrip(codes: task.labels, catalog: catalog, onAdd: onAddLabel),
-          _gap,
-        ],
-        if (locked) ...[
+        if (task.isLocked) ...[
           const Align(
             alignment: Alignment.centerLeft,
             child: TaskPillChip.upcoming(
@@ -655,10 +571,10 @@ class _Loaded extends ConsumerWidget {
           child: TaskTitleRow(
             task: task,
             taskId: taskId,
-            canComplete: canCompleteParent,
-            // Cùng cổng với mục "Đổi tên" trong ⋯ (người giao việc, việc chưa
-            // khoá, không phải người xem kế hoạch).
-            onRename: isAssigner
+            canComplete: p.completeParent,
+            // Chạm tên để đổi tên (hỏi lại như web): quản lý việc, việc chưa
+            // khoá, không phải người xem kế hoạch.
+            onRename: p.edit
                 ? (next) => _guard(
                     ScaffoldMessenger.of(context),
                     () => actions.editTitle(task, next),
@@ -666,73 +582,77 @@ class _Loaded extends ConsumerWidget {
                 : null,
           ),
         ),
-        if (task.projectName != null || sectionName != null) ...[
+        if (task.projectName != null) ...[
           _gap,
           TaskBreadcrumb(
             planName: task.projectName,
-            sectionName: sectionName,
+            sectionName: null,
             onPlan: canOpenBoard ? () => _openBoard(context, projectId) : null,
-            onSection: isAssigner
-                ? () => _moveSection(context, actions, task)
-                : null,
           ),
         ],
         _gap,
         TaskInfoCard(
           task: task,
+          sectionName: sectionName,
+          onSection: p.edit ? () => _moveSection(context, actions, task) : null,
           showAssigner: ref.watch(
             apiSupportsProvider(ApiCapability.taskAssignedBy),
           ),
           likedByMe: myUserId != null && task.isLikedBy(myUserId),
-          onAddAssignee: isAssigner
+          onAddAssignee: p.edit
               ? (anchor) => _assign(context, actions, task, anchor)
               : canClaim
               ? (anchor) => _claimMenu(context, actions, task, anchor, myUserId)
               : null,
-          onTime: isAssigner ? () => _editTime(context, actions, task) : null,
-          onRate: isAssigner
-              ? (n) => _rate(context, controller, task, n)
-              : null,
-          onLike: canLike && myUserId != null
-              ? () => _like(context, controller, myUserId)
-              : null,
-          showPriority: access.isAssigner || !normalPriority,
-          onPriority: isAssigner
-              ? () => _editPriority(context, actions, task)
-              : null,
-        ),
-        _gap,
-        DescriptionCard(
-          text: description,
-          onCopy: description.isEmpty
+          onTime: p.edit ? () => _editTime(context, actions, task) : null,
+          unitLabel: unitLabel,
+          onUnit: unitLabel == null
               ? null
-              : () => _copyDescription(context, description),
-          onEdit: isAssigner
-              ? () => _editDescription(context, actions, task)
+              : () => _openUnit(
+                  context,
+                  controller,
+                  task,
+                  canLink: canLinkUnit,
+                  canSeeStock: canSeeStock,
+                  allowBusy: project?.isLoose ?? false,
+                ),
+          pointsLabel: showPoints ? '${formatPoints(effective)} điểm' : null,
+          onPoints: canEditPoints
+              ? () => showPointsSheet(
+                  context,
+                  points: task.points,
+                  defaultPoints: project?.defaultPoints ?? 0,
+                  people: task.assigneeIds.length,
+                  kpiSections: project?.kpiSectionNames ?? const [],
+                  onSave: controller.setPoints,
+                )
               : null,
+          onMore: () => _openMore(context, taskId),
         ),
+        // "Chuyển sang <nhóm kế>" (artifact viec-the, nút đáy): một chạm
+        // sang nhóm việc kế tiếp. Cổng chất lượng do server kiểm (422 nói
+        // lý do).
+        if (p.edit && next != null && !task.isDone) ...[
+          _gap,
+          FilledButton(
+            key: const Key('task-next-section'),
+            onPressed: () => _guard(
+              ScaffoldMessenger.of(context),
+              () => actions.moveSection(task, next.id),
+            ),
+            child: Text(
+              'Chuyển sang ${next.name}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ],
     );
 
-    final canOpenCustomer =
-        ref.watch(accessProvider).canAny(TaskPermissions.openCustomer) &&
-        GoRouter.maybeOf(context) != null;
-    final customerId = task.customerId;
-    // Việc gắn với cây trong Kho: khách là khách HIỆN TẠI của cây.
-    final unit = task.unit;
-    final unitCustomerId = unit?.customerId;
-
-    // Khai báo trường là sửa KẾ HOẠCH (`UpdateProjectRequest`): cùng luật
-    // `canManage` với xoá bình luận người khác.
-    final canManageFields =
-        canModerate && projectId != null && GoRouter.maybeOf(context) != null;
-
     // Báo vấn đề (TNP_DON_HANG_THEO_CAY §4.3): ai sửa được việc báo được, kể
     // cả việc khoá (như bình luận); chỉ việc xưởng (gắn cây) có nút.
-    final canReportIssue =
-        task.subject != null &&
-        (access.canUpdate || access.canComplete) &&
-        !viewer;
+    final canReportIssue = task.subject != null && p.write;
 
     final bottom = [
       if (task.issue case final issue?)
@@ -759,82 +679,34 @@ class _Loaded extends ConsumerWidget {
             ],
           ),
         ),
-      if (unit != null)
-        Padding(
-          padding: const EdgeInsets.only(top: OmniGroupSection.gap),
-          child: OmniGroupSection(
-            key: const Key('task-unit-group'),
-            children: [
-              OmniGroupRow(title: 'Tình trạng', value: unit.conditionLabel),
-              OmniGroupRow(
-                key: const Key('task-unit-customer'),
-                title: 'Khách',
-                value:
-                    unit.customerName ??
-                    (unitCustomerId != null ? 'Xem hồ sơ khách' : 'Chưa có'),
-                onTap: canOpenCustomer && unitCustomerId != null
-                    ? () => context.pushNamed(
-                        CustomerRoutes.detail,
-                        pathParameters: {'id': unitCustomerId},
-                      )
-                    : null,
-              ),
-              OmniGroupRow(title: 'Lô', value: unit.lotCode ?? '—'),
-            ],
-          ),
-        ),
-      CustomFieldsCard(
-        task: task,
-        showCustomer: unit == null,
-        onEdit: canWrite ? (def) => _editField(context, controller, def) : null,
-        onManageFields: canManageFields
-            ? () async {
-                await context.pushNamed(
-                  PlanRoutes.fields,
-                  pathParameters: {'id': projectId},
-                );
-                // Trang trường lưu thẳng vào kế hoạch; đọc lại để thẻ hiện
-                // ngay các trường vừa thêm.
-                ref.invalidate(taskProjectProvider(projectId));
-              }
-            : null,
-        onOpenCustomer: canOpenCustomer && customerId != null
-            ? () => context.pushNamed(
-                CustomerRoutes.detail,
-                pathParameters: {'id': customerId},
-              )
-            : null,
-      ),
-      // Người giao việc thấy thẻ việc con KỂ CẢ khi trống — nút + nằm BÊN
-      // TRONG thẻ.
-      if (isAssigner || task.hasSubtasks) ...[
+      // Quản lý thấy thẻ việc con KỂ CẢ khi trống — nút + nằm BÊN TRONG thẻ.
+      if (p.edit || task.hasSubtasks) ...[
         _gap,
         SubtasksCard(
           task: task,
           state: state,
           controller: controller,
-          canTick: canComplete,
-          canEdit: isAssigner,
+          canTick: p.complete,
+          canEdit: p.edit,
           details: ref.watch(apiSupportsProvider(ApiCapability.subtaskFields)),
           canReorder:
-              isAssigner &&
+              p.edit &&
               ref.watch(apiSupportsProvider(ApiCapability.checklistMove)),
         ),
       ],
       _gap,
-      FilesCard(task: task, canAttach: access.canAttach && !locked && !viewer),
+      FilesCard(
+        task: task,
+        canAttach: access.canAttach && !task.isLocked && !p.viewer,
+      ),
       _gap,
       CommentSection(
         task: task,
         taskId: taskId,
         myUserId: myUserId,
-        canWrite: canComment,
-        canModerate: canModerate,
+        canWrite: p.comment,
+        canModerate: p.moderate,
       ),
-      if (task.activity.isNotEmpty || task.viewers.isNotEmpty) ...[
-        _gap,
-        ActivityCard(task: task),
-      ],
     ];
 
     return Column(
@@ -872,7 +744,7 @@ class _Loaded extends ConsumerWidget {
           ),
         ),
         // Ô bình luận cố định đáy; bàn phím đẩy nó lên (Scaffold co thân).
-        if (canComment)
+        if (p.comment)
           CommentBar(
             task: task,
             taskId: taskId,
@@ -884,149 +756,13 @@ class _Loaded extends ConsumerWidget {
     );
   }
 
-  // Mỗi hàm dưới đây chỉ MỞ SHEET rồi giao phần "có gì để ghi không" cho
-  // [TaskDetailActions] / controller. Messenger lấy TRƯỚC khi await: sau khi
-  // sheet đóng, `context` có thể đã rời khỏi cây widget.
-
-  /// Sửa một trường tuỳ chỉnh theo kiểu: chữ / số qua ô nhập, ngày qua lịch,
-  /// lựa chọn qua bảng chọn. Gửi map ĐÃ GỘP (`setCustomField`).
-  Future<void> _editField(
-    BuildContext context,
-    TaskController controller,
-    CustomFieldDef def,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final task = state.visible;
-    final raw = task.customFields[def.id];
-    final current = raw?.toString() ?? '';
-
-    Object? value;
-    switch (def.type) {
-      case CustomFieldType.text:
-      case CustomFieldType.number:
-        final number = def.type == CustomFieldType.number;
-        final typed = await showTextEditSheet(
-          context: context,
-          title: def.name,
-          initial: number ? (displayCustomValue(def, raw) ?? '') : current,
-          hint: 'Nhập ${def.name.toLowerCase()}',
-          allowEmpty: true,
-          keyboardType: number
-              ? const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
-                )
-              : null,
-        );
-        if (typed == null) return;
-        if (typed.isEmpty) {
-          value = null;
-        } else if (number) {
-          final parsed = num.tryParse(typed.replaceAll(',', '.'));
-          if (parsed == null) {
-            showOmniToast(null, 'Nhập một số.', messenger: messenger);
-            return;
-          }
-          value = parsed;
-        } else {
-          value = typed;
-        }
-      case CustomFieldType.date:
-        final now = DateTime.now();
-        final initial = DateUtilsX.parse(current) ?? now;
-        // Khoảng lịch luôn chứa ngày đang có: ngày đặt từ web có thể nằm xa.
-        final first = DateTime(now.year - 5);
-        final last = DateTime(now.year + 5, 12, 31);
-        final picked = await pickOmniDate(
-          context: context,
-          initialDate: initial,
-          firstDate: initial.isBefore(first) ? initial : first,
-          lastDate: initial.isAfter(last) ? initial : last,
-        );
-        if (picked == null) return;
-        value =
-            '${picked.year.toString().padLeft(4, '0')}-'
-            '${picked.month.toString().padLeft(2, '0')}-'
-            '${picked.day.toString().padLeft(2, '0')}';
-      case CustomFieldType.select:
-        final scheme = Theme.of(context).colorScheme;
-        // Đã có giá trị thì thêm dòng cuối "Xoá giá trị" (gửi null): chọn
-        // nhầm phải gỡ được, như chữ / số xoá được bằng ô rỗng.
-        final canClear = current.isNotEmpty;
-        final picked = await showOptionSheet(
-          context,
-          title: def.name,
-          emptyMessage: 'Trường này chưa có lựa chọn nào.',
-          selected: def.options.indexOf(current),
-          items: [
-            for (final o in def.options)
-              // Chấm chỉ là nhãn, không bấm riêng: trung tính.
-              OptionItem(label: o, color: scheme.onSurfaceVariant, round: true),
-            if (canClear)
-              OptionItem(
-                label: 'Xoá giá trị',
-                color: scheme.onSurfaceVariant,
-                round: true,
-              ),
-          ],
-        );
-        if (picked == null) return;
-        value = picked < def.options.length ? def.options[picked] : null;
-    }
-    if (value == raw || (value == null && current.isEmpty)) return;
-
-    await _guard(messenger, () => controller.setCustomField(def.id, value));
-  }
-
-  Future<void> _like(
-    BuildContext context,
-    TaskController controller,
-    String myUserId,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      unawaited(HapticFeedback.selectionClick());
-      await controller.toggleLike(myUserId);
-    } on Object {
-      showOmniToast(null, 'Không thích được.', messenger: messenger);
-    }
-  }
-
-  /// Chấm điểm QC (chỉ người giao việc). Chạm lại đúng sao đang chọn là XOÁ
-  /// điểm: chấm nhầm phải gỡ được, và không có nút nào khác để làm việc đó.
-  Future<void> _rate(
-    BuildContext context,
-    TaskController controller,
-    Task task,
-    int star,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final next = task.rating == star ? 0 : star;
-    unawaited(HapticFeedback.selectionClick());
-    try {
-      await controller.setRating(next);
-    } on AppException catch (e) {
-      showOmniToast(null, e.message, messenger: messenger);
-    } on Object {
-      showOmniToast(
-        null,
-        'Chưa lưu được. Thử lại khi có mạng.',
-        messenger: messenger,
-      );
-    }
-  }
-
-  /// Chép mô tả. Kênh clipboard có thể ném (nền tảng từ chối, máy hạn chế):
-  /// báo bằng lời thay vì để lỗi trôi lặng.
-  Future<void> _copyDescription(BuildContext context, String text) async {
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      await Clipboard.setData(ClipboardData(text: text));
-    } on Object {
-      showOmniToast(null, 'Không chép được mô tả.', messenger: messenger);
-      return;
-    }
-    showOmniToast(null, 'Đã chép mô tả.', messenger: messenger);
+  /// Nhóm việc kế tiếp sau nhóm hiện tại (chưa xếp nhóm: nhóm đầu); hết thì
+  /// null.
+  static TaskSection? _nextSection(Task task) {
+    final sections = task.planSections;
+    if (sections.isEmpty) return null;
+    final i = sections.indexWhere((s) => s.id == task.sectionId);
+    return i + 1 < sections.length ? sections[i + 1] : null;
   }
 
   /// Chạm tên kế hoạch: mở bảng. Màn ngay dưới đã CHÍNH là bảng đó (mở việc
@@ -1057,27 +793,6 @@ class _Loaded extends ConsumerWidget {
         yield m;
       }
     }
-  }
-
-  /// Ngày bắt đầu và hạn trong một sheet. Gửi `start_date` khi đổi ngày, rồi
-  /// đi đường đổi hạn hiện có (`due_date`, không bao giờ `due_at`).
-  Future<void> _editTime(
-    BuildContext context,
-    TaskDetailActions actions,
-    Task task,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final chosen = await showTaskTimeSheet(
-      context,
-      start: task.startDate,
-      due: task.dueDate,
-    );
-    if (chosen == null) return;
-
-    await _guard(messenger, () async {
-      await actions.editStartDate(task, chosen.start);
-      await actions.editDueDate(task, chosen.due);
-    });
   }
 
   /// Giao việc cho ai, ngay tại chỗ.
@@ -1127,59 +842,6 @@ class _Loaded extends ConsumerWidget {
     await _guard(messenger, () => actions.claim(task, userId));
   }
 
-  Future<void> _editPriority(
-    BuildContext context,
-    TaskDetailActions actions,
-    Task task,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final tones = OmniTaskTones.of(context);
-    // Khoá lấy từ `kPriorities` (high / med / low): đúng giá trị
-    // `actions.editPriority` vẫn gửi từ trước tới nay, không phải "medium".
-    final keys = kPriorities.keys.toList();
-    final picked = await showOptionSheet(
-      context,
-      title: 'Mức ưu tiên',
-      selected: keys.indexOf(task.priority == 'medium' ? 'med' : task.priority),
-      items: [
-        for (final key in keys)
-          OptionItem(
-            label: kPriorities[key]!,
-            round: true,
-            color: switch (key) {
-              'high' => tones.priorityHigh,
-              'med' => tones.priorityNormal,
-              _ => tones.priorityLow,
-            },
-          ),
-      ],
-    );
-    if (picked == null) return;
-
-    await _guard(messenger, () => actions.editPriority(task, keys[picked]));
-  }
-
-  Future<void> _editDescription(
-    BuildContext context,
-    TaskDetailActions actions,
-    Task task,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final chosen = await showTextEditSheet(
-      context: context,
-      title: 'Mô tả',
-      initial: task.description ?? '',
-      hint: 'Ghi chú, yêu cầu, lưu ý khi làm…',
-      multiline: true,
-      // Xoá sạch mô tả là một lựa chọn hợp lệ, khác với tên việc.
-      allowEmpty: true,
-      // `UpdateTaskRequest` `description` `max:10000`.
-      maxLength: 10000,
-    );
-
-    await _guard(messenger, () => actions.editDescription(task, chosen));
-  }
-
   Future<void> _moveSection(
     BuildContext context,
     TaskDetailActions actions,
@@ -1206,23 +868,137 @@ class _Loaded extends ConsumerWidget {
       () => actions.moveSection(task, sections[picked].id),
     );
   }
+
+  /// Sheet "Cây trong Kho": gắn / gỡ / mở cây.
+  Future<void> _openUnit(
+    BuildContext context,
+    TaskController controller,
+    Task task, {
+    required bool canLink,
+    required bool canSeeStock,
+    required bool allowBusy,
+  }) {
+    final router = GoRouter.maybeOf(context);
+    final unitId = task.unit?.id;
+    return showUnitLinkSheet(
+      context,
+      unit: task.unit,
+      linked: task.subject != null,
+      canLink: canLink,
+      allowBusy: allowBusy,
+      onSave: controller.setSubject,
+      onOpenUnit: canSeeStock && router != null && unitId != null
+          ? () => unawaited(
+              router.pushNamed(
+                kTaskKhoUnitRoute,
+                pathParameters: {'unitId': unitId},
+              ),
+            )
+          : null,
+    );
+  }
 }
 
-/// Đổi tên việc — mở ô nhập rồi giao cho [TaskDetailActions].
-Future<void> _editTitle(
+/// Quyền trên MỘT việc cho các màn chi tiết, theo API:
+/// - [manager]: `tasks.write` + quản lý được việc (`ProjectAccessService::
+///   canManage` — chủ / quản lý kế hoạch, `manage.all`; việc cá nhân thì
+///   người tạo). Điểm KPI, ghim, khoá, nhân bản, cây trong Kho.
+/// - [edit]: [manager] + việc chưa khoá — mọi `PUT /tasks/{id}`
+///   (`UpdateTask::assertCanManageTasks`).
+/// - [write]: `tasks.write`, không phải người xem kế hoạch, việc chưa khoá.
+/// - [moderate]: xoá bình luận người khác (quản lý được việc).
+class _TaskPerms {
+  const _TaskPerms({
+    required this.viewer,
+    required this.manager,
+    required this.edit,
+    required this.write,
+    required this.complete,
+    required this.completeParent,
+    required this.comment,
+    required this.like,
+    required this.moderate,
+  });
+
+  factory _TaskPerms.of(
+    WidgetRef ref,
+    Task task,
+    String? me,
+    TaskAccess access,
+  ) {
+    // Người XEM của kế hoạch (vai đọc từ `GET /projects/{id}`): server chặn
+    // MỌI lượt ghi việc, kể cả bình luận — nên ẩn hết như việc đã khoá.
+    final viewer = _isPlanViewer(ref, task, me);
+    final locked = task.isLocked;
+    final moderate =
+        !viewer && canManageTask(ref, task, me, manageAll: access.isAssigner);
+    final manager = moderate && access.canUpdate;
+    final edit = manager && !locked;
+    final complete = access.canComplete && !locked && !viewer;
+
+    return _TaskPerms(
+      viewer: viewer,
+      manager: manager,
+      edit: edit,
+      write: (access.canUpdate || access.canComplete) && !locked && !viewer,
+      complete: complete,
+      completeParent:
+          complete &&
+          task.canCompleteParentTask(canManage: moderate && !locked),
+      comment: access.canComplete && !viewer,
+      like: (access.canUpdate || access.canComplete) && !viewer,
+      moderate: moderate,
+    );
+  }
+
+  final bool viewer;
+  final bool manager;
+  final bool edit;
+  final bool write;
+  final bool complete;
+  final bool completeParent;
+  final bool comment;
+  final bool like;
+  final bool moderate;
+}
+
+/// Quản lý được việc + `tasks.write`, không phải người xem (⋯ việc).
+bool _canEditTask(WidgetRef ref, Task task, String? me, TaskAccess access) =>
+    access.canUpdate &&
+    !_isPlanViewer(ref, task, me) &&
+    canManageTask(ref, task, me, manageAll: access.isAssigner);
+
+/// Mở "Thông tin thêm" (artifact viec-the-them).
+void _openMore(BuildContext context, String taskId) {
+  unawaited(
+    Navigator.of(context).push(
+      omniPageRoute<void>(
+        context: context,
+        builder: (_) => TaskMoreInfoPage(taskId: taskId),
+      ),
+    ),
+  );
+}
+
+/// Ngày bắt đầu và hạn trong một sheet. Gửi `start_date` khi đổi ngày, rồi
+/// đi đường đổi hạn hiện có (`due_date`, không bao giờ `due_at`).
+Future<void> _editTime(
   BuildContext context,
   TaskDetailActions actions,
   Task task,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
-  final chosen = await showTextEditSheet(
-    context: context,
-    title: 'Tên việc',
-    initial: task.title,
-    hint: 'Việc cần làm là gì?',
+  final chosen = await showTaskTimeSheet(
+    context,
+    start: task.startDate,
+    due: task.dueDate,
   );
+  if (chosen == null) return;
 
-  await _guard(messenger, () => actions.editTitle(task, chosen));
+  await _guard(messenger, () async {
+    await actions.editStartDate(task, chosen.start);
+    await actions.editDueDate(task, chosen.due);
+  });
 }
 
 /// Lỗi API hiện snackbar; mọi thứ khác nổ ra như một lỗi lập trình.

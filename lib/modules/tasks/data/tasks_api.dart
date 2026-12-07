@@ -5,6 +5,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_path.dart';
 import '../../../core/network/api_envelope.dart';
+import '../../../core/net/idempotency.dart';
 import '../../../core/utils/json.dart';
 import '../domain/custom_field.dart';
 import '../domain/task.dart';
@@ -12,6 +13,7 @@ import '../domain/task_label.dart';
 import '../domain/task_project.dart';
 import '../domain/task_copy_request.dart';
 import '../domain/task_reminder.dart';
+import '../domain/task_unit_option.dart';
 import '../domain/ymd.dart';
 
 /// Which slice of a person's work to show.
@@ -516,6 +518,90 @@ class TasksApi {
         'start_date': start == null ? null : ymd(start),
         'due_date': due == null ? '' : ymd(due),
       });
+
+  /// Lặp lại (`recurrence`). null = không lặp: gửi mảng rỗng như web
+  /// (`detail-fields.tsx`) — `UpdateTaskDTO` lọc null nên null không xoá.
+  Future<Task> setRecurrence(String taskId, TaskRecurrence? recurrence) =>
+      _patch(taskId, {'recurrence': recurrence?.toJson() ?? const <Object>[]});
+
+  /// Việc phải xong trước (`depends_on`): gửi CẢ danh sách mới.
+  Future<Task> setDependsOn(String taskId, List<String> ids) =>
+      _patch(taskId, {'depends_on': ids});
+
+  /// Loại việc lẻ (`loose_kind`); null = bỏ chọn — gửi chuỗi rỗng để khoá có
+  /// mặt (Laravel đổi thành null, server xoá trường).
+  Future<Task> setLooseKind(String taskId, String? kind) =>
+      _patch(taskId, {'loose_kind': kind ?? ''});
+
+  /// Chi phí việc lẻ (`cost`, đồng, `min:0`); null = xoá (chuỗi rỗng).
+  Future<Task> setCost(String taskId, int? cost) =>
+      _patch(taskId, {'cost': cost ?? ''});
+
+  /// Điểm KPI của việc (`PUT /tasks/{id}/points`, R4): null = về mặc định
+  /// kế hoạch. Khoá `points` luôn có (`present`). Chỉ quản lý việc; không
+  /// bị khoá việc chặn.
+  Future<Task> setPoints(String taskId, int? points) async {
+    final response = await _client.put(
+      '$_base/${pathSegment(taskId)}/points',
+      body: <String, dynamic>{'points': points},
+    );
+
+    return Task.fromJson(response.object);
+  }
+
+  /// Gắn (hoặc gỡ, [unitId] null) cây trong Kho (`PUT /tasks/{id}/subject`).
+  /// Cây đang có việc tân trang mở → 422 `errors.unit_id`.
+  Future<Task> setSubject(String taskId, String? unitId) async {
+    final response = await _client.put(
+      '$_base/${pathSegment(taskId)}/subject',
+      body: <String, dynamic>{'unit_id': unitId},
+    );
+
+    return Task.fromJson(response.object);
+  }
+
+  /// Tìm cây để gắn (`GET /kho/units?tab=all&q=`, cần `kho.read`), như web
+  /// `tasksApi.searchUnits`.
+  Future<List<TaskUnitOption>> searchUnits(String q, {int limit = 8}) async {
+    final response = await _client.get(
+      '/kho/units',
+      query: {'tab': 'all', 'q': q, 'page': 1, 'per_page': limit},
+    );
+
+    return response.list.map(TaskUnitOption.fromJson).toList();
+  }
+
+  /// Nhân bản nhanh khi API không có `tasks.copy` (web `handleDuplicate`):
+  /// `POST /tasks` với tên "(bản sao)", cùng kế hoạch / nhóm / người / ngày,
+  /// việc con bỏ dấu xong.
+  Future<Task> duplicate(Task task) async {
+    final response = await _client.post(
+      _base,
+      body: <String, dynamic>{
+        'title': '${task.title} (bản sao)',
+        if ((task.description ?? '').isNotEmpty)
+          'description': task.description,
+        'priority': task.priority,
+        if (task.projectId case final p? when p.isNotEmpty) 'project_id': p,
+        if (task.sectionId case final s? when s.isNotEmpty) 'section_id': s,
+        if (task.assigneeIds.isNotEmpty) 'assignee_ids': task.assigneeIds,
+        if (task.startDate case final d?) 'start_date': ymd(d),
+        if (task.dueDate case final d?) ...{
+          'due_date': ymd(d),
+          'deadline': ymd(d),
+        },
+        if (task.subtasks.isNotEmpty)
+          'checklist': [
+            for (final c in task.subtasks)
+              // `id` UUID v4 như web `crypto.randomUUID()` (đường tạo kèm
+              // việc con đòi `id` + `done`).
+              {'id': newIdempotencyKey(), 'title': c.title, 'done': false},
+          ],
+      },
+    );
+
+    return Task.fromJson(response.object);
+  }
 
   /// Ghi giá trị trường tuỳ chỉnh.
   ///

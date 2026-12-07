@@ -12,8 +12,8 @@ import 'package:omni_app/modules/tasks/domain/task_permissions.dart';
 import 'package:omni_app/modules/tasks/presentation/task_detail_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 
-/// Menu việc (`TaskMenu.dc.html`): popover neo tại nút `…` theo quyền, chuyển
-/// việc hai bước, lưu trữ rồi rời màn. Mục Nhóm 2 không hiện với API cũ.
+/// Menu ⋯ việc (artifact viec-the-menu, VIEC-2): sheet theo quyền — quản lý
+/// có Nhân bản, Ghim, Liên kết | Khoá, Lưu trữ | Xoá; thợ chỉ Liên kết.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -38,6 +38,9 @@ void main() {
       'section_id': 'a1',
       'archived': archived,
       'checklist': <Map<String, dynamic>>[],
+      // 09:12 giờ VN ngày 01/12.
+      'created_at': '2026-12-01T02:12:00Z',
+      'due_date': '2026-12-06',
     });
 
     return ProviderScope(
@@ -97,33 +100,35 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  const group2 = [
-    'Người theo dõi',
-    'Nhắc việc',
-    'Sao chép công việc',
-    'Khoá công việc',
-  ];
-
-  testWidgets('(i) người giao việc: Nhãn, Đổi tên, Chuyển, Lưu trữ, Xoá', (
+  testWidgets('(i) quản lý: Nhân bản · Liên kết | Lưu trữ | Xoá (cuối, đỏ)', (
     t,
   ) async {
     await open(t, host());
     await openMenu(t);
-    expect(find.byKey(const Key('task-actions-menu')), findsOneWidget);
+    // Tiêu đề sheet là tên việc + "Tạo lúc … · Hạn …".
+    expect(find.text('YAMAHA U3E'), findsWidgets);
+    expect(find.text('Tạo lúc 01/12 09:12 · Hạn 06/12'), findsOneWidget);
+    for (final label in ['Nhân bản', 'Sao chép liên kết', 'Lưu trữ', 'Xoá']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // Đã chuyển sang chỗ khác (artifact viec-the-menu, kiểm định B4).
     for (final label in [
       'Nhãn màu',
       'Đổi tên việc',
       'Chuyển sang nhóm / kế hoạch khác',
-      'Lưu trữ',
-      'Xoá công việc',
+      'Người theo dõi',
+      'Nhắc việc',
     ]) {
-      expect(find.text(label), findsOneWidget, reason: label);
-    }
-    for (final label in group2) {
       expect(find.text(label), findsNothing, reason: label);
     }
-    // Ba nhóm `.og`, mục cao 50.
-    expect(find.byKey(const Key('detail-menu-group-2')), findsOneWidget);
+    // Ba nhóm; Xoá ở nhóm cuối.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('detail-menu-group-2')),
+        matching: find.text('Xoá'),
+      ),
+      findsOneWidget,
+    );
     expect(
       t
           .getSize(
@@ -135,49 +140,28 @@ void main() {
                 .first,
           )
           .height,
-      greaterThanOrEqualTo(50),
+      greaterThanOrEqualTo(48),
     );
   });
 
-  testWidgets('(i) thợ: chỉ có Nhãn màu và Sao chép liên kết', (t) async {
+  testWidgets('(i) thợ: chỉ có Sao chép liên kết', (t) async {
     await open(t, host(perms: worker));
     await openMenu(t);
-    expect(find.text('Nhãn màu'), findsOneWidget);
     expect(find.text('Sao chép liên kết'), findsOneWidget);
-    for (final label in [
-      'Đổi tên việc',
-      'Chuyển sang nhóm / kế hoạch khác',
-      'Lưu trữ',
-      'Xoá công việc',
-      ...group2,
-    ]) {
+    for (final label in ['Nhân bản', 'Lưu trữ', 'Xoá', 'Khoá việc']) {
       expect(find.text(label), findsNothing, reason: label);
     }
   });
 
-  testWidgets('thợ không đọc được nhãn: ⋯ chỉ còn "Sao chép liên kết"', (
+  testWidgets('Nhân bản khi API không có tasks.copy: tạo "(bản sao)"', (
     t,
   ) async {
-    await open(t, host(perms: {'tasks.read', 'tasks.write'}));
-    await openMenu(t);
-    expect(find.text('Sao chép liên kết'), findsOneWidget);
-    expect(find.text('Nhãn màu'), findsNothing);
-  });
-
-  testWidgets('"Sao chép liên kết" ở nhóm 2, sau "Chuyển sang…"', (t) async {
     await open(t, host());
     await openMenu(t);
-    final group = find.byKey(const Key('detail-menu-group-1'));
-    final move = t.getTopLeft(
-      find.descendant(
-        of: group,
-        matching: find.text('Chuyển sang nhóm / kế hoạch khác'),
-      ),
-    );
-    final link = t.getTopLeft(
-      find.descendant(of: group, matching: find.text('Sao chép liên kết')),
-    );
-    expect(link.dy, greaterThan(move.dy));
+    await t.tap(find.text('Nhân bản'));
+    await t.pumpAndSettle();
+    expect(recorded.last, ('duplicate', 't1'));
+    expect(find.text('Đã nhân bản công việc.'), findsOneWidget);
   });
 
   testWidgets('thợ: "Sao chép liên kết" chép link web my-work, báo đã chép', (
@@ -205,32 +189,6 @@ void main() {
     expect(find.text('Không sao chép được liên kết.'), findsOneWidget);
   });
 
-  testWidgets('(j) chuyển sang kế hoạch B, nhóm "Đang xử lý"', (t) async {
-    await open(t, host());
-    await openMenu(t);
-    await t.tap(find.text('Chuyển sang nhóm / kế hoạch khác'));
-    await t.pumpAndSettle();
-    expect(find.text('Kế hoạch A'), findsOneWidget);
-    await t.tap(find.text('Kế hoạch B'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Đang xử lý'));
-    await t.pumpAndSettle();
-    expect(recorded.last, ('move', ('B', 's2')));
-    expect(find.text('Đã chuyển công việc.'), findsOneWidget);
-  });
-
-  testWidgets('(j) chọn đúng chỗ đang ở thì không gửi gì', (t) async {
-    await open(t, host());
-    await openMenu(t);
-    await t.tap(find.text('Chuyển sang nhóm / kế hoạch khác'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Kế hoạch A'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Tiếp nhận'));
-    await t.pumpAndSettle();
-    expect(recorded, isEmpty);
-  });
-
   testWidgets('(k) Lưu trữ gửi archived:true rồi rời màn', (t) async {
     await open(t, host());
     await openMenu(t);
@@ -250,48 +208,9 @@ void main() {
     expect(recorded.last, ('archived', false));
     expect(find.byType(TaskDetailPage), findsOneWidget);
   });
-
-  testWidgets('Nhãn màu từ menu mở sheet nhãn', (t) async {
-    await open(t, host(perms: worker));
-    await openMenu(t);
-    await t.tap(find.text('Nhãn màu'));
-    await t.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.bySemanticsLabel('Nhãn màu'),
-        matching: find.byTooltip('Đóng'),
-      ),
-      findsOneWidget,
-    );
-  });
 }
 
 class _PlansApi implements TasksApi {
-  @override
-  Future<List<MovablePlan>> projectsForMove() async => [
-    (
-      id: 'A',
-      name: 'Kế hoạch A',
-      teamId: null,
-      teamName: null,
-      ownerId: null,
-      memberRoles: const {},
-      sections: const [TaskSection(id: 'a1', name: 'Tiếp nhận')],
-    ),
-    (
-      id: 'B',
-      name: 'Kế hoạch B',
-      teamId: null,
-      teamName: null,
-      ownerId: null,
-      memberRoles: const {},
-      sections: const [
-        TaskSection(id: 's1', name: 'Tiếp nhận B'),
-        TaskSection(id: 's2', name: 'Đang xử lý'),
-      ],
-    ),
-  ];
-
   @override
   noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -306,8 +225,10 @@ class _Detail extends TaskController {
   Future<TaskDetailState> build(String taskId) async => _state;
 
   @override
-  Future<void> moveTask({required String projectId, String? sectionId}) async =>
-      _saved.add(('move', (projectId, sectionId)));
+  Future<Task?> duplicate() async {
+    _saved.add(('duplicate', arg));
+    return Task.fromJson({'id': 't2', 'title': 'YAMAHA U3E (bản sao)'});
+  }
 
   @override
   Future<void> setArchived(bool archived) async {

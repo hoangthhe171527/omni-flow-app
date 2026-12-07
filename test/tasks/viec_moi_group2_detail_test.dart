@@ -124,13 +124,16 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  const group2Menu = [
-    'Người theo dõi',
-    'Ghim lên đầu cột',
-    'Bỏ ghim',
-    'Khoá công việc',
-    'Mở khoá',
-  ];
+  const group2Menu = ['Ghim lên đầu cột', 'Bỏ ghim', 'Khoá việc', 'Mở khoá'];
+
+  /// Theo dõi nằm ở đầu Lịch sử của "Thông tin thêm" (viec-the-them).
+  Future<void> openFollowers(WidgetTester t) async {
+    await t.tap(find.byKey(const Key('task-info-more')));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.byKey(const Key('more-follow')), 200);
+    await t.tap(find.byKey(const Key('more-follow')));
+    await t.pumpAndSettle();
+  }
 
   testWidgets('API lùi bản: JSON vẫn mang pinned/locked/follower_*/'
       'assigned_by_name nhưng phiên KHÔNG khai khả năng → không nút nào', (
@@ -178,10 +181,11 @@ void main() {
     }
   });
 
-  testWidgets('API mới: nút theo dõi trên header, chuỗi người giao → người '
-      'làm (avatar 30), menu có Theo dõi (số), Ghim, Khoá', (t) async {
+  testWidgets('API mới: chuỗi người giao → người làm (avatar 30), menu có '
+      'Ghim, Khoá; Theo dõi (số) ở Thông tin thêm', (t) async {
     await pump(t, newJson(followers: ['u2']));
-    expect(find.byTooltip('Người theo dõi'), findsOneWidget);
+    // Header chỉ còn ‹ và ⋯ (artifact viec-the).
+    expect(find.byTooltip('Người theo dõi'), findsNothing);
     expect(find.bySemanticsLabel('Người giao: Trần Hưng'), findsOneWidget);
     expect(
       t.getSize(find.byKey(const Key('assigner-avatar'))),
@@ -189,19 +193,21 @@ void main() {
     );
     expect(find.byIcon(LucideIcons.arrowRight), findsOneWidget);
     await openMenu(t);
-    expect(find.text('Người theo dõi'), findsOneWidget);
+    expect(find.text('Ghim lên đầu cột'), findsOneWidget);
+    expect(find.text('Khoá việc'), findsOneWidget);
+    expect(find.text('Người theo dõi'), findsNothing);
+    Navigator.of(t.element(find.text('Khoá việc'))).pop();
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('task-info-more')));
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.byKey(const Key('more-follow')), 200);
     expect(
       find.descendant(
-        of: find.ancestor(
-          of: find.text('Người theo dõi'),
-          matching: find.byType(Row),
-        ),
-        matching: find.text('1'),
+        of: find.byKey(const Key('more-follow')),
+        matching: find.text('1 người · 0 đã xem'),
       ),
       findsOneWidget,
     );
-    expect(find.text('Ghim lên đầu cột'), findsOneWidget);
-    expect(find.text('Khoá công việc'), findsOneWidget);
   });
 
   testWidgets('Ghim từ menu: POST pin, rồi menu đổi thành "Bỏ ghim"', (
@@ -221,10 +227,10 @@ void main() {
   });
 
   testWidgets('Khoá: POST lock; việc khoá hiện "Đã khoá", ẩn mọi mục sửa, '
-      'còn "Mở khoá" và "Người theo dõi"', (t) async {
+      'còn "Mở khoá" và "Sao chép liên kết"', (t) async {
     await pump(t, newJson());
     await openMenu(t);
-    await t.tap(find.text('Khoá công việc'));
+    await t.tap(find.text('Khoá việc'));
     await t.pumpAndSettle();
     expect(api.calls.last, ('lock', true));
     expect(find.byKey(const Key('task-locked-chip')), findsOneWidget);
@@ -234,24 +240,20 @@ void main() {
     expect(find.byTooltip('Sửa mô tả'), findsNothing);
 
     await openMenu(t);
-    for (final gone in [
-      'Ghim lên đầu cột',
-      'Đổi tên việc',
-      'Chuyển sang nhóm / kế hoạch khác',
-      'Lưu trữ',
-      'Xoá công việc',
-    ]) {
+    for (final gone in ['Ghim lên đầu cột', 'Lưu trữ', 'Xoá']) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
-    expect(find.text('Người theo dõi'), findsOneWidget);
+    expect(find.text('Sao chép liên kết'), findsOneWidget);
     await t.tap(find.text('Mở khoá'));
     await t.pumpAndSettle();
     expect(api.calls.last, ('lock', false));
     expect(find.byKey(const Key('task-locked-chip')), findsNothing);
   });
 
-  testWidgets('thợ là thành viên thường: không có Khoá; là quản lý kế hoạch: '
-      'có', (t) async {
+  // API `SetTaskPinned` / `SetTaskLocked`: chỉ quản lý kế hoạch.
+  testWidgets('thợ là thành viên thường: không có Khoá, không có Ghim', (
+    t,
+  ) async {
     await pump(
       t,
       newJson(),
@@ -259,8 +261,9 @@ void main() {
       project: const TaskProject(ownerId: 'u0', memberIds: [me]),
     );
     await openMenu(t);
-    expect(find.text('Khoá công việc'), findsNothing);
-    expect(find.text('Ghim lên đầu cột'), findsOneWidget);
+    expect(find.text('Khoá việc'), findsNothing);
+    expect(find.text('Ghim lên đầu cột'), findsNothing);
+    expect(find.text('Sao chép liên kết'), findsOneWidget);
   });
 
   testWidgets('thợ là quản lý kế hoạch (vai từ GET /projects/{id}): có Khoá', (
@@ -273,14 +276,14 @@ void main() {
       project: const TaskProject(ownerId: 'u0', memberRoles: {me: 'manager'}),
     );
     await openMenu(t);
-    expect(find.text('Khoá công việc'), findsOneWidget);
+    expect(find.text('Khoá việc'), findsOneWidget);
+    expect(find.text('Ghim lên đầu cột'), findsOneWidget);
   });
 
   testWidgets('sheet theo dõi: "Theo dõi việc này" POST follow; người giao '
       'bỏ người khác bằng PUT follower_ids', (t) async {
     await pump(t, newJson(followers: ['u2']));
-    await t.tap(find.byTooltip('Người theo dõi'));
-    await t.pumpAndSettle();
+    await openFollowers(t);
     expect(find.text('Người theo dõi (1)'), findsOneWidget);
     expect(find.text('Khánh'), findsOneWidget);
 
@@ -298,8 +301,7 @@ void main() {
 
   testWidgets('thợ: tự theo dõi được, KHÔNG thêm / bỏ người khác', (t) async {
     await pump(t, newJson(followers: ['u2']), perms: worker);
-    await t.tap(find.byTooltip('Người theo dõi'));
-    await t.pumpAndSettle();
+    await openFollowers(t);
     expect(find.text('Theo dõi việc này'), findsOneWidget);
     expect(find.text('Thêm người theo dõi'), findsNothing);
     expect(find.byTooltip('Bỏ Khánh khỏi theo dõi'), findsNothing);
@@ -310,15 +312,14 @@ void main() {
   ) async {
     await pump(t, newJson());
     api.lockOnNextWrite = true;
-    await openMenu(t);
-    await t.tap(find.text('Đổi tên việc'));
+    // Đổi tên = chạm tên việc, sửa tại chỗ.
+    await t.tap(find.byKey(const ValueKey('detail-title')));
     await t.pumpAndSettle();
     await t.enterText(
-      find.byWidgetPredicate((w) => w is TextField && w.autofocus),
+      find.byKey(const ValueKey('detail-title-field')),
       'Tên mới',
     );
-    await t.pump();
-    await t.tap(find.text('Lưu'));
+    await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
     expect(api.calls.last, ('title', 'Tên mới'));
     expect(find.text('Công việc đã bị khoá.'), findsOneWidget);

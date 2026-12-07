@@ -243,14 +243,33 @@ class OmniErrorView extends StatelessWidget {
 
 /// Skeleton placeholder rows. Shape-matched to the real list so the transition
 /// doesn't jump.
+///
+/// [inline]: dựng bằng cột (không cuộn) để đặt TRONG sheet hay danh sách cuộn
+/// khác — `ListView` lồng trong cột không giới hạn chiều cao sẽ vỡ bố cục.
 class OmniSkeletonList extends StatelessWidget {
-  const OmniSkeletonList({super.key, this.count = 6, this.height = 84});
+  const OmniSkeletonList({
+    super.key,
+    this.count = 6,
+    this.height = 84,
+    this.inline = false,
+  });
 
   final int count;
   final double height;
+  final bool inline;
 
   @override
   Widget build(BuildContext context) {
+    if (inline) {
+      return Column(
+        children: [
+          for (var i = 0; i < count; i++) ...[
+            if (i > 0) const SizedBox(height: OmniSpacing.md),
+            OmniSkeletonBox(height: height),
+          ],
+        ],
+      );
+    }
     return ListView.separated(
       padding: const EdgeInsets.all(OmniSpacing.lg),
       itemCount: count,

@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:omni_app/core/error/app_exception.dart';
-import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/design/tokens/tokens.dart';
 import 'package:omni_app/modules/plans/routes.dart';
@@ -144,6 +143,13 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  /// Mở "Thông tin thêm" (VIEC-2, artifact viec-the-them): nhãn, ưu tiên,
+  /// đánh giá, mô tả nằm ở đó.
+  Future<void> more(WidgetTester t) async {
+    await t.tap(find.byKey(const Key('task-info-more')));
+    await t.pumpAndSettle();
+  }
+
   /// testWidgets có bật ngữ nghĩa, trả tay cầm trước khi bài kết thúc.
   void tw(String name, Future<void> Function(WidgetTester t) body) {
     testWidgets(name, (t) async {
@@ -160,6 +166,7 @@ void main() {
     tw('chip "Ưu tiên" màu nhãn, cao 28, bo 4; + mở sheet; bật "Chờ khách" '
         'gửi cả hai mã', (t) async {
       await pump(t, host(data: json(labels: ['uu_tien'])));
+      await more(t);
       final chip = find.byKey(const ValueKey('label-chip-uu_tien'));
       expect(chip, findsOneWidget);
       final box = t.widget<Container>(chip);
@@ -186,6 +193,7 @@ void main() {
 
     tw('mã lạ (không có trong danh mục) vẫn hiện bằng chữ mã', (t) async {
       await pump(t, host(data: json(labels: ['la_ma'])));
+      await more(t);
       expect(find.text('la_ma'), findsOneWidget);
     });
 
@@ -197,17 +205,31 @@ void main() {
           perms: {'tasks.read'},
         ),
       );
+      await more(t);
       expect(find.bySemanticsLabel('Thêm nhãn'), findsNothing);
     });
 
     tw('không có danh mục nhãn (thợ, API cũ): không có +', (t) async {
       await pump(t, host(data: json(), perms: worker, labels: const []));
+      await more(t);
       expect(find.bySemanticsLabel('Thêm nhãn'), findsNothing);
     });
 
-    tw('thợ có danh mục qua /system-options/task-labels: có +', (t) async {
-      await pump(t, host(data: json(), perms: worker));
-      expect(find.bySemanticsLabel('Thêm nhãn'), findsOneWidget);
+    // `PUT /tasks/{id} {labels}` cần quản lý việc (`UpdateTask::
+    // assertCanManageTasks`): thợ có danh mục vẫn không gắn nhãn được.
+    tw('thợ có danh mục qua /system-options/task-labels: vẫn không có +', (
+      t,
+    ) async {
+      await pump(
+        t,
+        host(
+          data: json(labels: ['uu_tien']),
+          perms: worker,
+        ),
+      );
+      await more(t);
+      expect(find.byKey(const ValueKey('label-chip-uu_tien')), findsOneWidget);
+      expect(find.bySemanticsLabel('Thêm nhãn'), findsNothing);
     });
   });
 
@@ -238,11 +260,12 @@ void main() {
       expect(find.bySemanticsLabel('Bỏ đánh dấu xong'), findsOneWidget);
     });
 
-    tw('đã xong: chạm gửi doing, "Đã mở lại công việc."', (t) async {
+    // Mở lại gửi `todo` như web (VIEC-2: trước đây gửi `doing`).
+    tw('đã xong: chạm gửi todo, "Đã mở lại công việc."', (t) async {
       await pump(t, host(data: json(status: 'done')));
       await t.tap(find.bySemanticsLabel('Bỏ đánh dấu xong'));
       await t.pumpAndSettle();
-      expect(recorded.last, ('status', 'doing'));
+      expect(recorded.last, ('status', 'todo'));
       expect(find.text('Đã mở lại công việc.'), findsOneWidget);
     });
 
@@ -325,13 +348,12 @@ void main() {
     });
   });
 
-  group('(c) breadcrumb', () {
-    tw('tên kế hoạch › tên nhóm; người giao chạm nhóm mở sheet nhóm', (
+  group('(c) breadcrumb + Nhóm công việc', () {
+    tw('breadcrumb chỉ tên kế hoạch; dòng "Nhóm công việc" mở sheet nhóm', (
       t,
     ) async {
       await pump(t, host(data: json()));
       final plan = find.byKey(const ValueKey('crumb-plan'));
-      final section = find.byKey(const ValueKey('crumb-section'));
       expect(
         find.descendant(
           of: plan,
@@ -339,12 +361,18 @@ void main() {
         ),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey('crumb-section')), findsNothing);
+      final row = find.byKey(const Key('task-info-section'));
       expect(
-        find.descendant(of: section, matching: find.text('Khách lẻ')),
+        find.descendant(of: row, matching: find.text('Nhóm công việc')),
         findsOneWidget,
       );
-      expect(t.getSize(section).height, greaterThanOrEqualTo(44));
-      await t.tap(section);
+      expect(
+        find.descendant(of: row, matching: find.text('Khách lẻ')),
+        findsOneWidget,
+      );
+      expect(t.getSize(row).height, greaterThanOrEqualTo(44));
+      await t.tap(row);
       await t.pumpAndSettle();
       expect(find.text('Chuyển nhóm việc'), findsOneWidget);
       await t.tap(find.text('Tiếp nhận'));
@@ -352,15 +380,18 @@ void main() {
       expect(recorded.last, ('section', 'sec-Tiếp nhận'));
     });
 
-    tw('kế hoạch chưa có nhóm: sheet nói rõ "kế hoạch", không ghi', (t) async {
+    tw('kế hoạch chưa có nhóm: không có dòng Nhóm công việc', (t) async {
       await pump(t, host(data: json(section: null, sections: const [])));
-      await t.tap(find.byKey(const ValueKey('crumb-section')));
-      await t.pumpAndSettle();
-      expect(
-        find.text('Kế hoạch này chưa khai báo nhóm việc nào.'),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('task-info-section')), findsNothing);
       expect(recorded, isEmpty);
+    });
+
+    tw('"Chuyển sang <nhóm kế>" một chạm (artifact viec-the)', (t) async {
+      await pump(t, host(data: json(section: 'Tiếp nhận')));
+      await t.tap(find.byKey(const Key('task-next-section')));
+      await t.pumpAndSettle();
+      expect(find.text('Chuyển sang Khách lẻ'), findsOneWidget);
+      expect(recorded.last, ('section', 'sec-Khách lẻ'));
     });
   });
 
@@ -432,7 +463,9 @@ void main() {
   });
 
   group('(e) đánh giá và thích', () {
-    tw('"4/5 · 3 lượt"; chạm gọi thích và số thành 4, chữ primary', (t) async {
+    // Thông tin thêm (viec-the-them): dòng Đánh giá chỉ năm sao; Thích là một
+    // dòng riêng ở đầu Lịch sử hoạt động (web `task-social-bar.tsx`).
+    tw('dòng Thích "3 lượt"; chạm gọi thích và số thành 4', (t) async {
       await pump(
         t,
         host(
@@ -440,27 +473,28 @@ void main() {
           perms: worker,
         ),
       );
-      expect(find.text('4/5 · 3 lượt'), findsOneWidget);
-      final like = find.bySemanticsLabel('Thích việc này, 3 lượt');
+      await more(t);
+      final like = find.byKey(const Key('more-like'));
+      await t.scrollUntilVisible(like, 200);
+      expect(find.text('3 lượt'), findsOneWidget);
       expect(t.getSize(like).height, greaterThanOrEqualTo(44));
       await t.tap(like);
       await t.pumpAndSettle();
       expect(recorded.last, ('like', me));
-      expect(find.text('4/5 · 4 lượt'), findsOneWidget);
-      final text = t.widget<Text>(find.text('4/5 · 4 lượt'));
-      expect(
-        text.style?.color,
-        OmniTheme.light(TargetPlatform.android).colorScheme.primary,
-      );
+      expect(find.text('4 lượt'), findsOneWidget);
+      expect(find.text('Đã thích'), findsOneWidget);
     });
 
     tw('khoá likes vắng: "0 lượt"', (t) async {
       await pump(t, host(data: json()));
-      expect(find.text('0/5 · 0 lượt'), findsOneWidget);
+      await more(t);
+      await t.scrollUntilVisible(find.byKey(const Key('more-like')), 200);
+      expect(find.text('0 lượt'), findsOneWidget);
     });
 
     tw('năm sao 22: bật #C46A00, tắt #8390A5', (t) async {
       await pump(t, host(data: json(rating: 2), perms: worker));
+      await more(t);
       final stars = t
           .widgetList<Icon>(find.byKey(const ValueKey('rating-star')))
           .toList();
@@ -472,6 +506,7 @@ void main() {
 
     tw('người giao chấm 4 sao → setRating(4)', (t) async {
       await pump(t, host(data: json(rating: 3)));
+      await more(t);
       await t.tap(find.bySemanticsLabel('4 sao'));
       await t.pumpAndSettle();
       expect(recorded.last, ('rating', 4));
@@ -479,6 +514,7 @@ void main() {
 
     tw('chạm lại sao đang chọn là xoá điểm (gửi 0)', (t) async {
       await pump(t, host(data: json(rating: 3)));
+      await more(t);
       await t.tap(find.bySemanticsLabel('3 sao'));
       await t.pumpAndSettle();
       expect(recorded.last, ('rating', 0));
@@ -486,6 +522,7 @@ void main() {
 
     tw('thợ không chấm được', (t) async {
       await pump(t, host(data: json(rating: 3), perms: worker));
+      await more(t);
       await t.tap(find.bySemanticsLabel('4 sao'), warnIfMissed: false);
       await t.pumpAndSettle();
       expect(recorded, isEmpty);
@@ -540,9 +577,10 @@ void main() {
     });
   });
 
-  group('ưu tiên (giữ năng lực)', () {
+  group('ưu tiên (Thông tin thêm)', () {
     tw('người giao: chạm Ưu tiên → sheet, chọn Thấp → low', (t) async {
       await pump(t, host(data: json(priority: 'high')));
+      await more(t);
       expect(find.text('Cao'), findsOneWidget);
       await t.tap(find.text('Cao'));
       await t.pumpAndSettle();
@@ -552,9 +590,11 @@ void main() {
       expect(recorded.last, ('priority', 'low'));
     });
 
-    tw('thợ + ưu tiên bình thường: không có dòng Ưu tiên', (t) async {
-      await pump(t, host(data: json(), perms: worker));
-      expect(find.text('Ưu tiên'), findsNothing);
+    tw('nhãn web "Trung bình" (không "Bình thường")', (t) async {
+      await pump(t, host(data: json()));
+      await more(t);
+      expect(find.text('Trung bình'), findsOneWidget);
+      expect(find.text('Bình thường'), findsNothing);
     });
 
     tw('thợ + ưu tiên cao: thấy, không sửa được', (t) async {
@@ -565,6 +605,7 @@ void main() {
           perms: worker,
         ),
       );
+      await more(t);
       await t.tap(find.text('Cao'));
       await t.pumpAndSettle();
       expect(find.text('Mức ưu tiên'), findsNothing);
@@ -574,6 +615,7 @@ void main() {
   group('(f) mô tả', () {
     tw('Sao chép mô tả gọi Clipboard và báo', (t) async {
       await pump(t, host(data: json(description: 'Quy trình tân trang')));
+      await more(t);
       await t.tap(find.byTooltip('Sao chép mô tả'));
       await t.pumpAndSettle();
       final set = platformCalls.where((c) => c.method == 'Clipboard.setData');
@@ -583,6 +625,7 @@ void main() {
 
     tw('trống: "Chưa có mô tả"; người giao Sửa mô tả → ghi', (t) async {
       await pump(t, host(data: json()));
+      await more(t);
       expect(find.text('Chưa có mô tả'), findsOneWidget);
       await t.tap(find.byTooltip('Sửa mô tả'));
       await t.pumpAndSettle();
@@ -599,7 +642,19 @@ void main() {
 
   group('(g) header', () {
     tw('tiêu đề trên header mờ 0, cuộn 300px thì mờ 1', (t) async {
-      await pump(t, host(data: json(description: 'x\n' * 40)));
+      // Thân đủ dài để cuộn: 30 việc con (mô tả nay ở Thông tin thêm).
+      await pump(
+        t,
+        host(
+          data: {
+            ...json(),
+            'checklist': [
+              for (var i = 0; i < 30; i++)
+                {'id': 'c$i', 'title': 'Bước $i', 'done': false},
+            ],
+          },
+        ),
+      );
       AnimatedOpacity headerTitle() => t.widget<AnimatedOpacity>(
         find.ancestor(
           of: find.byKey(const ValueKey('header-title')),
@@ -624,18 +679,22 @@ void main() {
       expect(find.byTooltip('Người theo dõi'), findsNothing);
     });
 
-    tw('người giao: ⋯ → "Đổi tên việc" → ghi title', (t) async {
+    // Đổi tên = chạm tên việc (artifact viec-the-menu: không còn mục
+    // "Đổi tên việc" trong ⋯).
+    tw('người giao: chạm tên việc → sửa tại chỗ → ghi title', (t) async {
       await pump(t, host(data: json()));
       await t.tap(find.byTooltip('Tuỳ chọn công việc'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Đổi tên việc'));
+      expect(find.text('Đổi tên việc'), findsNothing);
+      Navigator.of(t.element(find.text('Sao chép liên kết'))).pop();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('detail-title')));
       await t.pumpAndSettle();
       await t.enterText(
-        find.byWidgetPredicate((w) => w is TextField && w.autofocus),
+        find.byKey(const ValueKey('detail-title-field')),
         'Lên dây U3 — 4521',
       );
-      await t.pump();
-      await t.tap(find.text('Lưu'));
+      await t.testTextInput.receiveAction(TextInputAction.done);
       await t.pumpAndSettle();
       expect(recorded.last, ('title', 'Lên dây U3 — 4521'));
     });
@@ -654,22 +713,22 @@ void main() {
           labels: const [],
         ),
       );
-      expect(find.byTooltip('Sửa mô tả'), findsNothing);
-      expect(find.byTooltip('Sao chép mô tả'), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('crumb-section')));
+      await t.tap(find.byKey(const Key('task-info-section')));
       await t.pumpAndSettle();
       expect(find.text('Chuyển nhóm việc'), findsNothing);
+      expect(find.byKey(const Key('task-next-section')), findsNothing);
       await t.tap(find.byTooltip('Tuỳ chọn công việc'));
       await t.pumpAndSettle();
       expect(find.text('Sao chép liên kết'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('task-actions-menu')),
-          matching: find.byType(OmniAnchoredMenuItem),
-        ),
-        findsOneWidget,
-        reason: 'menu của thợ chỉ có đúng một mục',
-      );
+      // Menu của thợ chỉ có đúng một mục (web: chân sheet chỉ cho quản lý).
+      for (final label in const ['Nhân bản', 'Lưu trữ', 'Xoá', 'Khoá việc']) {
+        expect(find.text(label), findsNothing, reason: label);
+      }
+      Navigator.of(t.element(find.text('Sao chép liên kết'))).pop();
+      await t.pumpAndSettle();
+      await more(t);
+      expect(find.byTooltip('Sửa mô tả'), findsNothing);
+      expect(find.byTooltip('Sao chép mô tả'), findsOneWidget);
     });
   });
 
@@ -844,10 +903,15 @@ void main() {
       expect(find.byType(TaskDetailPage), findsOneWidget);
     });
 
-    tw('mũi tên › giữa breadcrumb cỡ 14', (t) async {
+    tw('breadcrumb chỉ còn tên kế hoạch: không mũi tên ›', (t) async {
       await pump(t, host(data: json()));
-      final chevron = t.widget<Icon>(find.byIcon(LucideIcons.chevronRight));
-      expect(chevron.size, 14);
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('crumb-plan')),
+          matching: find.byIcon(LucideIcons.chevronRight),
+        ),
+        findsNothing,
+      );
     });
 
     tw('tiêu đề: ô 26 thẳng mép thân, chữ bắt đầu ở +38 (bố cục thật)', (
@@ -867,7 +931,18 @@ void main() {
     });
 
     tw('header: cuộn xuống rồi cuộn ngược lên thì tên về mờ 0', (t) async {
-      await pump(t, host(data: json(description: 'x\n' * 40)));
+      await pump(
+        t,
+        host(
+          data: {
+            ...json(),
+            'checklist': [
+              for (var i = 0; i < 30; i++)
+                {'id': 'c$i', 'title': 'Bước $i', 'done': false},
+            ],
+          },
+        ),
+      );
       AnimatedOpacity headerTitle() => t.widget<AnimatedOpacity>(
         find.ancestor(
           of: find.byKey(const ValueKey('header-title')),
@@ -897,6 +972,7 @@ void main() {
 
     tw('clipboard ném lỗi: báo "Không chép được mô tả."', (t) async {
       await pump(t, host(data: json(description: 'Quy trình')));
+      await more(t);
       t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
         (call) async => call.method == 'Clipboard.setData'

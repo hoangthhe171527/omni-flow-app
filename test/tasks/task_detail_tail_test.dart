@@ -120,7 +120,16 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  tw('đầu thẻ: Tệp đính kèm + số, Bình luận, Đã xem việc này', (t) async {
+  /// Mở "Thông tin thêm" (viec-the-them): đánh giá, Lịch sử hoạt động, đã
+  /// xem nằm ở đó.
+  Future<void> more(WidgetTester t) async {
+    await t.tap(find.byKey(const Key('task-info-more')));
+    await t.pumpAndSettle();
+  }
+
+  tw('đầu thẻ: Tệp đính kèm + số, Bình luận; Đã xem ở Thông tin thêm', (
+    t,
+  ) async {
     await pump(
       t,
       host(
@@ -131,6 +140,7 @@ void main() {
     expect(find.text('Tệp đính kèm'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
     expect(find.text('Bình luận'), findsOneWidget);
+    await more(t);
     expect(find.text('Đã xem việc này'), findsOneWidget);
   });
 
@@ -169,19 +179,21 @@ void main() {
 
   tw('Nhật ký: chưa bày ra, "Xem" mở sheet đủ dòng', (t) async {
     await pump(t, host(task: task(activity: 3), perms: worker));
-    expect(find.text('Nhật ký hoạt động'), findsOneWidget);
+    await more(t);
+    expect(find.text('Lịch sử hoạt động'), findsOneWidget);
     expect(find.textContaining('tạo việc'), findsNothing);
-    final open = find.bySemanticsLabel('Xem nhật ký hoạt động');
+    final open = find.bySemanticsLabel('Xem lịch sử hoạt động');
     await t.ensureVisible(open);
     await t.tap(open);
     await t.pumpAndSettle();
-    expect(find.text('Nhật ký hoạt động (3)'), findsOneWidget);
+    expect(find.text('Lịch sử hoạt động (3)'), findsOneWidget);
     expect(find.textContaining('tạo việc'), findsNWidgets(3));
   });
 
   tw('không có dòng nhật ký và chưa ai xem thì ẩn cả thẻ', (t) async {
     await pump(t, host(task: task(), perms: worker));
-    expect(find.text('Nhật ký hoạt động'), findsNothing);
+    await more(t);
+    expect(find.text('Lịch sử hoạt động'), findsNothing);
   });
 
   tw('giảm chuyển động: mở Nhật ký không để lại hoạt ảnh', (t) async {
@@ -189,7 +201,8 @@ void main() {
       t,
       host(task: task(activity: 2), perms: worker, reduceMotion: true),
     );
-    final open = find.bySemanticsLabel('Xem nhật ký hoạt động');
+    await more(t);
+    final open = find.bySemanticsLabel('Xem lịch sử hoạt động');
     await t.ensureVisible(open);
     await t.tap(open);
     await t.pump();
@@ -217,12 +230,13 @@ void main() {
   });
 
   for (final width in [360.0, 390.0]) {
-    tw('rộng $width: đủ 5 sao trong màn, thấy "3/5 · 0 lượt"', (t) async {
+    tw('rộng $width: đủ 5 sao trong màn (Thông tin thêm)', (t) async {
       await pump(
         t,
         host(task: task(rating: 3), perms: assigner),
         width: width,
       );
+      await more(t);
       for (var n = 1; n <= 5; n++) {
         final r = t.getRect(find.bySemanticsLabel('$n sao'));
         expect(r.left, greaterThanOrEqualTo(0), reason: '$n sao');
@@ -231,11 +245,8 @@ void main() {
         expect(r.width, greaterThanOrEqualTo(44));
         expect(r.height, greaterThanOrEqualTo(44));
       }
-      final label = t.getRect(find.text('3/5 · 0 lượt'));
-      expect(label.right, lessThanOrEqualTo(width));
-      // Nút thích nằm sau sao 5: cùng hàng bên phải, hoặc xuống hàng dưới.
-      final star5 = t.getRect(find.bySemanticsLabel('5 sao'));
-      expect(star5.right <= label.left || star5.bottom <= label.top, isTrue);
+      // Thích là dòng riêng ở đầu Lịch sử (không chen sau sao 5).
+      expect(find.text('3/5 · 0 lượt'), findsNothing);
     });
 
     tw('rộng $width: ô tệp >= 44 và ảnh mang nhãn là tên tệp', (t) async {

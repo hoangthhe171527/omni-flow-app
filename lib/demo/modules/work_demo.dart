@@ -2,6 +2,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/text_search.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
+import 'kho_demo.dart' show demoKhoUnitSummary;
 
 /// Dữ liệu mẫu: công việc, dự án (kế hoạch), đội nhóm, thành viên, nhãn việc.
 ///
@@ -933,6 +934,30 @@ class _WorkDemo {
       doneHoursAgo: 400,
     );
     _seedAcoustic();
+    _seedTaskCard();
+  }
+
+  /// Thẻ việc (VIEC-2): một việc Đàn cơ có điểm riêng, chờ một việc khác
+  /// (phụ thuộc) và một việc lặp hàng tuần — để màn Thông tin thêm, Điểm KPI,
+  /// Phụ thuộc, Lặp lại mở được có dữ liệu.
+  void _seedTaskCard() {
+    final acoustic = [
+      for (final t in _tasks)
+        if (t['project_id'] == _pAcoustic && t['status'] != 'done') t,
+    ];
+    if (acoustic.length >= 2) {
+      acoustic[0]
+        ..['points'] = 4
+        ..['depends_on'] = [acoustic[1]['id']];
+    }
+    final weekly = _tasks
+        .where((t) => t['project_id'] == _pStore && t['status'] != 'done')
+        .firstOrNull;
+    weekly?['recurrence'] = {
+      'freq': 'weekly',
+      'interval': 1,
+      'until': _day(60),
+    };
   }
 
   /// Bảng Đàn cơ (VIEC-1): việc gắn cây trong Kho (`unit`), công đoạn là
@@ -1275,6 +1300,12 @@ class _WorkDemo {
       'customer_name': ?_s(t['customer_name']),
       'subject': ?t['subject'],
       'unit': ?t['unit'],
+      // KPI điểm (R4): khoá luôn có, null = theo mặc định kế hoạch.
+      'points': t['points'],
+      'recurrence': ?t['recurrence'],
+      'depends_on': _strs(t['depends_on']),
+      'loose_kind': ?_s(t['loose_kind']),
+      'cost': ?t['cost'],
       'deleted_at': ?_s(t['deleted_at']),
       'deleted_by_name': ?_nameOf(t['deleted_by']),
       'order': t['order'],
@@ -1546,6 +1577,49 @@ class _WorkDemo {
       }
     }
     if (body['order'] is num) t['order'] = (body['order'] as num).toDouble();
+    // Lặp lại (`recurrence`): mảng rỗng / null = không lặp (web gửi `[]`).
+    if (body.containsKey('recurrence')) {
+      final r = body['recurrence'];
+      if (r is Map && r['freq'] != null) {
+        final freq = '${r['freq']}';
+        if (!const {'daily', 'weekly', 'monthly'}.contains(freq)) {
+          return _invalid('recurrence.freq', 'Kiểu lặp không hợp lệ.');
+        }
+        final n = r['interval'] is num ? (r['interval'] as num).toInt() : 1;
+        if (n < 1 || n > 365) {
+          return _invalid('recurrence.interval', 'Mỗi N phải từ 1 đến 365.');
+        }
+        t['recurrence'] = {
+          'freq': freq,
+          'interval': n,
+          'until': ?_s(r['until']),
+        };
+      } else {
+        t['recurrence'] = null;
+      }
+    }
+    if (body.containsKey('depends_on')) {
+      t['depends_on'] = [
+        for (final id in _strs(body['depends_on']))
+          if (id != t['id']) id,
+      ];
+    }
+    if (body.containsKey('loose_kind')) {
+      final kind = _s(body['loose_kind']);
+      if (kind != null &&
+          !const {'repair', 'polish', 'warranty', 'other'}.contains(kind)) {
+        return _invalid('loose_kind', 'Loại việc không hợp lệ.');
+      }
+      t['loose_kind'] = kind;
+    }
+    if (body.containsKey('cost')) {
+      final raw = body['cost'];
+      final cost = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+      if (raw != null && '$raw' != '' && (cost == null || cost < 0)) {
+        return _invalid('cost', 'Chi phí phải là số không âm.');
+      }
+      t['cost'] = cost;
+    }
     if (body.containsKey('status')) _setStatus(t, _s(body['status']) ?? 'todo');
     _touch(t);
     return null;
@@ -1841,6 +1915,58 @@ class _WorkDemo {
         return _invalid('status', 'Trạng thái không hợp lệ.');
       }
       _setStatus(t, status);
+      _touch(t);
+      return ok(_present(t, detail: true));
+    });
+
+    // Điểm KPI riêng (`PUT /tasks/{id}/points`, R4): null = về mặc định;
+    // không bị khoá việc chặn.
+    r.put('/tasks/{id}/points', (req) {
+      final t = _task(req.params['id']);
+      if (t == null) return notFound('Không tìm thấy công việc.');
+      if (!req.json.containsKey('points')) {
+        return _invalid('points', 'Trường điểm là bắt buộc.');
+      }
+      final raw = req.json['points'];
+      if (raw != null && (raw is! num || raw < 0 || raw > 100000)) {
+        return _invalid('points', 'Điểm phải là số nguyên từ 0 đến 100.000.');
+      }
+      t['points'] = raw == null ? null : (raw as num).toInt();
+      _touch(t);
+      return ok(_present(t, detail: true));
+    });
+
+    // Gắn / gỡ cây trong Kho (`PUT /tasks/{id}/subject`). Cây đang có việc
+    // tân trang mở ở việc khác → 422 `unit_id` như API.
+    r.put('/tasks/{id}/subject', (req) {
+      final t = _task(req.params['id']);
+      if (t == null) return notFound('Không tìm thấy công việc.');
+      if (t['locked'] == true) return _locked();
+      final unitId = _s(req.json['unit_id']);
+      if (unitId == null) {
+        t
+          ..['subject'] = null
+          ..['unit'] = null;
+        _touch(t);
+        return ok(_present(t, detail: true));
+      }
+      final unit = demoKhoUnitSummary(unitId);
+      if (unit == null) {
+        return _invalid('unit_id', 'Không tìm thấy cây trong Kho.');
+      }
+      final busy = _tasks.any(
+        (o) =>
+            o['id'] != t['id'] &&
+            o['deleted_at'] == null &&
+            o['status'] != 'done' &&
+            (o['subject'] as Map?)?['id'] == unitId,
+      );
+      if (busy) {
+        return _invalid('unit_id', 'Cây này đang có việc tân trang chưa xong.');
+      }
+      t
+        ..['subject'] = {'type': 'unit', 'id': unitId, 'role': 'refurbish'}
+        ..['unit'] = unit;
       _touch(t);
       return ok(_present(t, detail: true));
     });

@@ -16,6 +16,7 @@ import '../domain/task_label.dart';
 import '../domain/task_permissions.dart';
 import '../domain/task_project.dart';
 import '../domain/task_reminder.dart';
+import '../domain/task_unit_option.dart';
 
 final taskAccessProvider = Provider<TaskAccess>((ref) {
   return TaskAccess.of(ref.watch(accessProvider));
@@ -428,3 +429,28 @@ final taskRemindersProvider = FutureProvider.autoDispose
     .family<List<TaskReminder>, String>(
       (ref, taskId) => ref.watch(tasksApiProvider).reminders(taskId),
     );
+
+/// Cây trong Kho tìm được để gắn vào việc (`GET /kho/units?tab=all&q=`).
+/// Dưới 2 ký tự thì rỗng mà không gọi mạng (web `useUnitSearch`).
+final taskUnitSearchProvider = FutureProvider.autoDispose
+    .family<List<TaskUnitOption>, String>((ref, q) async {
+      final needle = q.trim();
+      if (needle.length < 2) return const [];
+      return ref.watch(tasksApiProvider).searchUnits(needle);
+    });
+
+/// Việc cùng kế hoạch cho sheet "Phụ thuộc" (`GET /tasks?project_id=&search=`,
+/// một trang 100 — như web lấy từ việc của bảng). Bỏ chính việc đang mở.
+final taskSiblingsProvider = FutureProvider.autoDispose
+    .family<List<Task>, ({String projectId, String taskId, String q})>((
+      ref,
+      key,
+    ) async {
+      final page = await ref
+          .watch(tasksApiProvider)
+          .list(projectId: key.projectId, search: key.q);
+      return [
+        for (final t in page.items)
+          if (t.id != key.taskId) t,
+      ];
+    });

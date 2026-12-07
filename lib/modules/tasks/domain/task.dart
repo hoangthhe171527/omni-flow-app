@@ -3,10 +3,12 @@ import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import 'task_activity.dart';
 import 'task_issue.dart';
+import 'task_recurrence.dart';
 import 'task_unit.dart';
 import 'task_unit.dart' as task_unit;
 
 export 'task_issue.dart';
+export 'task_recurrence.dart';
 export 'task_unit.dart';
 
 // URL ảnh người được chuẩn hoá NGAY LÚC PARSE (`resolveAvatarUrl`), ở cả bốn
@@ -286,6 +288,15 @@ class Task {
     this.issue,
     this.order = 0,
     this.hasOrder = true,
+    this.points,
+    this.hasPoints = false,
+    this.recurrence,
+    this.dependsOn = const [],
+    this.looseKind,
+    this.cost,
+    this.completedAt,
+    this.completedBy,
+    this.createdAt,
   });
 
   factory Task.fromJson(Map<String, dynamic> json) => Task(
@@ -372,6 +383,22 @@ class Task {
     issue: TaskIssue.parse(json['issue']),
     order: json.dbl('order') ?? 0,
     hasOrder: json.dbl('order') != null,
+    // KPI điểm (R4): `null` = theo `default_points` của kế hoạch; vắng khoá =
+    // API cũ, không có khối điểm (web `mappers.ts`).
+    points: json['points'] is num ? (json['points'] as num).toInt() : null,
+    hasPoints: json.containsKey('points'),
+    recurrence: TaskRecurrence.parse(json['recurrence']),
+    dependsOn: json.strList('depends_on'),
+    looseKind: switch (json.str('loose_kind')) {
+      final k? when kLooseKinds.containsKey(k) => k,
+      _ => null,
+    },
+    cost: json['cost'] is num && (json['cost'] as num) >= 0
+        ? (json['cost'] as num).round()
+        : null,
+    completedAt: DateUtilsX.parse(json['completed_at']),
+    completedBy: json.str('completed_by'),
+    createdAt: DateUtilsX.parse(json['created_at']),
   );
 
   final String id;
@@ -551,6 +578,33 @@ class Task {
   /// Dựng tay (không qua [Task.fromJson]) mặc định là có.
   final bool hasOrder;
 
+  /// Điểm KPI riêng của việc (`points`); null = theo mặc định kế hoạch.
+  final int? points;
+
+  /// API có khoá `points` (khả năng KPI điểm). Không có thì không có ô điểm.
+  final bool hasPoints;
+
+  /// Lặp lại (`recurrence`); null = không lặp.
+  final TaskRecurrence? recurrence;
+
+  /// Việc phải xong trước (`depends_on`): id việc cùng kế hoạch.
+  final List<String> dependsOn;
+
+  /// Loại việc lẻ (`loose_kind`: repair · polish · warranty · other).
+  final String? looseKind;
+
+  /// Chi phí vật tư, thuê ngoài của việc lẻ (`cost`, đồng).
+  final int? cost;
+
+  /// Lúc xong (`completed_at`, khả năng `tasks.completed_at`).
+  final DateTime? completedAt;
+
+  /// Người tích xong (`completed_by`).
+  final String? completedBy;
+
+  /// Lúc tạo (`created_at`).
+  final DateTime? createdAt;
+
   bool isLikedBy(String userId) => likes.contains(userId);
 
   /// Only `done` is terminal; every other status id is defined by the project.
@@ -725,8 +779,26 @@ class Task {
     issue: issue,
     order: order ?? this.order,
     hasOrder: hasOrder ?? (order != null || this.hasOrder),
+    points: points,
+    hasPoints: hasPoints,
+    recurrence: recurrence,
+    dependsOn: dependsOn,
+    looseKind: looseKind,
+    cost: cost,
+    completedAt: completedAt,
+    completedBy: completedBy,
+    createdAt: createdAt,
   );
 }
+
+/// Loại việc lẻ (`UpdateTaskRequest` `loose_kind in:repair,polish,warranty,
+/// other`), nhãn như web (`tasks.json` `loose.kind.*`).
+const kLooseKinds = <String, String>{
+  'repair': 'Sửa chữa',
+  'polish': 'Vệ sinh · đánh bóng',
+  'warranty': 'Bảo hành',
+  'other': 'Khác',
+};
 
 /// Cờ bool của API Nhóm 2; kiểu khác (hoặc vắng) là null — không đoán.
 bool? _boolOrNull(Object? raw) => raw is bool ? raw : null;

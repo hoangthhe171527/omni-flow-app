@@ -12,6 +12,7 @@ import '../../../../../design/tokens/tokens.dart';
 import '../../../application/task_controller.dart';
 import '../../../application/tasks_providers.dart';
 import '../../../domain/task.dart';
+import '../../../domain/task_status_labels.dart';
 
 /// Tiêu đề việc có ô tích (`TaskDetail.dc.html`): ô 26 bo 6 (viền 2
 /// `#9AA5B8`) trong vùng chạm 44, nảy `tick` 350ms; chữ 20 w600.
@@ -100,8 +101,8 @@ class _TaskTitleRowState extends ConsumerState<TaskTitleRow>
     if (OmniMotion.enabled(context)) unawaited(_tick.forward(from: 0));
 
     try {
-      // `doing` — mã chuẩn của server (CV-I15), không phải `in_progress`.
-      await controller.setStatus(next ? 'done' : 'doing');
+      // Mở lại gửi `todo` như web (`kReopenStatus`), không phải `doing`.
+      await controller.setStatus(next ? 'done' : kReopenStatus);
       unawaited(container.read(myTasksProvider.notifier).refresh());
       if (mounted) {
         setState(() {

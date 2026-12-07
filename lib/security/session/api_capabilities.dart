@@ -26,6 +26,9 @@ abstract final class ApiCapability {
   static const subtaskFields = 'tasks.subtask_fields';
   static const commentAttachments = 'tasks.comment_attachments';
   static const taskCopyOptions = 'tasks.copy_options';
+
+  /// KPI điểm của việc (`PUT /tasks/{id}/points`, `default_points`).
+  static const taskPoints = 'tasks.points';
   static const financeExpenses = 'finance.expenses';
 }
 

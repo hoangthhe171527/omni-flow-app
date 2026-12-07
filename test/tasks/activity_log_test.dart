@@ -49,7 +49,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Nhật ký hoạt động'), findsOneWidget);
+    expect(find.text('Lịch sử hoạt động'), findsOneWidget);
     expect(find.textContaining('đã tạo việc'), findsNothing);
   });
 
