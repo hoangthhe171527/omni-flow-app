@@ -7,6 +7,7 @@ import '../../core/module/module_route.dart';
 import '../../core/nav/tab_order.dart';
 import '../../design/platform/omni_platform.dart';
 import '../../modules/auth/auth_module.dart';
+import '../../modules/settings/presentation/forced_password_page.dart';
 import '../../security/session/session.dart';
 import '../../security/session/session_controller.dart';
 import '../apps/app_manifest.dart';
@@ -114,6 +115,12 @@ final routerProvider = Provider<GoRouter>((ref) {
               ],
             ),
         ],
+      ),
+      // Mật khẩu tạm do quản trị tổng cấp: chặn mọi màn tới khi đổi xong.
+      GoRoute(
+        path: ForcedPasswordPage.path,
+        pageBuilder: (_, state) =>
+            _appLaunchPage(state, const ForcedPasswordPage()),
       ),
       GoRoute(
         path: ShellRoutes.appsPath,
@@ -237,10 +244,21 @@ String? _redirect(Ref ref, GoRouterState state, _PendingDestination pending) {
   // chưa đăng nhập, và cũng không được nhớ làm đích đến.
   final isOnboarding =
       location == AuthModule.registerPath || location == AuthModule.forgotPath;
-  final isWayStation = isSplash || isLogin || isWorkspace || isOnboarding;
+  final isForcedPassword = location == ForcedPasswordPage.path;
+  final isWayStation =
+      isSplash || isLogin || isWorkspace || isOnboarding || isForcedPassword;
 
-  if (!isWayStation && session.status != SessionStatus.authenticated) {
+  if (!isWayStation &&
+      (session.status != SessionStatus.authenticated ||
+          session.mustChangePassword)) {
     pending.value = state.uri.toString();
+  }
+
+  // Mật khẩu tạm (quản trị tổng cấp): mọi đường về màn đổi mật khẩu; đổi xong
+  // (cờ tắt) thì màn đó là trạm dừng → về đích đã nhớ.
+  if (session.status == SessionStatus.authenticated &&
+      session.mustChangePassword) {
+    return isForcedPassword ? null : ForcedPasswordPage.path;
   }
 
   return switch (session.status) {

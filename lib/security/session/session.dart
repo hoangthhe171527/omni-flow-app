@@ -68,6 +68,8 @@ class Session {
     this.policy = const AccessPolicy.empty(),
     this.features = const {},
     this.apiCapabilities = const {},
+    this.isPlatformAdmin = false,
+    this.mustChangePassword = false,
   });
 
   const Session.restoring() : this(status: SessionStatus.restoring);
@@ -96,6 +98,14 @@ class Session {
   /// không gửi gì thì mọi nút phụ thuộc đều ẩn.
   final Set<String> apiCapabilities;
 
+  /// Quản trị tổng (`/auth/me` → `is_platform_admin`, danh sách trên máy chủ):
+  /// thấy dòng "Quản trị tổng" ở Tài khoản. API cũ không gửi = false.
+  final bool isPlatformAdmin;
+
+  /// Quản trị tổng vừa cấp mật khẩu tạm (`/auth/me` → `must_change_password`):
+  /// app chặn bằng hộp đổi mật khẩu tới khi đổi xong.
+  final bool mustChangePassword;
+
   /// API đang chạy có khả năng [name] không. Thiếu = không.
   bool apiSupports(String name) => apiCapabilities.contains(name);
 
@@ -122,6 +132,8 @@ class Session {
     AccessPolicy? policy,
     Map<String, bool>? features,
     Set<String>? apiCapabilities,
+    bool? isPlatformAdmin,
+    bool? mustChangePassword,
   }) {
     return Session(
       status: status ?? this.status,
@@ -132,6 +144,8 @@ class Session {
       policy: policy ?? this.policy,
       features: features ?? this.features,
       apiCapabilities: apiCapabilities ?? this.apiCapabilities,
+      isPlatformAdmin: isPlatformAdmin ?? this.isPlatformAdmin,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     );
   }
 }

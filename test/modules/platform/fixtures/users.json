@@ -1,0 +1,41 @@
+{
+    "success":  true,
+    "data":  [
+                 {
+                     "id":  "01a0ed20-f422-72e9-85c1-f735595fb6cb",
+                     "full_name":  "W2 Live",
+                     "email":  "w2-live-mumngv1n@example.com",
+                     "phone":  null,
+                     "status":  "active",
+                     "auth_source":  "local",
+                     "has_password":  true,
+                     "must_change_password":  false,
+                     "is_platform_admin":  false,
+                     "created_at":  "2026-09-29T12:25:54.978000Z",
+                     "last_used_at":  "2026-09-29T12:25:55Z",
+                     "active_sessions":  1,
+                     "companies":  [
+                                       {
+                                           "tenant_id":  "01a0ed20-f3be-7065-ba38-d83966befcb9",
+                                           "name":  "W2 Live mumngv1n",
+                                           "tenant_status":  "trial",
+                                           "membership_status":  "active",
+                                           "job_title":  "Manager"
+                                       }
+                                   ]
+                 }
+             ],
+    "pagination":  {
+                       "current_page":  1,
+                       "per_page":  5,
+                       "total":  1,
+                       "last_page":  1
+                   },
+    "counts":  {
+                   "all":  1,
+                   "active":  1,
+                   "inactive":  0,
+                   "suspended":  0,
+                   "pending_verification":  0
+               }
+}
