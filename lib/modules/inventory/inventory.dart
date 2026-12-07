@@ -32,3 +32,5 @@ export 'presentation/widgets/pick_order_units_sheet.dart' show pickOrderUnits;
 export 'presentation/widgets/remove_from_order.dart'
     show confirmRemoveFromOrder;
 export 'presentation/widgets/sell_sheet.dart' show openSellSheet;
+// Lô hàng của Nhập khẩu (NK-2) = màn danh sách Lô hàng của Kho.
+export 'presentation/kho_lots_page.dart' show KhoLotsView, KhoLotsAccess;

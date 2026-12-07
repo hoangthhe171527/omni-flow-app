@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/files/file_io.dart';
 import 'package:omni_app/core/network/api_client.dart';
+import 'package:omni_app/core/sheet/sheet_file.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_lot_page.dart';
@@ -49,6 +51,7 @@ void main() {
           khoMoiApiProvider.overrideWithValue(api),
           khoMoiPermsProvider.overrideWithValue(perms),
           khoTodayProvider.overrideWithValue('2026-12-01'),
+          khoCanWriteProvider.overrideWithValue(false),
         ],
         child: MaterialApp(home: home),
       ),
@@ -125,43 +128,132 @@ void main() {
     });
   });
 
-  group('Lô hàng', () {
-    testWidgets('khối tổng: còn trả gồm lô đã về, trả trước tách riêng', (
+  group('Lô hàng (màn chung Kho + Nhập khẩu, NK-2)', () {
+    testWidgets('thẻ tổng: còn trả gồm lô đã về, trả trước tách riêng', (
       t,
     ) async {
       await pump(t, const KhoLotsPage());
-      expect(find.text('Còn phải trả NCC'), findsOneWidget);
+      expect(find.text('Còn phải trả nhà cung cấp'), findsOneWidget);
       // 378.000 + 960.000 + 560.000 (Ep 63 đã về vẫn còn nợ).
       expect(find.text('1.898.000 ¥'), findsOneWidget);
       expect(find.text('3 lô'), findsOneWidget);
-      expect(find.text('Trả trước · Ep 64'), findsOneWidget);
-      expect(find.text('Trả trước 50.000 ¥'), findsOneWidget);
+      expect(find.text('3 lô · 84 cây'), findsOneWidget);
+      expect(find.text('Lô về gần nhất · trễ 3 ngày'), findsOneWidget);
+      expect(find.text('Trả trước 50.000 ¥'), findsNWidgets(2));
       expect(find.text('Đã trả đủ'), findsNWidgets(2));
-      // Ep 63B trễ hẹn: nhãn đỏ thay chặng.
-      expect(find.text('Trễ hẹn'), findsOneWidget);
-      expect(find.text('Trên tàu'), findsOneWidget);
-      expect(find.text('Chờ chốt'), findsWidgets);
-      expect(find.text('Đã chốt'), findsOneWidget);
       expect(
-        find.textContaining('Tanaka Gakki · 24 cây + 2', findRichText: true),
+        find.textContaining('28/11 · trễ 3 ngày', findRichText: true),
         findsOneWidget,
       );
+      expect(
+        find.textContaining(
+          'Về 28/11 · 24 cây + 2 chiếc · Chờ chốt giá vốn',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Đã chốt giá vốn', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Ep 63 · Tanaka Gakki'), findsOneWidget);
     });
 
-    testWidgets('phân đoạn Chờ chốt chỉ còn lô về kho chưa chốt', (t) async {
+    testWidgets('bốn tab như web: Đã chốt đơn · Đang về · Đã về kho', (
+      t,
+    ) async {
       await pump(t, const KhoLotsPage());
-      await t.tap(find.text('Chờ chốt').first);
+      final tab9 = find.descendant(
+        of: find.byKey(const ValueKey('kho-lots-tabs')),
+        matching: find.text('Đã về kho'),
+      );
+      await t.ensureVisible(tab9);
+      await t.pumpAndSettle();
+      await t.tap(tab9);
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('kho-lot-l63')), findsOneWidget);
-      expect(find.byKey(const ValueKey('kho-lot-l62')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-lot-l62')), findsOneWidget);
       expect(find.byKey(const ValueKey('kho-lot-l64')), findsNothing);
+      final tab11 = find.descendant(
+        of: find.byKey(const ValueKey('kho-lots-tabs')),
+        matching: find.text('Đã chốt đơn'),
+      );
+      await t.ensureVisible(tab11);
+      await t.pumpAndSettle();
+      await t.tap(tab11);
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-lot-l66')), findsOneWidget);
+      expect(find.byKey(const ValueKey('kho-lot-l63')), findsNothing);
     });
 
-    testWidgets('thiếu kho.cost: không tiền, số cây đang về làm số chính', (
+    testWidgets('Lọc: NCC + sắp xếp theo Lô; nút nêu số lô sẽ hiện', (t) async {
+      await pump(t, const KhoLotsPage());
+      await t.tap(find.byKey(const ValueKey('kho-lots-filter')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Osaka Piano Trade'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Lô'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Xem 2 lô'));
+      await t.pumpAndSettle();
+      final codes = [
+        for (final e in t.widgetList<KhoLotListRow>(find.byType(KhoLotListRow)))
+          e.lot.code,
+      ];
+      expect(codes, ['Ep 62', 'Ep 65']);
+    });
+
+    testWidgets('⇩ Excel hang-sap-ve: 11 cột, ¥ khi có kho.cost', (t) async {
+      final saved = <(String, Uint8List)>[];
+      server.money = true;
+      t.view.physicalSize = const Size(390, 1800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            khoMoiApiProvider.overrideWithValue(api),
+            khoMoiPermsProvider.overrideWithValue(allPerms),
+            khoTodayProvider.overrideWithValue('2026-12-01'),
+            khoCanWriteProvider.overrideWithValue(false),
+            bytesFileSaverProvider.overrideWithValue(({
+              required fileName,
+              required bytes,
+            }) async {
+              saved.add((fileName, bytes));
+              return true;
+            }),
+          ],
+          child: const MaterialApp(home: KhoLotsPage()),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-lots-export')));
+      await t.pumpAndSettle();
+      expect(saved.single.$1, 'hang-sap-ve.xlsx');
+      final sheet = readSheetFile(saved.single.$1, saved.single.$2);
+      expect(sheet.rows.first, [
+        'Lô',
+        'Nhà cung cấp',
+        'Số invoice',
+        'Trạng thái',
+        'Ngày đặt',
+        'Dự kiến về',
+        'Ngày về kho',
+        'Số cây',
+        'Hàng mới (chiếc)',
+        'Tổng giá nhập (yên)',
+        'Tỉ lệ',
+      ]);
+      expect(sheet.rows.length, 7);
+    });
+
+    testWidgets('thiếu kho.cost: không tiền, số lô đang về làm số chính', (
       t,
     ) async {
       await pump(t, const KhoLotsPage(), perms: noCost, money: false);
-      expect(find.text('Còn phải trả NCC'), findsNothing);
+      expect(find.text('Còn phải trả nhà cung cấp'), findsNothing);
+      expect(find.text('Lô đang về'), findsOneWidget);
       expect(find.text('84 cây'), findsOneWidget);
       expect(find.textContaining('¥'), findsNothing);
     });

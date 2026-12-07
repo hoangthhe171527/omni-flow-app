@@ -162,8 +162,15 @@ const appItemSpecs = <String, AppItemSpec>{
   // giá yên, Phân tích nhà cung cấp) không có khoá nên ẩn, không mở web; PR
   // sau thêm khoá khi có màn.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
-  // Lô hàng, Nhà cung cấp của Nhập khẩu = màn của Kho (web cũng vậy).
-  'nk_lots': _khoLots,
+  // Lô hàng của Nhập khẩu (NK-2): cùng màn danh sách với Kho, chạm lô mở
+  // Chi tiết lô Nhập khẩu; Nhà cung cấp vẫn là màn của Kho (NK-4).
+  'nk_lots': AppItemSpec(
+    'import.lots',
+    label: 'Lô hàng',
+    icon: LucideIcons.layers,
+    selectedIcon: LucideIcons.layers,
+    capabilities: [_nhapKhau],
+  ),
   'nk_suppliers': _khoSuppliers,
   // Công việc
   'projects': AppItemSpec('plans.teams'),

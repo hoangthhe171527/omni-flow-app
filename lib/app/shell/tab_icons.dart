@@ -27,6 +27,7 @@ const tabIcons = <String, IconData>{
   'kho.stock': OmniFillIcons.package,
   'kho.lots': OmniFillIcons.truck,
   'import.track': OmniFillIcons.fileMagnifyingGlass,
+  'import.lots': OmniFillIcons.stack,
   'kho.suppliers': OmniFillIcons.storefront,
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
@@ -76,6 +77,7 @@ const tabIconsLine = <String, IconData>{
   'kho.stock': OmniLineIcons.package,
   'kho.lots': OmniLineIcons.truck,
   'import.track': OmniLineIcons.fileMagnifyingGlass,
+  'import.lots': OmniLineIcons.stack,
   'kho.suppliers': OmniLineIcons.storefront,
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
@@ -174,6 +176,8 @@ abstract final class OmniFillIcons {
   static const shieldCheck = IconData(0xe40c, fontFamily: _font);
   static const slidersHorizontal = IconData(0xe434, fontFamily: _font);
   static const squaresFour = IconData(0xe464, fontFamily: _font);
+  // Phosphor "Stack" — Lô hàng của Nhập khẩu.
+  static const stack = IconData(0xe466, fontFamily: _font);
   static const stamp = IconData(0xea48, fontFamily: _font);
   static const storefront = IconData(0xe470, fontFamily: _font);
   static const tag = IconData(0xe478, fontFamily: _font);
@@ -225,6 +229,8 @@ abstract final class OmniLineIcons {
   static const slidersHorizontal = IconData(0xe434, fontFamily: _font);
   static const sparkle = IconData(0xe6a2, fontFamily: _font);
   static const squaresFour = IconData(0xe464, fontFamily: _font);
+  // Phosphor "Stack" — Lô hàng của Nhập khẩu.
+  static const stack = IconData(0xe466, fontFamily: _font);
   static const stamp = IconData(0xea48, fontFamily: _font);
   static const storefront = IconData(0xe470, fontFamily: _font);
   static const tag = IconData(0xe478, fontFamily: _font);

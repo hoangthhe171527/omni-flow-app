@@ -133,10 +133,23 @@ Map<String, dynamic> _lot(
   int? invoiceYen,
   String? inco,
   int pre = 0,
+  String? invoice,
+  List<Map<String, dynamic>> items = const [],
+  List<Map<String, dynamic>> news = const [],
 }) => {
   'id': id,
   'code': code,
   'supplier_name': supplier,
+  'supplier_id': _supplierIds[supplier],
+  'invoice': ?invoice,
+  'presale_mode': 'none',
+  'rate': 186.0,
+  'items': [
+    for (final i in items) {...i},
+  ],
+  'news': [
+    for (final n in news) {...n},
+  ],
   'ordered_at': ?orderedAt,
   'reclose': ?reclose,
   'invoice_yen': ?invoiceYen,
@@ -168,7 +181,12 @@ Map<String, dynamic> _lot(
   'proc_done': [
     for (final k in manual) {'key': k, 'at': '2026-11-26'},
   ],
-  'totals': {'units': units, 'pre': pre, ...money},
+  'totals': {
+    'units': items.isEmpty ? units : items.length,
+    'news_qty': news.fold<int>(0, (s, n) => s + (n['qty'] as int)),
+    'pre': pre,
+    ...money,
+  },
   'deposits': [...deposits],
   'costs': [
     for (final c in costs) {...c},
@@ -326,7 +344,36 @@ final _lots = <Map<String, dynamic>>[
     etd: '2026-11-29',
     forwarder: 'fw-saomai',
   ),
-  _lot('nk-66', 'EP 66', 'ordered', 'Tokyo Gakki', 32),
+  _lot(
+    'nk-66',
+    'EP 66',
+    'ordered',
+    'Tokyo Gakki',
+    32,
+    orderedAt: '2026-12-02',
+    invoice: 'TG-2612-19',
+    inco: 'FOB',
+    items: [
+      _item('i66-1', 'U1H', '4410031', color: 'Đen', yen: 126000, rt: 28900000),
+      _item('i66-2', 'U3H', '2076971', color: 'Đen', yen: 168000, rt: 35500000),
+      _item('i66-3', 'U3H', '5302211', color: 'Nâu', yen: 158000),
+      _item('i66-4', 'KS-2F', '', brand: 'KAWAI', color: 'Đen', yen: 98000),
+    ],
+    news: [
+      {
+        'nid': 'n66-1',
+        'kind_id': 'k-acc',
+        'brand': 'Yamaha',
+        'model': 'Ghế piano',
+        'color': 'Đen',
+        'qty': 10,
+        'yen': 4500,
+        'ws': 900000,
+        'rt': 1200000,
+        'received_qty': 0,
+      },
+    ],
+  ),
   _lot(
     'nk-63',
     'EP 63',
@@ -347,6 +394,246 @@ final _lots = <Map<String, dynamic>>[
     receivedAt: '2026-09-20',
   ),
 ];
+
+const _supplierIds = {
+  'Tokyo Gakki': 'sp-tokyo',
+  'Osaka Piano Trade': 'sp-osaka',
+  'Kyushu Musical': 'sp-kyushu',
+};
+
+/// NCC demo (`GET /kho/suppliers`): mặc định cho lô mới (`rate0`, `inco0`,
+/// `iplace0`) + một NCC ngừng giao dịch (form lô không cho chọn).
+final _suppliers = <Map<String, dynamic>>[
+  {
+    'id': 'sp-tokyo',
+    'code': 'NCC001',
+    'name': 'Tokyo Gakki',
+    'rate0': 210.0,
+    'inco0': 'FOB',
+    'iplace0': 'Osaka',
+  },
+  {
+    'id': 'sp-osaka',
+    'code': 'NCC002',
+    'name': 'Osaka Piano Trade',
+    'rate0': 205.5,
+    'inco0': 'CIF',
+    'iplace0': 'Cát Lái',
+  },
+  {'id': 'sp-kyushu', 'code': 'NCC003', 'name': 'Kyushu Musical'},
+  {'id': 'sp-old', 'code': 'NCC004', 'name': 'Nhạc cụ Sài Gòn', 'off': true},
+];
+
+/// Loại hàng demo (`/kho/meta` → `kinds`): theo từng cây + theo số lượng.
+const _kinds = [
+  {'id': 'k-up', 'name': 'Piano Upright cũ', 'tracking': 'unit'},
+  {'id': 'k-ep', 'name': 'Piano điện cũ', 'tracking': 'unit'},
+  {'id': 'k-new', 'name': 'Piano điện mới', 'tracking': 'qty'},
+  {'id': 'k-acc', 'name': 'Phụ kiện', 'tracking': 'qty'},
+];
+
+/// Serial đã có trong tồn kho của demo — lưu lô có serial này → 422 như API
+/// (`kho.lot_serials_taken`).
+const _stockSerials = {'4410099'};
+
+Map<String, dynamic> _item(
+  String iid,
+  String model,
+  String serial, {
+  String brand = 'YAMAHA',
+  String kind = 'k-up',
+  String? color,
+  int? yen,
+  int? rt,
+}) => {
+  'iid': iid,
+  'kind_id': kind,
+  'brand': brand,
+  'model': model,
+  'serial': serial,
+  'color': color,
+  'size': null,
+  'pedal': '3',
+  'yen': yen ?? 0,
+  'invoice_yen': null,
+  'ws': null,
+  'rt': rt,
+  'retail_only': false,
+  'presale': false,
+  'pre': null,
+  'status': 'pending',
+  'extra': false,
+};
+
+String _serialKey(Object? s) =>
+    '${s ?? ''}'.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+
+/// Lưới cây / hàng mới như `KhoLots::itemsFrom` / `newsFrom` (rút gọn): mỗi
+/// cây cần model, serial không trùng nhau và không trùng tồn kho. Trả lỗi 422
+/// hoặc null.
+DemoResponse? _applyItems(Map<String, dynamic> lot, Map<String, dynamic> body) {
+  if (body.containsKey('items') || body.containsKey('news')) {
+    if (lot['status'] == 'received') {
+      return _fieldError(
+        'items',
+        'Lô đã về kho: không sửa danh sách hàng được nữa.',
+      );
+    }
+  }
+  if (body['items'] is List) {
+    final rows = (body['items'] as List).cast<Map>();
+    final seen = <String, int>{};
+    final errors = <String, List<String>>{};
+    final taken = <String>[];
+    for (var n = 0; n < rows.length; n++) {
+      final r = rows[n];
+      if ('${r['model'] ?? ''}'.trim().isEmpty) {
+        return _fieldError('items.$n.model', 'Cần nhập model.');
+      }
+      final k = _serialKey(r['serial']);
+      if (k.isEmpty) continue;
+      if (seen.containsKey(k) || _stockSerials.contains(k)) {
+        taken.add('${r['serial']}');
+        errors['items.$n.serial'] = [
+          'Serial ${r['serial']} đã có trong tồn kho hoặc trùng dòng khác.',
+        ];
+      }
+      seen[k] = n;
+    }
+    if (errors.isNotEmpty) {
+      final msg =
+          'Chưa lưu được: ${taken.length} serial bị trùng (${taken.join(', ')}).';
+      return DemoResponse(422, {
+        'success': false,
+        'message': msg,
+        'errors': {
+          'items': [msg],
+          ...errors,
+        },
+      });
+    }
+    final old = {
+      for (final i in (lot['items'] as List).cast<Map<String, dynamic>>())
+        i['iid']: i,
+    };
+    lot['items'] = [
+      for (final r in rows)
+        {
+          ...?old[r['iid']],
+          ..._item('i-${_seq++}', '', ''),
+          ...?old[r['iid']],
+          ...Map<String, dynamic>.from(r),
+          'iid': old.containsKey(r['iid']) ? r['iid'] : 'i-${_seq++}',
+        },
+    ];
+  }
+  if (body['news'] is List) {
+    lot['news'] = [
+      for (final r in (body['news'] as List).cast<Map>())
+        {
+          'received_qty': 0,
+          ...Map<String, dynamic>.from(r),
+          'nid': r['nid'] ?? 'n-${_seq++}',
+        },
+    ];
+  }
+  final totals = lot['totals'] as Map<String, dynamic>;
+  totals['units'] = (lot['items'] as List).length;
+  totals['news_qty'] = (lot['news'] as List).fold<int>(
+    0,
+    (s, n) => s + ((n as Map)['qty'] as num).toInt(),
+  );
+  return null;
+}
+
+const _headerKeys = [
+  'code',
+  'invoice',
+  'invoice_yen',
+  'ordered_at',
+  'delivered_at',
+  'eta',
+  'rate',
+  'inco',
+  'inco_place',
+  'container',
+  'seal',
+  'vat_into_cost',
+  'presale_mode',
+];
+
+/// Đầu lô như `KhoLots::header` (rút gọn): mã ≤ 60 không trùng, NCC đang
+/// giao dịch. Trả lỗi 422 hoặc null.
+DemoResponse? _applyHeader(
+  Map<String, dynamic> lot,
+  Map<String, dynamic> body,
+) {
+  if (body.containsKey('code')) {
+    final code = '${body['code'] ?? ''}'.trim();
+    if (code.isEmpty) return _fieldError('code', 'Cần nhập mã lô.');
+    if (code.length > 60) {
+      return _fieldError('code', 'Mã lô tối đa 60 ký tự.');
+    }
+    if (_lots.any((l) => l != lot && l['code'] == code)) {
+      return _fieldError('code', 'Mã lô đã có.');
+    }
+  }
+  if (body.containsKey('supplier_id') &&
+      body['supplier_id'] != lot['supplier_id']) {
+    final s = _suppliers
+        .where((x) => x['id'] == body['supplier_id'])
+        .firstOrNull;
+    if (s == null) {
+      return _fieldError('supplier_id', 'Không tìm thấy nhà cung cấp.');
+    }
+    if (s['off'] == true) {
+      return _fieldError(
+        'supplier_id',
+        'Nhà cung cấp đã ngừng giao dịch, chọn nhà cung cấp khác.',
+      );
+    }
+    lot['supplier_id'] = s['id'];
+    lot['supplier_name'] = s['name'];
+  }
+  for (final k in _headerKeys) {
+    if (body.containsKey(k)) lot[k] = body[k];
+  }
+  return null;
+}
+
+/// Lý do chưa xoá được lô như `KhoLots::deleteBlockers`.
+List<String> _deleteBlockers(Map<String, dynamic> lot) {
+  final reasons = <String>[];
+  if (lot['status'] == 'received') {
+    reasons.add('Lô đã nhận hàng vào kho: bỏ nhập kho trước khi xóa.');
+  }
+  final costs = (lot['costs'] as List).cast<Map<String, dynamic>>();
+  if (costs.isNotEmpty) {
+    final vnd = costs.fold<int>(
+      0,
+      (s, c) => s + (c['vnd'] as num).abs().toInt(),
+    );
+    final amount = vnd.toString().replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => '.',
+    );
+    reasons.add(
+      '${costs.length} khoản chi đã ghi (tổng $amount đ): xóa ở Sửa khoản '
+      'thanh toán; khoản thuộc bảng kê phí hải quan thì xóa bảng kê ở hồ sơ '
+      'đại lý.',
+    );
+  }
+  final pre = ((lot['totals'] as Map)['pre'] as num?)?.toInt() ?? 0;
+  if (pre > 0) {
+    reasons.add(
+      '$pre cây khách đã đặt trước: bỏ đặt trước ở trang lô hoặc hủy đơn.',
+    );
+  }
+  if ((lot['deposits'] as List).any((d) => (d as Map)['status'] == 'held')) {
+    reasons.add('Tiền cược vỏ container chưa ghi hoàn.');
+  }
+  return reasons;
+}
 
 Map<String, dynamic> _present(Map<String, dynamic> l) => {
   ...l,
@@ -496,30 +783,73 @@ void registerImportDemo(DemoRoutes r) {
     return lot == null ? notFound() : ok(_present(lot));
   });
   r.post('/kho/lots', (req) {
-    final code = (req.json['code'] as String? ?? '').trim();
-    if (code.isEmpty) return unprocessable('Nhập mã lô.');
-    if (_lots.any((l) => l['code'] == code)) {
-      return unprocessable('Mã lô đã có.');
+    final body = req.json;
+    final code = '${body['code'] ?? ''}'.trim();
+    if (code.isEmpty) return _fieldError('code', 'Cần nhập mã lô.');
+    if ('${body['supplier_id'] ?? ''}'.isEmpty) {
+      return _fieldError('supplier_id', 'Chọn nhà cung cấp.');
     }
-    final lot = _lot(
-      'nk-new-${_seq++}',
-      code,
-      'ordered',
-      'Tokyo Gakki',
-      0,
-      eta: req.json['eta'] as String?,
-    );
+    final lot = _lot('nk-new-${_seq++}', code, 'ordered', '', 0);
+    lot['supplier_id'] = null;
+    final err = _applyHeader(lot, body) ?? _applyItems(lot, body);
+    if (err != null) return err;
     _lots.insert(0, lot);
     return created(_present(lot));
   });
+  r.put('/kho/lots/{id}', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final copy = {
+      ...lot,
+      'totals': {...(lot['totals'] as Map)},
+    };
+    final err = _applyHeader(copy, req.json) ?? _applyItems(copy, req.json);
+    if (err != null) return err;
+    lot.addAll(copy);
+    return ok(_present(lot));
+  });
+  r.delete('/kho/lots/{id}', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final reasons = _deleteBlockers(lot);
+    if (reasons.isNotEmpty) {
+      return DemoResponse(422, {
+        'success': false,
+        'message': reasons.first,
+        'errors': {'id': reasons},
+      });
+    }
+    _lots.remove(lot);
+    return ok({'deleted': true});
+  });
   r.get(
-    '/kho/suppliers',
+    '/kho/catalog',
     (_) => ok([
-      {'id': 'sp-tokyo', 'code': 'TG', 'name': 'Tokyo Gakki'},
-      {'id': 'sp-osaka', 'code': 'OP', 'name': 'Osaka Piano Trade'},
-      {'id': 'sp-kyushu', 'code': 'KM', 'name': 'Kyushu Musical'},
+      {
+        'id': 'cat-1',
+        'kind_id': 'k-up',
+        'brand': 'YAMAHA',
+        'model': 'U3H',
+        'name': 'YAMAHA U3H',
+        'size': '131',
+        'pedal': '3',
+        'ws': 32000000,
+        'rt': 35500000,
+      },
+      {
+        'id': 'cat-2',
+        'kind_id': 'k-up',
+        'brand': 'KAWAI',
+        'model': 'KS-2F',
+        'name': 'KAWAI KS-2F',
+        'size': '128',
+        'pedal': '3',
+        'ws': 21000000,
+        'rt': 24900000,
+      },
     ]),
   );
+  r.get('/kho/suppliers', (_) => ok(_suppliers));
   r.get(
     '/kho/money-accounts',
     (_) => ok([
@@ -575,7 +905,7 @@ void registerImportDemo(DemoRoutes r) {
   r.get(
     '/kho/meta',
     (_) => ok({
-      'kinds': const <Object>[],
+      'kinds': _kinds,
       'warehouses': const <Object>[],
       'can': const {'cost': true, 'write': true},
       'locked_through': _lockedThrough,

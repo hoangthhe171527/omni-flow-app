@@ -9,7 +9,11 @@ import 'package:omni_app/modules/import/data/nk_api.dart';
 import 'package:omni_app/modules/import/domain/nk_history.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/domain/nk_pay.dart';
+import 'package:omni_app/modules/import/domain/nk_lot_grid.dart';
 import 'package:omni_app/modules/import/presentation/history_page.dart';
+import 'package:omni_app/modules/import/presentation/lot_form_page.dart';
+import 'package:omni_app/modules/import/presentation/lot_items_page.dart';
+import 'package:omni_app/modules/import/presentation/lots_page.dart';
 import 'package:omni_app/modules/import/presentation/lot_page.dart';
 import 'package:omni_app/modules/import/presentation/pay_line_page.dart';
 import 'package:omni_app/modules/import/presentation/pay_page.dart';
@@ -18,6 +22,7 @@ import 'package:omni_app/modules/import/routes.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 
 /// Đồ dùng chung của test Nhập khẩu (không phải file test): API giả có trạng
@@ -34,7 +39,12 @@ class FakeNkApi extends NkApi {
   final bool failProc;
   final ships = <(String, Map<String, Object?>)>[];
   final procs = <(String, String, bool)>[];
-  final created = <(String, String, String?)>[];
+  final created = <Map<String, Object?>>[];
+  final lotUpdates = <(String, Map<String, Object?>)>[];
+  final lotDeletes = <String>[];
+
+  /// Lô dạng Kho (form lô, Hàng của lô) — `FakeKhoMoiApi` đọc cùng bản đồ.
+  final khoLots = <String, KhoLot>{...fakeKhoLots};
   final deposits = <(String, int, String, String?, String?)>[];
   final returns = <(String, int, String, String?, String?)>[];
   final deleted = <String>[];
@@ -104,21 +114,50 @@ class FakeNkApi extends NkApi {
   }
 
   @override
-  Future<NkLot> createLot({
-    required String code,
-    required String supplierId,
-    String? eta,
-  }) async {
-    created.add((code, supplierId, eta));
-    return byId['new'] = NkLot(
+  Future<KhoLot> createLotFull(Map<String, Object?> body) async {
+    _maybeFail();
+    created.add(body);
+    final code = body['code']! as String;
+    byId['new'] = NkLot(
       id: 'new',
       code: code,
       stage: NkStage.ordered,
-      supplierId: supplierId,
+      supplierId: body['supplier_id'] as String?,
       supplierName: 'Tokyo Gakki',
-      eta: eta,
+    );
+    return khoLots['new'] = KhoLot(
+      id: 'new',
+      code: code,
+      supplierId: body['supplier_id'] as String?,
+      supplierName: 'Tokyo Gakki',
     );
   }
+
+  @override
+  Future<KhoLot> updateLot(String id, Map<String, Object?> body) async {
+    _maybeFail();
+    lotUpdates.add((id, body));
+    return khoLots[id]!;
+  }
+
+  @override
+  Future<void> deleteLot(String id) async {
+    _maybeFail();
+    lotDeletes.add(id);
+  }
+
+  @override
+  Future<List<NkCatalogRef>> catalog() async => const [
+    (
+      kindId: 'k-up',
+      brand: 'YAMAHA',
+      model: 'U3H',
+      size: '131',
+      pedal: '3',
+      ws: 32000000,
+      rt: 35500000,
+    ),
+  ];
 
   @override
   Future<NkLot> addDeposit(
@@ -335,9 +374,22 @@ NkLot copyLot(
 
 /// Tài khoản tiền giả cho Ghi cược / Hoàn cược / Sửa khoản.
 class FakeKhoMoiApi extends KhoMoiApi {
-  FakeKhoMoiApi({this.accounts = twoAccounts}) : super(ApiClient(Dio()));
+  FakeKhoMoiApi({this.accounts = twoAccounts, Map<String, KhoLot>? lots})
+    : lotMap = lots ?? {...fakeKhoLots},
+      super(ApiClient(Dio()));
 
   final List<MoneyAccount> accounts;
+  final Map<String, KhoLot> lotMap;
+
+  @override
+  Future<List<KhoLot>> lots({String? supplierId}) async =>
+      lotMap.values.toList();
+
+  @override
+  Future<KhoLot> lot(String id) async => lotMap[id]!;
+
+  @override
+  Future<KhoMeta> meta() async => const KhoMeta(kinds: fakeKinds);
 
   static const twoAccounts = [
     MoneyAccount(id: 'a1', name: 'Vietcombank'),
@@ -536,7 +588,94 @@ const fullNkPerms = NkPerms(
   files: true,
   cost: true,
   payGrid: true,
+  lotsRead: true,
+  settings: true,
+  invoiceYen: true,
 );
+
+const fakeKinds = [
+  KhoKind(id: 'k-up', name: 'Piano Upright cũ'),
+  KhoKind(id: 'k-ep', name: 'Piano điện cũ'),
+  KhoKind(id: 'k-acc', name: 'Phụ kiện', byQty: true),
+];
+
+/// Lô dạng Kho của form lô / Hàng của lô.
+final fakeKhoLots = <String, KhoLot>{
+  'l66': const KhoLot(
+    id: 'l66',
+    code: 'EP 66',
+    supplierId: 's1',
+    supplierName: 'Tokyo Gakki',
+    invoice: 'TG-1',
+    orderedAt: '2026-11-20',
+    presaleMode: 'none',
+    rate: 186,
+    items: [
+      KhoLotItem(
+        iid: 'i1',
+        kindId: 'k-up',
+        brand: 'YAMAHA',
+        model: 'U1H',
+        serial: '4410031',
+        color: 'Đen',
+        yen: 126000,
+        rt: 28900000,
+      ),
+      KhoLotItem(
+        iid: 'i2',
+        kindId: 'k-up',
+        brand: 'YAMAHA',
+        model: 'U3H',
+        serial: '2076971',
+        yen: 168000,
+      ),
+      KhoLotItem(
+        iid: 'i3',
+        kindId: 'k-up',
+        brand: 'KAWAI',
+        model: 'KS-2F',
+        yen: 98000,
+      ),
+    ],
+    news: [
+      KhoLotNews(
+        nid: 'n1',
+        kindId: 'k-acc',
+        brand: 'Yamaha',
+        model: 'Ghế piano',
+        color: 'Đen',
+        qty: 10,
+        yen: 4500,
+      ),
+    ],
+    totals: KhoLotTotals(
+      units: 3,
+      newsQty: 10,
+      goodsYen: 437000,
+      dueYen: 437000,
+    ),
+  ),
+  'l64': const KhoLot(
+    id: 'l64',
+    code: 'EP 64',
+    supplierId: 's1',
+    supplierName: 'Tokyo Gakki',
+    status: 'in_transit',
+    stageWire: 'on_board',
+    eta: '2026-12-06',
+    orderedAt: '2026-10-20',
+    totals: KhoLotTotals(units: 54, pre: 3, dueYen: 1250000),
+  ),
+  'l63': const KhoLot(
+    id: 'l63',
+    code: 'EP 63',
+    supplierId: 's2',
+    supplierName: 'Osaka Piano',
+    status: 'received',
+    receivedAt: '2026-11-20',
+    totals: KhoLotTotals(units: 30, dueYen: 0),
+  ),
+};
 
 /// Dựng màn Nhập khẩu với router thật (Theo dõi › Lô › Thanh toán › Sửa
 /// khoản / Lịch sử) + một màn lô Kho giả.
@@ -594,6 +733,26 @@ Future<FakeNkApi> pumpNk(
         ],
       ),
       GoRoute(
+        path: ImportRoutes.lotsPath,
+        name: ImportRoutes.lots,
+        builder: (_, s) => const NkLotsPage(),
+      ),
+      GoRoute(
+        path: ImportRoutes.lotNewPath,
+        name: ImportRoutes.lotNew,
+        builder: (_, s) => const NkLotFormPage(),
+      ),
+      GoRoute(
+        path: ImportRoutes.lotEditPath,
+        name: ImportRoutes.lotEdit,
+        builder: (_, s) => NkLotFormPage(lotId: s.pathParameters['lotId']),
+      ),
+      GoRoute(
+        path: ImportRoutes.lotItemsPath,
+        name: ImportRoutes.lotItems,
+        builder: (_, s) => NkLotItemsPage(lotId: s.pathParameters['lotId']!),
+      ),
+      GoRoute(
         path: '/kho/:lotId',
         name: InventoryRoutes.khoLot,
         builder: (_, s) =>
@@ -609,7 +768,21 @@ Future<FakeNkApi> pumpNk(
         nkPermsProvider.overrideWithValue(perms),
         nkTodayProvider.overrideWithValue('2026-11-30'),
         nkLockedThroughProvider.overrideWithValue(lockedThrough),
-        khoMoiApiProvider.overrideWithValue(FakeKhoMoiApi(accounts: accounts)),
+        khoMoiApiProvider.overrideWithValue(
+          FakeKhoMoiApi(accounts: accounts, lots: api.khoLots),
+        ),
+        nkSuppliersProvider.overrideWith(
+          (ref) async => const [
+            KhoSupplier(
+              id: 's1',
+              name: 'Tokyo Gakki',
+              rate0: 210,
+              inco0: 'FOB',
+              iplace0: 'Osaka',
+            ),
+            KhoSupplier(id: 's2', name: 'Ngừng', off: true),
+          ],
+        ),
         khoSuppliersProvider.overrideWith(
           (ref) async => const [
             KhoSupplier(id: 's1', name: 'Tokyo Gakki'),

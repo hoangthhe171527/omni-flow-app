@@ -100,6 +100,13 @@ dependencies:
   # chia sẻ qua khay hệ thống / in AirPrint · Android bằng `printing`.
   pdf: ^3.11.3
   printing: ^5.14.2
+  # Nhập khẩu NK-2: đọc / ghi tệp Excel .xlsx (zip + XML) cho danh sách cây
+  # của lô và tệp "hang-sap-ve". Hai gói Dart thuần, giấy phép MIT, đã có sẵn
+  # trong cây phụ thuộc (gói `image`, `pdf` kéo theo) — không thêm gói Excel
+  # riêng: `excel` 4.0.6 đòi archive ^3 / xml < 7, xung đột `image` 4;
+  # `spreadsheet_decoder` cũng vậy. Mã đọc / ghi ở `lib/core/sheet/`.
+  archive: ^4.0.0
+  xml: ^7.0.0
 
 dev_dependencies:
   flutter_test:

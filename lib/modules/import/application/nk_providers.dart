@@ -3,6 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../security/session/session_controller.dart';
 import '../../inventory/application/kho_moi_providers.dart';
+import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/domain/kho_moi_models.dart';
+import '../domain/nk_lot_grid.dart';
+import '../../inventory/inventory.dart' show watchInventoryUnits;
 import '../data/nk_api.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_history.dart';
@@ -24,6 +28,9 @@ class NkPerms {
     this.audit = false,
     this.payGrid = false,
     this.fx = false,
+    this.lotsRead = false,
+    this.settings = false,
+    this.invoiceYen = false,
   });
 
   final bool read;
@@ -56,6 +63,23 @@ class NkPerms {
   /// Đọc tỉ giá lần trả gần nhất (`/nk/reports/fx/payments`: `nk.read` +
   /// `kho.cost`, khả năng `nk.dot4`).
   final bool fx;
+
+  /// Xem danh sách Lô hàng của Nhập khẩu (`GET /kho/lots`: `kho.read`, ứng
+  /// dụng Nhập khẩu bật) — không cần `nk.read` (web dùng trang lô của Kho).
+  final bool lotsRead;
+
+  /// Xoá lô (`DELETE /kho/lots/{id}`: `kho.settings`).
+  final bool settings;
+
+  /// Ô "Giá trên invoice (¥)" của form lô (`nk.dot4` + `kho.cost`).
+  final bool invoiceYen;
+
+  /// Sửa danh sách hàng của lô: `kho.write` + `kho.cost` — API ghi lại `yen`
+  /// của mọi cây gửi lên (thiếu quyền giá vốn thì app không có số ¥ để gửi).
+  bool get editItems => lotWrite && cost;
+
+  /// Tạo / sửa đầu lô (`POST|PUT /kho/lots`: `kho.write`).
+  bool get lotWrite => createLot;
 }
 
 final nkPermsProvider = Provider<NkPerms>((ref) {
@@ -64,14 +88,14 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
       s.apiSupports(NkPermissions.capability) &&
       s.featureEnabled('kho_moi') &&
       s.featureEnabled(NkPermissions.feature);
-  final read =
-      on && s.policy.can(NkPermissions.read) && s.policy.can('kho.read');
+  final lotsRead = on && s.policy.can('kho.read');
+  final read = lotsRead && s.policy.can(NkPermissions.read);
   final write = read && s.policy.can(NkPermissions.write);
   return NkPerms(
     read: read,
     write: write,
     money: write && s.policy.can('kho.cost'),
-    createLot: read && s.policy.can('kho.write'),
+    createLot: lotsRead && s.policy.can('kho.write'),
     payEdit:
         read &&
         s.policy.can('kho.cost') &&
@@ -79,12 +103,16 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
     files:
         read &&
         (write || s.policy.can('kho.write') || s.policy.can('kho.adjust')),
-    cost: read && s.policy.can('kho.cost'),
+    cost: lotsRead && s.policy.can('kho.cost'),
     audit:
         s.policy.can('authorization.permissions.read') ||
         s.policy.can('analytics.executive.read'),
     payGrid: s.apiSupports('nk.pay-grid'),
     fx: read && s.policy.can('kho.cost') && s.apiSupports('nk.dot4'),
+    lotsRead: lotsRead,
+    settings: lotsRead && s.policy.can('kho.settings'),
+    invoiceYen:
+        lotsRead && s.policy.can('kho.cost') && s.apiSupports('nk.dot4'),
   );
 });
 
@@ -93,6 +121,70 @@ final nkRevisionProvider = StateProvider<int>((ref) => 0);
 
 /// Hôm nay theo giờ Việt Nam, `YYYY-MM-DD` (test ghi đè để cố định ngày).
 final nkTodayProvider = Provider<String>((ref) => NkFormat.ymd(VnTime.now()));
+
+/// Lô hàng của Nhập khẩu (`GET /kho/lots`, dạng lô Kho) — màn danh sách
+/// dùng chung `KhoLotsView`. Đọc lại khi Nhập khẩu hoặc Kho ghi.
+final nkKhoLotsProvider = FutureProvider.autoDispose<List<KhoLot>>((ref) async {
+  ref.watch(nkRevisionProvider);
+  watchInventoryUnits(ref);
+  if (!ref.watch(nkPermsProvider).lotsRead) return const [];
+  return ref.watch(khoMoiApiProvider).lots();
+});
+
+/// Một lô dạng Kho đủ cây + hàng mới (form lô, Hàng của lô).
+final nkKhoLotProvider = FutureProvider.autoDispose.family<KhoLot, String>((
+  ref,
+  id,
+) async {
+  ref.watch(nkRevisionProvider);
+  watchInventoryUnits(ref);
+  return ref.watch(khoMoiApiProvider).lot(id);
+});
+
+/// Loại hàng của công ty (`GET /kho/meta` → `kinds`) cho lưới cây của lô.
+/// Gác theo quyền Nhập khẩu (không theo khả năng `kho` của màn Kho).
+final nkKhoMetaProvider = FutureProvider.autoDispose<KhoMeta>((ref) async {
+  if (!ref.watch(nkPermsProvider).lotsRead) return const KhoMeta();
+  return ref.watch(khoMoiApiProvider).meta();
+});
+
+/// Loại theo từng cây / theo số lượng (thứ tự của API) + loại mặc định
+/// (web: "Piano Upright cũ" nếu có, không thì loại đầu).
+typedef NkKinds = ({
+  List<NkKindRef> unit,
+  List<NkKindRef> qty,
+  String unitDefault,
+  String qtyDefault,
+});
+
+NkKinds nkKindsOf(KhoMeta meta) {
+  final unit = [
+    for (final k in meta.kinds)
+      if (!k.byQty) (id: k.id, label: k.name),
+  ];
+  final qty = [
+    for (final k in meta.kinds)
+      if (k.byQty) (id: k.id, label: k.name),
+  ];
+  return (
+    unit: unit,
+    qty: qty,
+    unitDefault:
+        unit.where((k) => k.label == 'Piano Upright cũ').firstOrNull?.id ??
+        unit.firstOrNull?.id ??
+        '',
+    qtyDefault: qty.firstOrNull?.id ?? '',
+  );
+}
+
+/// Nhà cung cấp cho ô NCC của form lô (`GET /kho/suppliers`, cả NCC ngừng —
+/// form chỉ cho chọn NCC đang giao dịch).
+final nkSuppliersProvider = FutureProvider.autoDispose<List<KhoSupplier>>((
+  ref,
+) async {
+  if (!ref.watch(nkPermsProvider).lotsRead) return const [];
+  return ref.watch(khoMoiApiProvider).suppliers();
+});
 
 final nkLotsProvider = FutureProvider.autoDispose<List<NkLot>>((ref) async {
   ref.watch(nkRevisionProvider);

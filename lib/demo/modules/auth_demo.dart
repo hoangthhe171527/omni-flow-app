@@ -8,6 +8,8 @@ const _permissions = <String>[
   'kho.read',
   'kho.write',
   'kho.cost',
+  // Xoá lô (NK-2, `DELETE /kho/lots/{id}`).
+  'kho.settings',
   // Nhắn tin nội bộ (CN-3).
   'chat.use',
   'nk.read',
@@ -142,6 +144,8 @@ const _capabilities = <String>[
   'hr.attendance',
   'hr.payroll',
   'nhap_khau',
+  // Nhập khẩu Đợt 4: ô "Giá trên invoice (¥)" của form lô (NK-2).
+  'nk.dot4',
   'chat',
 ];
 
