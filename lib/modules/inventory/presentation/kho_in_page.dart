@@ -269,40 +269,31 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
     KhoInboundPerms perms,
     String today,
   ) {
-    final live = [
-      for (final x in d.items)
-        if (!x.cancelled) x,
-    ];
-    // Lọc riêng Mua trong nước / Thu mua: máy chủ không tách được → cộng
-    // trên danh sách (như web).
-    final sum =
-        s ??
-        KhoDocsSummary(
-          docs: live.length,
-          units: live.fold(0, (a, x) => a + x.units),
-          qty: live.fold(0, (a, x) => a + x.qty),
-          cost: perms.cost
-              ? live.fold<int>(0, (a, x) => a + (x.value ?? 0))
-              : null,
-        );
+    // Khối tổng chỉ đọc từ máy chủ (`/kho/docs/summary`, cùng lọc kể cả
+    // nguồn phiếu mua — API #278); đang tải / lỗi thì "—", không cộng trên
+    // trang 100 dòng đã tải.
     final groups = khoInWeekGroups(d.items, today);
     return [
       OmniTotalCard(
         key: const ValueKey('kho-in-hero'),
         label: perms.cost ? 'Giá trị nhập' : 'Số lần nhập',
-        trailingLabel: '${InventoryFormat.number(sum.docs)} lần nhập',
-        amount: perms.cost
-            ? KhoUi.vnd(sum.cost ?? 0)
-            : InventoryFormat.number(sum.docs),
+        trailingLabel: s == null
+            ? '— lần nhập'
+            : '${InventoryFormat.number(s.docs)} lần nhập',
+        amount: s == null
+            ? '—'
+            : perms.cost
+            ? KhoUi.vnd(s.cost ?? 0)
+            : InventoryFormat.number(s.docs),
         stats: [
           OmniTotalStat(
             key: const ValueKey('kho-in-units'),
-            value: KhoUi.units(sum.units),
+            value: s == null ? '—' : KhoUi.units(s.units),
             label: 'Đàn từng cây',
           ),
           OmniTotalStat(
             key: const ValueKey('kho-in-items'),
-            value: KhoUi.pieces(sum.qty),
+            value: s == null ? '—' : KhoUi.pieces(s.qty),
             label: 'Hàng mới',
           ),
         ],
@@ -348,7 +339,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
         ),
         const SizedBox(height: OmniGroupSection.gap),
       ],
-      if (d.total > d.items.length && _source == null)
+      if (d.total > d.items.length)
         Text(
           'Hiện ${d.items.length}/${d.total} lần nhập mới nhất. Chọn kỳ ngắn '
           'hơn để xem đủ.',

@@ -337,8 +337,8 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   // Công việc (artifact viec-menu, VIEC-1): nhóm Tân trang · Dịch vụ · Vật tư ·
   // Dự án và tài liệu · Báo cáo như web (`app_rail.dart`). Mục chưa có màn app
-  // (Vật tư, Tài liệu, Năng suất, Phân bổ, Cài đặt công việc) chưa khai ở đây
-  // nên tự ẩn — VIEC-5..8 bật dần.
+  // (Tài liệu, Năng suất, Phân bổ, Cài đặt công việc) chưa khai ở đây nên tự
+  // ẩn — VIEC-7, 8 bật dần.
   // Đàn cơ: bảng việc của kế hoạch hệ thống (`GET /tasks/ap/project`).
   'ap_refurb': AppItemSpec(
     'plans.acoustic',
@@ -386,6 +386,16 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.truck,
     selectedIcon: LucideIcons.truck,
     capabilities: ['kho.deliveries'],
+  ),
+  // Vật tư xưởng (VIEC-5): capability `kho.materials` như web
+  // (`app-nav.ts` `API_CAPABILITY.khoMaterials`); quyền lấy từ route API
+  // (`kho.read`).
+  'work_materials': AppItemSpec(
+    'plans.materials',
+    label: 'Vật tư xưởng',
+    icon: LucideIcons.boxes,
+    selectedIcon: LucideIcons.boxes,
+    capabilities: ['kho.materials'],
   ),
   'work_reports': AppItemSpec('plans.timeline'),
   'archived_tasks': AppItemSpec(
@@ -451,6 +461,7 @@ const tabLabels = <String, String>{
   'plans.loose': 'Việc lẻ',
   'plans.services': 'Dịch vụ',
   'plans.deliveries': 'Giao lắp',
+  'plans.materials': 'Vật tư',
   'settings.notifications': 'Thông báo',
   'settings.permissions': 'Quyền',
   // Nhân sự (spec 03 §5.1): "Chấm công", "Công", "Đơn từ", "Lương".

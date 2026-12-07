@@ -66,6 +66,7 @@ const tabIcons = <String, IconData>{
   'plans.loose': OmniFillIcons.wrench,
   'plans.services': OmniFillIcons.toolbox,
   'plans.deliveries': OmniFillIcons.van,
+  'plans.materials': OmniFillIcons.boxArrowDown,
   // Tài chính
   'finance.expenses': OmniFillIcons.wallet,
   'finance.summary': OmniFillIcons.chartPieSlice,
@@ -139,6 +140,7 @@ const tabIconsLine = <String, IconData>{
   'plans.loose': OmniLineIcons.wrench,
   'plans.services': OmniLineIcons.toolbox,
   'plans.deliveries': OmniLineIcons.van,
+  'plans.materials': OmniLineIcons.boxArrowDown,
   // Tài chính
   'finance.expenses': OmniLineIcons.wallet,
   'finance.summary': OmniLineIcons.chartPieSlice,
@@ -211,6 +213,8 @@ abstract final class OmniFillIcons {
   static const wrench = IconData(0xe5d4, fontFamily: _font);
   static const toolbox = IconData(0xeca0, fontFamily: _font);
   static const van = IconData(0xe826, fontFamily: _font);
+  // Phosphor "BoxArrowDown" — Vật tư xưởng (VIEC-5).
+  static const boxArrowDown = IconData(0xe00e, fontFamily: _font);
   // Phosphor "Boat", "CurrencyJpy", "PresentationChart" — báo cáo Nhập
   // khẩu (NK-9).
   static const boat = IconData(0xe786, fontFamily: _font);
@@ -302,6 +306,8 @@ abstract final class OmniLineIcons {
   static const wrench = IconData(0xe5d4, fontFamily: _font);
   static const toolbox = IconData(0xeca0, fontFamily: _font);
   static const van = IconData(0xe826, fontFamily: _font);
+  // Phosphor "BoxArrowDown" — Vật tư xưởng (VIEC-5).
+  static const boxArrowDown = IconData(0xe00e, fontFamily: _font);
   static const boat = IconData(0xe786, fontFamily: _font);
   static const currencyJpy = IconData(0xe55a, fontFamily: _font);
   static const presentationChart = IconData(0xe656, fontFamily: _font);

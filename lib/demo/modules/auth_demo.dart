@@ -280,6 +280,8 @@ void registerAuthDemo(DemoRoutes r) {
           // Phiếu dịch vụ, Giao hàng và lắp đặt (VIEC-4).
           'kho.services',
           'kho.deliveries',
+          // Vật tư xưởng (VIEC-5).
+          'kho.materials',
         ],
       ],
     }),

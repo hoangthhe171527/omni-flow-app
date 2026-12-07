@@ -1832,6 +1832,11 @@ bool _docHit(Map<String, dynamic> d, DemoRequest req) {
   // đích (`MongoKhoStockRepository::docs`).
   final reason = req.q('reason');
   if (reason != null && d['reason'] != reason) return false;
+  // VIEC-5 (API #278): nguồn phiếu mua (`meta.source`: domestic / buyback).
+  final source = req.q('source');
+  if (source != null && (d['meta'] as Map?)?['source'] != source) {
+    return false;
+  }
   final wh = req.q('warehouse_id');
   if (wh != null && d['warehouse_id'] != wh && d['to_warehouse_id'] != wh) {
     return false;
@@ -3904,6 +3909,16 @@ final khoDemoWarehouses = <Map<String, dynamic>>[
 /// Từ 2 kho đang dùng (API `KhoSetup::multiWarehouse`).
 bool khoDemoMultiWarehouse() =>
     khoDemoWarehouses.where((w) => w['off'] != true).length >= 2;
+
+/// "YAMAHA U3H · 2076942" của một cây demo (Vật tư xưởng VIEC-5 — lượt xuất
+/// cho cây, như `KhoMaterials::withUnits`); không thấy cây → null.
+String? khoDemoUnitLabel(String id) {
+  final u = _units.where((x) => x['id'] == id).firstOrNull;
+  if (u == null) return null;
+  final name = '${u['brand'] ?? ''} ${u['model'] ?? ''}'.trim();
+  final serial = '${u['serial'] ?? ''}';
+  return serial.isEmpty ? name : '$name · $serial';
+}
 
 var _whSeq = 2;
 final _sellerWarehouses = <String, List<String>>{};
