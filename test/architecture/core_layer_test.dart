@@ -77,7 +77,6 @@ const _known = <String>{
   'lib/modules/inbox/presentation/inbox_page.dart',
   'lib/modules/inbox/presentation/thread_page.dart',
   'lib/modules/inbox/presentation/widgets/conversation_peek.dart',
-  'lib/modules/inventory/presentation/suppliers_page.dart',
   'lib/modules/inventory/presentation/widgets/sell_sheet.dart',
   'lib/modules/opportunities/presentation/opportunity_form_page.dart',
   'lib/modules/plans/presentation/edit_plan_page.dart',

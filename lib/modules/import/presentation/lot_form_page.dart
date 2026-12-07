@@ -33,10 +33,15 @@ const nkLotDeleted = 'deleted';
 ///
 /// Trả [KhoLot] vừa lưu, hoặc [nkLotDeleted].
 class NkLotFormPage extends ConsumerStatefulWidget {
-  const NkLotFormPage({super.key, this.lotId});
+  const NkLotFormPage({super.key, this.lotId, this.supplierId});
 
   /// null = lô mới.
   final String? lotId;
+
+  /// Lô mới điền sẵn NCC này ("Tạo đơn mua từ …" ở hồ sơ NCC, NK-4): tỉ lệ,
+  /// điều kiện, địa điểm giao theo NCC như khi chọn tay. NCC ngừng giao dịch
+  /// thì bỏ qua.
+  final String? supplierId;
 
   @override
   ConsumerState<NkLotFormPage> createState() => _NkLotFormPageState();
@@ -54,6 +59,8 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
 
   /// Serial máy chủ báo trùng khi lưu — ô tô đỏ tới khi sửa.
   Set<String> _taken = const {};
+
+  late bool _presetPending = widget.lotId == null && widget.supplierId != null;
 
   bool get _isNew => widget.lotId == null;
   bool get _received => _lot?.arrived ?? false;
@@ -76,6 +83,17 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
     _d = lot == null
         ? NkLotDraft.fresh(ref.read(nkTodayProvider))
         : NkLotDraft.of(lot);
+    _origSig = _sig(_d);
+  }
+
+  /// Điền NCC của [NkLotFormPage.supplierId] khi danh sách NCC đã tải.
+  void _applyPreset() {
+    final list = ref.watch(nkSuppliersProvider).valueOrNull;
+    if (list == null) return;
+    _presetPending = false;
+    final hit = list.where((s) => s.id == widget.supplierId).firstOrNull;
+    if (hit == null || hit.off) return;
+    _d = _d.withSupplier(hit, isNew: true);
     _origSig = _sig(_d);
   }
 
@@ -395,6 +413,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
         }
       }
     }
+    if (_presetPending) _applyPreset();
     final kinds = nkKindsOf(
       ref.watch(nkKhoMetaProvider).valueOrNull ?? const KhoMeta(),
     );

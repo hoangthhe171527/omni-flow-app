@@ -490,28 +490,172 @@ const _supplierIds = {
   'Kyushu Musical': 'sp-kyushu',
 };
 
-/// NCC demo (`GET /kho/suppliers`): mặc định cho lô mới (`rate0`, `inco0`,
-/// `iplace0`) + một NCC ngừng giao dịch (form lô không cho chọn).
+/// NCC demo (`GET /kho/suppliers`, NK-4): mặc định cho lô mới (`rate0`,
+/// `inco0`, `iplace0`), hồ sơ đủ ô (liên hệ, tài khoản…), một NCC ngừng
+/// giao dịch (form lô không cho chọn) và một NCC trong nước chưa có lô (xoá
+/// được).
 final _suppliers = <Map<String, dynamic>>[
   {
     'id': 'sp-tokyo',
     'code': 'NCC001',
     'name': 'Tokyo Gakki',
+    'type': 'import',
+    'currency': 'JPY',
+    'country': 'Nhật Bản',
     'rate0': 210.0,
     'inco0': 'FOB',
     'iplace0': 'Osaka',
+    'contact': 'Tanaka Hiroshi',
+    'phone': '+81 6 6312 4410',
+    'fax': '+81 6 6312 4411',
+    'email': 'sales@tokyo-gakki.jp',
+    'address': '2-14 Umeda, Kita-ku, Osaka',
+    'note': 'Trả 30% khi đặt, 70% trước khi xuất cảng',
+    'accts': [
+      {
+        'kind': 'company',
+        'no': '0123456',
+        'owner': 'Tokyo Gakki Co.',
+        'bank': 'MUFG Bank',
+        'swift': 'BOTKJPJT',
+      },
+      {
+        'kind': 'personal',
+        'no': '8812034',
+        'owner': 'Tanaka Hiroshi',
+        'bank': 'Japan Post Bank',
+        'swift': null,
+      },
+    ],
+    'off': false,
   },
   {
     'id': 'sp-osaka',
     'code': 'NCC002',
     'name': 'Osaka Piano Trade',
+    'type': 'import',
+    'currency': 'JPY',
+    'country': 'Nhật Bản',
     'rate0': 205.5,
     'inco0': 'CIF',
     'iplace0': 'Cát Lái',
+    'contact': 'Suzuki Kenta',
+    'phone': '+81 53 441 2210',
+    'accts': <Object>[],
+    'off': false,
   },
-  {'id': 'sp-kyushu', 'code': 'NCC003', 'name': 'Kyushu Musical'},
-  {'id': 'sp-old', 'code': 'NCC004', 'name': 'Nhạc cụ Sài Gòn', 'off': true},
+  {
+    'id': 'sp-kyushu',
+    'code': 'NCC003',
+    'name': 'Kyushu Musical',
+    'type': 'import',
+    'currency': 'JPY',
+    'country': 'Nhật Bản',
+    'accts': <Object>[],
+    'off': false,
+  },
+  {
+    'id': 'sp-old',
+    'code': 'NCC004',
+    'name': 'Nhạc cụ Sài Gòn',
+    'type': 'domestic',
+    'currency': 'VND',
+    'accts': <Object>[],
+    'off': true,
+  },
+  {
+    'id': 'sp-pianoviet',
+    'code': 'NCC005',
+    'name': 'Piano Việt',
+    'type': 'domestic',
+    'currency': 'VND',
+    'country': 'Việt Nam',
+    'phone': '0903 412 778',
+    'address': '12 Nguyễn Trãi, Q.1, TP.HCM',
+    'accts': <Object>[],
+    'off': false,
+  },
 ];
+
+/// Lịch sử sửa NCC demo (`/audit/logs?target_type=kho_supplier`).
+final _supplierAudit = <String, List<Map<String, dynamic>>>{
+  'sp-tokyo': [
+    {
+      'id': 'au-sp-tokyo-2',
+      'action': 'updated',
+      'target_type': 'kho_supplier',
+      'target_id': 'sp-tokyo',
+      'payload': {
+        'fields': {'phone': 1, 'note': 1},
+      },
+      'created_at': '2026-12-01T02:05:00Z',
+    },
+    {
+      'id': 'au-sp-tokyo-1',
+      'action': 'updated',
+      'target_type': 'kho_supplier',
+      'target_id': 'sp-tokyo',
+      'payload': {
+        'fields': {'accts': 1},
+      },
+      'created_at': '2026-11-20T07:40:00Z',
+    },
+  ],
+};
+
+var _supSeq = 6;
+
+/// Ghi NCC như API (`SaveSupplierRequest` + `KhoSuppliers`, rút gọn): tên bắt
+/// buộc, tên / mã không trùng NCC khác. Trả lỗi 422 hoặc null.
+DemoResponse? _applySupplier(
+  Map<String, dynamic> s,
+  Map<String, dynamic> body, {
+  required bool isNew,
+}) {
+  if (body.containsKey('name') || isNew) {
+    final name = '${body['name'] ?? ''}'.trim();
+    if (name.isEmpty) return _fieldError('name', 'Nhập tên nhà cung cấp.');
+    final taken = _suppliers.any(
+      (x) =>
+          x['id'] != s['id'] &&
+          '${x['name']}'.toLowerCase() == name.toLowerCase(),
+    );
+    if (taken) return _fieldError('name', 'Đã có nhà cung cấp trùng tên.');
+  }
+  final code = '${body['code'] ?? ''}'.trim();
+  if (code.isNotEmpty) {
+    final taken = _suppliers.any(
+      (x) => x['id'] != s['id'] && x['code'] == code,
+    );
+    if (taken) {
+      return _fieldError('code', 'Mã $code đã dùng cho nhà cung cấp khác.');
+    }
+    s['code'] = code;
+  } else if (isNew) {
+    s['code'] = 'NCC${(_supSeq++).toString().padLeft(3, '0')}';
+  }
+  for (final k in const [
+    'name',
+    'type',
+    'currency',
+    'country',
+    'rate0',
+    'inco0',
+    'iplace0',
+    'contact',
+    'phone',
+    'fax',
+    'email',
+    'address',
+    'note',
+    'accts',
+    'off',
+  ]) {
+    if (body.containsKey(k)) s[k] = body[k];
+  }
+  if (s['name'] is String) s['name'] = (s['name'] as String).trim();
+  return null;
+}
 
 /// Loại hàng demo (`/kho/meta` → `kinds`): theo từng cây + theo số lượng.
 const _kinds = [
@@ -905,7 +1049,15 @@ Map<String, dynamic>? _find(DemoRequest req) =>
 var _seq = 1;
 
 void registerImportDemo(DemoRoutes r) {
-  r.get('/kho/lots', (_) => ok([for (final l in _lots) _present(l)]));
+  r.get(
+    '/kho/lots',
+    (req) => ok([
+      for (final l in _lots)
+        if (req.q('supplier_id') == null ||
+            l['supplier_id'] == req.q('supplier_id'))
+          _present(l),
+    ]),
+  );
   r.get('/kho/lots/{id}', (req) {
     final lot = _find(req);
     return lot == null ? notFound() : ok(_present(lot));
@@ -978,6 +1130,59 @@ void registerImportDemo(DemoRoutes r) {
     ]),
   );
   r.get('/kho/suppliers', (_) => ok(_suppliers));
+  r.get('/kho/suppliers/{id}', (req) {
+    final s = _suppliers.where((x) => x['id'] == req.params['id']).firstOrNull;
+    return s == null ? notFound() : ok(s);
+  });
+  r.post('/kho/suppliers', (req) {
+    final s = <String, dynamic>{
+      'id': 'sp-new-$_seq',
+      'type': 'import',
+      'currency': 'JPY',
+      'accts': <Object>[],
+      'off': false,
+    };
+    _seq++;
+    final err = _applySupplier(s, req.json, isNew: true);
+    if (err != null) return err;
+    _suppliers.add(s);
+    return created(s);
+  });
+  r.put('/kho/suppliers/{id}', (req) {
+    final s = _suppliers.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (s == null) return notFound();
+    final copy = {...s};
+    final err = _applySupplier(copy, req.json, isNew: false);
+    if (err != null) return err;
+    s.addAll(copy);
+    final fields = {
+      for (final k in req.json.keys)
+        if (k != 'code' || '${req.json[k] ?? ''}'.isNotEmpty) k: 1,
+    };
+    (_supplierAudit[s['id'] as String] ??= []).insert(0, {
+      'id': 'au-${s['id']}-${_seq++}',
+      'action': 'updated',
+      'target_type': 'kho_supplier',
+      'target_id': s['id'],
+      'payload': {'fields': fields},
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    return ok(s);
+  });
+  r.delete('/kho/suppliers/{id}', (req) {
+    final id = req.params['id'];
+    final n = _lots.where((l) => l['supplier_id'] == id).length;
+    if (n > 0) {
+      return _fieldError(
+        'id',
+        'Nhà cung cấp còn $n lô hàng — không xoá được. Chuyển sang Ngừng '
+            'giao dịch nếu không dùng nữa.',
+      );
+    }
+    final before = _suppliers.length;
+    _suppliers.removeWhere((x) => x['id'] == id);
+    return before == _suppliers.length ? notFound() : ok({'deleted': true});
+  });
   r.get(
     '/kho/money-accounts',
     (_) => ok([
@@ -1061,6 +1266,9 @@ void registerImportDemo(DemoRoutes r) {
     });
   });
   r.get('/audit/logs', (req) {
+    if (req.q('target_type') == 'kho_supplier') {
+      return ok(_supplierAudit[req.q('target_id')] ?? const <Object>[]);
+    }
     final lot = _lots.where((l) => l['id'] == req.q('target_id')).firstOrNull;
     if (lot == null) return ok(const <Object>[]);
     return ok([

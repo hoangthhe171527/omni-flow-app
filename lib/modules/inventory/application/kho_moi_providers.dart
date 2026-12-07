@@ -11,6 +11,7 @@ import '../domain/kho_files.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
+import '../domain/kho_suppliers.dart';
 import 'inventory_providers.dart';
 
 export '../data/kho_moi_api.dart' show KhoMoiApi, khoMoiApiProvider;
@@ -417,6 +418,93 @@ final khoCanWriteProvider = Provider<bool>((ref) {
   return ref.watch(khoMoiPermsProvider).read && s.policy.can('kho.write');
 });
 
+/// Quyền màn Nhà cung cấp — đúng cổng `Kho/Interfaces/routes.php`: đọc
+/// `kho.read`, thêm / sửa / ngừng `kho.write`, xoá `kho.settings`; tiền
+/// (¥, còn phải trả, tỉ lệ) chỉ khi `kho.cost`; Lịch sử sửa khi xem được
+/// nhật ký hệ thống (web `AUDIT_VIEW_ANY`).
+@immutable
+class KhoSupplierPerms {
+  const KhoSupplierPerms({
+    this.read = false,
+    this.write = false,
+    this.settings = false,
+    this.cost = false,
+    this.audit = false,
+  });
+
+  final bool read;
+  final bool write;
+  final bool settings;
+  final bool cost;
+  final bool audit;
+}
+
+final khoSupplierPermsProvider = Provider<KhoSupplierPerms>((ref) {
+  final kho = ref.watch(khoMoiPermsProvider);
+  if (!kho.read) return const KhoSupplierPerms();
+  final p = ref.watch(sessionProvider).policy;
+  return KhoSupplierPerms(
+    read: true,
+    write: p.can('kho.write'),
+    settings: p.can('kho.settings'),
+    cost: kho.cost,
+    audit:
+        p.can('authorization.permissions.read') ||
+        p.can('analytics.executive.read'),
+  );
+});
+
+/// Lịch sử sửa của một NCC (nhật ký hệ thống); rỗng khi không có quyền.
+final khoSupplierAuditProvider = FutureProvider.autoDispose
+    .family<List<KhoAuditEntry>, String>((ref, id) async {
+      if (!ref.watch(khoSupplierPermsProvider).audit) return const [];
+      return ref.watch(khoMoiApiProvider).supplierAudit(id);
+    });
+
+/// Lệnh ghi của màn Nhà cung cấp (artifact nk-supplier-form · nk-supplier-del):
+/// mỗi lệnh có `Idempotency-Key` ([KhoMoiApi]) và làm mới danh sách + hồ sơ.
+class KhoSupplierActions {
+  const KhoSupplierActions(this._ref, this._api);
+
+  final Ref _ref;
+  final KhoMoiApi _api;
+
+  void _refresh(String id) {
+    _ref
+      ..invalidate(khoSuppliersProvider)
+      ..invalidate(khoSupplierProvider(id))
+      ..invalidate(khoSupplierAuditProvider(id));
+  }
+
+  Future<KhoSupplier> create(KhoSupplierDraft d) async {
+    final s = await _api.createSupplier(d.body());
+    _refresh(s.id);
+    return s;
+  }
+
+  Future<KhoSupplier> update(String id, KhoSupplierDraft d) async {
+    final s = await _api.updateSupplier(id, d.body());
+    _refresh(id);
+    return s;
+  }
+
+  /// Ngừng giao dịch (`true`) / Giao dịch lại (`false`).
+  Future<KhoSupplier> setOff(String id, bool off) async {
+    final s = await _api.updateSupplier(id, {'off': off});
+    _refresh(id);
+    return s;
+  }
+
+  Future<void> delete(String id) async {
+    await _api.deleteSupplier(id);
+    _ref.invalidate(khoSuppliersProvider);
+  }
+}
+
+final khoSupplierActionsProvider = Provider<KhoSupplierActions>(
+  (ref) => KhoSupplierActions(ref, ref.watch(khoMoiApiProvider)),
+);
+
 /// Lượt ghi của màn lô (Kho mới): app chỉ chốt giá vốn — nhập / sửa lô làm
 /// trên web (câu 24).
 class KhoLotActions {
@@ -557,18 +645,6 @@ class KhoDot4Actions {
     final l = await _api.saveLotFiles(id, files);
     _ref.invalidate(khoLotProvider(id));
     return l;
-  }
-
-  /// Sửa hồ sơ NCC ([changes] chỉ trường đổi).
-  Future<KhoSupplier> updateSupplier(
-    String id,
-    Map<String, Object?> changes,
-  ) async {
-    final s = await _api.updateSupplier(id, changes);
-    _ref
-      ..invalidate(khoSupplierProvider(id))
-      ..invalidate(khoSuppliersProvider);
-    return s;
   }
 }
 

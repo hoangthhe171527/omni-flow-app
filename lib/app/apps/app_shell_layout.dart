@@ -163,7 +163,7 @@ const appItemSpecs = <String, AppItemSpec>{
   // sau thêm khoá khi có màn.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
   // Lô hàng của Nhập khẩu (NK-2): cùng màn danh sách với Kho, chạm lô mở
-  // Chi tiết lô Nhập khẩu; Nhà cung cấp vẫn là màn của Kho (NK-4).
+  // Chi tiết lô Nhập khẩu.
   'nk_lots': AppItemSpec(
     'import.lots',
     label: 'Lô hàng',
@@ -171,7 +171,15 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.layers,
     capabilities: [_nhapKhau],
   ),
-  'nk_suppliers': _khoSuppliers,
+  // Nhà cung cấp của Nhập khẩu (NK-4): cùng màn với Kho, nhưng route riêng
+  // dưới `/import` — hồ sơ NCC và lô mở trong nhánh này, tab giữ "NCC".
+  'nk_suppliers': AppItemSpec(
+    'import.suppliers',
+    label: 'Nhà cung cấp',
+    icon: LucideIcons.store,
+    selectedIcon: LucideIcons.store,
+    capabilities: [_nhapKhau],
+  ),
   // Công việc
   'projects': AppItemSpec('plans.teams'),
   // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.
@@ -209,6 +217,7 @@ const tabLabels = <String, String>{
   'kho.lots': 'Lô hàng',
   'kho.out': 'Đã giao',
   'kho.suppliers': 'NCC',
+  'import.suppliers': 'NCC',
   'kho.adjust': 'Chỉnh kho',
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',

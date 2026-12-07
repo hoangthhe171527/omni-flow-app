@@ -34,3 +34,7 @@ export 'presentation/widgets/remove_from_order.dart'
 export 'presentation/widgets/sell_sheet.dart' show openSellSheet;
 // Lô hàng của Nhập khẩu (NK-2) = màn danh sách Lô hàng của Kho.
 export 'presentation/kho_lots_page.dart' show KhoLotsView, KhoLotsAccess;
+// Nhà cung cấp dùng chung Kho + Nhập khẩu (NK-4, web `suppliers-page.tsx`).
+export 'presentation/suppliers_page.dart'
+    show SuppliersPage, SupplierDetailPage, KhoSupplierOpenLot;
+export 'domain/kho_suppliers.dart' show khoIncoterms;

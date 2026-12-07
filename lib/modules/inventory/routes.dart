@@ -48,8 +48,11 @@ abstract final class InventoryRoutes {
   static const khoSuppliers = 'kho.suppliers';
   static const khoSuppliersPath = '/kho/suppliers';
 
+  /// Hồ sơ NCC — con của [khoSuppliersPath] (`/kho/suppliers/:supplierId`,
+  /// bản sao tab `/a/kho/suppliers/:supplierId`): mở theo đường dẫn tương đối
+  /// nên thanh tab giữ mục. `?newLot=1` mở ngay form lô của NCC.
   static const khoSupplier = 'kho.supplier';
-  static const khoSupplierPath = '/kho/suppliers/:supplierId';
+  static const khoSupplierPath = ':supplierId';
 
   /// Đường dẫn màn Kho cũ (gỡ 03/12/2026) → màn Kho mới tương ứng: liên kết
   /// cũ không chết. Id lô / NCC của sổ cũ không có ở Kho mới nên màn chi tiết
