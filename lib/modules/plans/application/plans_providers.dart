@@ -7,9 +7,12 @@ import '../../../core/realtime/realtime_client.dart';
 import '../../../security/session/session_controller.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../../tasks/domain/task.dart';
+import '../data/org_units_api.dart';
 import '../data/plans_api.dart';
 import '../domain/board_person.dart';
+import '../domain/org_unit.dart';
 import '../domain/plan.dart';
+import '../domain/plan_permissions.dart';
 import '../domain/trashed_item.dart';
 import '../domain/workshop_kpi.dart';
 import '../domain/team.dart';
@@ -533,4 +536,36 @@ final workshopPlansProvider = FutureProvider.autoDispose<List<Plan>>((
           (manageAll || (me != null && p.roleOf(me).canManagePlan)))
         p,
   ];
+});
+
+/// Luật quyền trên một dự án cho người đang đăng nhập (VIEC-6): một chỗ cho
+/// mọi màn — xem [PlanPermissions] (nguồn từng luật ở API).
+final planPermissionsProvider = Provider<PlanPermissions>((ref) {
+  final access = ref.watch(taskAccessProvider);
+  return PlanPermissions(
+    userId: ref.watch(sessionProvider.select((s) => s.user?.id)),
+    canWrite: access.canUpdate,
+    manageAll: access.isAssigner,
+  );
+});
+
+/// Mẫu dự án (phân đoạn Mẫu, `GET /projects?templates=1`). Chỉ tải khi mở
+/// phân đoạn đó (web `enabled: tab === "templates"`).
+final planTemplatesProvider = FutureProvider.autoDispose<List<Plan>>((ref) {
+  ref.watch(planRealtimeSignalProvider);
+  return ref.watch(plansApiProvider).templates();
+});
+
+/// Quyền đọc cơ cấu tổ chức (`organization.org_units.read`) — thiếu thì
+/// không gọi `/org-units` (API 403), như web #274.
+const orgUnitsReadPermission = 'organization.org_units.read';
+
+/// Cơ cấu tổ chức (`GET /org-units`) cho màn Cơ cấu tổ chức và sheet Tạo
+/// nhóm làm việc. Rỗng khi thiếu [orgUnitsReadPermission] (không gọi mạng).
+final orgUnitsProvider = FutureProvider.autoDispose<List<OrgUnit>>((ref) {
+  ref.watch(planRealtimeSignalProvider);
+  if (!ref.watch(accessProvider).can(orgUnitsReadPermission)) {
+    return const <OrgUnit>[];
+  }
+  return ref.watch(orgUnitsApiProvider).list();
 });

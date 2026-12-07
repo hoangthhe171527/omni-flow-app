@@ -1,6 +1,7 @@
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/formatters.dart';
 import '../../tasks/domain/task.dart';
+import '../../tasks/domain/task_status_labels.dart';
 
 /// Mốc "Đến hạn" của Bộ lọc bảng (web `task-filters.ts` `DATE_PRESETS`), theo
 /// thứ tự của artifact viec-loc.
@@ -29,13 +30,8 @@ enum BoardArchive {
 }
 
 /// Trạng thái công việc mặc định của API (`status`), nhãn như web
-/// (`tasks.json` `status.*`).
-const boardStatusLabels = <String, String>{
-  'todo': 'Cần làm',
-  'doing': 'Đang làm',
-  'waiting': 'Chờ phản hồi',
-  'done': 'Hoàn thành',
-};
+/// (`tasks.json` `status.*`) — một nguồn ở module tasks.
+const boardStatusLabels = taskStatusLabels;
 
 /// Mức ưu tiên (`low|med|high`), nhãn đầy đủ như web (`priority.medFull`).
 const boardPriorityLabels = <String, String>{

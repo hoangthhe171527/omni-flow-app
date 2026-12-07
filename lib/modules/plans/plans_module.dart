@@ -5,6 +5,7 @@ import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import '../tasks/domain/task_permissions.dart';
+import 'domain/board_views.dart';
 import 'presentation/acoustic_page.dart';
 import 'presentation/archived_tasks_page.dart';
 import 'presentation/ep_refurb_detail_page.dart';
@@ -89,7 +90,12 @@ class PlansModule extends OmniModule {
       name: board,
       rootNavigator: true,
       access: const AccessRequirement.any(TaskPermissions.anyRead),
-      builder: (_, state) => PlanBoardPage(planId: state.pathParameters['id']!),
+      builder: (_, state) => PlanBoardPage(
+        planId: state.pathParameters['id']!,
+        initialView: state.uri.queryParameters['view'] == 'overview'
+            ? BoardView.overview
+            : BoardView.board,
+      ),
     ),
     ModuleRoute(
       path: '/plans/:id/fields',

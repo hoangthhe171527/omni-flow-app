@@ -80,7 +80,6 @@ const _known = <String>{
   'lib/modules/inventory/presentation/widgets/sell_sheet.dart',
   'lib/modules/opportunities/presentation/opportunity_form_page.dart',
   'lib/modules/plans/presentation/edit_plan_page.dart',
-  'lib/modules/plans/presentation/teams_page.dart',
   'lib/modules/plans/presentation/widgets/board_task_card.dart',
   'lib/modules/plans/presentation/widgets/quick_create_sheets.dart',
   'lib/modules/settings/presentation/account_page.dart',

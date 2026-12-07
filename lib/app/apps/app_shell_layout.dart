@@ -346,7 +346,16 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.piano,
     selectedIcon: LucideIcons.piano,
   ),
-  'projects': AppItemSpec('plans.teams'),
+  // Dự án (VIEC-6, artifact viec-du-an): nav entry của plans tên "Việc" —
+  // trong ứng dụng Công việc mục mang đúng tên web "Dự án". Màn con (Sửa dự
+  // án, Cơ cấu tổ chức, Việc của tôi…) đẩy trong navigator của tab nên tab
+  // giữ mục.
+  'projects': AppItemSpec(
+    'plans.teams',
+    label: 'Dự án',
+    icon: LucideIcons.squareKanban,
+    selectedIcon: LucideIcons.squareKanban,
+  ),
   // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.
   'ep_refurb': AppItemSpec(
     'plans.electric',
@@ -355,7 +364,12 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.keyboard,
   ),
   'work_reports': AppItemSpec('plans.timeline'),
-  'archived_tasks': AppItemSpec('plans.archived'),
+  'archived_tasks': AppItemSpec(
+    'plans.archived',
+    label: 'Việc đã lưu trữ',
+    icon: LucideIcons.archive,
+    selectedIcon: LucideIcons.archive,
+  ),
   // Tài chính
   'finance_expenses': AppItemSpec('finance.expenses'),
   'finance_summary': AppItemSpec('finance.summary'),
@@ -407,6 +421,7 @@ const tabLabels = <String, String>{
   'channels.list': 'Kênh',
   'tasks.list': 'Việc',
   'plans.acoustic': 'Đàn cơ',
+  'plans.teams': 'Dự án',
   'plans.archived': 'Lưu trữ',
   'plans.electric': 'Đàn điện',
   'settings.notifications': 'Thông báo',

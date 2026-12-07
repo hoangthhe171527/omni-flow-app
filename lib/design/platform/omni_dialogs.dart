@@ -50,6 +50,29 @@ Future<bool> showOmniConfirm({
   return answer ?? false;
 }
 
+/// Báo một việc KHÔNG làm được kèm lý do (artifact viec-xn-2 / viec-xn-3:
+/// "Chưa xoá được …" + một nút "Đã hiểu"). Không phải câu hỏi: chỉ một nút,
+/// đậm.
+Future<void> showOmniNotice({
+  required BuildContext context,
+  required String title,
+  required String message,
+  String okLabel = 'Đã hiểu',
+}) => showOmniGlassDialog<void>(
+  context: context,
+  builder: (context) => OmniGlassAlert(
+    title: title,
+    message: message,
+    actions: [
+      OmniAlertAction(
+        label: okLabel,
+        strong: true,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+    ],
+  ),
+);
+
 /// Mở một hộp thoại kính giữa màn (lớp phủ mực 28%). Nội dung thường là một
 /// [OmniGlassAlert].
 Future<T?> showOmniGlassDialog<T>({

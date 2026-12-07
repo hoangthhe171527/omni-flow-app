@@ -106,6 +106,29 @@ class PlansApi {
     return all;
   }
 
+  /// Mẫu dự án (`GET /projects?templates=1`, phân đoạn Mẫu). Danh sách mặc
+  /// định của [plans] KHÔNG có mẫu (API lọc `is_template`).
+  Future<List<Plan>> templates() async {
+    final all = <Plan>[];
+    var page = 1;
+    while (page <= _maxPages) {
+      final response = await _client.get(
+        '/projects',
+        query: {'templates': 1, 'page': page, 'per_page': AppConfig.maxPerPage},
+      );
+      all.addAll(response.list.map(Plan.fromJson));
+      final pagination = response.pagination;
+      if (pagination == null ||
+          !pagination.hasMore ||
+          pagination.nextPage <= page) {
+        break;
+      }
+      page = pagination.nextPage;
+    }
+
+    return all;
+  }
+
   Future<Team> createTeam({
     required String name,
     String? description,
@@ -510,6 +533,7 @@ class PlanPatch {
     this.members,
     this.customFields,
     this.defaultPoints,
+    this.statuses,
   }) : assert(
          cover == null || OmniCovers.names.contains(cover),
          'cover JSON phải là một tên trong OmniCovers.names, nhận "$cover"',
@@ -543,6 +567,10 @@ class PlanPatch {
   /// điểm). Chỉ chủ / quản lý kế hoạch.
   final int? defaultPoints;
 
+  /// Cả mảng trạng thái công việc của dự án (`statuses[]`) — server thay cả
+  /// mảng; thứ tự gửi = thứ tự hiện.
+  final List<PlanTaskStatus>? statuses;
+
   bool get isEmpty => toJson().isEmpty;
 
   Map<String, dynamic> toJson() => {
@@ -562,6 +590,11 @@ class PlanPatch {
     if (customFields != null)
       'custom_fields': [for (final field in customFields!) field.toJson()],
     'default_points': ?defaultPoints,
+    if (statuses != null)
+      'statuses': [
+        for (var i = 0; i < statuses!.length; i++)
+          statuses![i].copyWith(order: i).toJson(),
+      ],
   };
 }
 

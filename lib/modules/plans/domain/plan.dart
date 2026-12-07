@@ -102,6 +102,70 @@ class PlanSection {
   final bool countsForKpi;
 }
 
+/// Một trạng thái công việc riêng của dự án (`statuses[]` của
+/// `UpdateProjectRequest`: id ≤64, tên ≤64, màu hex ≤32, thứ tự).
+///
+/// Dự án chưa khai trạng thái nào dùng bộ mặc định [defaults] — đúng
+/// `DEFAULT_STATUSES` của web (`task-shared.tsx`). "Hoàn thành" (`done`) là
+/// trạng thái kết thúc: không xoá được.
+class PlanTaskStatus {
+  const PlanTaskStatus({
+    required this.id,
+    required this.name,
+    required this.color,
+    this.order,
+  });
+
+  factory PlanTaskStatus.fromJson(Map<String, dynamic> json) => PlanTaskStatus(
+    id: json.strOr('id', ''),
+    name: json.strOr('name', ''),
+    color: json.strOr('color', customDefaultColor),
+    order: json['order'] is num ? (json['order'] as num).toInt() : null,
+  );
+
+  /// Id trạng thái kết thúc — không xoá được (web `disabled={s.id === "done"}`).
+  static const doneId = 'done';
+
+  /// Màu trạng thái mới (web `PROJECT_STATUS_HEX.customDefault`). Dữ liệu
+  /// API (chuỗi hex), không phải màu giao diện.
+  static const customDefaultColor = '#8b5cf6';
+
+  /// Bộ mặc định khi dự án chưa khai (`buildDefaultStatuses` của web).
+  static const defaults = [
+    PlanTaskStatus(id: 'todo', name: 'Cần làm', color: '#64748b', order: 0),
+    PlanTaskStatus(id: 'doing', name: 'Đang làm', color: '#3b82f6', order: 1),
+    PlanTaskStatus(
+      id: 'waiting',
+      name: 'Chờ phản hồi',
+      color: '#f59e0b',
+      order: 2,
+    ),
+    PlanTaskStatus(id: doneId, name: 'Hoàn thành', color: '#10b981', order: 3),
+  ];
+
+  final String id;
+  final String name;
+  final String color;
+  final int? order;
+
+  bool get isDone => id == doneId;
+
+  PlanTaskStatus copyWith({String? name, String? color, int? order}) =>
+      PlanTaskStatus(
+        id: id,
+        name: name ?? this.name,
+        color: color ?? this.color,
+        order: order ?? this.order,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'color': color,
+    'order': ?order,
+  };
+}
+
 /// Một dự án — `project` phía API.
 ///
 /// Với xưởng piano: "Đàn cơ" hoặc "Đàn điện". Bên trong là các nhóm việc
@@ -129,7 +193,14 @@ class Plan {
     this.overdueCount = 0,
     this.isFavorite,
     this.defaultPoints = 0,
+    this.kind,
+    this.isTemplate = false,
+    this.statuses = const [],
   });
+
+  /// Loại kế hoạch hệ thống — có mục riêng ở menu Công việc nên không hiện ở
+  /// trang Dự án (web `SYSTEM_PROJECT_KINDS`).
+  static const systemKinds = {'ap_refurb', 'ep_refurb', 'loose_tasks'};
 
   factory Plan.fromJson(Map<String, dynamic> json) {
     final sections = json
@@ -182,8 +253,28 @@ class Plan {
           : null,
       // KPI điểm (R4): API luôn gửi khoá (`ProjectDTO`), kế hoạch cũ = 0.
       defaultPoints: json.intOr('default_points'),
+      kind: json.str('kind'),
+      isTemplate: json.flag('is_template'),
+      statuses: json.mapList('statuses').map(PlanTaskStatus.fromJson).toList(),
     );
   }
+
+  /// `kind` của kế hoạch hệ thống (`ap_refurb`…); null với dự án thường.
+  final String? kind;
+
+  /// Mẫu dự án (`is_template`, phân đoạn Mẫu).
+  final bool isTemplate;
+
+  /// Trạng thái công việc riêng (`statuses[]`); rỗng = dùng
+  /// [PlanTaskStatus.defaults].
+  final List<PlanTaskStatus> statuses;
+
+  /// Kế hoạch hệ thống (Đàn cơ, Đàn điện, Việc lẻ).
+  bool get isSystem => kind != null && systemKinds.contains(kind);
+
+  /// Trạng thái hiệu lực: của dự án, hoặc bộ mặc định.
+  List<PlanTaskStatus> get effectiveStatuses =>
+      statuses.isEmpty ? PlanTaskStatus.defaults : statuses;
 
   final String id;
   final String name;
@@ -296,5 +387,8 @@ class Plan {
     overdueCount: overdueCount,
     isFavorite: isFavorite ?? this.isFavorite,
     defaultPoints: defaultPoints,
+    kind: kind,
+    isTemplate: isTemplate,
+    statuses: statuses,
   );
 }

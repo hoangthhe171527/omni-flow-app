@@ -14,10 +14,10 @@ import 'edit_plan_page.dart';
 
 /// Tên kiểu trường trên màn (bốn kiểu `CreateProjectRequest`).
 String customFieldTypeLabel(CustomFieldType type) => switch (type) {
-  CustomFieldType.text => 'Chữ',
+  CustomFieldType.text => 'Văn bản',
   CustomFieldType.number => 'Số',
   CustomFieldType.date => 'Ngày',
-  CustomFieldType.select => 'Chọn',
+  CustomFieldType.select => 'Lựa chọn',
 };
 
 /// Icon một tông theo kiểu trường: Aa chữ, # số, ◷ ngày, ☰ chọn.
@@ -159,8 +159,9 @@ class _PlanFieldsPageState extends ConsumerState<PlanFieldsPage> {
   }
 }
 
-/// Sheet thêm / sửa một trường: tên (≤128), kiểu, lựa chọn (mỗi dòng một,
-/// ≤128) khi kiểu là "Chọn". Sửa thì có thêm nhóm đỏ "Xoá trường".
+/// Sheet thêm / sửa một trường: tên (≤128), kiểu, lựa chọn (cách nhau bởi
+/// dấu phẩy như web, ≤128) khi kiểu là "Lựa chọn". Sửa thì có thêm nhóm đỏ
+/// "Xoá trường".
 class _FieldSheet extends StatefulWidget {
   const _FieldSheet({this.initial, required this.planId});
 
@@ -176,7 +177,7 @@ class _FieldSheet extends StatefulWidget {
 class _FieldSheetState extends State<_FieldSheet> {
   late final _name = TextEditingController(text: widget.initial?.name ?? '');
   late final _options = TextEditingController(
-    text: widget.initial?.options.join('\n') ?? '',
+    text: widget.initial?.options.join(', ') ?? '',
   );
   late CustomFieldType _type = widget.initial?.type ?? CustomFieldType.text;
 
@@ -188,7 +189,9 @@ class _FieldSheetState extends State<_FieldSheet> {
   }
 
   List<String> get _optionList => [
-    for (final line in _options.text.split('\n'))
+    // Cách nhau bởi dấu phẩy như web (`project-form-dialog.tsx`); xuống dòng
+    // cũng tách được.
+    for (final line in _options.text.split(RegExp('[,\n]')))
       if (line.trim().isNotEmpty) line.trim(),
   ];
 
@@ -238,7 +241,7 @@ class _FieldSheetState extends State<_FieldSheet> {
       listenable: Listenable.merge([_name, _options]),
       isDirty: () =>
           _name.text != (initial?.name ?? '') ||
-          _options.text != (initial?.options.join('\n') ?? '') ||
+          _options.text != (initial?.options.join(', ') ?? '') ||
           _type != (initial?.type ?? CustomFieldType.text),
       toDraft: () => {
         'name': _name.text,
@@ -328,7 +331,7 @@ class _FieldSheetState extends State<_FieldSheet> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Lựa chọn (mỗi dòng một)',
+                      'Các lựa chọn, cách nhau bởi dấu phẩy',
                       style: OmniType.caption.copyWith(
                         fontWeight: FontWeight.w600,
                         color: scheme.onSurfaceVariant,
@@ -341,7 +344,7 @@ class _FieldSheetState extends State<_FieldSheet> {
                       minLines: 3,
                       maxLines: 8,
                       decoration: InputDecoration(
-                        hintText: 'Mỗi dòng một lựa chọn…',
+                        hintText: 'Tiếp nhận, Đang sửa, Bàn giao',
                         isDense: true,
                         filled: false,
                         contentPadding: const EdgeInsets.symmetric(vertical: 4),
@@ -350,7 +353,8 @@ class _FieldSheetState extends State<_FieldSheet> {
                         focusedBorder: InputBorder.none,
                         errorText: switch (_tooLongOption) {
                           final line? =>
-                            'Mỗi lựa chọn tối đa $_maxOption ký tự (dòng $line).',
+                            'Mỗi lựa chọn tối đa $_maxOption ký tự '
+                                '(lựa chọn thứ $line).',
                           null => null,
                         },
                       ),

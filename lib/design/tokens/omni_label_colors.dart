@@ -43,6 +43,20 @@ abstract final class OmniLabelColors {
     Color(0xFF6D28D9),
   ];
 
+  /// Bảng màu trạng thái công việc của dự án (`statuses[].color`, màn Trạng
+  /// thái công việc): bốn màu mặc định của web (`PROJECT_STATUS_HEX`), đỏ
+  /// quá hạn, tím trạng thái mới, rồi vài màu nhãn.
+  static const statusPalette = <Color>[
+    Color(0xFF64748B),
+    Color(0xFF3B82F6),
+    Color(0xFFF59E0B),
+    Color(0xFF10B981),
+    Color(0xFFEF4444),
+    Color(0xFF8B5CF6),
+    Color(0xFF0E7490),
+    Color(0xFFB45309),
+  ];
+
   /// `#RRGGBB` chữ hoa — dạng server lưu trong `system_options.color` (≤30).
   static String toHex(Color color) {
     final rgb = color.toARGB32() & 0xFFFFFF;

@@ -44,8 +44,8 @@ void main() {
   testWidgets('liệt kê tên và kiểu', (tester) async {
     await pump(tester);
     expect(find.text('Số máy'), findsOneWidget);
-    expect(find.text('Chữ'), findsOneWidget);
-    expect(find.text('Chọn · 2 lựa chọn'), findsOneWidget);
+    expect(find.text('Văn bản'), findsOneWidget);
+    expect(find.text('Lựa chọn · 2 lựa chọn'), findsOneWidget);
   });
 
   testWidgets('(e) thêm "Hãng" kiểu chữ: phần tử cũ giữ nguyên', (
@@ -89,7 +89,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field-name')), 'Màu');
     await tester.pump();
-    await tester.tap(find.text('Chọn'));
+    await tester.tap(find.text('Lựa chọn'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('field-options')),
@@ -115,7 +115,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field-name')), 'Màu');
     await tester.pump();
-    await tester.tap(find.text('Chọn'));
+    await tester.tap(find.text('Lựa chọn'));
     await tester.pumpAndSettle();
     // "à" gõ kiểu dấu rời: 1 chữ nhìn thấy nhưng 2 mã (a + U+0300). 65 chữ
     // = 130 mã: Laravel `max:128` (mb_strlen) từ chối.
@@ -123,7 +123,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Mỗi lựa chọn tối đa 128 ký tự (dòng 1).'),
+      find.text('Mỗi lựa chọn tối đa 128 ký tự (lựa chọn thứ 1).'),
       findsOneWidget,
     );
   });
@@ -137,7 +137,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('field-name')), 'Màu');
     await tester.pump();
-    await tester.tap(find.text('Chọn'));
+    await tester.tap(find.text('Lựa chọn'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('field-options')),
@@ -146,7 +146,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Mỗi lựa chọn tối đa 128 ký tự (dòng 2).'),
+      find.text('Mỗi lựa chọn tối đa 128 ký tự (lựa chọn thứ 2).'),
       findsOneWidget,
     );
     final done = tester.widget<FilledButton>(
