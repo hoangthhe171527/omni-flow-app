@@ -97,6 +97,7 @@ class NkItemRow {
     int? Function()? ws,
     int? Function()? rt,
     bool? retailOnly,
+    bool? hasPre,
   }) => NkItemRow(
     iid: iid,
     kindId: kindId ?? this.kindId,
@@ -111,7 +112,7 @@ class NkItemRow {
     ws: ws == null ? this.ws : ws(),
     rt: rt == null ? this.rt : rt(),
     retailOnly: retailOnly ?? this.retailOnly,
-    hasPre: hasPre,
+    hasPre: hasPre ?? this.hasPre,
   );
 
   /// Dòng gửi `items[]` (`SaveLotRequest`). Không gửi `pre`, `presale`: API

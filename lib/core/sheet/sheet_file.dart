@@ -66,7 +66,7 @@ SheetData readSheetFile(String fileName, List<int> bytes) {
 
 /// Văn bản tách cột (CSV / TSV / dán từ Excel) → bảng ô chuỗi. Ô trống → null.
 SheetData readDelimitedText(String raw, {bool tab = false}) {
-  var text = raw.startsWith('﻿') ? raw.substring(1) : raw;
+  var text = raw.startsWith('\u{FEFF}') ? raw.substring(1) : raw;
   text = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   final first = text
       .split('\n')

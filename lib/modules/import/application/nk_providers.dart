@@ -9,7 +9,9 @@ import '../domain/nk_lot_grid.dart';
 import '../../inventory/inventory.dart' show watchInventoryUnits;
 import '../data/nk_api.dart';
 import '../domain/nk_format.dart';
+import '../../team/team.dart' show teamMembersProvider;
 import '../domain/nk_history.dart';
+import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart';
 import '../domain/nk_pay.dart';
 
@@ -31,6 +33,9 @@ class NkPerms {
     this.lotsRead = false,
     this.settings = false,
     this.invoiceYen = false,
+    this.close = false,
+    this.preEdit = false,
+    this.lotFiles = false,
   });
 
   final bool read;
@@ -74,6 +79,20 @@ class NkPerms {
   /// Ô "Giá trên invoice (¥)" của form lô (`nk.dot4` + `kho.cost`).
   final bool invoiceYen;
 
+  /// Sửa ngày nhận, bỏ nhập kho, chốt / mở chốt (`kho.close`; chốt và mở
+  /// chốt cần thêm `kho.cost` — xem [closeCost]).
+  final bool close;
+
+  /// Sửa giá / bỏ đặt trước của đơn (`orders.write` + `inventory.reserve`).
+  final bool preEdit;
+
+  /// Tệp đính kèm của lô (`PUT /kho/lots/{id}/files`: `kho.write` |
+  /// `nk.write`; khả năng `nk.dot4`).
+  final bool lotFiles;
+
+  /// Chốt / mở chốt giá vốn (`kho.close` + `kho.cost`).
+  bool get closeCost => close && cost;
+
   /// Sửa danh sách hàng của lô: `kho.write` + `kho.cost` — API ghi lại `yen`
   /// của mọi cây gửi lên (thiếu quyền giá vốn thì app không có số ¥ để gửi).
   bool get editItems => lotWrite && cost;
@@ -113,6 +132,15 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
     settings: lotsRead && s.policy.can('kho.settings'),
     invoiceYen:
         lotsRead && s.policy.can('kho.cost') && s.apiSupports('nk.dot4'),
+    close: lotsRead && s.policy.can('kho.close'),
+    preEdit:
+        lotsRead &&
+        s.policy.can('orders.write') &&
+        s.policy.can('inventory.reserve'),
+    lotFiles:
+        lotsRead &&
+        s.apiSupports('nk.dot4') &&
+        (s.policy.can('kho.write') || s.policy.can(NkPermissions.write)),
   );
 });
 
@@ -276,3 +304,23 @@ class NkLotSaver {
 final nkLotSaverProvider = Provider<NkLotSaver>(
   (ref) => NkLotSaver(ref.watch(nkApiProvider)),
 );
+
+/// Đơn của một cây đặt trước (hộp Sửa đặt trước). Lỗi (đơn xoá, không quyền
+/// xem đơn) → màn vẫn cho Bỏ đặt trước mồ côi như web.
+final nkPreOrderProvider = FutureProvider.autoDispose
+    .family<NkPreOrder, String>((ref, orderId) async {
+      ref.watch(nkRevisionProvider);
+      return ref.watch(nkApiProvider).preOrder(orderId);
+    });
+
+/// Người được tích ở "Sale được bán lô này" (membership id + tên, theo tên):
+/// thành viên đang làm của công ty (`GET /memberships`).
+final nkPresaleSalesProvider =
+    FutureProvider.autoDispose<List<({String id, String name})>>((ref) async {
+      final all = await ref.watch(teamMembersProvider.future);
+      final out = [
+        for (final m in all)
+          if (m.membershipId.isNotEmpty) (id: m.membershipId, name: m.name),
+      ]..sort((a, b) => a.name.compareTo(b.name));
+      return out;
+    });

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../design/components/components.dart';
@@ -14,6 +13,7 @@ import '../domain/nk_pay.dart';
 import '../routes.dart';
 import 'pay_line_page.dart';
 import 'widgets/nk_fields.dart';
+import 'widgets/nk_nav.dart';
 
 /// Thanh toán lô (artifact nk-pay · nk-pay-add · nk-pay-states, duyệt
 /// 07/12/2026; web `lot-pay-page.tsx` + `pay-grid.ts`): Cần thanh toán là số
@@ -59,12 +59,11 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
     }
   }
 
-  void _line(NkLot lot, {String? cid, NkCostPreset? preset}) =>
-      GoRouter.of(context).pushNamed(
-        ImportRoutes.payLine,
-        pathParameters: {'lotId': lot.id, 'cid': cid ?? ImportRoutes.newCost},
-        queryParameters: preset?.toQuery() ?? const {},
-      );
+  void _line(NkLot lot, {String? cid, NkCostPreset? preset}) => nkPushSub<void>(
+    context,
+    'cost/${cid ?? ImportRoutes.newCost}',
+    query: preset?.toQuery() ?? const {},
+  );
 
   Future<void> _add(NkLot lot, List<NkPayRow> rows) async {
     final outName = nextOutsideName(rows);
