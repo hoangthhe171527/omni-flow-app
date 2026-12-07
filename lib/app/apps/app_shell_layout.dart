@@ -165,10 +165,8 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.coins,
     capabilities: [_kho],
   ),
-  // Nhập khẩu (artifact nk-menu, duyệt 07/12/2026): 10 mục / 4 nhóm như web
-  // (`app_rail.dart`), nhưng CHỈ mục đã có màn trên app — mục chưa có màn
-  // (Vận chuyển, Tỉ giá yên, Phân tích nhà cung cấp)
-  // không có khoá nên ẩn, không mở web; PR sau thêm khoá khi có màn.
+  // Nhập khẩu (artifact nk-menu, duyệt 07/12/2026): đủ 10 mục / 4 nhóm như
+  // web (`app_rail.dart`), mục nào cũng có màn app (NK-9 bật ba báo cáo).
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
   // Quy trình nhập khẩu (NK-8): Chi tiết lô mở dưới nhánh này (tab giữ mục).
   // Đọc `nk.read` + `kho.read`; Sửa quy trình cần `nk.settings`.
@@ -224,6 +222,31 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.stamp,
     capabilities: [_nhapKhau],
   ),
+  // Báo cáo Nhập khẩu (NK-9): `/nk/reports/*` cần `nk.read` + `kho.cost` —
+  // thiếu `kho.cost` thì mục ẩn. Vận chuyển ở nhóm "Thông quan và vận
+  // chuyển", Tỉ giá yên + Phân tích NCC ở nhóm Báo cáo (bản khai `group:
+  // reports`) như web.
+  'nk_shipping': AppItemSpec(
+    'import.shipping',
+    label: 'Vận chuyển',
+    icon: LucideIcons.container,
+    selectedIcon: LucideIcons.container,
+    capabilities: [_nhapKhau],
+  ),
+  'nk_fx': AppItemSpec(
+    'import.fx',
+    label: 'Tỉ giá yên',
+    icon: LucideIcons.japaneseYen,
+    selectedIcon: LucideIcons.japaneseYen,
+    capabilities: [_nhapKhau],
+  ),
+  'nk_supplier_report': AppItemSpec(
+    'import.supplierReport',
+    label: 'Phân tích nhà cung cấp',
+    icon: LucideIcons.chartBarBig,
+    selectedIcon: LucideIcons.chartBarBig,
+    capabilities: [_nhapKhau],
+  ),
   // Công việc
   'projects': AppItemSpec('plans.teams'),
   // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.
@@ -269,6 +292,9 @@ const tabLabels = <String, String>{
   'import.costs': 'Chi phí',
   'import.forwarders': 'Đại lý',
   'import.customs': 'Hải quan',
+  'import.shipping': 'Vận tải',
+  'import.fx': 'Tỉ giá',
+  'import.supplierReport': 'Phân tích',
   'finance.expenses': 'Sổ chi',
   'finance.summary': 'Tổng hợp',
   'finance.catalog': 'Danh mục',

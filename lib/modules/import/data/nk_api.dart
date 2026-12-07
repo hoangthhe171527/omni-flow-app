@@ -12,6 +12,7 @@ import '../domain/nk_lot_grid.dart';
 import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart';
 import '../domain/nk_pay.dart';
+import '../domain/nk_reports.dart';
 
 final nkApiProvider = Provider<NkApi>((ref) {
   return NkApi(
@@ -473,6 +474,37 @@ class NkApi {
   Future<double?> lastFxRate() async {
     final res = await _api.get('/nk/reports/fx/payments');
     return res.object.child('summary').child('last').dbl('rate');
+  }
+
+  // ---------------- báo cáo (NK-9): `nk.read` + `kho.cost` ----------------
+
+  /// Vận chuyển (`GET /nk/reports/shipping`): so sánh công ty + từng lô.
+  Future<NkShipping> shipping() async {
+    final res = await _api.get('/nk/reports/shipping');
+    return NkShipping.fromJson(res.object);
+  }
+
+  /// Tỉ giá bình quân theo tháng (`GET /nk/reports/fx`, mới nhất trước).
+  Future<List<NkFxMonth>> fxMonths() async {
+    final res = await _api.get('/nk/reports/fx');
+    return res.list.map(NkFxMonth.fromJson).toList();
+  }
+
+  /// Từng lần trả tiền yên + thẻ (`GET /nk/reports/fx/payments`, khả năng
+  /// `nk.dot4`; ≤ 200 dòng).
+  Future<NkFxPayments> fxPayments() async {
+    final res = await _api.get('/nk/reports/fx/payments');
+    return NkFxPayments.fromJson(res.object);
+  }
+
+  /// Phân tích nhà cung cấp (`GET /nk/reports/suppliers?year=`); [year] null
+  /// = mọi lô.
+  Future<List<NkSupplierStat>> supplierReport(int? year) async {
+    final res = await _api.get(
+      '/nk/reports/suppliers',
+      query: year == null ? null : {'year': year},
+    );
+    return res.list.map(NkSupplierStat.fromJson).toList();
   }
 
   /// Nhật ký hệ thống của một lô (`GET /audit/logs`, quyền xem nhật ký).

@@ -140,6 +140,34 @@ abstract final class ImportRoutes {
   static const processEdit = 'import.process.edit';
   static const processEditPath = '/import/process/edit';
 
+  /// Vận chuyển (artifact nk-shipping · nk-ship-lots, NK-9): so sánh công ty
+  /// + chi phí từng lô (chạm lô xem 5 nhóm phí ngay trên màn).
+  static const shipping = 'import.shipping';
+  static const shippingPath = '/import/shipping';
+
+  /// Tiền tố tên cây Chi tiết lô dưới Vận chuyển (sheet nhóm phí › "Chi tiết
+  /// lô").
+  static const shippingBranch = 'import.shipping.';
+
+  /// Tỉ giá yên (artifact nk-fx · nk-fx-pays, NK-9). Chạm một lần trả mở Chi
+  /// tiết lô NGAY dưới nhánh này (`:lotId`) — thanh tab giữ mục.
+  static const fx = 'import.fx';
+  static const fxPath = '/import/fx';
+
+  /// Tiền tố tên cây Chi tiết lô dưới Tỉ giá yên.
+  static const fxBranch = 'import.fx.';
+
+  /// Phân tích nhà cung cấp (artifact nk-supplier-report, NK-9). Chạm NCC mở
+  /// hồ sơ NCC (NK-4) NGAY dưới nhánh này (`:supplierId`); lô của NCC mở dưới
+  /// hồ sơ — thanh tab giữ mục.
+  static const supplierReport = 'import.supplierReport';
+  static const supplierReportPath = '/import/supplier-report';
+
+  static const supplierReportSupplier = 'import.supplierReport.supplier';
+
+  /// Tiền tố tên cây Chi tiết lô dưới hồ sơ NCC của Phân tích NCC.
+  static const supplierReportBranch = 'import.supplierReport.';
+
   /// Đường hồ sơ đại lý [fid] (mở Bảng kê khi [bills]).
   static String forwarderLocation(String fid, {bool bills = false}) => Uri(
     path: '$forwardersPath/${Uri.encodeComponent(fid)}',

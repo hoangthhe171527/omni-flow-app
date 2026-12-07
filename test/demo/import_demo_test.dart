@@ -57,6 +57,40 @@ void main() {
     expect(again.lot.totals.missing, 0);
   });
 
+  test('NK-9: ba báo cáo mở được, số khớp lô demo', () async {
+    final ship = await nk.shipping();
+    expect(ship.lots, isNotEmpty);
+    expect(ship.forwarders, isNotEmpty);
+    // Công ty chưa gán xếp cuối; tổng công ty = tổng các lô của nó.
+    expect(ship.forwarders.last.id, isNull);
+    for (final f in ship.forwarders) {
+      final mine = ship.lots.where((l) => l.forwarder == f.name);
+      expect(f.total, mine.fold<int>(0, (s, l) => s + l.total));
+      expect(f.lots, mine.length);
+    }
+    final ep64 = ship.lots.singleWhere((l) => l.code == 'EP 64');
+    expect(ep64.byCat['sea'], 18500000);
+    expect(ep64.byCat['service'], 5000000);
+
+    final months = await nk.fxMonths();
+    expect(months.first.month, '2026-11');
+    expect(months.last.change, isNull);
+    final pays = await nk.fxPayments();
+    expect(pays.count, pays.payments.length);
+    expect(pays.last?.lotCode, 'EP 64');
+    expect(pays.last?.rate, 163.1);
+    expect(pays.last?.accountId, 'ma-vcb');
+    expect(pays.average, isNotNull);
+    expect(await nk.lastFxRate(), 163.1);
+
+    final all = await nk.supplierReport(null);
+    expect(all.map((s) => s.name), contains('Tokyo Gakki'));
+    final tokyo = all.singleWhere((s) => s.name == 'Tokyo Gakki');
+    expect(tokyo.topModels, isNotEmpty);
+    expect(tokyo.badPct, isNotNull);
+    expect(await nk.supplierReport(2020), isEmpty);
+  });
+
   test('ngày nhận trong tháng khoá sổ → 422 date', () async {
     final lot = await kho.lot('nk-65');
     await expectLater(
