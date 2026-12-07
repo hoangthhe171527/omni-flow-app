@@ -9,10 +9,12 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
+import '../application/kho_inbound_providers.dart';
 import '../application/kho_moi_providers.dart';
 import '../domain/kho_lot_models.dart' show KhoLot, KhoSupplier;
 import '../domain/kho_moi_adapters.dart';
 import '../routes.dart';
+import 'kho_purchase_forms.dart' show showKhoInboundMenu;
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
 import 'widgets/kho_stock_sheets.dart';
@@ -161,9 +163,11 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   }
 
   /// ⋯ của Tồn kho (artifact kho-stock-more; web `stock-page.tsx:371-406`).
-  /// Danh mục hàng mở màn KHO-3; Nhập từ Excel hiện khi app có màn (KHO-4).
+  /// Danh mục hàng mở màn KHO-3; Nhập từ Excel (KHO-4) chỉ khi API có
+  /// `kho.nhap-ton` và người dùng có `kho.adjust` (như web).
   Future<void> _more(BuildContext anchor, KhoMeta meta) async {
     final perms = ref.read(khoMoiPermsProvider);
+    final canImport = ref.read(khoInboundPermsProvider).import;
     final total = ref.read(khoUnitsProvider(_listQuery)).valueOrNull?.total;
     final pick = await _menu(
       anchor,
@@ -181,7 +185,14 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           note: total == null ? null : KhoUi.units(total),
           enabled: (total ?? 0) > 0 && !_busy,
         ),
-        _item('catalog', LucideIcons.listTree, 'Danh mục hàng', divider: true),
+        if (canImport)
+          _item('import', LucideIcons.fileUp, 'Nhập từ Excel', divider: true),
+        _item(
+          'catalog',
+          LucideIcons.listTree,
+          'Danh mục hàng',
+          divider: !canImport,
+        ),
         _item('newGoods', LucideIcons.packagePlus, 'Hàng mới'),
       ],
       menuKey: const Key('kho-stock-more-menu'),
@@ -202,6 +213,10 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         );
       case 'export':
         await _export(null, meta);
+      case 'import':
+        await GoRouter.maybeOf(
+          context,
+        )?.pushNamed(InventoryRoutes.khoStockImport);
       case 'catalog':
         await GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoCatalog);
       case 'newGoods':
@@ -425,6 +440,17 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           )
         : null;
 
+    // Nút + "Nhập hàng" (artifact kho-stock, KHO-4): menu năm cách nhập như
+    // khay Nhập kho; ẩn khi đang chọn nhiều hoặc không có quyền nhập nào.
+    final inbound = ref.watch(khoInboundPermsProvider);
+    final fab = !_selecting && inbound.canInbound
+        ? OmniLiquidFab(
+            key: const ValueKey('kho-stock-inbound'),
+            tooltip: 'Nhập hàng',
+            onPressed: (anchor) => showKhoInboundMenu(anchor, context, inbound),
+          )
+        : null;
+
     final PreferredSizeWidget appBar = _selecting
         ? _selectBar()
         : OmniAppBar(
@@ -480,50 +506,53 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
       child: Scaffold(
         extendBodyBehindAppBar: true,
         appBar: appBar,
-        body: OmniDockLayer(
-          dock: dock,
-          body: OmniTopBarOverlap.wrap(
-            child: Builder(
-              builder: (context) {
-                final top = OmniTopBarOverlap.of(context);
-                return NotificationListener<ScrollNotification>(
-                  onNotification: (n) {
-                    if (n.metrics.extentAfter < 400) {
-                      ref
-                          .read(khoUnitsProvider(_listQuery).notifier)
-                          .loadMore()
-                          .ignore();
-                    }
-                    return false;
-                  },
-                  child: RefreshIndicator(
-                    edgeOffset: top,
-                    onRefresh: () async => bumpInventory(ref),
-                    child: CustomScrollView(
-                      key: const ValueKey('kho-stock-scroll'),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      slivers: [
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            OmniSpacing.lg,
-                            top + OmniSpacing.xs,
-                            OmniSpacing.lg,
-                            dock == null
-                                ? OmniFabLayer.listBottom(
-                                    context,
-                                    hasFab: false,
-                                  )
-                                : OmniDockLayer.listBottom(context),
+        body: OmniFabLayer(
+          fab: fab,
+          body: OmniDockLayer(
+            dock: dock,
+            body: OmniTopBarOverlap.wrap(
+              child: Builder(
+                builder: (context) {
+                  final top = OmniTopBarOverlap.of(context);
+                  return NotificationListener<ScrollNotification>(
+                    onNotification: (n) {
+                      if (n.metrics.extentAfter < 400) {
+                        ref
+                            .read(khoUnitsProvider(_listQuery).notifier)
+                            .loadMore()
+                            .ignore();
+                      }
+                      return false;
+                    },
+                    child: RefreshIndicator(
+                      edgeOffset: top,
+                      onRefresh: () async => bumpInventory(ref),
+                      child: CustomScrollView(
+                        key: const ValueKey('kho-stock-scroll'),
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        slivers: [
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              OmniSpacing.lg,
+                              top + OmniSpacing.xs,
+                              OmniSpacing.lg,
+                              dock == null
+                                  ? OmniFabLayer.listBottom(
+                                      context,
+                                      hasFab: fab != null,
+                                    )
+                                  : OmniDockLayer.listBottom(context),
+                            ),
+                            sliver: SliverMainAxisGroup(slivers: slivers),
                           ),
-                          sliver: SliverMainAxisGroup(slivers: slivers),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),

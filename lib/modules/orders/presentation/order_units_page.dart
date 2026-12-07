@@ -159,6 +159,23 @@ class OrderUnitsPage extends ConsumerWidget {
       if (done) bumpOrders(ref);
     }
 
+    // Thu đàn cũ đổi mới (KHO-4, web `TradeIn` ở khối Thanh toán): Kho Đợt 3a
+    // + `kho.write`; đơn chưa huỷ còn phải thu (API trừ tối đa phần còn thu).
+    final canTradeIn =
+        !d.cancelled &&
+        d.remaining >= 1 &&
+        ref.watch(khoInboundPermsProvider).tradeIn;
+    Future<void> tradeIn() async {
+      final done = await openKhoTradeIn(
+        context,
+        orderId: orderId,
+        orderCode: d.code,
+        due: d.remaining.floor(),
+        sellerName: d.customerName.trim().isEmpty ? null : d.customerName,
+      );
+      if (done) bumpOrders(ref);
+    }
+
     Future<void> pay() async {
       final ok = await openRecordPaymentSheet(
         context,
@@ -208,7 +225,7 @@ class OrderUnitsPage extends ConsumerWidget {
           ],
         ),
       // Sổ thu (bản mẫu NWUQNP "Chi tiết đơn · đã thu"): mỗi đợt một dòng.
-      if (d.payments.isNotEmpty || canPay)
+      if (d.payments.isNotEmpty || canPay || canTradeIn)
         OmniGroupSection(
           key: const ValueKey('order-payments'),
           title: 'Đã thu',
@@ -230,6 +247,13 @@ class OrderUnitsPage extends ConsumerWidget {
                 key: const ValueKey('order-pay-add'),
                 title: 'Ghi thu',
                 onTap: pay,
+              ),
+            if (canTradeIn)
+              OmniGroupRow.add(
+                key: const ValueKey('order-tradein'),
+                title: 'Thu đàn cũ đổi mới',
+                icon: LucideIcons.repeat,
+                onTap: tradeIn,
               ),
           ],
         ),

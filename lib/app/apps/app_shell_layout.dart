@@ -131,9 +131,9 @@ const appItemSpecs = <String, AppItemSpec>{
     shellOnly: true,
   ),
   // Kho (artifact kho-menu 07/12/2026): đủ mục / nhóm như web
-  // (`app_rail.dart`); mục chưa có màn app (Nhập kho, Mua trong nước, Chuyển
-  // kho, Khách trả, VAT, Danh sách kho, NXT, Thẻ kho, Luồng hàng — KHO-4..7)
-  // chưa có khoá → không vẽ, bật dần.
+  // (`app_rail.dart`); mục chưa có màn app (Chuyển kho, Khách trả, VAT, Danh
+  // sách kho, NXT, Thẻ kho, Luồng hàng — KHO-5..7) chưa có khoá → không vẽ,
+  // bật dần.
   'inventory_lots': _khoLots,
   'inventory_stock': _khoStock,
   'inventory_reservations': _khoCounts,
@@ -150,6 +150,22 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Hàng mới',
     icon: LucideIcons.packagePlus,
     selectedIcon: LucideIcons.packagePlus,
+    capabilities: [_kho],
+  ),
+  // Nhập kho + Mua trong nước (KHO-4, web `/kho/in`, `/kho/purchases`): nhóm
+  // Nhập hàng. Đọc `kho.read`; ghi do màn tự gác theo quyền API.
+  'kho_in': AppItemSpec(
+    'kho.in',
+    label: 'Nhập kho',
+    icon: LucideIcons.arrowDownToLine,
+    selectedIcon: LucideIcons.arrowDownToLine,
+    capabilities: [_kho],
+  ),
+  'kho_purchases': AppItemSpec(
+    'kho.purchases',
+    label: 'Mua trong nước',
+    icon: LucideIcons.shoppingBag,
+    selectedIcon: LucideIcons.shoppingBag,
     capabilities: [_kho],
   ),
   // Danh mục hàng (KHO-3, web `/kho/catalog`): mã hàng, loại hàng, lấy mã từ
@@ -304,6 +320,7 @@ const tabLabels = <String, String>{
   'import.suppliers': 'NCC',
   'kho.adjust': 'Chỉnh kho',
   'kho.catalog': 'Danh mục',
+  'kho.purchases': 'Mua hàng',
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
   'import.process': 'Quy trình',

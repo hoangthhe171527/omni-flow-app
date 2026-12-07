@@ -45,6 +45,9 @@ const tabIcons = <String, IconData>{
   'kho.newGoods': OmniFillIcons.cube,
   'kho.catalog': OmniFillIcons.treeStructure,
   'kho.adjust': OmniFillIcons.slidersHorizontal,
+  // Nhập hàng (KHO-4).
+  'kho.in': OmniFillIcons.trayArrowDown,
+  'kho.purchases': OmniFillIcons.shoppingBag,
   // Công việc
   'plans.teams': OmniFillIcons.kanban,
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
@@ -105,6 +108,8 @@ const tabIconsLine = <String, IconData>{
   'kho.newGoods': OmniLineIcons.cube,
   'kho.catalog': OmniLineIcons.treeStructure,
   'kho.adjust': OmniLineIcons.slidersHorizontal,
+  'kho.in': OmniLineIcons.trayArrowDown,
+  'kho.purchases': OmniLineIcons.shoppingBag,
   // Công việc
   'plans.teams': OmniLineIcons.kanban,
   'plans.timeline': OmniLineIcons.chartBarHorizontal,
@@ -159,6 +164,8 @@ abstract final class OmniFillIcons {
   static const desktop = IconData(0xe560, fontFamily: _font);
   static const gearSix = IconData(0xe272, fontFamily: _font);
   static const shoppingBag = IconData(0xe416, fontFamily: _font);
+  // Nhập kho (KHO-4).
+  static const trayArrowDown = IconData(0xe010, fontFamily: _font);
   static const usersThree = IconData(0xe68e, fontFamily: _font);
 
   // Dòng cài đặt / trợ giúp màn Tất cả.
@@ -238,6 +245,10 @@ abstract final class OmniFillIcons {
 abstract final class OmniLineIcons {
   static const _font = 'PhosphorRegular';
   static const fileMagnifyingGlass = IconData(0xe238, fontFamily: _font);
+
+  // Nhập kho · Mua trong nước (KHO-4).
+  static const trayArrowDown = IconData(0xe010, fontFamily: _font);
+  static const shoppingBag = IconData(0xe416, fontFamily: _font);
 
   // Phosphor "Anchor" — Đại lý hải quan (NK-6).
   static const anchor = IconData(0xe514, fontFamily: _font);

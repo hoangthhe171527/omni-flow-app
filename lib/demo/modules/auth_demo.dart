@@ -260,7 +260,13 @@ void registerAuthDemo(DemoRoutes r) {
       },
       'api_capabilities': [
         ..._capabilities,
-        if (_demoShell) ...['apps.manifest', 'kho', 'kho.dot3a'],
+        if (_demoShell) ...[
+          'apps.manifest',
+          'kho',
+          'kho.dot3a',
+          // Nhập tồn từ Excel (KHO-4).
+          'kho.nhap-ton',
+        ],
       ],
     }),
   );

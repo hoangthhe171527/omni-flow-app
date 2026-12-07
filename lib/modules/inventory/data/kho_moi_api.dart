@@ -7,10 +7,12 @@ import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_models.dart';
 import '../domain/kho_catalog.dart';
 import '../domain/kho_files.dart';
+import '../domain/kho_inbound.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
 import '../domain/kho_stock.dart';
+import '../domain/kho_stock_import.dart';
 import '../domain/kho_suppliers.dart';
 
 final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
@@ -734,6 +736,174 @@ class KhoMoiApi {
       docTotal: meta.intOr('total', res.list.length),
       summary: KhoOutSummary.fromJson(sum.object),
     );
+  }
+
+  // ---------------- nhập hàng (KHO-4) ----------------
+
+  /// Sổ Nhập kho (`GET /kho/docs?type=LO,PM,NL,NK,TH`, web `InboundPage`):
+  /// một trang chứng từ mới nhất trước + tổng số khớp lọc.
+  Future<({List<KhoInDoc> items, int total})> inboundDocs(
+    KhoInQuery query, {
+    int page = 1,
+    int perPage = maxPerPage,
+  }) async {
+    final res = await _api.get(
+      '/kho/docs',
+      query: {...query.params, 'page': page, 'per_page': perPage},
+    );
+    final meta = res.raw['meta'] is Map
+        ? (res.raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final items = res.list.map(KhoInDoc.fromJson).toList();
+    return (items: items, total: meta.intOr('total', items.length));
+  }
+
+  /// Ô số của sổ Nhập kho trên MỌI chứng từ khớp lọc, bỏ phiếu đã huỷ
+  /// (`GET /kho/docs/summary`, parity 84).
+  Future<KhoDocsSummary> inboundSummary(KhoInQuery query) async =>
+      KhoDocsSummary.fromJson(
+        (await _api.get(
+          '/kho/docs/summary',
+          query: {...query.params, 'status': 'posted'},
+        )).object,
+      );
+
+  /// Phiếu mua trong nước / thu mua (`GET /kho/purchases`, `kho.read`):
+  /// [source] `domestic` | `buyback` | null; `meta.summary` trên mọi phiếu.
+  Future<KhoPurchaseList> purchases({
+    String? source,
+    String? q,
+    int page = 1,
+    int perPage = maxPerPage,
+  }) async {
+    final res = await _api.get(
+      '/kho/purchases',
+      query: {'source': source, 'q': _q(q), 'page': page, 'per_page': perPage},
+    );
+    final meta = res.raw['meta'] is Map
+        ? (res.raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final items = res.list.map(KhoPurchase.fromJson).toList();
+    return (
+      items: items,
+      total: meta.intOr('total', items.length),
+      summary: KhoPurchaseSummary.fromJson(meta.child('summary')),
+    );
+  }
+
+  Future<KhoPurchase> purchase(String id) async =>
+      KhoPurchase.fromJson((await _api.get('/kho/purchases/${_e(id)}')).object);
+
+  /// Lập phiếu mua (`POST /kho/purchases`, `kho.write`, `idempotency`) —
+  /// thân [khoPurchaseBody]. 422: `supplier_id` (NCC ngừng giao dịch),
+  /// `seller.name`, `lines.N.*`, `date`, `pays`.
+  Future<KhoPurchase> createPurchase(Map<String, Object?> body) {
+    const path = '/kho/purchases';
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('POST', path, body: body, headers: headers);
+      return KhoPurchase.fromJson(res.object);
+    });
+  }
+
+  /// Ghi trả tiền phiếu mua (`POST /kho/purchases/{id}/pays`, `kho.cost` +
+  /// (`kho.write` | `finance.expenses`), `idempotency`): ≤ còn nợ, tháng
+  /// khoá sổ → 422 `date`.
+  Future<KhoPurchase> payPurchase(
+    String id, {
+    required int amount,
+    required String method,
+    required String date,
+    String? accountId,
+  }) {
+    final path = '/kho/purchases/${_e(id)}/pays';
+    final body = <String, Object?>{
+      'amount': amount,
+      'method': method,
+      'date': date,
+      'account_id': accountId,
+    };
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('POST', path, body: body, headers: headers);
+      return KhoPurchase.fromJson(res.object);
+    });
+  }
+
+  /// Xoá phiếu mua (`DELETE /kho/purchases/{id}`, `kho.close`,
+  /// `idempotency`): chỉ khi mọi cây còn bán, chưa qua phiếu khác (422 `id`).
+  Future<void> deletePurchase(String id) {
+    final path = '/kho/purchases/${_e(id)}';
+    return _keys.run(IdempotencyKeys.signature('DELETE', path), (
+      headers,
+    ) async {
+      await _api.send('DELETE', path, headers: headers);
+    });
+  }
+
+  /// Nhập lẻ một cây (`POST /kho/units`, `kho.adjust`, `idempotency`):
+  /// phiếu NL. Không `kho.cost` thì không gửi `cost` (API 403
+  /// `cost_forbidden`). 422 `received_at` khi ngày sau hôm nay.
+  Future<KhoUnit> createUnit(Map<String, Object?> body) {
+    const path = '/kho/units';
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('POST', path, body: body, headers: headers);
+      return KhoUnit.fromJson(res.object);
+    });
+  }
+
+  // ---------------- nhập tồn từ Excel (KHO-4, KH-23) ----------------
+
+  /// Định nghĩa cột của mẫu (`GET /kho/imports/template?format=json`).
+  Future<KhoImportTemplate> importTemplate() async =>
+      KhoImportTemplate.fromJson(
+        (await _api.get(
+          '/kho/imports/template',
+          query: {'format': 'json'},
+        )).object,
+      );
+
+  /// Xem trước (`POST /kho/imports/preview`): phân loại từng dòng, không ghi.
+  Future<KhoImportPreview> importPreview(Map<String, Object?> body) async =>
+      KhoImportPreview.fromJson(
+        (await _api.post('/kho/imports/preview', body: body)).object,
+      );
+
+  /// Nhập (`POST /kho/imports`, `idempotency`): thân xem trước +
+  /// `client_batch_id` (một mã cho một bộ đầu vào) + `file_name`.
+  Future<KhoImportResult> importCommit(Map<String, Object?> body) {
+    const path = '/kho/imports';
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('POST', path, body: body, headers: headers);
+      return khoImportResultOf(res.object);
+    });
+  }
+
+  /// 50 lượt nhập mới nhất (`GET /kho/imports`).
+  Future<List<KhoImport>> imports() async =>
+      (await _api.get('/kho/imports')).list.map(KhoImport.fromJson).toList();
+
+  /// Một lượt kèm dòng không nhập (`GET /kho/imports/{id}`).
+  Future<KhoImportResult> importOf(String id) async =>
+      khoImportResultOf((await _api.get('/kho/imports/${_e(id)}')).object);
+
+  /// Hoàn tác (`POST /kho/imports/{id}/undo`, `idempotency`). Vướng giao dịch
+  /// → 422 kèm `blocked` ([ValidationException.data]).
+  Future<KhoImport> undoImport(String id) {
+    final path = '/kho/imports/${_e(id)}/undo';
+    final body = <String, Object?>{};
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('POST', path, body: body, headers: headers);
+      return KhoImport.fromJson(res.object.child('import'));
+    });
   }
 
   // ---------------- kiểm kê ----------------

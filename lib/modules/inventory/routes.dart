@@ -38,6 +38,30 @@ abstract final class InventoryRoutes {
   static const khoCatalogKinds = 'kho.catalog.kinds';
   static const khoCatalogKindsPath = 'kinds';
 
+  /// Nhập tồn từ Excel (KHO-4, artifact kho-import*; web `/kho/stock/import`)
+  /// — lối từ ⋯ của Tồn kho, màn đẩy toàn màn.
+  static const khoStockImport = 'kho.stock.import';
+  static const khoStockImportPath = '/kho/stock/import';
+
+  /// Nhập kho (KHO-4, web `/kho/in`): sổ mọi lần nhập + khay "Nhập hàng".
+  static const khoIn = 'kho.in';
+  static const khoInPath = '/kho/in';
+
+  /// Chi tiết phiếu mua mở từ sổ Nhập kho — con của [khoInPath] (giữ tab).
+  static const khoInPurchase = 'kho.in.purchase';
+  static const khoInPurchasePath = 'p/:purchaseId';
+
+  /// Mua trong nước (KHO-4, web `/kho/purchases`).
+  static const khoPurchases = 'kho.purchases';
+  static const khoPurchasesPath = '/kho/purchases';
+
+  /// Chi tiết phiếu mua — con của [khoPurchasesPath] (giữ tab).
+  static const khoPurchase = 'kho.purchase';
+  static const khoPurchasePath = ':purchaseId';
+
+  /// Giấy mua bán của phiếu thu mua — con của chi tiết phiếu.
+  static const khoPurchasePaperPath = 'paper';
+
   static const khoUnit = 'kho.unit';
   static const khoUnitPath = '/kho/units/:unitId';
 

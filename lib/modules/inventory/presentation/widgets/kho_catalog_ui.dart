@@ -195,9 +195,27 @@ Future<String?> showKhoMenu(
 }) {
   final box = anchor.findRenderObject() as RenderBox?;
   if (box == null || !box.hasSize) return Future.value();
+  return showKhoMenuAt(
+    anchor,
+    box.localToGlobal(Offset.zero) & box.size,
+    items,
+    menuKey: menuKey,
+    label: label,
+  );
+}
+
+/// Như [showKhoMenu] nhưng neo ở vùng [rect] (nút + `OmniLiquidFab` trả
+/// vùng của nút, không phải context).
+Future<String?> showKhoMenuAt(
+  BuildContext context,
+  Rect rect,
+  List<KhoMenuEntry> items, {
+  required Key menuKey,
+  required String label,
+}) {
   return showOmniAnchoredMenu<String>(
-    context: anchor,
-    anchor: box.localToGlobal(Offset.zero) & box.size,
+    context: context,
+    anchor: rect,
     width: 260,
     menuKey: menuKey,
     semanticsLabel: label,

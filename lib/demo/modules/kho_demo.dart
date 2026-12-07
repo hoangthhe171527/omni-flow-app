@@ -1557,3 +1557,784 @@ void registerKhoCatalogDemo(DemoRoutes r) {
     return ok({'created': n});
   });
 }
+
+// ---------------- KHO-4: Nhập hàng ----------------
+
+/// Sổ Nhập kho của demo (`/kho/docs?type=LO,PM,NL,NK,TH`) — tháng 12 + 11,
+/// khớp artifact kho-in / kho-purchases (07/12/2026).
+final _inDocs = <Map<String, dynamic>>[
+  {
+    'id': 'lo-43',
+    'type': 'LO',
+    'code': 'LO-0043',
+    'date': '2026-12-06',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [
+      for (var i = 0; i < 24; i++)
+        {
+          'unit_id': null,
+          'name': 'Piano lô NK43819',
+          'serial': '',
+          'cost': 12500000,
+        },
+    ],
+    'qty_lines': const <Object>[],
+    'ref': {'lot_id': 'nk-63', 'lot_code': 'NK43819'},
+    'meta': {'supplier_name': 'Tanaka Gakki'},
+  },
+  {
+    'id': 'nk-52',
+    'type': 'NK',
+    'code': 'NK-0052',
+    'date': '2026-12-04',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': const <Object>[],
+    'qty_lines': [
+      {
+        'item_id': 'it-ghe',
+        'name': 'Ghế piano Yamaha',
+        'qty': 10,
+        'price': 650000,
+      },
+    ],
+    'meta': {'supplier_name': 'Nhạc cụ Sài Gòn'},
+  },
+  {
+    'id': 'nl-7',
+    'type': 'NL',
+    'code': 'NL-0007',
+    'date': '2026-12-02',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [
+      {
+        'unit_id': 'ku-1',
+        'name': 'YAMAHA U2H',
+        'serial': '3102877',
+        'cost': 18300000,
+      },
+    ],
+    'qty_lines': const <Object>[],
+  },
+  {
+    'id': 'th-9',
+    'type': 'TH',
+    'code': 'TH-0009',
+    'date': '2026-12-01',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [
+      {
+        'unit_id': null,
+        'name': 'KAWAI KS-2F',
+        'serial': '2210744',
+        'cost': 31500000,
+      },
+    ],
+    'qty_lines': const <Object>[],
+  },
+];
+
+/// Phiếu mua của demo (PM-0118 thu mua còn nợ, PM-0117 NCC trả đủ, PM-0115
+/// thu mua tiền mặt ≥ 5.000.000đ).
+final _purchases = <Map<String, dynamic>>[
+  _pm(
+    'pm-118',
+    'PM-0118',
+    '2026-12-05',
+    seller: {
+      'name': 'Nguyễn Văn Hùng',
+      'phone': '0912334556',
+      'addr': '25 Lê Văn Sỹ, Q3, TP.HCM',
+      'id_no': '079088001234',
+      'id_date': '2021-03-12',
+      'id_place': 'Cục CS QLHC',
+    },
+    lines: [('YAMAHA UX3', '4870215', 22000000)],
+    fee: 800000,
+    pays: [
+      {
+        'id': 'p1',
+        'date': '2026-12-05',
+        'amount': 10000000,
+        'method': 'bank',
+        'account_id': 'ma-vcb',
+      },
+    ],
+  ),
+  _pm(
+    'pm-117',
+    'PM-0117',
+    '2026-11-28',
+    supplier: 'Nhạc cụ Sài Gòn',
+    invoiceNo: '0004512',
+    lines: [
+      ('YAMAHA U3H', '5321904', 24000000),
+      ('KAWAI KU-2', '1180223', 24000000),
+      ('YAMAHA U1H', '4411902', 24000000),
+      ('KAWAI K-300', '2290115', 24000000),
+    ],
+    pays: [
+      {
+        'id': 'p2',
+        'date': '2026-11-28',
+        'amount': 96000000,
+        'method': 'bank',
+        'account_id': 'ma-vcb',
+      },
+    ],
+  ),
+  _pm(
+    'pm-115',
+    'PM-0115',
+    '2026-11-25',
+    seller: {'name': 'Trần Thị Mai', 'phone': '0903118245'},
+    lines: [('KAWAI KU-1', '0981124', 15000000)],
+    pays: [
+      {
+        'id': 'p3',
+        'date': '2026-11-25',
+        'amount': 15000000,
+        'method': 'cash',
+        'account_id': 'ma-cash',
+      },
+    ],
+  ),
+];
+
+var _pmSeq = 118;
+var _nlSeq = 7;
+var _tdSeq = 0;
+
+Map<String, dynamic> _pm(
+  String id,
+  String code,
+  String date, {
+  Map<String, dynamic>? seller,
+  String? supplier,
+  String? invoiceNo,
+  required List<(String, String, int)> lines,
+  int fee = 0,
+  List<Map<String, dynamic>> pays = const [],
+  String? orderId,
+}) {
+  final share = lines.isEmpty ? 0 : fee ~/ lines.length;
+  return {
+    'id': id,
+    'type': 'PM',
+    'code': code,
+    'date': date,
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [
+      for (final (i, l) in lines.indexed)
+        {
+          'unit_id': '$id-u$i',
+          'name': l.$1,
+          'serial': l.$2,
+          'price': l.$3,
+          // Phí chia đều, cây cuối nhận phần dư (`LotCosting::withFee`).
+          'cost':
+              l.$3 +
+              share +
+              (i == lines.length - 1 ? fee - share * lines.length : 0),
+        },
+    ],
+    'qty_lines': const <Object>[],
+    'ref': {'order_id': ?orderId},
+    'meta': {
+      'source': seller == null ? 'domestic' : 'buyback',
+      'supplier_name': supplier,
+      'seller': seller,
+      'invoice_no': invoiceNo,
+      'fee': fee,
+      'pays': [...pays],
+    },
+  };
+}
+
+/// Phiếu mua kèm `totals`, `warnings`, hiện trạng cây (như `KhoPurchases`).
+Map<String, dynamic> _pmOut(Map<String, dynamic> d) {
+  final lines = (d['lines'] as List).cast<Map<String, dynamic>>();
+  final meta = d['meta'] as Map;
+  final pays = (meta['pays'] as List).cast<Map<String, dynamic>>();
+  final total = lines.fold<int>(0, (a, l) => a + (l['cost'] as int));
+  final paid = pays.fold<int>(0, (a, p) => a + (p['amount'] as int));
+  final cash = pays.fold<int>(
+    0,
+    (a, p) => a + (p['method'] == 'cash' ? p['amount'] as int : 0),
+  );
+  return {
+    ...d,
+    'lines': [
+      for (final l in lines)
+        {
+          ...l,
+          'current': {'sale': 'available'},
+        },
+    ],
+    'totals': {
+      'total': total,
+      'paid': paid,
+      'due': total - paid < 0 ? 0 : total - paid,
+      'cash': cash,
+      'units': lines.length,
+    },
+    'warnings': meta['source'] == 'buyback' && cash >= 5000000
+        ? ['cash_over_limit']
+        : const <String>[],
+  };
+}
+
+bool _docHit(Map<String, dynamic> d, DemoRequest req) {
+  final types = (req.q('type') ?? '').split(',').where((t) => t.isNotEmpty);
+  if (types.isNotEmpty && !types.contains(d['type'])) return false;
+  final status = req.q('status');
+  if (status != null && d['status'] != status) return false;
+  final date = '${d['date']}';
+  final from = req.q('from');
+  final to = req.q('to');
+  if (from != null && date.compareTo(from) < 0) return false;
+  if (to != null && date.compareTo(to) > 0) return false;
+  final q = req.q('q')?.toLowerCase();
+  if (q == null) return true;
+  final hay = [
+    d['code'],
+    for (final l in (d['lines'] as List).cast<Map>()) ...[
+      l['name'],
+      l['serial'],
+    ],
+    for (final l in (d['qty_lines'] as List).cast<Map>()) l['name'],
+  ].join(' ').toLowerCase();
+  return hay.contains(q);
+}
+
+List<Map<String, dynamic>> _allInDocs() =>
+    [..._inDocs, ..._purchases]
+      ..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
+
+/// Cột của mẫu nhập tồn (`StockImportCells::COLUMNS`).
+const _importColumns = <(String, String, bool, List<String>)>[
+  ('kind', 'Loại hàng', true, ['loai hang', 'loai', 'nhom hang', 'kind']),
+  ('brand', 'Hãng', false, ['hang', 'thuong hieu', 'hang sx', 'brand']),
+  ('model', 'Model', true, ['model', 'ma model', 'ten model']),
+  ('serial', 'Serial', false, ['serial', 'so serial', 'seri', 'sn']),
+  ('color', 'Màu sắc', false, ['mau sac', 'mau', 'color']),
+  ('size', 'Size', false, ['size', 'kich thuoc', 'chieu cao']),
+  ('pedal', 'Số pedal', false, ['so pedal', 'pedal']),
+  ('qty', 'Số lượng', false, ['so luong', 'sl', 'qty']),
+  ('warehouse', 'Kho', false, ['kho', 'kho hang', 'warehouse']),
+  ('received_at', 'Ngày về kho', false, ['ngay ve kho', 'ngay nhap']),
+  ('lot', 'Lô', false, ['lo', 'lo hang', 'ma lo', 'ep']),
+  ('source', 'Nguồn hàng', false, ['nguon hang', 'nguon', 'source']),
+  ('yen', 'Giá Yên', false, ['gia yen', 'yen', 'gia jpy']),
+  ('cost', 'Giá vốn', false, ['gia von', 'von', 'cost']),
+  ('ws', 'Giá sỉ', false, ['gia si', 'gia ban si']),
+  ('rt', 'Giá lẻ', false, ['gia le', 'gia ban le']),
+  ('retail_only', 'Bán lẻ', false, ['ban le', 'chi ban le']),
+  ('note', 'Ghi chú', false, ['ghi chu', 'note']),
+];
+
+final _imports = <Map<String, dynamic>>[
+  {
+    'id': 'imp-1',
+    'client_batch_id': null,
+    'file_name': 'ton-kho-12-2026.xlsx',
+    'date': '2026-12-01',
+    'status': 'done',
+    'summary': {
+      'rows': 162,
+      'ready': 160,
+      'units': 142,
+      'item_lines': 3,
+      'item_qty': 18,
+      'cost_total': 2840000000,
+      'skipped': 2,
+      'errors': 0,
+    },
+    'units': 142,
+    'doc_codes': ['TD-0001', 'TD-0002'],
+    'kinds_created': 0,
+    'warehouses_created': 0,
+    'not_imported_count': 2,
+    'created_at': '2026-12-01T07:20:00Z',
+    'undone_at': null,
+  },
+  {
+    'id': 'imp-0',
+    'client_batch_id': null,
+    'file_name': 'Dán từ Excel',
+    'date': '2026-11-28',
+    'status': 'done',
+    'summary': {
+      'rows': 12,
+      'ready': 12,
+      'units': 12,
+      'item_lines': 0,
+      'item_qty': 0,
+      'cost_total': 210000000,
+      'skipped': 0,
+      'errors': 0,
+    },
+    'units': 12,
+    'doc_codes': ['TD-0000'],
+    'kinds_created': 0,
+    'warehouses_created': 0,
+    'not_imported_count': 0,
+    'created_at': '2026-11-28T02:05:00Z',
+    'undone_at': '2026-11-28T03:00:00Z',
+  },
+];
+
+/// Phân loại dòng nhập tồn như `KhoStockImport::preview` (rút gọn).
+Map<String, dynamic> _importPreview(Map<String, dynamic> body) {
+  final rows = (body['rows'] as List? ?? const []).cast<Map>();
+  final date = '${(body['options'] as Map?)?['date'] ?? '2026-12-07'}';
+  final tracking = {
+    for (final k in (body['create_kinds'] as List? ?? const []).cast<Map>())
+      '${k['name']}': '${k['tracking']}',
+  };
+  String norm(Object? v) => '${v ?? ''}'.trim().toLowerCase();
+  final kinds = {for (final k in _kindsFull) norm(k['name']): k};
+  const warehouses = {'kho chính': 'Kho chính', 'kho q7': 'Kho Q7'};
+  final taken = {for (final u in _units) norm(u['serial'])}..remove('');
+  final seen = <String>{};
+  final newKinds = <String, int>{};
+  final newWh = <String, int>{};
+  final out = <Map<String, dynamic>>[];
+  for (final r in rows) {
+    final kindName = '${r['kind'] ?? ''}'.trim();
+    final model = '${r['model'] ?? ''}'.trim();
+    final serial = '${r['serial'] ?? ''}'.trim();
+    final whName = '${r['warehouse'] ?? ''}'.trim();
+    final kind = kinds[norm(kindName)];
+    final kindNew = kind == null && kindName.isNotEmpty;
+    final track = kind?['tracking'] ?? tracking[kindName] ?? 'unit';
+    final whNew = whName.isNotEmpty && !warehouses.containsKey(norm(whName));
+    final cost = r['cost'] is num ? (r['cost'] as num).round() : null;
+    final qty = r['qty'] is num ? (r['qty'] as num).round() : 1;
+    var status = track == 'qty' ? 'qty_in' : 'unit_new';
+    String? message;
+    if (kindName.isEmpty || model.isEmpty) {
+      status = 'error';
+      message = kindName.isEmpty ? 'Thiếu Loại hàng' : 'Thiếu Model';
+    } else if (r['cost'] != null && cost == null) {
+      status = 'error';
+      message = 'Giá vốn không đọc được';
+    } else if (serial.isNotEmpty && taken.contains(norm(serial))) {
+      status = 'skip_serial_exists';
+      message = 'Serial $serial đã có trong kho';
+    } else if (serial.isNotEmpty && !seen.add(norm(serial))) {
+      status = 'skip_serial_dup_file';
+      message = 'Serial $serial trùng trong tệp';
+    }
+    if (kindNew) newKinds[kindName] = (newKinds[kindName] ?? 0) + 1;
+    if (whNew) newWh[whName] = (newWh[whName] ?? 0) + 1;
+    out.add({
+      'line': r['line'],
+      'status': status,
+      'reason': null,
+      'reason_field': null,
+      'message': message,
+      'kind_name': kind?['name'] ?? kindName,
+      'kind_new': kindNew,
+      'tracking': track,
+      'warehouse_name': whName.isEmpty
+          ? 'Kho chính'
+          : (warehouses[norm(whName)] ?? whName),
+      'warehouse_new': whNew,
+      'brand': '${r['brand'] ?? ''}',
+      'model': model,
+      'serial': serial,
+      'qty': qty,
+      'received_at': date,
+      'cost': cost,
+    });
+  }
+  bool isReady(Map<String, dynamic> r) =>
+      r['status'] == 'unit_new' || r['status'] == 'qty_in';
+  final ready = out.where(isReady).toList();
+  return {
+    'date': date,
+    'period_locked': date.substring(0, 7).compareTo('2026-10') <= 0
+        ? 'Sổ đã khóa đến hết tháng 10/2026. Nhờ admin mở khóa ở Tài chính › '
+              'Khóa sổ nếu cần sửa.'
+        : null,
+    'can': {'settings': true, 'cost': true},
+    'rows': out,
+    'new_kinds': [
+      for (final e in newKinds.entries)
+        {
+          'name': e.key,
+          'guess': 'unit',
+          'tracking': tracking[e.key] ?? 'unit',
+          'rows': e.value,
+          'create': true,
+        },
+    ],
+    'new_warehouses': [
+      for (final e in newWh.entries)
+        {'name': e.key, 'rows': e.value, 'create': true},
+    ],
+    'summary': {
+      'rows': out.length,
+      'ready': ready.length,
+      'units': ready.where((r) => r['status'] == 'unit_new').length,
+      'item_lines': ready.where((r) => r['status'] == 'qty_in').length,
+      'item_qty': ready
+          .where((r) => r['status'] == 'qty_in')
+          .fold<int>(0, (a, r) => a + (r['qty'] as int)),
+      'cost_total': ready.fold<int>(
+        0,
+        (a, r) => a + ((r['cost'] as int?) ?? 0) * (r['qty'] as int),
+      ),
+      'skipped': out.where((r) => '${r['status']}'.startsWith('skip')).length,
+      'errors': out.where((r) => r['status'] == 'error').length,
+    },
+  };
+}
+
+/// Nhập hàng (KHO-4): sổ Nhập kho, Mua trong nước (lập / trả / xoá), Nhập lẻ,
+/// Nhập tồn từ Excel. Mở trên web demo bằng `?shell=1` → Kho › Nhập hàng
+/// (`/kho/in`, `/kho/purchases`), hoặc Tồn kho › ⋯ › Nhập từ Excel
+/// (`/kho/stock/import`).
+void registerKhoInboundDemo(DemoRoutes r) {
+  r.get('/kho/docs/summary', (req) {
+    var docs = 0, units = 0, qty = 0, cost = 0;
+    for (final d in _allInDocs()) {
+      if (!_docHit(d, req)) continue;
+      docs++;
+      for (final l in (d['lines'] as List).cast<Map>()) {
+        units++;
+        cost += (l['cost'] as int?) ?? 0;
+      }
+      for (final l in (d['qty_lines'] as List).cast<Map>()) {
+        final n = (l['qty'] as int?) ?? 0;
+        qty += n;
+        cost += ((l['cost'] ?? l['price']) as int? ?? 0) * n;
+      }
+    }
+    return ok({
+      'orders': 0,
+      'docs': docs,
+      'units': units,
+      'qty': qty,
+      'cost': cost,
+      'by_reason': <String, Object>{},
+    });
+  });
+  r.get('/kho/docs', (req) {
+    final rows = [
+      for (final d in _allInDocs())
+        if (_docHit(d, req)) d,
+    ];
+    final perPage = req.qInt('per_page', 20).clamp(5, 100);
+    final page = req.qInt('page', 1).clamp(1, 1000);
+    final start = (page - 1) * perPage;
+    final slice = start >= rows.length
+        ? const <Map<String, dynamic>>[]
+        : rows.sublist(start, (start + perPage).clamp(0, rows.length));
+    return DemoResponse(200, {
+      'success': true,
+      'data': slice,
+      'meta': {'total': rows.length, 'page': page, 'per_page': perPage},
+    });
+  });
+
+  r.get('/kho/purchases', (req) {
+    final src = req.q('source');
+    final q = req.q('q')?.toLowerCase();
+    bool hit(Map<String, dynamic> p) {
+      final meta = p['meta'] as Map;
+      if (src != null && meta['source'] != src) return false;
+      if (q == null) return true;
+      return [
+        p['code'],
+        meta['supplier_name'],
+        (meta['seller'] as Map?)?['name'],
+        for (final l in (p['lines'] as List).cast<Map>()) l['serial'],
+      ].join(' ').toLowerCase().contains(q);
+    }
+
+    final rows = [
+      for (final p in _purchases.map(_pmOut))
+        if (hit(p)) p,
+    ]..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
+    final all = [
+      for (final p in _purchases.map(_pmOut))
+        if (p['status'] == 'posted') p,
+    ];
+    int sum(Iterable<Map<String, dynamic>> xs, String k) =>
+        xs.fold(0, (a, p) => a + ((p['totals'] as Map)[k] as int));
+    final month = all.where((p) => '${p['date']}'.startsWith('2026-12'));
+    final buyback = month.where(
+      (p) => (p['meta'] as Map)['source'] == 'buyback',
+    );
+    return DemoResponse(200, {
+      'success': true,
+      'data': rows,
+      'meta': {
+        'total': rows.length,
+        'page': 1,
+        'per_page': 100,
+        'summary': {
+          'month': '2026-12',
+          'month_total': sum(month, 'total'),
+          'month_docs': month.length,
+          'month_units': sum(month, 'units'),
+          'due': sum(all, 'due'),
+          'due_docs': all
+              .where((p) => ((p['totals'] as Map)['due'] as int) > 0)
+              .length,
+          'buyback_units': sum(buyback, 'units'),
+          'buyback_total': sum(buyback, 'total'),
+        },
+      },
+    });
+  });
+  r.get('/kho/purchases/{id}', (req) {
+    final p = _purchases.where((x) => x['id'] == req.params['id']).firstOrNull;
+    return p == null ? notFound() : ok(_pmOut(p));
+  });
+  r.post('/kho/purchases', (req) {
+    final b = req.json;
+    final buyback = b['source'] == 'buyback';
+    final lines = (b['lines'] as List? ?? const []).cast<Map>();
+    if (lines.isEmpty) return _fieldError('lines', 'Thêm ít nhất một cây.');
+    if (!buyback && b['supplier_id'] == null) {
+      return _fieldError('supplier_id', 'Chọn nhà cung cấp trong nước.');
+    }
+    final seller = (b['seller'] as Map?)?.cast<String, dynamic>();
+    if (buyback && '${seller?['name'] ?? ''}'.trim().isEmpty) {
+      return _fieldError('seller.name', 'Nhập họ tên người bán.');
+    }
+    for (final (i, l) in lines.indexed) {
+      final s = '${l['serial'] ?? ''}'.trim();
+      if (s.isNotEmpty && _units.any((u) => u['serial'] == s)) {
+        return _fieldError('lines.$i.serial', 'Serial $s đã có trong tồn kho.');
+      }
+    }
+    _pmSeq++;
+    final id = 'pm-$_pmSeq';
+    final pays = [
+      for (final (i, p) in (b['pays'] as List? ?? const []).cast<Map>().indexed)
+        {
+          'id': '$id-p$i',
+          'date': p['date'],
+          'amount': p['amount'],
+          'method': p['method'],
+          'account_id': p['account_id'],
+        },
+    ];
+    final doc = _pm(
+      id,
+      'PM-${_pmSeq.toString().padLeft(4, '0')}',
+      '${b['date'] ?? '2026-12-07'}',
+      seller: buyback ? seller : null,
+      supplier: buyback ? null : 'Nhạc cụ Sài Gòn',
+      invoiceNo: b['invoice_no'] as String?,
+      lines: [
+        for (final l in lines)
+          (
+            '${l['brand'] ?? ''} ${l['model'] ?? ''}'.trim(),
+            '${l['serial'] ?? ''}',
+            (l['price'] as num).round(),
+          ),
+      ],
+      fee: (b['fee'] as num?)?.round() ?? 0,
+      pays: pays,
+      orderId: b['order_id'] as String?,
+    );
+    _purchases.insert(0, doc);
+    return created(_pmOut(doc));
+  });
+  r.post('/kho/purchases/{id}/pays', (req) {
+    final p = _purchases.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (p == null) return notFound();
+    final due = (_pmOut(p)['totals'] as Map)['due'] as int;
+    final amount = (req.json['amount'] as num?)?.round() ?? 0;
+    if (amount < 1 || amount > due) {
+      return _fieldError('pays', 'Số tiền trả vượt quá số còn nợ.');
+    }
+    ((p['meta'] as Map)['pays'] as List).add({
+      'id': '${p['id']}-p${DateTime.now().millisecondsSinceEpoch}',
+      'date': req.json['date'],
+      'amount': amount,
+      'method': req.json['method'],
+      'account_id': req.json['account_id'],
+    });
+    return ok(_pmOut(p));
+  });
+  r.delete('/kho/purchases/{id}', (req) {
+    final before = _purchases.length;
+    _purchases.removeWhere((x) => x['id'] == req.params['id']);
+    return before == _purchases.length ? notFound() : ok({'deleted': true});
+  });
+
+  // Nhập lẻ 1 cây (`POST /kho/units`): cây Còn bán + phiếu NL.
+  r.post('/kho/units', (req) {
+    final b = req.json;
+    final model = '${b['model'] ?? ''}'.trim();
+    if (model.isEmpty) return _fieldError('model', 'Nhập model.');
+    final serial = '${b['serial'] ?? ''}'.trim();
+    if (serial.isNotEmpty && _units.any((u) => u['serial'] == serial)) {
+      return _fieldError('serial', 'Serial $serial đã có trong tồn kho.');
+    }
+    final date = '${b['received_at'] ?? '2026-12-07'}';
+    _nlSeq++;
+    final color = '${b['color'] ?? ''}'.trim();
+    final u = _u(
+      'nl-u$_nlSeq',
+      serial,
+      '${b['brand'] ?? ''}',
+      model,
+      kind: '${b['kind_id'] ?? 'k-up'}',
+      source: 'manual',
+      received: date,
+      cost: (b['cost'] as num?)?.round(),
+      color: color.isEmpty ? null : color,
+      days: 0,
+    );
+    _units.insert(0, u);
+    _inDocs.insert(0, {
+      'id': 'nl-$_nlSeq',
+      'type': 'NL',
+      'code': 'NL-${_nlSeq.toString().padLeft(4, '0')}',
+      'date': date,
+      'status': 'posted',
+      'warehouse_id': 'w-main',
+      'lines': [
+        {
+          'unit_id': u['id'],
+          'name': '${u['brand']} ${u['model']}'.trim(),
+          'serial': serial,
+          'cost': u['cost'] ?? 0,
+        },
+      ],
+      'qty_lines': const <Object>[],
+    });
+    return created(_present(u));
+  });
+
+  // Nhập tồn từ Excel (KH-23).
+  r.get(
+    '/kho/imports/template',
+    (_) => ok({
+      'columns': [
+        for (final (key, label, required, aliases) in _importColumns)
+          {
+            'key': key,
+            'label': label,
+            'required': required,
+            'aliases': aliases,
+          },
+      ],
+      'sources': ['Nhập khẩu', 'Trong nước', 'Thu mua', 'Khác'],
+      'max_rows': 5000,
+      'file_name': 'mau-nhap-ton-kho.xlsx',
+    }),
+  );
+  r.post('/kho/imports/preview', (req) => ok(_importPreview(req.json)));
+  r.post('/kho/imports', (req) {
+    final batch = '${req.json['client_batch_id'] ?? ''}';
+    final again = _imports
+        .where((i) => i['client_batch_id'] == batch)
+        .firstOrNull;
+    if (again != null) {
+      return ok({
+        'import': again,
+        'not_imported': const <Object>[],
+        'replayed': true,
+      });
+    }
+    final p = _importPreview(req.json);
+    final rows = (p['rows'] as List).cast<Map<String, dynamic>>();
+    final ready = [
+      for (final r in rows)
+        if (r['status'] == 'unit_new' || r['status'] == 'qty_in') r,
+    ];
+    final whs = {for (final r in ready) r['warehouse_name']};
+    final codes = [
+      for (var i = 0; i < whs.length; i++)
+        'TD-${(++_tdSeq).toString().padLeft(4, '0')}',
+    ];
+    for (final r in ready.where((r) => r['status'] == 'unit_new')) {
+      _units.insert(
+        0,
+        _u(
+          'td-u$_tdSeq-${r['line']}',
+          '${r['serial']}',
+          '${r['brand']}',
+          '${r['model']}',
+          source: 'manual',
+          received: '${p['date']}',
+          cost: r['cost'] as int?,
+          days: 0,
+        ),
+      );
+    }
+    final imp = <String, dynamic>{
+      'id': 'imp-${_imports.length + 1}',
+      'client_batch_id': batch,
+      'file_name': req.json['file_name'],
+      'date': p['date'],
+      'status': 'done',
+      'summary': p['summary'],
+      'units': ready.where((r) => r['status'] == 'unit_new').length,
+      'doc_codes': codes,
+      'kinds_created': (req.json['create_kinds'] as List? ?? const []).length,
+      'warehouses_created':
+          (req.json['create_warehouses'] as List? ?? const []).length,
+      'not_imported_count': rows.length - ready.length,
+      'created_at': DateTime.now().toUtc().toIso8601String(),
+      'undone_at': null,
+    };
+    _imports.insert(0, imp);
+    return created({
+      'import': imp,
+      'not_imported': [
+        for (final r in rows)
+          if (!ready.contains(r))
+            {
+              'line': r['line'],
+              'status': r['status'],
+              'reason': null,
+              'field': null,
+              'model': r['model'],
+              'serial': r['serial'],
+              'message': r['message'],
+            },
+      ],
+      'replayed': false,
+    });
+  });
+  r.get('/kho/imports', (_) => ok(_imports));
+  r.get('/kho/imports/{id}', (req) {
+    final i = _imports.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (i == null) return notFound();
+    return ok({
+      'import': i,
+      'not_imported': [
+        if ((i['not_imported_count'] as int) > 0)
+          {
+            'line': 18,
+            'status': 'skip_serial_exists',
+            'model': 'YAMAHA U1H',
+            'serial': '4410023',
+            'message': 'Serial 4410023 đã có trong kho',
+          },
+      ],
+    });
+  });
+  r.post('/kho/imports/{id}/undo', (req) {
+    final i = _imports.where((x) => x['id'] == req.params['id']).firstOrNull;
+    if (i == null) return notFound();
+    if (i['undone_at'] != null) {
+      return _fieldError('import', 'Lượt nhập đã hoàn tác.');
+    }
+    i['undone_at'] = DateTime.now().toUtc().toIso8601String();
+    return ok({'import': i});
+  });
+}
