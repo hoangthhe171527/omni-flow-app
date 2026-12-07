@@ -1486,7 +1486,7 @@ void registerKhoCatalogDemo(DemoRoutes r) {
       k['units'] = k['units']! + 1;
     }
     return ok({
-      'warehouses': const <String, Object>{},
+      'warehouses': _whStats(),
       'kinds': kinds,
       'models': _modelStock(),
       'refurb': {
@@ -3874,3 +3874,620 @@ void registerKhoOutDemo(DemoRoutes r) {
 /// `42000000` thành `42.000.000` (câu lỗi demo).
 String _dots(int n) =>
     '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+
+// ---------------- KHO-7: Báo cáo kho + Danh sách kho ----------------
+
+/// Kho của demo (`/kho/meta` của Nhập khẩu đọc cùng danh sách): sửa được ở
+/// Danh sách kho.
+final khoDemoWarehouses = <Map<String, dynamic>>[
+  {
+    'id': 'w-main',
+    'name': 'Kho chính',
+    'addr': '12 Nguyễn Văn Linh',
+    'is_default': true,
+    'off': false,
+  },
+  {
+    'id': 'w-q7',
+    'name': 'Kho Q7',
+    'addr': 'Phú Mỹ Hưng',
+    'is_default': false,
+    'off': false,
+  },
+];
+
+/// Từ 2 kho đang dùng (API `KhoSetup::multiWarehouse`).
+bool khoDemoMultiWarehouse() =>
+    khoDemoWarehouses.where((w) => w['off'] != true).length >= 2;
+
+var _whSeq = 2;
+final _sellerWarehouses = <String, List<String>>{};
+
+/// Nhãn loại chứng từ như API `DocTypes`.
+const _docLabels = {
+  'LO': 'Nhận lô',
+  'PM': 'Mua trong nước',
+  'NL': 'Nhập lẻ',
+  'TH': 'Khách trả',
+  'XK': 'Xuất bán',
+  'NK': 'Nhập hàng mới',
+  'CK': 'Chuyển kho',
+};
+
+/// Một chuyển động của sổ demo (cây hoặc hàng mới).
+typedef _Move = ({
+  String date,
+  String docId,
+  String code,
+  String type,
+  String kindId,
+  String rowKey,
+  String rowLabel,
+  bool byQty,
+  String warehouseId,
+  int qtyIn,
+  int qtyOut,
+  int value,
+  Map<String, Object?> note,
+});
+
+/// Sổ demo: nhập / xuất của mọi cây (tồn + đã giao) và sổ hàng mới.
+List<_Move> _moves({bool byItem = false}) {
+  final out = <_Move>[];
+  for (final u in [..._units, ..._soldUnits]) {
+    final kind = '${u['kind_id']}';
+    final key = byItem ? 'm:${u['brand']}|${u['model']}' : kind;
+    final label = byItem
+        ? '${u['brand']} ${u['model']}'
+        : _kindsFull.firstWhere(
+                (k) => k['id'] == kind,
+                orElse: () => {'name': kind},
+              )['name']
+              as String;
+    final cost = (u['cost'] as int?) ?? 0;
+    final type = switch (u['source']) {
+      'buyback' => 'PM',
+      'manual' => 'NL',
+      _ => 'LO',
+    };
+    final id = '${u['id']}';
+    out.add((
+      date: '${u['received_at']}',
+      docId: 'doc-$id',
+      code: type == 'LO' ? 'LO-${u['lot_text'] ?? ''}' : '$type-$id',
+      type: type,
+      kindId: kind,
+      rowKey: key,
+      rowLabel: label,
+      byQty: false,
+      warehouseId: '${u['warehouse_id']}',
+      qtyIn: 1,
+      qtyOut: 0,
+      value: cost,
+      note: {
+        if (type == 'LO') 'lot_id': u['lot_id'],
+        if (type == 'LO') 'lot_code': u['lot_text'],
+      },
+    ));
+    if (u['delivered_at'] case final String d) {
+      out.add((
+        date: d,
+        docId: 'xk-$id',
+        code: 'XK-$id',
+        type: 'XK',
+        kindId: kind,
+        rowKey: key,
+        rowLabel: label,
+        byQty: false,
+        warehouseId: '${u['warehouse_id']}',
+        qtyIn: 0,
+        qtyOut: 1,
+        value: cost,
+        note: {'order_id': u['order_id'], 'order_code': 'DH-${u['order_id']}'},
+      ));
+    }
+  }
+  for (final e in _itemLedger.entries) {
+    final i = _items.firstWhere((x) => x['id'] == e.key);
+    final kind = '${i['kind_id']}';
+    for (final r in e.value) {
+      if ('${r['kind']}'.startsWith('transfer')) continue;
+      out.add((
+        date: '${r['date']}',
+        docId: '${r['doc_id']}',
+        code: '${r['doc_code']}',
+        type: '${r['doc_type']}',
+        kindId: kind,
+        rowKey: byItem ? 'i:${e.key}' : kind,
+        rowLabel: byItem
+            ? _itemName(i)
+            : _kindsFull.firstWhere(
+                    (k) => k['id'] == kind,
+                    orElse: () => {'name': kind},
+                  )['name']
+                  as String,
+        byQty: true,
+        warehouseId: '${r['warehouse_id']}',
+        qtyIn: r['qty_in'] as int,
+        qtyOut: r['qty_out'] as int,
+        value: (r['value_in'] as int) + (r['value_out'] as int),
+        note: r['doc_type'] == 'XK'
+            ? const {'order_code': 'DH-2026-0139'}
+            : const <String, Object?>{},
+      ));
+    }
+  }
+  return out;
+}
+
+({String from, String to, String? wh, String? kind}) _period(DemoRequest req) {
+  final today = DateTime.now();
+  final iso =
+      '${today.year}-${today.month.toString().padLeft(2, '0')}-'
+      '${today.day.toString().padLeft(2, '0')}';
+  return (
+    from: req.q('from') ?? '${iso.substring(0, 8)}01',
+    to: req.q('to') ?? iso,
+    wh: req.q('warehouse_id'),
+    kind: req.q('kind_id'),
+  );
+}
+
+Map<String, dynamic> _nxt(DemoRequest req) {
+  final p = _period(req);
+  final byItem = req.q('group') == 'item';
+  final rows = <String, Map<String, dynamic>>{};
+  Map<String, dynamic> qv() => {'qty': 0, 'value': 0};
+  for (final m in _moves(byItem: byItem)) {
+    if (p.wh != null && m.warehouseId != p.wh) continue;
+    if (p.kind != null && m.kindId != p.kind) continue;
+    if (m.date.compareTo(p.to) > 0) continue;
+    final r = rows.putIfAbsent(
+      m.rowKey,
+      () => {
+        'key': m.rowKey,
+        'tracking': m.byQty ? 'qty' : 'unit',
+        'kind_id': m.kindId,
+        'kind_name': _kindsFull.firstWhere(
+          (k) => k['id'] == m.kindId,
+          orElse: () => {'name': ''},
+        )['name'],
+        'label': m.rowLabel,
+        'opening': qv(),
+        'in': qv(),
+        'out': qv(),
+        'revalue': {'value': 0},
+        'closing': qv(),
+        'docs': <String, Map<String, dynamic>>{},
+      },
+    );
+    void add(String k, int qty, int value) {
+      final b = r[k] as Map<String, dynamic>;
+      b['qty'] = (b['qty'] as int) + qty;
+      b['value'] = (b['value'] as int) + value;
+    }
+
+    final d = m.qtyIn - m.qtyOut;
+    final v = m.qtyIn > 0 ? m.value : -m.value;
+    if (m.date.compareTo(p.from) < 0) {
+      add('opening', d, v);
+    } else {
+      final col = m.qtyIn > 0 ? 'in' : 'out';
+      add(col, m.qtyIn + m.qtyOut, m.value);
+      final docs = r['docs'] as Map<String, Map<String, dynamic>>;
+      final t = docs.putIfAbsent(
+        m.type,
+        () => {
+          'type': m.type,
+          'label': _docLabels[m.type] ?? m.type,
+          'in': qv(),
+          'out': qv(),
+        },
+      );
+      final b = t[col] as Map<String, dynamic>;
+      b['qty'] = (b['qty'] as int) + m.qtyIn + m.qtyOut;
+      b['value'] = (b['value'] as int) + m.value;
+    }
+    add('closing', d, v);
+  }
+  final list = [
+    for (final r in rows.values)
+      {...r, 'docs': (r['docs'] as Map).values.toList()},
+  ];
+  int sum(String tracking, String k) => list
+      .where((r) => r['tracking'] == tracking)
+      .fold(0, (a, r) => a + ((r[k] as Map)['qty'] as int));
+  int val(String k) =>
+      list.fold(0, (a, r) => a + ((r[k] as Map)['value'] as int));
+  return {
+    'from': p.from,
+    'to': p.to,
+    'group': byItem ? 'item' : 'kind',
+    'transfers_netted': p.wh == null && khoDemoMultiWarehouse(),
+    'rows': list,
+    'totals': {
+      'unit': {
+        for (final k in const ['opening', 'in', 'out', 'closing'])
+          k: sum('unit', k),
+      },
+      'qty': {
+        for (final k in const ['opening', 'in', 'out', 'closing'])
+          k: sum('qty', k),
+      },
+      'value': {
+        for (final k in const ['opening', 'in', 'out', 'closing']) k: val(k),
+        'revalue': 0,
+        'revalue_on_sold': 0,
+      },
+    },
+  };
+}
+
+DemoResponse _nxtDocs(DemoRequest req) {
+  final p = _period(req);
+  final row = req.q('row');
+  final col = req.q('col');
+  final type = req.q('doc_type');
+  if (row == null || col == null) return _fieldError('row', 'Thiếu ô.');
+  final list = [
+    for (final m in _moves(byItem: req.q('group') == 'item'))
+      if (m.rowKey == row &&
+          (p.wh == null || m.warehouseId == p.wh) &&
+          m.date.compareTo(p.from) >= 0 &&
+          m.date.compareTo(p.to) <= 0 &&
+          (col == 'in' ? m.qtyIn > 0 : col == 'out' && m.qtyOut > 0) &&
+          (type == null || m.type == type))
+        m,
+  ]..sort((a, b) => b.date.compareTo(a.date));
+  final perPage = req.qInt('per_page', 50).clamp(5, 100);
+  final page = req.qInt('page', 1).clamp(1, 1000);
+  final start = (page - 1) * perPage;
+  final slice = start >= list.length
+      ? const <_Move>[]
+      : list.sublist(start, (start + perPage).clamp(0, list.length));
+  return DemoResponse(200, {
+    'success': true,
+    'data': [
+      for (final m in slice)
+        {
+          'doc_id': m.docId,
+          'code': m.code,
+          'type': m.type,
+          'type_label': _docLabels[m.type] ?? m.type,
+          'date': m.date,
+          'note': m.note,
+          'qty': m.qtyIn + m.qtyOut,
+          'value': m.value,
+        },
+    ],
+    'meta': {
+      'total': list.length,
+      'page': page,
+      'per_page': perPage,
+      'sum': {
+        'qty': list.fold<int>(0, (a, m) => a + m.qtyIn + m.qtyOut),
+        'value': list.fold<int>(0, (a, m) => a + m.value),
+      },
+    },
+  });
+}
+
+Map<String, dynamic> _flow(DemoRequest req) {
+  final nxt = _nxt(req);
+  Map<String, dynamic> side(String tracking) {
+    final rows = (nxt['rows'] as List).cast<Map<String, dynamic>>().where(
+      (r) => r['tracking'] == tracking,
+    );
+    final ins = <String, Map<String, dynamic>>{};
+    final outs = <String, Map<String, dynamic>>{};
+    int o = 0, ov = 0, c = 0, cv = 0;
+    for (final r in rows) {
+      o += (r['opening'] as Map)['qty'] as int;
+      ov += (r['opening'] as Map)['value'] as int;
+      c += (r['closing'] as Map)['qty'] as int;
+      cv += (r['closing'] as Map)['value'] as int;
+      for (final d in (r['docs'] as List).cast<Map<String, dynamic>>()) {
+        for (final (k, into) in [('in', ins), ('out', outs)]) {
+          final q = (d[k] as Map)['qty'] as int;
+          if (q == 0) continue;
+          final b = into.putIfAbsent(
+            '${d['type']}',
+            () => {
+              'type': d['type'],
+              'label': d['label'],
+              'qty': 0,
+              'value': 0,
+            },
+          );
+          b['qty'] = (b['qty'] as int) + q;
+          b['value'] = (b['value'] as int) + ((d[k] as Map)['value'] as int);
+        }
+      }
+    }
+    return {
+      'opening': {'qty': o, 'value': ov},
+      'closing': {'qty': c, 'value': cv},
+      'in': ins.values.toList(),
+      'out': outs.values.toList(),
+      'revalue': {'value': 0},
+    };
+  }
+
+  final lots = <String, Map<String, dynamic>>{};
+  for (final u in [..._units, ..._soldUnits]) {
+    final id = u['lot_id'] as String?;
+    if (id == null) continue;
+    final l = lots.putIfAbsent(
+      id,
+      () => {
+        'id': id,
+        'code': u['lot_text'] ?? id,
+        'status': 'received',
+        'received_at': u['received_at'],
+        'late_days': 0,
+        'units': 0,
+        'coming': 0,
+        'pre': 0,
+        'in_stock': 0,
+        'held': 0,
+        'delivered': 0,
+        'returned': 0,
+        'written_off': 0,
+        'news': 0,
+        'news_coming': 0,
+      },
+    );
+    void inc(String k) => l[k] = (l[k] as int) + 1;
+    inc('units');
+    if (u['sale'] == 'available') inc('in_stock');
+    if (u['sale'] == 'reserved') inc('held');
+    if (u['sale'] == 'delivered') inc('delivered');
+  }
+  return {
+    'from': nxt['from'],
+    'to': nxt['to'],
+    'transfers_netted': nxt['transfers_netted'],
+    'unit': side('unit'),
+    'qty': side('qty'),
+    'incoming': {
+      'units': 24,
+      'pre': 3,
+      'news': 2,
+      'lots': [
+        {'id': 'nk-64', 'code': 'EP 64', 'units': 24, 'pre': 3, 'news': 2},
+      ],
+    },
+    'lots': lots.values.toList(),
+  };
+}
+
+Map<String, dynamic> _agedReport(DemoRequest req) {
+  final wh = req.q('warehouse_id');
+  final kind = req.q('kind_id');
+  const edges = [30, 90, 180, 365];
+  int bucket(int days) {
+    for (final (i, e) in edges.indexed) {
+      if (days <= e) return i;
+    }
+    return 4;
+  }
+
+  final stock = [
+    for (final u in _units)
+      if (_inStock(u) &&
+          (wh == null || u['warehouse_id'] == wh) &&
+          (kind == null || u['kind_id'] == kind))
+        u,
+  ];
+  final counts = List.filled(5, 0);
+  var over = 0, overValue = 0, days = 0;
+  final units = <Map<String, dynamic>>[];
+  for (final u in stock) {
+    final d = u['days'] as int;
+    days += d;
+    counts[bucket(d)]++;
+    final od = d - (u['aged_days'] as int);
+    if (od > 0) {
+      over++;
+      overValue += (u['cost'] as int?) ?? 0;
+      units.add({
+        ..._present(u),
+        'over_days': od,
+        'since': u['returned_at'] ?? u['received_at'],
+        'since_return': u['returned_at'] != null,
+      });
+    }
+  }
+  units.sort((a, b) => (b['over_days'] as int) - (a['over_days'] as int));
+  final kinds = <String, Map<String, dynamic>>{};
+  for (final u in stock) {
+    final k = kinds.putIfAbsent(
+      '${u['kind_id']}',
+      () => {
+        'kind_id': u['kind_id'],
+        'kind_name': _kindsFull.firstWhere(
+          (x) => x['id'] == u['kind_id'],
+          orElse: () => {'name': ''},
+        )['name'],
+        'threshold': u['aged_days'],
+        'qty': 0,
+        'counts': List.filled(5, 0),
+        'over': {'qty': 0, 'value': 0},
+      },
+    );
+    k['qty'] = (k['qty'] as int) + 1;
+    (k['counts'] as List<int>)[bucket(u['days'] as int)]++;
+  }
+  return {
+    'as_of': _period(req).to,
+    'buckets': [
+      for (final (i, e) in [0, 31, 91, 181, 366].indexed)
+        {'from': e, 'to': i < 4 ? edges[i] : null},
+    ],
+    'kinds': kinds.values.toList(),
+    'totals': {
+      'qty': stock.length,
+      'counts': counts,
+      'over': {'qty': over, 'value': overValue},
+      'over_180': {'qty': counts[3] + counts[4], 'value': 0},
+      'avg_days': stock.isEmpty ? null : (days / stock.length).round(),
+    },
+    'units': units,
+    'units_total': units.length,
+    'items': [
+      {
+        'id': 'it-p145',
+        'code': 'N-0002',
+        'name': 'YAMAHA P-145 Đen',
+        'kind_id': 'k-new',
+        'qty': 6,
+        'value': 54000000,
+        'since': '2026-08-20',
+        'since_sale': false,
+        'days': 110,
+        'threshold': 90,
+        'over_days': 20,
+      },
+    ],
+    'items_total': 1,
+  };
+}
+
+Map<String, dynamic> _whStats() {
+  final out = <String, Map<String, int>>{};
+  Map<String, int> of(String id) =>
+      out.putIfAbsent(id, () => {'units': 0, 'items': 0, 'value': 0});
+  for (final u in _units.where(_inStock)) {
+    final s = of('${u['warehouse_id']}');
+    s['units'] = s['units']! + 1;
+    s['value'] = s['value']! + ((u['cost'] as int?) ?? 0);
+  }
+  for (final i in _items) {
+    for (final st in (i['stock'] as List).cast<Map<String, dynamic>>()) {
+      final s = of('${st['warehouse_id']}');
+      final q = st['qty'] as int;
+      s['items'] = s['items']! + q;
+      s['value'] = s['value']! + q * ((i['avg_cost'] as int?) ?? 0);
+    }
+  }
+  return out;
+}
+
+bool _whHasStock(String id) {
+  final s = _whStats()[id];
+  return s != null && (s['units']! > 0 || s['items']! > 0);
+}
+
+String? _whNameTaken(String name, String? except) {
+  final key = _demoKey([name]);
+  for (final w in khoDemoWarehouses) {
+    if (w['id'] != except && _demoKey([w['name']]) == key) {
+      return 'Đã có kho tên này.';
+    }
+  }
+  return null;
+}
+
+/// Báo cáo kho + Danh sách kho (KHO-7). Đăng ký TRƯỚC `registerKhoDemo`:
+/// `/kho/units/work-summary` phải khớp trước `/kho/units/{id}`.
+void registerKhoReportsDemo(DemoRoutes r) {
+  r.get('/kho/reports/nxt', (req) => ok(_nxt(req)));
+  r.get('/kho/reports/nxt/docs', _nxtDocs);
+  r.get('/kho/reports/flow', (req) => ok(_flow(req)));
+  r.get('/kho/reports/aged', (req) => ok(_agedReport(req)));
+  r.get('/kho/units/work-summary', (_) {
+    final out = {'none': 0, 'todo': 0, 'doing': 0, 'done': 0, 'issue': 0};
+    for (final u in _units.where(_inStock)) {
+      final s = _workState(u);
+      out[s] = (out[s] ?? 0) + 1;
+    }
+    return ok(out);
+  });
+  r.get('/kho/warehouses', (_) => ok(khoDemoWarehouses));
+  r.post('/kho/warehouses', (req) {
+    final name = '${req.json['name'] ?? ''}'.trim();
+    if (name.isEmpty) return _fieldError('name', 'Nhập tên kho.');
+    if (name.length > 60) {
+      return _fieldError('name', 'Tên kho tối đa 60 ký tự.');
+    }
+    if (_whNameTaken(name, null) case final m?) return _fieldError('name', m);
+    final w = {
+      'id': 'w-${++_whSeq}',
+      'name': name,
+      'addr': req.json['addr'],
+      'is_default': false,
+      'off': false,
+    };
+    khoDemoWarehouses.add(w);
+    return DemoResponse(201, {'success': true, 'data': w});
+  });
+  r.put('/kho/warehouses/{id}', (req) {
+    final w = khoDemoWarehouses
+        .where((x) => x['id'] == req.params['id'])
+        .firstOrNull;
+    if (w == null) return _fieldError('id', 'Không tìm thấy.');
+    final b = req.json;
+    if (b['name'] is String) {
+      final name = (b['name'] as String).trim();
+      if (name.isEmpty) return _fieldError('name', 'Nhập tên kho.');
+      if (_whNameTaken(name, w['id'] as String) case final m?) {
+        return _fieldError('name', m);
+      }
+      w['name'] = name;
+    }
+    if (b.containsKey('addr')) w['addr'] = b['addr'];
+    if (b['off'] is bool && b['off'] != w['off']) {
+      if (b['off'] == true) {
+        if (w['is_default'] == true) {
+          return _fieldError('off', 'Kho mặc định không ngừng dùng được.');
+        }
+        if (_whHasStock(w['id'] as String)) {
+          return _fieldError(
+            'off',
+            'Kho còn hàng: chuyển hết hàng sang kho khác trước.',
+          );
+        }
+      }
+      w['off'] = b['off'];
+    }
+    return ok(w);
+  });
+  r.delete('/kho/warehouses/{id}', (req) {
+    final w = khoDemoWarehouses
+        .where((x) => x['id'] == req.params['id'])
+        .firstOrNull;
+    if (w == null) return _fieldError('id', 'Không tìm thấy.');
+    if (w['is_default'] == true) {
+      return _fieldError('id', 'Kho mặc định không xoá được.');
+    }
+    if (_whHasStock(w['id'] as String)) {
+      return _fieldError('id', 'Kho còn hàng, không xoá được.');
+    }
+    khoDemoWarehouses.remove(w);
+    return ok({'deleted': true});
+  });
+  r.get(
+    '/kho/settings',
+    (_) => ok({
+      'prefixes': const <String, String>{},
+      'seller_warehouses': _sellerWarehouses,
+    }),
+  );
+  r.put('/kho/settings', (req) {
+    final raw = req.json['seller_warehouses'];
+    if (raw is Map) {
+      final valid = {for (final w in khoDemoWarehouses) w['id']};
+      for (final MapEntry(:key, :value) in raw.entries) {
+        final ids = [for (final v in value as List) '$v'];
+        if (!ids.every(valid.contains)) {
+          return _fieldError('seller_warehouses', 'Kho không dùng được.');
+        }
+        _sellerWarehouses['$key'] = ids;
+      }
+    }
+    return ok({
+      'prefixes': const <String, String>{},
+      'seller_warehouses': _sellerWarehouses,
+    });
+  });
+}

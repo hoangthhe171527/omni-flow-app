@@ -11,7 +11,9 @@ import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/domain/kho_reports.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
+import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_report_models.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_aged_page.dart';
@@ -36,10 +38,18 @@ void main() {
   });
 
   group('API báo cáo trên dây', () {
-    test('Tồn lâu: 5 mốc → 4 đoạn, quá ngưỡng, cây quá ngưỡng', () async {
+    test('Tồn lâu: 5 mốc, quá ngưỡng, hàng mới, lọc kho / loại', () async {
       final a = await api.aged();
       expect(server.paths.last, 'GET /kho/reports/aged');
       expect(a.bars, [21, 32, 4, 1]);
+      expect(a.buckets, [21, 32, 4, 1, 0]);
+      expect(a.avgDays, 61);
+      expect(a.items.single.overDays, 20);
+      await api.aged(warehouseId: 'w1', kindId: 'k-up');
+      expect(server.lastQuery, {'warehouse_id': 'w1', 'kind_id': 'k-up'});
+      server.lastQuery = const {};
+      await api.aged();
+      expect(server.lastQuery, isEmpty);
       expect(a.over, (qty: 4, value: 265500000.0));
       expect(a.thresholdOf('k-up'), 90);
       expect(a.units.first.unit.name, 'YAMAHA G3');
@@ -115,7 +125,7 @@ void main() {
       );
     }
 
-    test('Bán hàng có Đơn đặt trước; Kho › Báo cáo chỉ Tồn lâu', () {
+    test('Bán hàng có Đơn đặt trước; Kho › Báo cáo kho đủ 4 mục như web', () {
       final on = layout();
       final sales = on.byKey('sales')!;
       expect(
@@ -123,9 +133,25 @@ void main() {
         contains('orders.preorders'),
       );
       final stock = on.byKey('stock')!;
-      // NXT, Thẻ kho (màn riêng), Luồng hàng chỉ web (câu 40).
-      expect(stock.reports.map((i) => i.entry.routeName), ['kho.aged']);
-      expect(tabLabelOf(stock.reports.single.entry), 'Tồn lâu');
+      // KHO-7: Nhập–xuất–tồn, Thẻ kho, Tồn lâu, Luồng hàng như web.
+      expect(stock.reports.map((i) => i.entry.routeName), [
+        'kho.nxt',
+        'kho.card',
+        'kho.aged',
+        'kho.flow',
+      ]);
+      expect(stock.reports.map((i) => i.entry.label), [
+        'Nhập–xuất–tồn',
+        'Thẻ kho',
+        'Tồn lâu',
+        'Luồng hàng',
+      ]);
+      expect(stock.reports.map((i) => tabLabelOf(i.entry)), [
+        'Nhập xuất',
+        'Thẻ kho',
+        'Tồn lâu',
+        'Luồng',
+      ]);
     });
 
     test('API không có capability kho: không có ứng dụng Kho', () {
@@ -145,6 +171,7 @@ void main() {
         inventoryPermsProvider.overrideWithValue(
           const InventoryPerms(read: true),
         ),
+        khoTodayProvider.overrideWithValue('2026-12-07'),
       ],
       child: MaterialApp(home: home),
     );
@@ -163,38 +190,38 @@ void main() {
       await size(t);
       await t.pumpWidget(app(const KhoAgedPage()));
       await t.pumpAndSettle();
-      expect(find.text('Vốn nằm quá ngưỡng'), findsOneWidget);
+      expect(find.text('Vốn quá ngưỡng'), findsOneWidget);
       expect(find.text('265.500.000đ'), findsOneWidget);
-      expect(find.text('4 cây'), findsOneWidget);
-      expect(find.text('trên 180 · 1'), findsOneWidget);
-      // Bốn đoạn thanh tuổi thấy được (cao 8, rộng theo số cây).
-      final segs = find.descendant(
-        of: find.byType(KhoAgeBar),
-        matching: find.byType(ColoredBox),
-      );
-      expect(segs, findsNWidgets(4));
-      expect(t.getSize(segs.first).height, 8);
-      expect(
-        t.getSize(segs.at(1)).width,
-        greaterThan(t.getSize(segs.first).width),
-      );
+      expect(find.text('tuổi tồn TB 61 ngày'), findsOneWidget);
+      // 5 mốc tuổi như API (artifact kho-aged `stat5`).
+      for (final l in ['0–30', '31–90', '91–180', '181–365', 'trên 365']) {
+        expect(find.text(l), findsOneWidget, reason: l);
+      }
       // Dòng cây hiện giá vốn (khớp tổng vốn), không hiện giá lẻ.
       expect(find.text('20.000.000đ'), findsOneWidget);
       expect(find.text('52.000.000đ'), findsNothing);
-      expect(find.text('PIANO UPRIGHT CŨ · QUÁ 90 NGÀY'), findsOneWidget);
-      expect(find.text('PIANO GRAND CŨ · QUÁ 180 NGÀY'), findsOneWidget);
+      expect(find.text('+32 ngày'), findsOneWidget);
+      expect(find.text('2840117 · 212 ngày · ngưỡng 180'), findsOneWidget);
       expect(
-        find.textContaining('khách trả 20/08', findRichText: true),
+        find.text('Chưa có serial · khách trả 20/08 · 104 ngày · ngưỡng 90'),
         findsOneWidget,
       );
+      // Hàng mới quá ngưỡng ở viên thứ hai; chạm mở thẻ kho của mã.
+      await t.ensureVisible(find.byKey(const ValueKey('kho-aged-tab-items')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-aged-tab-items')));
+      await t.pumpAndSettle();
+      expect(find.text('YAMAHA P-145 Đen'), findsOneWidget);
+      expect(find.text('+20 ngày'), findsOneWidget);
+      expect(find.text('54.000.000đ'), findsOneWidget);
     });
 
     testWidgets('thiếu kho.cost: chỉ số cây, không tiền vốn', (t) async {
       await size(t);
       await t.pumpWidget(app(const KhoAgedPage(), cost: false));
       await t.pumpAndSettle();
-      expect(find.text('Cây quá ngưỡng'), findsOneWidget);
-      expect(find.text('Vốn nằm quá ngưỡng'), findsNothing);
+      expect(find.text('Cây quá ngưỡng'), findsWidgets);
+      expect(find.text('Vốn quá ngưỡng'), findsNothing);
       expect(find.text('265.500.000đ'), findsNothing);
       // Thiếu quyền giá vốn: dòng cây hiện giá lẻ.
       expect(find.text('52.000.000đ'), findsOneWidget);
@@ -207,6 +234,32 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('kho-aged-empty')), findsOneWidget);
     });
+  });
+
+  test('Tồn lâu Excel: cột như web, cây rồi hàng mới', () {
+    final a = KhoAged.fromJson(_aged());
+    const meta = KhoMeta(
+      kinds: [KhoKind(id: 'k-up', name: 'Piano Upright cũ')],
+    );
+    final rows = khoAgedExcelRows(a, meta, money: true);
+    expect(rows.length, 5);
+    expect(rows.first.keys.take(4), [
+      'Hàng',
+      'Loại hàng',
+      'Serial',
+      'Lô / nguồn',
+    ]);
+    expect(rows[1]['Loại hàng'], 'Piano Upright cũ');
+    expect(rows[1]['Quá'], 43);
+    expect(rows.last['Số lượng'], 6);
+    expect(
+      khoAgedExcelRows(a, meta, money: false).first.containsKey('Giá vốn (₫)'),
+      isFalse,
+    );
+    expect(
+      khoPeriodShort(const KhoPeriod('2026-12-01', '2026-12-07'), '2026-12-07'),
+      'Tháng 12',
+    );
   });
 
   group('Thẻ kho của cây (Lịch sử ›)', () {
@@ -334,9 +387,27 @@ Map<String, dynamic> _aged({bool empty = false}) => {
     'qty': 58,
     'counts': [21, 32, 4, 1, 0],
     'over': {'qty': empty ? 0 : 4, 'value': empty ? 0 : 265500000},
+    'avg_days': 61,
   },
   'units': empty ? [] : _agedUnits,
   'units_total': empty ? 0 : 4,
+  'items': empty
+      ? []
+      : [
+          {
+            'id': 'it-p145',
+            'code': 'N-0002',
+            'name': 'YAMAHA P-145 Đen',
+            'kind_id': 'k-new',
+            'qty': 6,
+            'value': 54000000,
+            'since': '2026-08-20',
+            'days': 110,
+            'threshold': 90,
+            'over_days': 20,
+          },
+        ],
+  'items_total': empty ? 0 : 1,
 };
 
 final _card = {

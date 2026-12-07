@@ -7,8 +7,8 @@ import 'app_shell_layout.dart';
 /// cùng luật với cột tính năng của web (`omni-flow/src/config/app-rail.ts`).
 ///
 /// - Kho năm nhóm như web `APP_MENU_GROUPS.stock` (artifact kho-menu
-///   07/12/2026): Nhập hàng · Tồn kho · Xuất hàng · Danh mục · Báo cáo kho.
-///   Mục chưa có màn app không có khoá ở `appItemSpecs` nên tự ẩn.
+///   07/12/2026): Nhập hàng · Tồn kho · Xuất hàng · Danh mục · Báo cáo kho —
+///   đủ 19 mục như web từ KHO-7 (Danh sách kho dù API để `group: settings`).
 /// - Nhập khẩu bốn nhóm như web `APP_MENU_GROUPS.import`: Tổng quan · Đơn mua
 ///   · Thông quan và vận chuyển · Báo cáo (artifact nk-menu 07/12/2026).
 /// - Nhân sự gộp ba nhóm CHỈ trên app (web 6 mục nên giữ phẳng): Của tôi ·
@@ -16,7 +16,8 @@ import 'app_shell_layout.dart';
 /// - Nhóm chỉ còn một trang thấy được (quyền hẹp) thành ô thường.
 /// - Báo cáo: nhiều mục là nhóm "Báo cáo", một mục là ô lẻ; cả hai có vạch
 ///   kẻ phía trên.
-/// - Mục cài đặt riêng của ứng dụng chỉ ở web (khung app đã bỏ từ trước).
+/// - Mục cài đặt riêng của ứng dụng chỉ ở web (khung app đã bỏ từ trước),
+///   trừ `settingsInAppMenu` (Danh sách kho).
 class RailEntry {
   const RailEntry({
     required this.key,

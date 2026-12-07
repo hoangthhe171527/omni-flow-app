@@ -39,6 +39,8 @@ DemoRoutes buildDemoRoutes() {
   // Danh mục hàng (KHO-3): `GET /kho/catalog` sửa được — trước Nhập khẩu.
   registerKhoCatalogDemo(routes);
   registerImportDemo(routes);
+  // Báo cáo kho + Danh sách kho (KHO-7): trước `/kho/units/{id}`.
+  registerKhoReportsDemo(routes);
   // Tồn kho (KHO-1): `/kho/units*`, `/kho/items`, chuyển kho.
   registerKhoDemo(routes);
   // Nhập hàng (KHO-4): sổ Nhập kho, Mua trong nước, Nhập lẻ, Nhập tồn Excel.

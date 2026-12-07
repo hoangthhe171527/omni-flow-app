@@ -204,6 +204,9 @@ class KhoCatalogEntry {
   String get key => khoModelKey(brand, model);
 }
 
+/// Số liệu một kho (`/kho/stats` → `warehouses.<id>`).
+typedef KhoWarehouseStat = ({int units, int items, double? value});
+
 /// Số liệu theo kho / loại / mã (`GET /kho/stats`).
 @immutable
 class KhoStats {
@@ -212,6 +215,7 @@ class KhoStats {
     this.refurb = const {},
     this.kindUnits = const {},
     this.kindItems = const {},
+    this.warehouses = const {},
   });
 
   factory KhoStats.fromJson(Map<String, dynamic> j) {
@@ -227,14 +231,32 @@ class KhoStats {
         }
       }
     }
+    final whs = j['warehouses'];
     return KhoStats(
       models: j.countMap('models'),
       // PHP trả `[]` khi rỗng → countMap đọc được (không phải Map → rỗng).
       refurb: j.countMap('refurb'),
       kindUnits: units,
       kindItems: items,
+      warehouses: {
+        if (whs is Map)
+          for (final MapEntry(:key, :value) in whs.entries)
+            if (value is Map)
+              '$key': (
+                units: Map<String, dynamic>.from(value).intOr('units'),
+                items: Map<String, dynamic>.from(value).intOr('items'),
+                value: Map<String, dynamic>.from(value).dbl('value'),
+              ),
+      },
     );
   }
+
+  /// Kho → số cây, số chiếc hàng mới, giá vốn tồn (cây + hàng mới; null khi
+  /// thiếu `kho.cost`) — Danh sách kho (KHO-7).
+  final Map<String, KhoWarehouseStat> warehouses;
+
+  KhoWarehouseStat statOf(String warehouseId) =>
+      warehouses[warehouseId] ?? (units: 0, items: 0, value: null);
 
   /// Khoá `hãng|model` ([khoModelKey]) → số cây còn tồn.
   final Map<String, int> models;

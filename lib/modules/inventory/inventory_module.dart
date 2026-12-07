@@ -8,6 +8,7 @@ import 'domain/inventory_permissions.dart';
 import 'application/kho_moi_providers.dart';
 import 'presentation/kho_adjust_page.dart';
 import 'presentation/kho_aged_page.dart';
+import 'presentation/kho_card_report_page.dart';
 import 'presentation/kho_catalog_forms.dart';
 import 'presentation/kho_catalog_page.dart';
 import 'presentation/kho_counts_page.dart';
@@ -17,22 +18,26 @@ import 'presentation/kho_stock_import_page.dart';
 import 'presentation/print/kho_purchase_paper_page.dart';
 import 'presentation/kho_lot_page.dart';
 import 'presentation/kho_lots_page.dart';
+import 'presentation/kho_flow_page.dart';
 import 'presentation/kho_moves_page.dart';
 import 'presentation/kho_new_goods_item_page.dart';
 import 'presentation/kho_new_goods_page.dart';
+import 'presentation/kho_nxt_page.dart';
 import 'presentation/kho_out_page.dart';
 import 'presentation/kho_returns_page.dart';
 import 'presentation/kho_stock_page.dart';
 import 'presentation/kho_vat_page.dart';
 import 'presentation/kho_stock_scan_page.dart';
 import 'presentation/kho_unit_page.dart';
+import 'presentation/kho_warehouses_page.dart';
 import 'presentation/suppliers_page.dart';
 import 'routes.dart';
 
 export 'routes.dart';
 
 /// Phân hệ **Kho hàng** (Kho mới, `/kho/*`): Tồn kho, Lô hàng, Chuyển kho,
-/// Kiểm kê, Điều chỉnh, Hàng đã giao, Tồn lâu, Nhà cung cấp.
+/// Kiểm kê, Điều chỉnh, Hàng đã giao, Nhà cung cấp, Danh sách kho, Báo cáo
+/// kho (Nhập–xuất–tồn, Thẻ kho, Tồn lâu, Luồng hàng).
 ///
 /// Kho cũ (`/inventory/*`) gỡ ngày 03/12/2026 — mọi công ty đã dùng Kho mới.
 /// Route và mục menu cùng đòi `kho.read`; capability `kho` của API lọc thêm ở
@@ -167,14 +172,59 @@ class InventoryModule extends OmniModule {
       builder: (_, state) =>
           KhoUnitCardPage(unitId: state.pathParameters['unitId']!),
     ),
-    // Tồn lâu (Đợt 5, câu 33 + 40): mở từ ô Tồn lâu của Tồn kho, hoặc Kho ›
-    // Thêm › Báo cáo (`kho_aged`).
+    // Tồn lâu (Đợt 5, câu 33 + 40; KHO-7 lọc kho / loại, hàng mới): mở từ ô
+    // Tồn lâu của Tồn kho, hoặc Kho › Báo cáo kho (`kho_aged`).
     ModuleRoute(
       path: InventoryRoutes.khoAgedPath,
       name: InventoryRoutes.khoAged,
       rootNavigator: true,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoAgedPage(),
+    ),
+    // Báo cáo kho (KHO-7, web `/kho/reports/*`): Nhập–xuất–tồn (phiếu của một
+    // ô là màn con — mở tương đối, giữ tab), Thẻ kho (`?unit=` / `?item=`),
+    // Luồng hàng. Đọc `kho.read`; tiền theo `kho.cost` (API bỏ trường).
+    ModuleRoute(
+      path: InventoryRoutes.khoNxtPath,
+      name: InventoryRoutes.khoNxt,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoNxtPage(),
+      children: [
+        ModuleRoute(
+          path: InventoryRoutes.khoNxtDocsPath,
+          name: InventoryRoutes.khoNxtDocs,
+          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          builder: (_, state) =>
+              KhoNxtDocsPage(params: state.uri.queryParameters),
+        ),
+      ],
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoCardPath,
+      name: InventoryRoutes.khoCard,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, state) => KhoCardReportPage(
+        unitId: state.uri.queryParameters['unit'],
+        itemId: state.uri.queryParameters['item'],
+      ),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoFlowPath,
+      name: InventoryRoutes.khoFlow,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoFlowPage(),
+    ),
+    // Danh sách kho (KHO-7, web `/kho/warehouses`): Kho › Danh mục. Thêm /
+    // sửa / ngừng / xoá + người bán × kho cần `kho.settings` (màn tự gác).
+    ModuleRoute(
+      path: InventoryRoutes.khoWarehousesPath,
+      name: InventoryRoutes.khoWarehouses,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoWarehousesPage(),
     ),
     // Kiểm kê (KHO-5): một phiếu là màn con — mở tương đối, giữ tab.
     ModuleRoute(
@@ -347,7 +397,8 @@ class InventoryModule extends OmniModule {
       access: AccessRequirement.all(InventoryPermissions.readOnly),
     ),
     // Chấm đỏ = còn phiếu chờ duyệt, chỉ với người duyệt được; khung ứng
-    // dụng gom chấm này lên ô "Thêm" của Kho.
+    // dụng gom chấm này lên ô "Thêm" của Kho. Mở từ ngăn ☰ là màn gốc trong
+    // khung ứng dụng như Chuyển kho / Kiểm kê (KHO-7: màn tự bỏ ←).
     ModuleNavEntry(
       moduleId: moduleId,
       label: 'Điều chỉnh kho',

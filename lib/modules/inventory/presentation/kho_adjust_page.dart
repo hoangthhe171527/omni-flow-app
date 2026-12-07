@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
+import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
@@ -87,11 +88,19 @@ class _KhoAdjustPageState extends ConsumerState<KhoAdjustPage> {
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(khoMoiPermsProvider);
+    // Mở từ ngăn ☰ của Kho (mục "Điều chỉnh kho" cùng nhóm Tồn kho) là màn
+    // gốc trong khung ứng dụng như Chuyển kho / Kiểm kê: không ←. Mở từ màn
+    // khác (khung tắt, lối phụ) thì ← về Tồn kho.
+    final subPage = !ShellTabRoutes.reachable(
+      context,
+      InventoryRoutes.khoAdjust,
+    );
     final appBar = OmniAppBar(
       title: 'Điều chỉnh kho',
-      showAccount: false,
-      fallbackBack: () =>
-          GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock),
+      showAccount: !subPage,
+      fallbackBack: subPage
+          ? () => GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock)
+          : null,
     );
     if (!perms.read) {
       return Scaffold(

@@ -130,9 +130,8 @@ const appItemSpecs = <String, AppItemSpec>{
     capabilities: [_kho],
     shellOnly: true,
   ),
-  // Kho (artifact kho-menu 07/12/2026): đủ mục / nhóm như web
-  // (`app_rail.dart`); mục chưa có màn app (Danh sách kho, NXT, Thẻ kho,
-  // Luồng hàng — KHO-7) chưa có khoá → không vẽ, bật dần.
+  // Kho (artifact kho-menu 07/12/2026): đủ 19 mục / 5 nhóm như web
+  // (`app_rail.dart`, web `app-menu-sections.ts`) từ KHO-7.
   'inventory_lots': _khoLots,
   'inventory_stock': _khoStock,
   'inventory_reservations': _khoCounts,
@@ -205,8 +204,39 @@ const appItemSpecs = <String, AppItemSpec>{
   // Phiếu điều chỉnh (Đợt 3a, artifact `artifact-app-3ab`): mục điều hướng
   // của Kho (`InventoryModule`) — nhãn, quyền, chấm chờ duyệt lấy từ mục đó.
   'kho_adjust': AppItemSpec('kho.adjust', capabilities: [_kho, 'kho.dot3a']),
-  // Báo cáo Kho trên app (Đợt 5, câu 40): chỉ Tồn lâu — Thẻ kho nằm trong chi
-  // tiết cây, NXT + Luồng hàng chỉ web.
+  // Danh sách kho (KHO-7, web `/kho/warehouses`): bản khai báo API để
+  // `group: settings` nhưng web xếp vào nhóm Danh mục — app cũng vậy
+  // ([settingsInAppMenu]). Đọc `kho.read`; ghi `kho.settings` (màn tự gác).
+  'kho_warehouses': AppItemSpec(
+    'kho.warehouses',
+    label: 'Danh sách kho',
+    icon: LucideIcons.building2,
+    selectedIcon: LucideIcons.building2,
+    capabilities: [_kho],
+  ),
+  // Báo cáo kho (KHO-7, nhóm "Báo cáo kho" như web): Nhập–xuất–tồn, Thẻ kho,
+  // Tồn lâu, Luồng hàng — đọc `kho.read`, tiền theo `kho.cost`.
+  'kho_nxt': AppItemSpec(
+    'kho.nxt',
+    label: 'Nhập–xuất–tồn',
+    icon: LucideIcons.chartColumnStacked,
+    selectedIcon: LucideIcons.chartColumnStacked,
+    capabilities: [_kho],
+  ),
+  'kho_card': AppItemSpec(
+    'kho.card',
+    label: 'Thẻ kho',
+    icon: LucideIcons.notebookTabs,
+    selectedIcon: LucideIcons.notebookTabs,
+    capabilities: [_kho],
+  ),
+  'kho_flow': AppItemSpec(
+    'kho.flow',
+    label: 'Luồng hàng',
+    icon: LucideIcons.workflow,
+    selectedIcon: LucideIcons.workflow,
+    capabilities: [_kho],
+  ),
   'kho_aged': AppItemSpec(
     'kho.aged',
     label: 'Tồn lâu',
@@ -349,6 +379,9 @@ const tabLabels = <String, String>{
   'kho.moves': 'Chuyển',
   'kho.catalog': 'Danh mục',
   'kho.purchases': 'Mua hàng',
+  'kho.warehouses': 'Các kho',
+  'kho.nxt': 'Nhập xuất',
+  'kho.flow': 'Luồng',
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
   'import.process': 'Quy trình',
@@ -382,6 +415,11 @@ const maxTabLabelLength = 9;
 /// Nhãn của một mục trên thanh tab / thanh bên.
 String tabLabelOf(ModuleNavEntry entry) =>
     tabLabels[entry.routeName] ?? entry.label;
+
+/// Mục `group: settings` của bản khai báo mà app vẫn vẽ trong menu ứng dụng
+/// (web xếp vào nhóm, không phải dòng cài đặt cuối menu): Danh sách kho nằm ở
+/// nhóm Danh mục của Kho (`app-menu-sections.ts`). Mục cài đặt khác chỉ ở web.
+const settingsInAppMenu = {'kho_warehouses'};
 
 /// Khoá của Bàn làm việc — trang mở đầu, không phải ứng dụng trong bản khai báo.
 const homeAppKey = 'home';
@@ -625,7 +663,9 @@ AppShellLayout buildAppShellLayout({
           icon: appIconOf(app.key),
           items: pick([
             for (final i in app.items)
-              if (!i.isReport && !i.isSettings) i.key,
+              if (!i.isReport &&
+                  (!i.isSettings || settingsInAppMenu.contains(i.key)))
+                i.key,
           ]),
           reports: pick([
             for (final i in app.items)
