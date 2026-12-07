@@ -23,6 +23,7 @@ import 'modules/inbox_demo.dart';
 import 'modules/kho_demo.dart';
 import 'modules/kpi_demo.dart';
 import 'modules/work_demo.dart';
+import 'modules/work_services_demo.dart';
 
 /// Toàn bộ "máy chủ" của bản demo.
 DemoRoutes buildDemoRoutes() {
@@ -38,6 +39,9 @@ DemoRoutes buildDemoRoutes() {
   // Đàn điện (VIEC-3): `/tasks/ep*` trước `/tasks/{id}` của Công việc và
   // thay `from-units` / `reopen` cũ của Kho.
   registerEpDemo(routes);
+  // Phiếu dịch vụ + Giao hàng và lắp đặt (VIEC-4): `/kho/services*`,
+  // `/kho/deliveries*` trước các đường `/kho/*` khác.
+  registerWorkServicesDemo(routes);
   // `/orders/money-accounts` phải đứng trước `/orders/{id}` của Nhập khẩu.
   registerKhoOrderDemo(routes);
   // Danh mục hàng (KHO-3): `GET /kho/catalog` sửa được — trước Nhập khẩu.

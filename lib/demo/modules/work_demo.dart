@@ -36,6 +36,9 @@ const _pStore = '01900000-0000-7000-8000-00000000b004';
 /// Kế hoạch hệ thống Đàn cơ (`GET /tasks/ap/project`, VIEC-1).
 const _pAcoustic = '01900000-0000-7000-8000-00000000b005';
 
+/// Kế hoạch hệ thống Việc lẻ (`GET /tasks/loose/project`, VIEC-4).
+const _pLoose = '01900000-0000-7000-8000-00000000b006';
+
 // Trang Dự án (VIEC-6): một dự án Đã xong, một Lưu trữ, một Mẫu; hai phòng
 // ban cho Cơ cấu tổ chức.
 const _pDoneNov = '01900000-0000-7000-8000-00000000b011';
@@ -268,9 +271,13 @@ class _WorkDemo {
     'custom_fields': customFields,
     'is_template': false,
     // Kế hoạch hệ thống có mục riêng ở menu Công việc (ẩn ở trang Dự án).
-    'kind': id == _pAcoustic ? 'ap_refurb' : null,
+    'kind': id == _pAcoustic
+        ? 'ap_refurb'
+        : id == _pLoose
+        ? 'loose_tasks'
+        : null,
     'statuses': <Map<String, dynamic>>[],
-    'default_points': id == _pAcoustic ? 3 : 0,
+    'default_points': id == _pAcoustic ? 3 : (id == _pLoose ? 2 : 0),
     'start_date': _day(-createdDaysAgo),
     'end_date': null,
     'tenant_id': demoTenantId,
@@ -936,6 +943,141 @@ class _WorkDemo {
     );
     _seedAcoustic();
     _seedTaskCard();
+    _seedLoose();
+  }
+
+  /// Việc lẻ (VIEC-4): kế hoạch hệ thống `loose_tasks` (nhóm Bảo hành ·
+  /// Xưởng · Nội bộ như bảng web), việc có loại + chi phí, một việc gắn cây,
+  /// một việc quá hạn, việc đã xong tháng này (ô Chi phí tháng này).
+  void _seedLoose() {
+    _projects.add(
+      _seedProject(
+        id: _pLoose,
+        name: 'Việc lẻ',
+        description: 'Bảo hành, sự vụ xưởng, việc phát sinh không cần dự án.',
+        teamId: _teamTech,
+        cover: 'slate-1',
+        color: '#56637A',
+        sections: ['Bảo hành', 'Xưởng', 'Nội bộ'],
+        members: [_me, _bao, _ha, _long],
+        createdDaysAgo: 40,
+      ),
+    );
+    var n = 960;
+    void loose(
+      String title, {
+      required String kind,
+      required String section,
+      String status = 'todo',
+      List<String> assignees = const [],
+      int? due,
+      int? cost,
+      Map<String, dynamic>? unit,
+      int? doneHoursAgo,
+    }) {
+      _seed(
+        ++n,
+        title: title,
+        project: _pLoose,
+        section: section,
+        status: status,
+        assignees: assignees,
+        due: due,
+        createdDaysAgo: 6,
+        doneHoursAgo: doneHoursAgo,
+      );
+      _tasks.last
+        ..['loose_kind'] = kind
+        ..['cost'] = cost;
+      if (unit != null) {
+        _tasks.last
+          ..['subject'] = {'type': 'unit', 'id': unit['id'], 'role': 'loose'}
+          ..['unit'] = unit;
+      }
+    }
+
+    loose(
+      'Thay búa nốt La3',
+      kind: 'warranty',
+      section: 's1',
+      status: 'doing',
+      assignees: [_bao],
+      due: 1,
+      cost: 850000,
+      unit: {
+        'id': 'unit-3301174',
+        'maker': 'YAMAHA',
+        'model': 'U1H',
+        'serial': '3301174',
+        'place': 'in_shop',
+        'sale': 'sold',
+      },
+    );
+    loose('Đánh bóng nắp KAWAI K-300', kind: 'polish', section: 's2', due: -3);
+    loose(
+      'Sửa pedal kêu nhà khách Phạm Minh Đức',
+      kind: 'repair',
+      section: 's1',
+      status: 'doing',
+      assignees: [_long],
+      due: 4,
+      cost: 1200000,
+    );
+    loose('Dọn kho linh kiện', kind: 'other', section: 's3', assignees: [_ha]);
+    loose(
+      'Thay dây Mi2 cây YAMAHA U3',
+      kind: 'repair',
+      section: 's2',
+      status: 'done',
+      assignees: [_bao],
+      cost: 450000,
+      doneHoursAgo: 30,
+    );
+    loose(
+      'Vệ sinh bàn phím CASIO AP-550',
+      kind: 'polish',
+      section: 's2',
+      status: 'done',
+      assignees: [_ha],
+      cost: 0,
+      doneHoursAgo: 80,
+    );
+  }
+
+  /// Bốn ô đầu màn Việc lẻ (`GET /tasks/loose/summary`) — cùng luật API
+  /// `LooseTaskSummary`: chưa xong, quá hạn, xong tháng này, chi phí của việc
+  /// xong tháng này.
+  Map<String, dynamic> _looseSummary() {
+    final today = _day(0);
+    final month = today.substring(0, 7);
+    var open = 0, overdue = 0, doneMonth = 0, cost = 0;
+    for (final t in _tasks) {
+      if (t['project_id'] != _pLoose || t['archived'] == true) continue;
+      if (t['deleted_at'] != null) continue;
+      if (t['status'] != 'done') {
+        open++;
+        final due = _s(t['due_date']);
+        if (due != null && due.substring(0, 10).compareTo(today) < 0) {
+          overdue++;
+        }
+        continue;
+      }
+      final done = _s(t['completed_at']);
+      if (done != null &&
+          _ymd(VnTime.day(DateTime.parse(done))).startsWith(month)) {
+        doneMonth++;
+        final c = t['cost'];
+        if (c is int && c > 0) cost += c;
+      }
+    }
+    return {
+      'project_id': _pLoose,
+      'month': month,
+      'open': open,
+      'overdue': overdue,
+      'done_month': doneMonth,
+      'cost_month': cost,
+    };
   }
 
   /// Thẻ việc (VIEC-2): một việc Đàn cơ có điểm riêng, chờ một việc khác
@@ -1854,6 +1996,11 @@ class _WorkDemo {
       '/tasks/ap/project',
       (req) => ok(_presentProject(_project(_pAcoustic)!)),
     );
+    r.get(
+      '/tasks/loose/project',
+      (req) => ok(_presentProject(_project(_pLoose)!)),
+    );
+    r.get('/tasks/loose/summary', (req) => ok(_looseSummary()));
     r.get('/tasks/trashed', (req) {
       final projectId = req.q('project_id');
       return paged(req, [
@@ -1885,6 +2032,16 @@ class _WorkDemo {
         priority: _priority(body['priority']),
         description: _s(body['description']),
       );
+      // Việc lẻ (VIEC-4, web `LooseTaskDialog`): loại, chi phí, trạng thái
+      // gửi kèm lúc tạo.
+      final kind = _s(body['loose_kind']);
+      if (kind != null) task['loose_kind'] = kind;
+      if (body['cost'] is num) task['cost'] = (body['cost'] as num).toInt();
+      final status = _s(body['status']);
+      if (status != null && status != 'todo') {
+        task['status'] = status;
+        if (status == 'done') task['completed_at'] = _now();
+      }
       return created(_present(task, detail: true));
     });
 
