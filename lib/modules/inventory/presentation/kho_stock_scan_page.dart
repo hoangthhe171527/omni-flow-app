@@ -13,9 +13,9 @@ import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
 
 /// Quét serial (artifact kho-scan): ô nhận serial từ máy quét cầm tay (gõ như
-/// bàn phím, Enter là tìm) hoặc gõ tay → cây khớp (serial trùng khớp lên
-/// đầu, mọi phân đoạn — `GET /kho/units?tab=all&q=`), nút đáy "Mở cây".
-/// App chưa có gói đọc mã vạch bằng máy ảnh nên chưa có khung máy ảnh.
+/// bàn phím, Enter là tìm), gõ tay, hoặc nút camera cuối ô (khung quét dùng
+/// chung [showOmniBarcodeScanner]) → cây khớp (serial trùng khớp lên đầu,
+/// mọi phân đoạn — `GET /kho/units?tab=all&q=`), nút đáy "Mở cây".
 class KhoStockScanPage extends ConsumerStatefulWidget {
   const KhoStockScanPage({super.key});
 
@@ -39,7 +39,7 @@ class _KhoStockScanPageState extends ConsumerState<KhoStockScanPage> {
     super.dispose();
   }
 
-  Future<void> _search(String raw) async {
+  Future<void> _search(String raw, {bool refocus = true}) async {
     final s = raw.trim();
     if (s.isEmpty) return;
     setState(() {
@@ -62,12 +62,26 @@ class _KhoStockScanPageState extends ConsumerState<KhoStockScanPage> {
         _loading = false;
       });
     }
-    // Máy quét gõ tiếp serial sau: chọn sẵn chữ cũ để đè.
+    // Máy quét gõ tiếp serial sau: chọn sẵn chữ cũ để đè. Đọc bằng camera
+    // thì không bật bàn phím che kết quả.
     _field.selection = TextSelection(
       baseOffset: 0,
       extentOffset: _field.text.length,
     );
-    _focus.requestFocus();
+    if (refocus) _focus.requestFocus();
+  }
+
+  /// Camera đọc được serial: điền vào ô rồi tra như Enter của máy quét.
+  Future<void> _camera() async {
+    final code = await showOmniBarcodeScanner(
+      context,
+      title: 'Quét serial',
+      manualTitle: 'Nhập serial',
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    _field.text = code.trim();
+    _focus.unfocus();
+    await _search(code, refocus: false);
   }
 
   void _open(String id) => GoRouter.maybeOf(
@@ -104,7 +118,9 @@ class _KhoStockScanPageState extends ConsumerState<KhoStockScanPage> {
               children: [
                 OmniGroupField(
                   label: 'Serial hoặc mã vạch',
-                  hint: 'Máy quét cầm tay gõ serial rồi Enter; hoặc gõ tay.',
+                  hint:
+                      'Máy quét cầm tay gõ serial rồi Enter; gõ tay, hoặc '
+                      'chạm camera.',
                   child: TextField(
                     key: const ValueKey('kho-scan-field'),
                     controller: _field,
@@ -114,7 +130,29 @@ class _KhoStockScanPageState extends ConsumerState<KhoStockScanPage> {
                     style: OmniType.body.copyWith(
                       fontFeatures: OmniType.tabular,
                     ),
-                    decoration: omniBareDecoration(),
+                    decoration: omniBareDecoration(
+                      InputDecoration(
+                        suffixIcon: IconButton(
+                          key: const ValueKey('kho-scan-camera'),
+                          tooltip: 'Quét bằng camera',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 44,
+                            height: 44,
+                          ),
+                          onPressed: _loading ? null : _camera,
+                          icon: Icon(
+                            LucideIcons.camera,
+                            size: OmniIconSize.md,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        suffixIconConstraints: const BoxConstraints.tightFor(
+                          width: 44,
+                          height: 44,
+                        ),
+                      ),
+                    ),
                     onSubmitted: _search,
                   ),
                 ),

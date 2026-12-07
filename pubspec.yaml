@@ -107,6 +107,11 @@ dependencies:
   # `spreadsheet_decoder` cũng vậy. Mã đọc / ghi ở `lib/core/sheet/`.
   archive: ^4.0.0
   xml: ^7.0.0
+  # Quét mã vạch / serial bằng camera (Tồn kho › Quét serial, Nhập khẩu ›
+  # Nhận hàng) — BSD-3: Android CameraX + ML Kit, iOS Vision, web ZXing. Ghim
+  # cứng: plugin đụng camera + quyền; `core/device/barcode_camera.dart` đọc
+  # trạng thái quyền qua kênh nội bộ của gói — lên bản phải thử máy thật.
+  mobile_scanner: 7.5.0
 
 dev_dependencies:
   flutter_test:
