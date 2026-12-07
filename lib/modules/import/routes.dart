@@ -37,6 +37,11 @@ abstract final class ImportRoutes {
   static const lotPrint = 'import.lot.print';
   static const lotPrintPath = 'print';
 
+  /// Tờ khai hải quan của lô (artifact nk-customs-form, NK-7) — con của Chi
+  /// tiết lô (dòng "Tờ khai hải quan").
+  static const lotCustoms = 'import.lot.customs';
+  static const lotCustomsPath = 'customs';
+
   /// Cây con Chi tiết lô dưới Lô hàng (`/import/lots/:lotId/…`): cùng màn,
   /// cùng đường dẫn con với nhánh Theo dõi; tên khác để không trùng. Màn đẩy
   /// màn con theo ĐƯỜNG DẪN TƯƠNG ĐỐI (`nkPushSub`) nên đứng ở tab nào thì
@@ -110,6 +115,15 @@ abstract final class ImportRoutes {
 
   /// Tiền tố tên cây Chi tiết lô dưới hồ sơ đại lý.
   static const forwardersBranch = 'import.forwarders.';
+
+  /// Hải quan (artifact nk-customs, NK-7): tờ khai của từng lô từ chặng "Đã
+  /// xuất cảng". Chạm lô mở Tờ khai NGAY dưới nhánh này (`:lotId`) — thanh
+  /// tab giữ mục.
+  static const customs = 'import.customs';
+  static const customsPath = '/import/customs';
+
+  static const customsForm = 'import.customs.form';
+  static const customsFormPath = ':lotId';
 
   /// Đường hồ sơ đại lý [fid] (mở Bảng kê khi [bills]).
   static String forwarderLocation(String fid, {bool bills = false}) => Uri(

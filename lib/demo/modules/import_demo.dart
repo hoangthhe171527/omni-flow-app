@@ -126,6 +126,7 @@ Map<String, dynamic> _lot(
   List<Map<String, dynamic>> deposits = const [],
   List<Map<String, dynamic>> costs = const [],
   String? customs,
+  Map<String, Object?> customsData = const {},
   String? note,
   List<Map<String, String>> log = const [],
   String? orderedAt,
@@ -201,7 +202,7 @@ Map<String, dynamic> _lot(
   'costs': [
     for (final c in costs) {...c},
   ],
-  'customs': {'status': ?customs},
+  'customs': {'status': ?customs, ...customsData},
   'closed': closed,
 };
 
@@ -322,6 +323,23 @@ final _lots = <Map<String, dynamic>>[
       },
     ],
     customs: 'declared',
+    // NK-7: tờ khai đã khai, chưa đưa vào chi phí lô (chỉ khoản thuế NK có
+    // sẵn). Trị giá = 2.000.000 ¥ × 163 + bảo hiểm 2.860.000 (FOB) — khớp.
+    customsData: const {
+      'no': '105893117402',
+      'date': '2026-11-28',
+      'fx': 163.0,
+      'duty_rate': 4.32,
+      'vat_rate': 10,
+      'value': 328860000,
+      'duty': 14200000,
+      'vat': 34306000,
+      'fee': 2350000,
+      'co_form': 'VJ',
+      'co_no': '26JP0418823',
+      'due': '2026-12-08',
+      'cost_added': false,
+    },
     deposits: [
       {
         'id': 'dp-1',
@@ -488,6 +506,25 @@ final _lots = <Map<String, dynamic>>[
     forwarder: 'fw-vinatrans',
     invoice: 'TG-2611-02',
     reclose: const {'reason': 'deposit', 'at': '2026-12-02'},
+    // NK-7: đã thông quan, C/O VJ thuế 0%, chưa đưa vào chi phí lô.
+    customs: 'cleared',
+    customsData: const {
+      'no': '105882431220',
+      'date': '2026-11-24',
+      'fx': 186.0,
+      'duty_rate': 0,
+      'vat_rate': 10,
+      'value': 104904000,
+      'duty': 0,
+      'vat': 10490000,
+      'fee': 1200000,
+      'co_form': 'VJ',
+      'co_no': '26JP0377120',
+      'pay_no': 'GNT-112408',
+      'pay_date': '2026-11-25',
+      'due': '2026-11-25',
+      'cost_added': false,
+    },
     // NK-3: biên bản kiểm đếm (một cây khác list, một cây báo thiếu) + chốt.
     items: [
       {
@@ -547,6 +584,19 @@ final _lots = <Map<String, dynamic>>[
     orderedAt: '2026-10-08',
     invoice: 'KM-2610-04',
     invoiceYen: 1500000,
+    // NK-7: đã thông quan, đã đưa vào chi phí; VAT lệch so với trị giá.
+    customs: 'cleared',
+    customsData: const {
+      'no': '105871002211',
+      'date': '2026-11-19',
+      'fx': 197.6,
+      'vat_rate': 10,
+      'value': 296400000,
+      'duty': 24800000,
+      'vat': 32500000,
+      'co_form': 'OTHER',
+      'cost_added': true,
+    },
     money: {
       'goods_yen': 1600000,
       'paid_yen': 1600000,
@@ -593,6 +643,19 @@ final _lots = <Map<String, dynamic>>[
     receivedAt: '2026-09-20',
     closed: true,
     closedRate: 209.8,
+    // NK-7: lô đã chốt, tờ khai đã vào chi phí — ô tiền khoá, "Mở chốt lô".
+    customs: 'cleared',
+    customsData: const {
+      'no': '105790118833',
+      'date': '2026-09-15',
+      'fx': 205.4,
+      'vat_rate': 10,
+      'duty': 12000000,
+      'vat': 70000000,
+      'fee': 1500000,
+      'co_form': 'AJ',
+      'cost_added': true,
+    },
     money: {'goods_yen': 3200000, 'paid_yen': 3200000, 'due_yen': 0},
   ),
 ];
@@ -1242,6 +1305,99 @@ Map<String, dynamic> _cost(
   'split': ?split,
 };
 
+const _customsFields = [
+  'no',
+  'date',
+  'status',
+  'value',
+  'duty',
+  'vat',
+  'fee',
+  'fx',
+  'duty_rate',
+  'vat_rate',
+  'co_form',
+  'co_no',
+  'pay_no',
+  'pay_date',
+  'due',
+];
+
+/// Lưu tờ khai như API `KhoImport::saveCustoms` (rút gọn): kiểm độ dài / thuế
+/// suất như `NkCustomsRequest`; `add_to_costs` hoặc sửa số của tờ khai đã vào
+/// chi phí → khoản thuế NK, VAT NK, chi phí hải quan (`src customs:*`) thêm
+/// mới hoặc nhận số mới; lô đã chốt → 422 như API.
+DemoResponse _saveCustoms(Map<String, dynamic>? lot, Map<String, dynamic> b) {
+  if (lot == null) return notFound();
+  for (final (k, max) in const [('no', 40), ('co_no', 60), ('pay_no', 60)]) {
+    if (b[k] is String && (b[k] as String).length > max) {
+      return _fieldError(k, 'Không quá $max ký tự.');
+    }
+  }
+  for (final k in const ['duty_rate', 'vat_rate']) {
+    if (b[k] is num && ((b[k] as num) < 0 || (b[k] as num) > 100)) {
+      return _fieldError(k, 'Thuế suất từ 0 đến 100.');
+    }
+  }
+  final old = Map<String, dynamic>.from(lot['customs'] as Map? ?? const {});
+  final c = {...old};
+  for (final k in _customsFields) {
+    if (!b.containsKey(k)) continue;
+    final v = b[k];
+    c[k] = v is String && v.trim().isEmpty ? null : v;
+  }
+  int n(Object? v) => (v as num? ?? 0).round();
+  final changed = [
+    for (final k in const ['duty', 'vat', 'fee'])
+      if (n(old[k]) != n(c[k])) k,
+  ];
+  final add = b['add_to_costs'] == true;
+  final notes = <String>[];
+  if (add || (old['cost_added'] == true && changed.isNotEmpty)) {
+    if (lot['closed'] == true) {
+      return add
+          ? _fieldError(
+              'add_to_costs',
+              'Lô đã chốt giá vốn. Mở chốt lô trước rồi mới thêm khoản chi.',
+            )
+          : _fieldError(
+              changed.first,
+              'Tờ khai đã đưa vào khoản chi và lô đã chốt giá vốn. Mở chốt '
+              'lô trước rồi mới sửa số thuế, phí.',
+            );
+    }
+    final costs = (lot['costs'] as List).cast<Map<String, dynamic>>();
+    for (final (src, name, cat, key) in const [
+      ('customs:duty', 'Thuế nhập khẩu', 'duty', 'duty'),
+      ('customs:vat', 'VAT nhập khẩu', 'vat', 'vat'),
+      ('customs:fee', 'Chi phí hải quan', 'customs_fee', 'fee'),
+    ]) {
+      final vnd = n(c[key]);
+      final have = costs.where((x) => x['src'] == src).firstOrNull;
+      if (have != null) {
+        if (n(have['vnd']) != vnd) {
+          have['vnd'] = vnd;
+          notes.add('Đã sửa khoản “${have['name']}” theo số mới của tờ khai.');
+        } else {
+          notes.add('Lô đã có khoản $name, không thêm lại.');
+        }
+      } else if (vnd > 0) {
+        costs.add({
+          ..._cost('cus-${_seq++}', name, vnd: vnd, cat: cat, src: src),
+          'date': c['date'],
+        });
+      }
+    }
+    c['cost_added'] = true;
+  }
+  lot['customs'] = c;
+  return DemoResponse(200, {
+    'success': true,
+    'data': _present(lot),
+    'notes': notes,
+  });
+}
+
 /// Tháng đã khoá sổ của demo (`/kho/meta` `locked_through`).
 const _lockedThrough = '2026-10';
 
@@ -1705,6 +1861,7 @@ void registerImportDemo(DemoRoutes r) {
     }
     return ok(_present(lot));
   });
+  r.put('/nk/lots/{id}/customs', (req) => _saveCustoms(_find(req), req.json));
   r.put('/nk/lots/{id}/proc', (req) {
     final lot = _lots.where((l) => l['id'] == req.params['id']).firstOrNull;
     if (lot == null) return notFound();

@@ -1,5 +1,6 @@
 import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_files.dart';
+import 'nk_customs.dart';
 
 export 'nk_forwarders.dart' show NkForwarder, NkServiceFee;
 
@@ -131,6 +132,8 @@ class NkLot {
     this.paidYen,
     this.deposits = const [],
     this.customsStatus,
+    this.customs,
+    this.itemsYen = 0,
     this.costs = const [],
     this.note,
     this.shipLog = const [],
@@ -180,6 +183,10 @@ class NkLot {
       customsStatus: j['customs'] is Map
           ? (j['customs'] as Map)['status'] as String?
           : null,
+      customs: j['customs'] is Map
+          ? NkCustoms.fromJson(Map<String, dynamic>.from(j['customs'] as Map))
+          : null,
+      itemsYen: _itemsYen(j),
       costs: j.mapList('costs').map(NkCost.fromJson).toList(),
       note: ship.str('note'),
       shipLog: [
@@ -246,6 +253,13 @@ class NkLot {
   /// Tờ khai: `none` | `declared` | `cleared` | null (chưa có tờ khai).
   final String? customsStatus;
 
+  /// Tờ khai đủ ô (NK-7) — null khi lô chưa có tờ khai.
+  final NkCustoms? customs;
+
+  /// Giá invoice ¥ từng cây (không có thì giá ¥) + hàng mới × giá ¥ (web
+  /// `invoiceYen` của màn Hải quan) — 0 khi thiếu `kho.cost`.
+  final int itemsYen;
+
   /// Khoản chi + tiền hàng của lô (`lot.costs`) — rỗng khi thiếu `kho.cost`.
   final List<NkCost> costs;
 
@@ -307,6 +321,17 @@ class NkLot {
 
   /// Lô đang ở cảng / thông quan: nhận hàng vào kho được (web `toReceive`).
   bool get toReceive => stage == NkStage.atPort || stage == NkStage.clearing;
+
+  static int _itemsYen(Map<String, dynamic> j) {
+    num units = 0;
+    for (final i in j.mapList('items')) {
+      units += i.dbl('invoice_yen') ?? i.dbl('yen') ?? 0;
+    }
+    for (final n in j.mapList('news')) {
+      units += (n.dbl('qty') ?? 0) * (n.dbl('yen') ?? 0);
+    }
+    return units.round();
+  }
 
   static String? _day(String? v) =>
       v == null || v.length < 10 ? v : v.substring(0, 10);

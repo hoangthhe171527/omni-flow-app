@@ -38,6 +38,7 @@ class NkPerms {
     this.preEdit = false,
     this.lotFiles = false,
     this.fwdDelete = false,
+    this.vin = false,
   });
 
   final bool read;
@@ -95,6 +96,14 @@ class NkPerms {
   /// Xoá đại lý hải quan (`DELETE /nk/forwarders/{id}`: `nk.settings`).
   final bool fwdDelete;
 
+  /// API có Hóa đơn đầu vào (khả năng `finance.input-invoices`, NK-14): VAT
+  /// NK trên tờ khai tự vào Tài chính › Hóa đơn đầu vào.
+  final bool vin;
+
+  /// Sửa tờ khai hải quan (`PUT /nk/lots/{id}/customs`: `nk.write` +
+  /// `kho.cost`).
+  bool get customsEdit => money;
+
   /// Nhập / trả / xoá bảng kê phí đại lý (`nk.write` + `kho.cost`) — cùng cổng
   /// ghi tiền của lô.
   bool get bills => money;
@@ -151,6 +160,7 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
         s.apiSupports('nk.dot4') &&
         (s.policy.can('kho.write') || s.policy.can(NkPermissions.write)),
     fwdDelete: read && s.policy.can(NkPermissions.settings),
+    vin: s.apiSupports('finance.input-invoices'),
   );
 });
 

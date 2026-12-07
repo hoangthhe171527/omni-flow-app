@@ -23,11 +23,18 @@ final nkApiProvider = Provider<NkApi>((ref) {
 /// Cài đặt Nhập khẩu (`GET /nk/settings`): các bước quy trình + mẫu dòng
 /// Thanh toán lô.
 class NkSettings {
-  const NkSettings({this.steps = const [], this.payTemplate});
+  const NkSettings({this.steps = const [], this.payTemplate, this.vatIntoCost});
 
   final List<NkStep> steps;
   final NkPayTemplate? payTemplate;
+
+  /// VAT nhập khẩu tính vào giá vốn lô (cài đặt công ty); null = chưa tải.
+  final bool? vatIntoCost;
 }
+
+/// Kết quả lưu tờ khai: lô sau khi lưu + các câu báo của API (khoản đã tách,
+/// đã có, đã sửa theo số mới…).
+typedef NkCustomsSaved = ({NkLot lot, List<String> notes});
 
 /// Client app Nhập khẩu: lô đọc từ `GET /kho/lots` (cùng lô với Kho), sửa hành
 /// trình + đánh dấu việc qua `/nk/lots/{id}/*`. Đường dẫn tương đối với
@@ -233,6 +240,29 @@ class NkApi {
     ];
   }
 
+  /// Lưu tờ khai hải quan (`PUT /nk/lots/{id}/customs`, `nk.write` +
+  /// `kho.cost`, middleware `idempotency`) — thân dựng bởi
+  /// `NkCustomsDraft.body`. 422: ô của `NkCustomsRequest`; `add_to_costs`
+  /// (`nk_lot_closed`) / `duty|vat|fee` (`nk_cus_lot_closed`) khi lô đã chốt
+  /// giá vốn; khoản đã trả trong tháng khoá sổ.
+  Future<NkCustomsSaved> saveCustoms(String lotId, Map<String, Object?> body) {
+    final path = '/nk/lots/${_e(lotId)}/customs';
+    return _keys.run(IdempotencyKeys.signature('PUT', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('PUT', path, body: body, headers: headers);
+      final notes = res.raw['notes'];
+      return (
+        lot: NkLot.fromJson(res.object),
+        notes: [
+          if (notes is List)
+            for (final n in notes)
+              if (n is String && n.trim().isNotEmpty) n,
+        ],
+      );
+    });
+  }
+
   /// Ghi cược vỏ (`POST /nk/lots/{id}/deposits`, `nk.write` + `kho.cost`).
   Future<NkLot> addDeposit(
     String lotId, {
@@ -343,6 +373,9 @@ class NkApi {
           ? NkPayTemplate.fromJson(
               Map<String, dynamic>.from(o['pay_template'] as Map),
             )
+          : null,
+      vatIntoCost: o['vat_into_cost'] is bool
+          ? o['vat_into_cost'] as bool
           : null,
     );
   }

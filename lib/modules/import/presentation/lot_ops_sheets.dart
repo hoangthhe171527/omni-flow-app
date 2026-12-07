@@ -202,24 +202,29 @@ class _ReceivedAtSheetState extends ConsumerState<_ReceivedAtSheet> {
 // ===================================================================== mở chốt
 
 /// Mở chốt giá vốn (web `ReopenDialog`, `POST …/reopen`): lý do không bắt
-/// buộc (≤ 300); lô về "cần chốt lại giá vốn".
-Future<bool?> showNkReopenSheet(BuildContext context, {required KhoLot lot}) =>
-    showOmniSheet<bool>(
-      context: context,
-      guardInput: true,
-      builder: (_) => _ReopenSheet(lot: lot),
-    );
+/// buộc (≤ 300); lô về "cần chốt lại giá vốn". [note] điền sẵn lý do (Tờ khai
+/// hải quan: "Sửa tờ khai hải quan" như web `customs.reopenNote`).
+Future<bool?> showNkReopenSheet(
+  BuildContext context, {
+  required KhoLot lot,
+  String? note,
+}) => showOmniSheet<bool>(
+  context: context,
+  guardInput: true,
+  builder: (_) => _ReopenSheet(lot: lot, note: note),
+);
 
 class _ReopenSheet extends ConsumerStatefulWidget {
-  const _ReopenSheet({required this.lot});
+  const _ReopenSheet({required this.lot, this.note});
   final KhoLot lot;
+  final String? note;
 
   @override
   ConsumerState<_ReopenSheet> createState() => _ReopenSheetState();
 }
 
 class _ReopenSheetState extends ConsumerState<_ReopenSheet> {
-  final _note = TextEditingController();
+  late final _note = TextEditingController(text: widget.note ?? '');
   bool _busy = false;
   String? _error;
   String? _banner;
