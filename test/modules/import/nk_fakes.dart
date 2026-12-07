@@ -1309,6 +1309,12 @@ Future<FakeNkApi> pumpNk(
             Scaffold(body: Text('Lô Kho ${s.pathParameters['lotId']}')),
       ),
       GoRoute(
+        path: '/kho-stock/lot/:lotId',
+        name: InventoryRoutes.khoStockLot,
+        builder: (_, s) =>
+            Scaffold(body: Text('Tồn kho lô ${s.pathParameters['lotId']}')),
+      ),
+      GoRoute(
         path: '/kho/:lotId/:part',
         name: InventoryRoutes.khoLotPart,
         builder: (_, s) => Scaffold(

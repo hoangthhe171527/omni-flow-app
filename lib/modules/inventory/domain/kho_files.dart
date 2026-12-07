@@ -7,10 +7,11 @@ import '../../../core/utils/json.dart';
 /// Bốn loại đầu là bộ chứng từ bắt buộc của một lô nhập khẩu — thiếu thì
 /// nhóm "Chứng từ" hiện dòng "Thiếu".
 enum KhoLotFileType {
-  contract('contract', 'Hợp đồng', 'Hợp đồng'),
+  // Nhãn theo web `kho.json lotFiles.types` (cả viên lẫn bộ chọn).
+  contract('contract', 'Contract', 'Contract'),
   invoice('invoice', 'Invoice', 'Invoice'),
-  packingList('packing_list', 'Packing list', 'Packing list'),
-  billOfLading('bill_of_lading', 'B/L', 'Vận đơn B/L'),
+  packingList('packing_list', 'Packing List', 'Packing List'),
+  billOfLading('bill_of_lading', 'Bill of Lading', 'Bill of Lading'),
   other('other', 'Khác', 'Khác');
 
   const KhoLotFileType(this.wire, this.label, this.longLabel);

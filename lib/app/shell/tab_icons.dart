@@ -42,6 +42,7 @@ const tabIcons = <String, IconData>{
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
   'kho.aged': OmniFillIcons.hourglass,
+  'kho.newGoods': OmniFillIcons.cube,
   'kho.adjust': OmniFillIcons.slidersHorizontal,
   // Công việc
   'plans.teams': OmniFillIcons.kanban,
@@ -100,6 +101,7 @@ const tabIconsLine = <String, IconData>{
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
   'kho.aged': OmniLineIcons.hourglass,
+  'kho.newGoods': OmniLineIcons.cube,
   'kho.adjust': OmniLineIcons.slidersHorizontal,
   // Công việc
   'plans.teams': OmniLineIcons.kanban,
@@ -177,6 +179,8 @@ abstract final class OmniFillIcons {
   static const bookmarkSimple = IconData(0xe0ea, fontFamily: _font);
   static const calendar = IconData(0xe108, fontFamily: _font);
   static const calendarCheck = IconData(0xe712, fontFamily: _font);
+  // Phosphor "Cube" — Hàng mới của Kho (KHO-1).
+  static const cube = IconData(0xe1da, fontFamily: _font);
   // Phosphor "Certificate" — Hải quan (tờ khai, NK-7).
   static const certificate = IconData(0xe766, fontFamily: _font);
   static const chartBar = IconData(0xe150, fontFamily: _font);
@@ -242,6 +246,8 @@ abstract final class OmniLineIcons {
   static const bookmarkSimple = IconData(0xe0ea, fontFamily: _font);
   static const calendar = IconData(0xe108, fontFamily: _font);
   static const calendarCheck = IconData(0xe712, fontFamily: _font);
+  // Phosphor "Cube" — Hàng mới của Kho (KHO-1).
+  static const cube = IconData(0xe1da, fontFamily: _font);
   // Phosphor "Certificate" — Hải quan (tờ khai, NK-7).
   static const certificate = IconData(0xe766, fontFamily: _font);
   static const chartBar = IconData(0xe150, fontFamily: _font);

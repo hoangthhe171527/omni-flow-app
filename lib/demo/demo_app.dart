@@ -19,6 +19,7 @@ import 'modules/finance_demo.dart';
 import 'modules/hr_demo.dart';
 import 'modules/import_demo.dart';
 import 'modules/inbox_demo.dart';
+import 'modules/kho_demo.dart';
 import 'modules/kpi_demo.dart';
 import 'modules/work_demo.dart';
 
@@ -34,6 +35,8 @@ DemoRoutes buildDemoRoutes() {
   // KPI dùng chung (`/kpi/my`…) — khác `/kpi/me` của KPI đội cũ ở hr_demo.
   registerKpiDemo(routes);
   registerImportDemo(routes);
+  // Tồn kho (KHO-1): `/kho/units*`, `/kho/items`, chuyển kho.
+  registerKhoDemo(routes);
   registerChatDemo(routes);
   registerChatCallDemo(routes);
   // work trước crm: `/system-options/task-labels` (work) phải khớp trước

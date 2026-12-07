@@ -799,9 +799,15 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
     _rate.text.trim().replaceAll('.', '').replaceAll(',', '.'),
   );
 
+  /// Hôm nay thuộc tháng đã khoá sổ: API chặn ghi phiếu GV (`assertOpen`).
+  bool get _periodLocked => khoMonthLocked(
+    ref.read(khoTodayProvider),
+    ref.read(khoMetaProvider).valueOrNull?.lockedThrough,
+  );
+
   bool get _ready {
     final v = _value;
-    if (v == null || v <= 0 || _saving) return false;
+    if (v == null || v <= 0 || _saving || _periodLocked) return false;
     return !_lot.closeBlocked || (_override && _reason.text.trim().isNotEmpty);
   }
 
@@ -848,6 +854,8 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
     final due = t.dueYen ?? 0;
     final blocked = l.closeBlocked || _reasonErr != null;
     final goodsDue = l.nextGoodsDue;
+    final locked = ref.watch(khoMetaProvider).valueOrNull?.lockedThrough;
+    final periodLocked = khoMonthLocked(ref.watch(khoTodayProvider), locked);
     final recYen = [
       for (final i in l.items)
         if (i.status == KhoLotItemStatus.received) i.yen ?? 0,
@@ -877,6 +885,13 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
         child: Text(_saving ? 'Đang chốt…' : 'Chốt giá vốn'),
       ),
       children: [
+        // Hôm nay thuộc tháng đã khoá sổ: API không ghi phiếu GV (khoá nút).
+        if (periodLocked && locked != null)
+          OmniBanner(
+            key: const ValueKey('kho-close-locked'),
+            tone: OmniBannerTone.warning,
+            message: khoPeriodLockedText(locked),
+          ),
         if (blocked)
           OmniBanner(
             key: const ValueKey('kho-close-blocked'),
@@ -888,6 +903,9 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
                     '${goodsDue == null ? '' : ' · hạn ${InventoryFormat.dmy(goodsDue)}'}',
               if (t.plannedCosts > 0)
                 '${t.plannedCosts} khoản dự kiến · ${KhoUi.vnd(t.plannedVnd)}',
+              // Web `lots.closeBlock.yenNoVnd`.
+              if (t.yenWithoutVnd > 0)
+                '${t.yenWithoutVnd} khoản đã trả có ¥ nhưng chưa ghi số ₫',
             ].join('\n'),
           ),
         OmniGroupSection(

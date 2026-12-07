@@ -6,6 +6,20 @@ abstract final class InventoryRoutes {
   static const khoStock = 'kho.stock';
   static const khoStockPath = '/kho/stock';
 
+  /// Tồn kho chỉ cây của một lô (lối "Xem cây của lô trong Tồn kho" của Nhập
+  /// khẩu) — màn đẩy lên trên, cùng màn Tồn kho với `?lot=` sẵn. Đường
+  /// `/kho/stock?lot=<id>` của tab Tồn kho cũng nhận.
+  static const khoStockLot = 'kho.stock.lot';
+  static const khoStockLotPath = '/kho/stock/lot/:lotId';
+
+  /// Quét / gõ serial tìm cây (artifact kho-scan).
+  static const khoStockScan = 'kho.stock.scan';
+  static const khoStockScanPath = '/kho/stock/scan';
+
+  /// Hàng mới (web `/kho/new-goods`): danh sách mã theo số lượng.
+  static const khoNewGoods = 'kho.newGoods';
+  static const khoNewGoodsPath = '/kho/new-goods';
+
   static const khoUnit = 'kho.unit';
   static const khoUnitPath = '/kho/units/:unitId';
 

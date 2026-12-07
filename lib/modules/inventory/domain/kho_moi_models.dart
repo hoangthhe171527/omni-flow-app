@@ -41,17 +41,27 @@ class KhoWarehouse {
     required this.id,
     required this.name,
     this.isDefault = false,
+    this.addr,
+    this.off = false,
   });
 
   factory KhoWarehouse.fromJson(Map<String, dynamic> j) => KhoWarehouse(
     id: j.strOr('id', ''),
     name: j.strOr('name', ''),
     isDefault: j.flag('is_default'),
+    addr: j.str('addr'),
+    off: j.flag('off'),
   );
 
   final String id;
   final String name;
   final bool isDefault;
+
+  /// Địa chỉ kho (web `addr`) — dòng phụ của khay Chuyển kho.
+  final String? addr;
+
+  /// Kho đã ngừng dùng: không chọn làm kho đích.
+  final bool off;
 }
 
 /// `GET /kho/meta`: kho, loại hàng, quyền của người gọi.
@@ -197,6 +207,10 @@ class KhoUnit {
     this.agedDays = 90,
     this.work = KhoWork.none,
     this.note,
+    this.yen,
+    this.invoiceYen,
+    this.refurbTpl,
+    this.epDone,
   });
 
   factory KhoUnit.fromJson(Map<String, dynamic> j) => KhoUnit(
@@ -230,6 +244,12 @@ class KhoUnit {
         ? KhoWork.of(j.child('work'))
         : KhoWork.of(j.mapList('work').firstOrNull),
     note: j.str('note'),
+    yen: j.dbl('yen'),
+    invoiceYen: j.dbl('invoice_yen'),
+    refurbTpl: j.str('refurb_tpl'),
+    epDone: j['work'] is Map && j.child('work')['ep'] is Map
+        ? j.child('work').child('ep').flag('done')
+        : null,
   );
 
   final String id;
@@ -271,6 +291,25 @@ class KhoUnit {
 
   /// Ghi chú cây (form Sửa thông tin, treo D #50).
   final String? note;
+
+  /// Giá Yên và giá Invoice (JPY) — vắng khi thiếu `kho.cost`.
+  final double? yen;
+  final double? invoiceYen;
+
+  /// Mẫu tân trang của mã (`none` = không tân trang — coi như sẵn sàng).
+  final String? refurbTpl;
+
+  /// Việc Đàn điện của cây đã được duyệt (`work.ep.done`); null = không phải
+  /// việc Đàn điện.
+  final bool? epDone;
+
+  /// Tân trang xong (web `isRefurbDone`): mã không tân trang, hoặc việc mới
+  /// nhất xong và không có vấn đề (Đàn điện theo cờ duyệt).
+  bool get refurbDone {
+    if (refurbTpl == 'none') return true;
+    if (work == KhoWork.issue || work == KhoWork.none) return false;
+    return epDone ?? work == KhoWork.done;
+  }
 
   /// Cây đã giao: hãng, model, serial khoá (API 422
   /// `kho.unit_identity_locked`, treo D #52).
@@ -404,17 +443,6 @@ class KhoUnitDetail {
   }
 }
 
-/// Phân đoạn Tồn kho app (artifact `kho.html` › App › Tồn kho).
-enum KhoStockTab {
-  available('available', 'Còn bán'),
-  reserved('reserved', 'Đã giữ'),
-  items('items', 'Hàng mới');
-
-  const KhoStockTab(this.wire, this.label);
-  final String wire;
-  final String label;
-}
-
 /// `GET /kho/units/summary`: số trên phân đoạn + ô tổng.
 @immutable
 class KhoUnitSummary {
@@ -429,6 +457,10 @@ class KhoUnitSummary {
     this.itemHeld = 0,
     this.itemAvailable = 0,
     this.itemValue,
+    this.tabs = const {},
+    this.costs,
+    this.reservedOrders = 0,
+    this.noSupplier = 0,
   });
 
   factory KhoUnitSummary.fromJson(Map<String, dynamic> j) {
@@ -446,8 +478,30 @@ class KhoUnitSummary {
       itemHeld: items.intOr('held'),
       itemAvailable: items.intOr('available'),
       itemValue: items.dbl('value'),
+      tabs: j.countMap('tabs'),
+      costs: cost == null
+          ? null
+          : {
+              for (final e in cost.entries)
+                if (e.value is num) e.key: (e.value as num).toDouble(),
+            },
+      reservedOrders: j.intOr('reserved_orders'),
+      noSupplier: j.intOr('no_supplier'),
     );
   }
+
+  /// Số cây theo phân đoạn (`all` · `available` · `reserved` · `retail` ·
+  /// `aged`).
+  final Map<String, int> tabs;
+
+  /// Tổng giá vốn theo phân đoạn — null khi thiếu `kho.cost`.
+  final Map<String, double>? costs;
+
+  /// Số đơn chưa giao đang giữ cây.
+  final int reservedOrders;
+
+  /// Cây còn trong kho chưa có nhà cung cấp (mục "Chưa có nhà cung cấp (N)").
+  final int noSupplier;
 
   final int available;
   final int reserved;

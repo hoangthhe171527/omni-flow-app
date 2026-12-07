@@ -9,6 +9,7 @@ import '../domain/kho_files.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
+import '../domain/kho_stock.dart';
 import '../domain/kho_suppliers.dart';
 
 final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
@@ -31,7 +32,8 @@ class KhoMoiApi {
 
   final ApiClient _api;
 
-  /// Khoá chống gửi lặp cho route có middleware `idempotency` (NCC).
+  /// Khoá chống gửi lặp cho route có middleware `idempotency` (NCC, chuyển
+  /// kho, chốt giá vốn).
   final IdempotencyKeys _keys;
 
   /// Trần `per_page` của API (`KhoStockController::units`).
@@ -98,6 +100,70 @@ class KhoMoiApi {
     )).object,
   );
 
+  // ---------------- Tồn kho (KHO-1) ----------------
+
+  /// Một trang cây của màn Tồn kho theo [query] (phân đoạn, lọc, sắp xếp —
+  /// `KhoStockController::units`).
+  Future<KhoUnitPage> stockUnits(
+    KhoStockQuery query, {
+    int page = 1,
+    int perPage = maxPerPage,
+  }) async {
+    final res = await _api.get(
+      '/kho/units',
+      query: {...query.listParams(), 'page': page, 'per_page': perPage},
+    );
+    final meta = res.raw['meta'] is Map
+        ? (res.raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final items = res.list.map(KhoUnit.fromJson).toList();
+    return (
+      items: items,
+      total: meta.intOr('total', items.length),
+      page: meta.intOr('page', page),
+    );
+  }
+
+  /// Ô số + số trên phân đoạn theo lọc của [query] (không theo phân đoạn).
+  Future<KhoUnitSummary> stockSummary(KhoStockQuery query) async =>
+      KhoUnitSummary.fromJson(
+        (await _api.get(
+          '/kho/units/summary',
+          query: query.filterParams(),
+        )).object,
+      );
+
+  /// Giá trị khác nhau của một cột trong các cây khớp lọc (`GET
+  /// /kho/units/values`, K-04b) — `value` null = ô trống.
+  Future<List<KhoUnitValue>> unitValues(
+    KhoValueField field,
+    KhoStockQuery query,
+  ) async {
+    final res = await _api.get(
+      '/kho/units/values',
+      query: {
+        'field': field.wire,
+        'tab': query.tab.wire,
+        ...query.filterParams(),
+      },
+    );
+    return [
+      for (final r in res.list)
+        (value: r.str('value'), count: r.intOr('count')),
+    ];
+  }
+
+  /// Bật / tắt Dành bán lẻ cho nhiều cây (`POST /kho/units-retail`,
+  /// `kho.write`, ≤ 500 id). Cây đang giữ cho đơn API bỏ qua. Trả số cây đã
+  /// đổi.
+  Future<int> setRetail(List<String> ids, bool on) async {
+    final res = await _api.post(
+      '/kho/units-retail',
+      body: {'ids': ids, 'retail_only': on},
+    );
+    return res.object.intOr('changed');
+  }
+
   Future<KhoUnitDetail> unit(String id) async =>
       KhoUnitDetail.fromJson((await _api.get('/kho/units/${_e(id)}')).object);
 
@@ -139,13 +205,29 @@ class KhoMoiApi {
 
   // ---------------- chuyển kho / điều chỉnh một cây (treo C) ----------------
 
-  /// Chuyển cây sang kho khác (`POST /kho/transfers`, quyền `kho.write`).
-  /// 422 mang câu của server (cây không trong kho, cùng kho…).
-  Future<void> transferUnits(List<String> unitIds, String toWarehouseId) =>
-      _api.post(
-        '/kho/transfers',
-        body: {'to_warehouse_id': toWarehouseId, 'unit_ids': unitIds},
-      );
+  /// Chuyển cây sang kho khác (`POST /kho/transfers`, quyền `kho.write`,
+  /// `idempotency`). 422 mang câu của server (cây không trong kho, một kho,
+  /// kho ngừng dùng…). Trả mã phiếu CK.
+  Future<String?> transferUnits(
+    List<String> unitIds,
+    String toWarehouseId, {
+    String? note,
+  }) {
+    const path = '/kho/transfers';
+    final n = note?.trim();
+    final body = <String, Object?>{
+      'to_warehouse_id': toWarehouseId,
+      'unit_ids': unitIds,
+      'items': const <Object>[],
+      'note': n == null || n.isEmpty ? null : n,
+    };
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('POST', path, body: body, headers: headers);
+      return res.object.child('doc').str('code');
+    });
+  }
 
   /// Danh sách tài khoản tiền rút gọn (`GET /kho/money-accounts`, Sổ quỹ
   /// API-2: id + tên, không số dư) cho ô "Tài khoản nhận" của thanh lý. Quyền
@@ -325,22 +407,31 @@ class KhoMoiApi {
   Future<KhoLot> lot(String id) async =>
       KhoLot.fromJson((await _api.get('/kho/lots/${_e(id)}')).object);
 
-  /// Chốt giá vốn (`kho.close` + `kho.cost`). Lô còn nợ NCC / khoản Dự kiến
-  /// cần [overrideReason] — thiếu thì API trả 422 trường `override_reason`.
+  /// Chốt giá vốn (`kho.close` + `kho.cost`, `idempotency`). Lô còn nợ NCC /
+  /// khoản Dự kiến / khoản ¥ đã trả chưa ghi ₫ cần [overrideReason] — thiếu
+  /// thì API trả 422 trường `override_reason`.
   Future<KhoLot> closeLot(
     String id, {
     required double rate,
     String? overrideReason,
-  }) async {
+  }) {
+    final path = '/kho/lots/${_e(id)}/close';
     final reason = overrideReason?.trim();
-    final d = (await _api.post(
-      '/kho/lots/${_e(id)}/close',
-      body: {
-        'rate': rate,
-        if (reason != null && reason.isNotEmpty) 'override_reason': reason,
-      },
-    )).object;
-    return KhoLot.fromJson(d.child('lot'));
+    final body = <String, Object?>{
+      'rate': rate,
+      if (reason != null && reason.isNotEmpty) 'override_reason': reason,
+    };
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final d = (await _api.send(
+        'POST',
+        path,
+        body: body,
+        headers: headers,
+      )).object;
+      return KhoLot.fromJson(d.child('lot'));
+    });
   }
 
   // ---------------- nhà cung cấp ----------------

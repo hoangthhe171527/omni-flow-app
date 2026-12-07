@@ -282,6 +282,7 @@ class OmniMoneyRow extends StatelessWidget {
     this.status,
     this.leading,
     this.onTap,
+    this.onLongPress,
     this.selected = false,
     this.semanticsLabel,
     this.amountColor,
@@ -308,6 +309,10 @@ class OmniMoneyRow extends StatelessWidget {
   final Widget? status;
   final Widget? leading;
   final VoidCallback? onTap;
+
+  /// Chạm giữ — vào chế độ chọn nhiều (Tồn kho). Luôn có lối hiện song song
+  /// (nút "Chọn") vì cử chỉ không tự lộ ra.
+  final VoidCallback? onLongPress;
 
   /// Đang được chọn (chế độ chọn nhiều): nền xanh nhạt + dấu ✓ cuối dòng.
   final bool selected;
@@ -405,7 +410,9 @@ class OmniMoneyRow extends StatelessWidget {
       selected: selected,
       label: semanticsLabel,
       // Đang chọn = dấu ✓ cuối dòng; không tô nền dòng màu nhấn.
-      child: onTap == null ? row : InkWell(onTap: onTap, child: row),
+      child: onTap == null && onLongPress == null
+          ? row
+          : InkWell(onTap: onTap, onLongPress: onLongPress, child: row),
     );
   }
 }

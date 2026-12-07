@@ -1856,12 +1856,36 @@ void registerImportDemo(DemoRoutes r) {
     }
     return ok(_present(lot));
   });
+  // Hai kho để Tồn kho (KHO-1) có Chuyển kho + cột Kho.
   r.get(
     '/kho/meta',
     (_) => ok({
       'kinds': _kinds,
-      'warehouses': const <Object>[],
-      'can': const {'cost': true, 'write': true},
+      'warehouses': const [
+        {
+          'id': 'w-main',
+          'name': 'Kho chính',
+          'addr': '12 Nguyễn Văn Linh',
+          'is_default': true,
+          'off': false,
+        },
+        {
+          'id': 'w-q7',
+          'name': 'Kho Q7',
+          'addr': 'Phú Mỹ Hưng',
+          'is_default': false,
+          'off': false,
+        },
+      ],
+      'multi_warehouse': true,
+      'can': const {
+        'read': true,
+        'cost': true,
+        'write': true,
+        'adjust': true,
+        'close': true,
+        'settings': true,
+      },
       'locked_through': _lockedThrough,
     }),
   );

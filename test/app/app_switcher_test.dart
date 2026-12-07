@@ -139,12 +139,12 @@ void main() {
       final rect = tester.getRect(_key('app-drawer'));
       expect(rect.left, 0);
       expect(rect.width, closeTo(390 * .86, 1));
-      // Cột nhóm như web: Nhập hàng (nhóm) · Tồn kho (ô lẻ — Hàng hoá chỉ
-      // còn một trang) · Xuất & kiểm (nhóm) · Tồn lâu.
+      // Cột nhóm như web (KHO-1): Nhập hàng (nhóm) · Tồn kho (nhóm: Tồn
+      // kho + Kiểm kê) · Xuất hàng (ô lẻ — chỉ còn Hàng đã giao) · Tồn lâu.
       final cells = [
         'app-drawer-group-inbound',
-        'app-drawer-item-inventory_stock',
-        'app-drawer-group-outbound',
+        'app-drawer-group-stock',
+        'app-drawer-item-inventory_delivered',
         'app-drawer-item-kho_aged',
       ];
       for (final k in cells) {
@@ -167,13 +167,13 @@ void main() {
       expect(_key('app-drawer-switch'), findsOneWidget);
 
       // Chạm nhóm khác: cột trang đổi, ngăn vẫn mở.
-      await tester.tap(_key('app-drawer-group-outbound'));
+      await tester.tap(_key('app-drawer-group-stock'));
       await settle(tester);
       expect(_key('app-drawer'), findsOneWidget);
+      expect(_key('app-drawer-item-inventory_stock'), findsOneWidget);
       expect(_key('app-drawer-item-inventory_reservations'), findsOneWidget);
-      expect(_key('app-drawer-item-inventory_delivered'), findsOneWidget);
       expect(_key('app-drawer-item-inventory_lots'), findsNothing);
-      expect(selected(tester, 'app-drawer-group-outbound'), isTrue);
+      expect(selected(tester, 'app-drawer-group-stock'), isTrue);
       expect(selected(tester, 'app-drawer-group-inbound'), isFalse);
       expect(tester.takeException(), isNull);
     });
@@ -183,7 +183,7 @@ void main() {
       addTearDown(c.dispose);
       await boot(tester, c);
       await openDrawer(tester);
-      await tester.tap(_key('app-drawer-group-outbound'));
+      await tester.tap(_key('app-drawer-group-stock'));
       await settle(tester);
       await tester.tap(_key('app-drawer-item-inventory_reservations'));
       await settle(tester);
@@ -192,15 +192,15 @@ void main() {
 
       // Ô lẻ ở cột nhóm: chạm là mở luôn.
       await openDrawer(tester);
-      await tester.tap(_key('app-drawer-item-inventory_stock'));
+      await tester.tap(_key('app-drawer-item-inventory_delivered'));
       await settle(tester);
       expect(_key('app-drawer'), findsNothing);
-      expect(find.text('page Tồn kho'), findsOneWidget);
+      expect(find.text('page Hàng đã giao'), findsOneWidget);
 
       // Đứng ở ô lẻ: cột trang là "Gần đây", ô lẻ được chọn.
       await openDrawer(tester);
       expect(find.text('Gần đây'), findsOneWidget);
-      expect(selected(tester, 'app-drawer-item-inventory_stock'), isTrue);
+      expect(selected(tester, 'app-drawer-item-inventory_delivered'), isTrue);
       expect(_key('app-recent-stock-kho.counts'), findsOneWidget);
     });
 
@@ -283,7 +283,7 @@ void main() {
       await openDrawer(tester);
       expect(_key('app-drawer-switch'), findsNothing);
       expect(_key('app-drawer-home'), findsOneWidget);
-      expect(_key('app-drawer-group-outbound'), findsOneWidget);
+      expect(_key('app-drawer-group-stock'), findsOneWidget);
       await tester.tap(_key('app-drawer-close'));
       await settle(tester);
 
@@ -353,7 +353,7 @@ void main() {
       addTearDown(c.dispose);
       await boot(tester, c);
       await openDrawer(tester);
-      await tester.tap(_key('app-drawer-group-outbound'));
+      await tester.tap(_key('app-drawer-group-stock'));
       await settle(tester);
       await tester.tap(_key('app-drawer-item-inventory_reservations'));
       await settle(tester);
