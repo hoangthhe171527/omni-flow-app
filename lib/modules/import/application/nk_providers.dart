@@ -104,6 +104,10 @@ class NkPerms {
   /// `kho.cost`).
   bool get customsEdit => money;
 
+  /// Sửa quy trình + VAT vào giá vốn (`PUT /nk/settings`: `nk.settings`) —
+  /// cùng quyền với xoá đại lý.
+  bool get processEdit => fwdDelete;
+
   /// Nhập / trả / xoá bảng kê phí đại lý (`nk.write` + `kho.cost`) — cùng cổng
   /// ghi tiền của lô.
   bool get bills => money;
@@ -254,6 +258,16 @@ final nkSettingsProvider = FutureProvider.autoDispose<NkSettings>((ref) async {
   if (!ref.watch(nkPermsProvider).read) return const NkSettings();
   return ref.watch(nkApiProvider).settings();
 });
+
+/// Màn Quy trình (NK-8): các bước + lô (đọc cùng lúc, lỗi bên nào cũng báo).
+final nkProcessViewProvider =
+    FutureProvider.autoDispose<({NkSettings settings, List<NkLot> lots})>((
+      ref,
+    ) async {
+      final settings = ref.watch(nkSettingsProvider.future);
+      final lots = ref.watch(nkLotsProvider.future);
+      return (settings: await settings, lots: await lots);
+    });
 
 final nkStepsProvider = FutureProvider.autoDispose<List<NkStep>>((ref) async {
   return (await ref.watch(nkSettingsProvider.future)).steps;

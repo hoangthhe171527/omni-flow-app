@@ -27,6 +27,7 @@ const tabIcons = <String, IconData>{
   'kho.stock': OmniFillIcons.package,
   'kho.lots': OmniFillIcons.truck,
   'import.track': OmniFillIcons.fileMagnifyingGlass,
+  'import.process': OmniFillIcons.listChecks,
   'import.lots': OmniFillIcons.stack,
   'kho.suppliers': OmniFillIcons.storefront,
   // Cùng màn với Kho nhưng khác mục (thanh tab không lặp icon).
@@ -82,6 +83,7 @@ const tabIconsLine = <String, IconData>{
   'kho.stock': OmniLineIcons.package,
   'kho.lots': OmniLineIcons.truck,
   'import.track': OmniLineIcons.fileMagnifyingGlass,
+  'import.process': OmniLineIcons.listChecks,
   'import.lots': OmniLineIcons.stack,
   'kho.suppliers': OmniLineIcons.storefront,
   'import.suppliers': OmniLineIcons.handshake,
@@ -183,6 +185,8 @@ abstract final class OmniFillIcons {
   static const hourglass = IconData(0xe2b2, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
+  // Phosphor "ListChecks" — Quy trình nhập khẩu (NK-8).
+  static const listChecks = IconData(0xeadc, fontFamily: _font);
   static const money = IconData(0xe588, fontFamily: _font);
   static const package = IconData(0xe390, fontFamily: _font);
   static const plugsConnected = IconData(0xeb5a, fontFamily: _font);
@@ -241,6 +245,7 @@ abstract final class OmniLineIcons {
   static const hourglass = IconData(0xe2b2, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
+  static const listChecks = IconData(0xeadc, fontFamily: _font);
   static const money = IconData(0xe588, fontFamily: _font);
   static const package = IconData(0xe390, fontFamily: _font);
   static const plugsConnected = IconData(0xeb5a, fontFamily: _font);

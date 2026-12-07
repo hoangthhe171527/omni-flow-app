@@ -125,6 +125,21 @@ abstract final class ImportRoutes {
   static const customsForm = 'import.customs.form';
   static const customsFormPath = ':lotId';
 
+  /// Quy trình nhập khẩu (artifact nk-process · nk-process-steps, NK-8):
+  /// tiến độ từng lô + các bước. Chạm lô mở Chi tiết lô NGAY dưới nhánh này
+  /// (`:lotId`) — thanh tab giữ mục.
+  static const process = 'import.process';
+  static const processPath = '/import/process';
+
+  /// Tiền tố tên cây Chi tiết lô dưới Quy trình.
+  static const processBranch = 'import.process.';
+
+  /// Sửa quy trình (artifact nk-process-edit · nk-step-edit · nk-proc-reset,
+  /// `nk.settings`): route RIÊNG ở gốc, khai TRƯỚC [processPath] để `edit`
+  /// không bị bắt làm mã lô — đẩy lên trên khung tab.
+  static const processEdit = 'import.process.edit';
+  static const processEditPath = '/import/process/edit';
+
   /// Đường hồ sơ đại lý [fid] (mở Bảng kê khi [bills]).
   static String forwarderLocation(String fid, {bool bills = false}) => Uri(
     path: '$forwardersPath/${Uri.encodeComponent(fid)}',

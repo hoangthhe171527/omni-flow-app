@@ -179,6 +179,43 @@ class OmniIconTile extends StatelessWidget {
   }
 }
 
+/// Số thứ tự tròn 28 (bước 1, 2, 3… của một quy trình) — đầu dòng của
+/// [OmniGroupRow], cùng cỡ với [OmniIconTile]. [active]: bước đang có việc
+/// (nền màu chính nhạt, số màu chính, đậm); thường: nền xám nhạt, số mực.
+class OmniNumberTile extends StatelessWidget {
+  const OmniNumberTile(this.number, {super.key, this.active = false});
+
+  final int number;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        width: 28,
+        height: 28,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: active
+              ? scheme.primary.withValues(alpha: .14)
+              : scheme.surfaceContainerHighest,
+        ),
+        child: Text(
+          '$number',
+          maxLines: 1,
+          style: OmniType.caption.copyWith(
+            fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+            color: active ? scheme.primary : scheme.onSurface,
+            fontFeatures: OmniType.tabular,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Một dòng trong [OmniGroupSection]: đầu dòng (ô icon / avatar / chấm màu),
 /// nhãn, dòng phụ, giá trị, mũi tên hoặc dấu chọn ✓.
 ///

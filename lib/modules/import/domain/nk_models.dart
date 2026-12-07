@@ -369,17 +369,42 @@ class NkReclose {
 
 /// Một bước quy trình (`GET /nk/settings` → `process`).
 class NkStep {
-  const NkStep({required this.id, required this.stage, required this.name});
+  const NkStep({
+    required this.id,
+    required this.stage,
+    required this.name,
+    this.who = '',
+    this.days = 0,
+    this.desc = '',
+    this.docs = const [],
+  });
 
   factory NkStep.fromJson(Map<String, dynamic> j) => NkStep(
     id: j.strOr('id', ''),
     stage: NkStage.of(j.str('stage')),
     name: j.strOr('name', ''),
+    who: j.strOr('who', ''),
+    days: j.intOr('days'),
+    desc: j.strOr('desc', ''),
+    docs: j.strList('docs'),
   );
 
   final String id;
   final NkStage stage;
   final String name;
+
+  /// Người phụ trách (chữ tự do, có thể trống).
+  final String who;
+
+  /// Số ngày dự kiến của bước.
+  final int days;
+
+  /// Mô tả bước.
+  final String desc;
+
+  /// Việc cần làm của bước (mỗi việc một dòng; khoá việc trên lô =
+  /// `<id>|<việc>`).
+  final List<String> docs;
 }
 
 /// Cược vỏ container của lô (`lot.deposits[]`, ₫). Hoàn cược: số hoàn ≤ số

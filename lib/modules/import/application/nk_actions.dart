@@ -112,6 +112,16 @@ class NkActions {
   Future<NkLot> markProc(String id, String key, bool done) =>
       _bump(_api.markProc(id, key, done));
 
+  // ---------------- quy trình (NK-8) ----------------
+
+  /// Lưu quy trình + VAT vào giá vốn (`PUT /nk/settings`). Việc của lô tính
+  /// lại theo quy trình mới: lô đọc lại, cài đặt đọc lại.
+  Future<NkSettings> saveSettings(Map<String, Object?> body) async {
+    final out = await _bump(_api.saveSettings(body));
+    _ref.invalidate(nkSettingsProvider);
+    return out;
+  }
+
   // ---------------- tờ khai hải quan (NK-7) ----------------
 
   /// Lưu tờ khai; đưa vào chi phí thì khoản của lô đổi: lô Kho cùng đọc lại.

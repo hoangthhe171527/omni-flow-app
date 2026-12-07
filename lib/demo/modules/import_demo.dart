@@ -5,38 +5,99 @@ import '../demo_backend.dart';
 /// Có trạng thái trong RAM: đổi chặng, ghi ngày, tick việc, ghi / hoàn cược,
 /// Lô mới đều đổi dữ liệu. Tiền lô (NK-A): EP 64 trả trước, EP 63B còn trả.
 
-const _steps = [
+/// Quy trình mẫu 8 bước — chép `ImportRules::defaultProcess` (NK-8).
+const _defaultSteps = <Map<String, Object>>[
   {
     'id': 's1',
     'stage': 'ordered',
     'name': 'Đặt hàng',
+    'who': 'Admin',
+    'days': 3,
+    'desc': 'Chốt danh sách hàng, ký hợp đồng với nhà cung cấp.',
     'docs': ['Tạo lô trên phần mềm', 'Nhập danh sách hàng', 'Sale Contract'],
   },
   {
     'id': 's2',
     'stage': 'ordered',
     'name': 'Thanh toán, nhận chứng từ',
-    'docs': ['Ghi khoản thanh toán tiền hàng', 'Commercial Invoice'],
+    'who': 'Kế toán',
+    'days': 5,
+    'desc': 'Chuyển tiền hàng, nhận bộ chứng từ từ nhà cung cấp.',
+    'docs': [
+      'Ghi khoản thanh toán tiền hàng',
+      'Commercial Invoice',
+      'Packing List',
+    ],
   },
   {
     'id': 's3',
     'stage': 'departed',
     'name': 'Xuất cảng Nhật',
-    'docs': ['Ngày xuất cảng (ETD)', 'Vận đơn (B/L)'],
+    'who': 'Công ty vận chuyển',
+    'days': 3,
+    'desc': 'Hàng lên tàu tại cảng Nhật.',
+    'docs': [
+      'Ngày xuất cảng (ETD)',
+      'Vận đơn (B/L)',
+      'Số container và tên tàu',
+    ],
   },
   {
     'id': 's4',
     'stage': 'on_board',
     'name': 'Trên tàu',
+    'who': '',
+    'days': 7,
+    'desc': 'Theo dõi lịch tàu, chuẩn bị hồ sơ khai báo.',
     'docs': ['Ngày dự kiến về (ETA)', 'Gửi bộ chứng từ gốc cho đại lý'],
   },
   {
     'id': 's5',
     'stage': 'at_port',
-    'name': 'Về cảng',
-    'docs': ['Tờ khai hải quan', 'Đóng cược vỏ container'],
+    'name': 'Về cảng Việt Nam',
+    'who': '',
+    'days': 2,
+    'desc': 'Nhận thông báo hàng đến, lấy lệnh giao hàng.',
+    'docs': ['Nhận thông báo hàng đến', 'Đóng cược vỏ container'],
+  },
+  {
+    'id': 's6',
+    'stage': 'clearing',
+    'name': 'Khai báo và thông quan',
+    'who': 'Đại lý hải quan, Kế toán',
+    'days': 3,
+    'desc': 'Khai tờ khai, nộp thuế, thông quan.',
+    'docs': ['Tờ khai hải quan', 'Nộp thuế nhập khẩu và VAT', 'Thông quan'],
+  },
+  {
+    'id': 's7',
+    'stage': 'clearing',
+    'name': 'Vận chuyển về kho',
+    'who': '',
+    'days': 1,
+    'desc': 'Kéo container về kho, trả vỏ.',
+    'docs': ['Kéo container về kho', 'Trả vỏ container'],
+  },
+  {
+    'id': 's8',
+    'stage': 'received',
+    'name': 'Nhận hàng, nhập kho',
+    'who': 'Quản lý xưởng',
+    'days': 1,
+    'desc': 'Kiểm đếm, nhận hàng vào kho.',
+    'docs': ['Nhận hàng vào kho', 'Biên bản kiểm đếm'],
   },
 ];
+
+List<Map<String, Object>> _copySteps(List<Map<String, Object>> steps) => [
+  for (final s in steps) {...s, 'docs': List<String>.from(s['docs']! as List)},
+];
+
+/// Quy trình đang dùng của công ty demo — `PUT /nk/settings` đổi (NK-8).
+var _steps = _copySteps(_defaultSteps);
+
+/// VAT nhập khẩu tính vào giá vốn lô (cài đặt công ty demo).
+var _vatIntoCost = true;
 
 const _stages = [
   'ordered',
@@ -60,6 +121,22 @@ String? _auto(String doc, Map<String, dynamic> lot) {
     return ship['bl'] == null ? '' : day(ship['etd']) ?? '';
   }
   if (d.contains('eta')) return day(lot['eta']) ?? '';
+  if (d.contains('số container')) {
+    return lot['container'] != null && ship['vessel'] != null
+        ? day(ship['etd']) ?? day(lot['created_at'])
+        : '';
+  }
+  if (d.contains('tờ khai')) {
+    final no = (lot['customs'] as Map?)?['no'];
+    return no == null ? '' : day(lot['created_at']);
+  }
+  if (d.contains('đóng cược')) {
+    final deps = lot['deposits'] as List;
+    return deps.isEmpty ? '' : day((deps.first as Map)['date']);
+  }
+  if (d.contains('nhận hàng')) {
+    return lot['status'] == 'received' ? day(lot['received_at']) ?? '' : '';
+  }
   return null;
 }
 
@@ -69,8 +146,10 @@ Map<String, dynamic> _proc(Map<String, dynamic> lot) {
   };
   final stage = _stages.indexOf(lot['stage'] as String);
   final items = <Map<String, dynamic>>[];
+  final missing = <String>[];
   var done = 0;
   String? current;
+  String? fallback;
   for (final st in _steps) {
     final si = _stages.indexOf(st['stage']! as String);
     var open = false;
@@ -83,6 +162,8 @@ Map<String, dynamic> _proc(Map<String, dynamic> lot) {
         done++;
       } else {
         open = true;
+        // Như API `procStatus`: việc chưa xong của bước thuộc chặng trước.
+        if (si < stage) missing.add(key);
       }
       items.add({
         'key': key,
@@ -97,15 +178,71 @@ Map<String, dynamic> _proc(Map<String, dynamic> lot) {
       });
     }
     if (current == null && si == stage && open) current = st['id']! as String;
+    if (fallback == null && si >= stage) fallback = st['id']! as String;
   }
   return {
     'done': done,
     'total': items.length,
-    'current_step': current ?? 's${(stage + 1).clamp(1, 5)}',
-    'missing': const <String>[],
+    'current_step': current ?? fallback,
+    'missing': missing,
     'items': items,
   };
 }
+
+/// `PUT /nk/settings` như API (`KhoSetup::saveImportSettings`, rút gọn):
+/// `process: null` = về mẫu; bước cần tên; ≤ 30 bước, ≤ 20 việc mỗi bước.
+DemoResponse _saveSettings(Map<String, dynamic> body) {
+  if (body['vat_into_cost'] case final bool v) _vatIntoCost = v;
+  if (body.containsKey('process')) {
+    final raw = body['process'];
+    if (raw == null) {
+      _steps = _copySteps(_defaultSteps);
+    } else if (raw is List) {
+      if (raw.length > 30) {
+        return _fieldError('process', 'Quy trình tối đa 30 bước.');
+      }
+      final next = <Map<String, Object>>[];
+      for (final (i, s) in raw.indexed) {
+        final st = Map<String, dynamic>.from(s as Map);
+        final name = (st['name'] as String? ?? '').trim();
+        if (name.isEmpty) {
+          return _fieldError('process.$i.name', 'Mỗi bước cần có tên.');
+        }
+        final docs = [
+          for (final d in (st['docs'] as List? ?? const []))
+            if ('$d'.trim().isNotEmpty) '$d'.trim(),
+        ];
+        if (docs.length > 20) {
+          return _fieldError('process.$i.docs', 'Mỗi bước tối đa 20 việc.');
+        }
+        next.add({
+          'id': (st['id'] as String? ?? '').trim().isEmpty
+              ? 's-demo-$i'
+              : st['id'] as String,
+          'stage': _stages.contains(st['stage'])
+              ? st['stage'] as String
+              : 'ordered',
+          'name': name,
+          'who': (st['who'] as String? ?? '').trim(),
+          'days': (st['days'] as num? ?? 0).toInt().clamp(0, 365),
+          'desc': (st['desc'] as String? ?? '').trim(),
+          'docs': docs,
+        });
+      }
+      if (next.isEmpty) {
+        return _fieldError('process', 'Quy trình cần ít nhất một bước.');
+      }
+      _steps = next;
+    }
+  }
+  return ok(_settings());
+}
+
+Map<String, dynamic> _settings() => {
+  'vat_into_cost': _vatIntoCost,
+  'process': _steps,
+  'pay_template': _payTemplate,
+};
 
 Map<String, dynamic> _lot(
   String id,
@@ -1824,14 +1961,8 @@ void registerImportDemo(DemoRoutes r) {
     );
     return ok(_present(lot));
   });
-  r.get(
-    '/nk/settings',
-    (_) => ok({
-      'vat_into_cost': true,
-      'process': _steps,
-      'pay_template': _payTemplate,
-    }),
-  );
+  r.get('/nk/settings', (_) => ok(_settings()));
+  r.put('/nk/settings', (req) => _saveSettings(req.json));
   _registerForwarders(r);
   r.put('/nk/lots/{id}/ship', (req) {
     final lot = _lots.where((l) => l['id'] == req.params['id']).firstOrNull;
