@@ -1,4 +1,5 @@
 import '../demo_backend.dart';
+import 'kho_demo.dart' show khoDemoMultiWarehouse, khoDemoWarehouses;
 
 /// Máy chủ demo của **Nhập khẩu** (`GET /kho/lots`, `/nk/*`): dữ liệu khớp
 /// artifact NK-2b (VVbw) — EP 63B trễ hẹn ở cảng, EP 64 trên tàu WAN HAI 316…
@@ -1861,23 +1862,9 @@ void registerImportDemo(DemoRoutes r) {
     '/kho/meta',
     (_) => ok({
       'kinds': _kinds,
-      'warehouses': const [
-        {
-          'id': 'w-main',
-          'name': 'Kho chính',
-          'addr': '12 Nguyễn Văn Linh',
-          'is_default': true,
-          'off': false,
-        },
-        {
-          'id': 'w-q7',
-          'name': 'Kho Q7',
-          'addr': 'Phú Mỹ Hưng',
-          'is_default': false,
-          'off': false,
-        },
-      ],
-      'multi_warehouse': true,
+      // KHO-7: cùng danh sách sửa được ở Danh sách kho.
+      'warehouses': khoDemoWarehouses,
+      'multi_warehouse': khoDemoMultiWarehouse(),
       'can': const {
         'read': true,
         'cost': true,

@@ -12,6 +12,7 @@ import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_out.dart';
 import '../domain/kho_report_models.dart';
+import '../domain/kho_reports.dart';
 import '../domain/kho_stock.dart';
 import '../domain/kho_stock_import.dart';
 import '../domain/kho_suppliers.dart';
@@ -315,9 +316,132 @@ class KhoMoiApi {
 
   // ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
 
-  /// Tồn lâu tới hôm nay (`GET /kho/reports/aged`, mọi kho, mọi loại).
-  Future<KhoAged> aged() async =>
-      KhoAged.fromJson((await _api.get('/kho/reports/aged')).object);
+  /// Tồn lâu tới hôm nay (`GET /kho/reports/aged`); lọc kho / loại (KHO-7).
+  Future<KhoAged> aged({String? warehouseId, String? kindId}) async =>
+      KhoAged.fromJson(
+        (await _api.get(
+          '/kho/reports/aged',
+          query: {'warehouse_id': ?warehouseId, 'kind_id': ?kindId},
+        )).object,
+      );
+
+  /// Nhập–xuất–tồn (`GET /kho/reports/nxt`, KHO-7): kỳ × kho × loại, gom
+  /// theo loại hoặc theo mã ([byItem]).
+  Future<KhoNxt> nxt(KhoReportFilter f, {bool byItem = false}) async =>
+      KhoNxt.fromJson(
+        (await _api.get(
+          '/kho/reports/nxt',
+          query: {...f.query, if (byItem) 'group': 'item'},
+        )).object,
+      );
+
+  /// Phiếu tạo nên một ô NXT (`GET /kho/reports/nxt/docs`), 50 phiếu mỗi
+  /// trang; `meta.sum` khớp số trên ô.
+  Future<KhoNxtDocsResult> nxtDocs(KhoNxtDocsQuery q, {int page = 1}) async {
+    const perPage = 50;
+    final res = await _api.get(
+      '/kho/reports/nxt/docs',
+      query: q.query(page: page, perPage: perPage),
+    );
+    final meta = res.raw['meta'] is Map
+        ? (res.raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final sum = meta.child('sum');
+    final items = res.list.map(KhoNxtDoc.fromJson).toList();
+    return KhoNxtDocsResult(
+      items: items,
+      total: meta.intOr('total', items.length),
+      page: meta.intOr('page', page),
+      perPage: meta.intOr('per_page', perPage),
+      sumQty: sum.intOr('qty'),
+      sumValue: sum.dbl('value'),
+    );
+  }
+
+  /// Luồng hàng (`GET /kho/reports/flow`, KHO-7).
+  Future<KhoFlow> flow(KhoReportFilter f) async => KhoFlow.fromJson(
+    (await _api.get('/kho/reports/flow', query: f.query)).object,
+  );
+
+  /// Thẻ kho của MỘT cây hoặc MỘT mã hàng mới trong kỳ (báo cáo Thẻ kho,
+  /// KHO-7): đúng một trong [unitId] / [itemId].
+  Future<KhoCard> card({
+    String? unitId,
+    String? itemId,
+    required KhoPeriod period,
+    String? warehouseId,
+  }) async => KhoCard.fromJson(
+    (await _api.get(
+      '/kho/reports/card',
+      query: {
+        'unit_id': ?unitId,
+        'item_id': ?itemId,
+        'from': period.from,
+        'to': period.to,
+        'warehouse_id': ?warehouseId,
+      },
+    )).object,
+  );
+
+  /// Tình trạng tân trang của mọi cây trong kho
+  /// (`GET /kho/units/work-summary`) — bước Tân trang của Luồng hàng.
+  Future<KhoWorkSummary> workSummary() async => khoWorkSummaryFromJson(
+    (await _api.get('/kho/units/work-summary')).object,
+  );
+
+  // ---------------- Danh sách kho (KHO-7, `kho.settings` để ghi) ----------------
+
+  /// Mọi kho kể cả đã ngừng (`GET /kho/warehouses`, `kho.read`).
+  Future<List<KhoWarehouse>> warehouses() async => (await _api.get(
+    '/kho/warehouses',
+  )).list.map(KhoWarehouse.fromJson).toList();
+
+  /// Thêm kho (`POST /kho/warehouses`): tên ≤ 60, duy nhất (422 `name`);
+  /// địa chỉ ≤ 160.
+  Future<KhoWarehouse> createWarehouse({
+    required String name,
+    String? addr,
+  }) async => KhoWarehouse.fromJson(
+    await _write('POST', '/kho/warehouses', {'name': name, 'addr': addr}),
+  );
+
+  /// Sửa tên / địa chỉ, ngừng / dùng lại (`PUT /kho/warehouses/{id}`): 422
+  /// `off` khi kho mặc định hoặc còn hàng.
+  Future<KhoWarehouse> updateWarehouse(
+    String id,
+    Map<String, Object?> changes,
+  ) async => KhoWarehouse.fromJson(
+    await _write('PUT', '/kho/warehouses/${_e(id)}', changes),
+  );
+
+  /// Xoá kho (`DELETE /kho/warehouses/{id}`): chỉ kho trống, không mặc định
+  /// (422 `id`).
+  Future<void> deleteWarehouse(String id) {
+    final path = '/kho/warehouses/${_e(id)}';
+    return _keys.run(
+      IdempotencyKeys.signature('DELETE', path),
+      (headers) => _api.send('DELETE', path, headers: headers),
+    );
+  }
+
+  /// Cài đặt Kho (`GET /kho/settings`, `kho.settings`): kho người bán được
+  /// bán (`seller_warehouses`: membership → id kho).
+  Future<Map<String, List<String>>> sellerWarehouses() async {
+    final o = (await _api.get('/kho/settings')).object;
+    final raw = o['seller_warehouses'];
+    return {
+      if (raw is Map)
+        for (final MapEntry(:key, :value) in raw.entries)
+          '$key': [
+            if (value is List)
+              for (final v in value) '$v',
+          ],
+    };
+  }
+
+  /// Lưu kho người bán được bán (`PUT /kho/settings`).
+  Future<void> saveSellerWarehouses(Map<String, List<String>> map) =>
+      _write('PUT', '/kho/settings', {'seller_warehouses': map});
 
   /// Thẻ kho của một cây từ [from] (Y-m-d) tới hôm nay, mọi kho (chuyển kho
   /// thành một dòng xám).

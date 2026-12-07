@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/nav/shell_tab_routes.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_adjust_page.dart';
@@ -58,6 +59,7 @@ void main() {
     int cancelCode = 200,
     String? lockedThrough,
     Set<String> caps = const {'kho', 'kho.dot3a'},
+    Set<String>? shellRoutes,
   }) async {
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -142,7 +144,13 @@ void main() {
             ),
           ),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: MaterialApp.router(
+          routerConfig: router,
+          // Khung ứng dụng: màn là mục của ngăn ☰ đang mở.
+          builder: (_, child) => shellRoutes == null
+              ? child!
+              : ShellTabRoutes(routes: shellRoutes, child: child!),
+        ),
       ),
     );
     await t.pumpAndSettle();
@@ -324,6 +332,19 @@ void main() {
       expect(find.text('Lập phiếu điều chỉnh'), findsOneWidget);
     },
   );
+
+  // KHO-7: mở từ ngăn ☰ của Kho là màn gốc trong khung ứng dụng như Chuyển
+  // kho / Kiểm kê — không ←; mở ngoài khung (lối phụ) thì có ← về Tồn kho.
+  testWidgets('trong khung ứng dụng: không nút Quay lại', (t) async {
+    await pump(t, shellRoutes: {InventoryRoutes.khoAdjust});
+    expect(find.byTooltip('Quay lại'), findsNothing);
+    expect(find.byKey(const ValueKey('kho-adjust-hero')), findsOneWidget);
+  });
+
+  testWidgets('ngoài khung ứng dụng: có nút Quay lại', (t) async {
+    await pump(t);
+    expect(find.byTooltip('Quay lại'), findsOneWidget);
+  });
 
   testWidgets('người không duyệt được: khay "Đề xuất điều chỉnh"', (t) async {
     await pump(t, approve: false);

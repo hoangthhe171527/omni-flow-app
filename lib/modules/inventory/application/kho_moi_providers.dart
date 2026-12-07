@@ -453,11 +453,16 @@ final khoUnitActionsProvider = Provider<KhoUnitActions>(
 
 // ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
 
-final khoAgedProvider = FutureProvider.autoDispose<KhoAged>((ref) async {
-  watchInventoryUnits(ref);
-  if (!ref.watch(khoMoiPermsProvider).read) return const KhoAged();
-  return ref.watch(khoMoiApiProvider).aged();
-});
+/// Tồn lâu theo kho / loại (KHO-7: viên "Kho · Loại"); `(null, null)` = mọi
+/// kho, mọi loại.
+final khoAgedProvider = FutureProvider.autoDispose
+    .family<KhoAged, ({String? warehouseId, String? kindId})>((ref, q) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoMoiPermsProvider).read) return const KhoAged();
+      return ref
+          .watch(khoMoiApiProvider)
+          .aged(warehouseId: q.warehouseId, kindId: q.kindId);
+    });
 
 /// Thẻ kho của cây trong chi tiết cây: cả đời cây (từ 2000), mọi kho.
 final khoUnitCardProvider = FutureProvider.autoDispose.family<KhoCard, String>((

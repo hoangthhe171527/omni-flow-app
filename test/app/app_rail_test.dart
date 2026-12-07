@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:omni_app/app/apps/app_manifest.dart';
 import 'package:omni_app/app/apps/app_rail.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/module/nav_destination.dart';
+import 'package:omni_app/modules/import/import_module.dart';
+import 'package:omni_app/modules/inventory/inventory_module.dart';
+import 'package:omni_app/security/permissions/access_policy.dart';
 
 /// Cột nhóm của ngăn menu (duyệt 05/12/2026) — cùng luật với
 /// `omni-flow/src/config/app-rail.ts`, thêm nhóm Nhân sự chỉ trên app.
@@ -100,6 +104,100 @@ void main() {
       'Xuất hàng',
       'Báo cáo kho',
     ]);
+  });
+
+  test('Kho: menu đủ 19 mục / 5 nhóm như web (KHO-7, bản khai báo API)', () {
+    // Đúng bản khai báo `modules/FeatureFlag/config/apps.php` của API: bốn
+    // khoá `inventory_*` cũ, `kho_*`, báo cáo `group: reports`, Danh sách kho
+    // `group: settings` — web vẫn xếp Danh sách kho vào nhóm Danh mục.
+    const manifest = AppManifest(
+      shell: true,
+      apps: [
+        ManifestApp(
+          key: 'stock',
+          name: 'Kho',
+          order: 1,
+          enabled: true,
+          items: [
+            ManifestItem('inventory_lots'),
+            ManifestItem('inventory_stock'),
+            ManifestItem('inventory_reservations'),
+            ManifestItem('inventory_delivered'),
+            ManifestItem('kho_stock'),
+            ManifestItem('kho_new_goods'),
+            ManifestItem('kho_catalog'),
+            ManifestItem('kho_in'),
+            ManifestItem('kho_purchases'),
+            ManifestItem('kho_lots'),
+            ManifestItem('kho_suppliers'),
+            ManifestItem('kho_costs'),
+            ManifestItem('kho_moves'),
+            ManifestItem('kho_counts'),
+            ManifestItem('kho_adjust'),
+            ManifestItem('kho_out'),
+            ManifestItem('kho_returns'),
+            ManifestItem('kho_vat'),
+            ManifestItem('kho_nxt', group: 'reports'),
+            ManifestItem('kho_card', group: 'reports'),
+            ManifestItem('kho_aged', group: 'reports'),
+            ManifestItem('kho_flow', group: 'reports'),
+            ManifestItem('kho_warehouses', group: 'settings'),
+          ],
+        ),
+      ],
+    );
+    final modules = [const InventoryModule(), const ImportModule()];
+    final entries = [for (final m in modules) ...m.navEntries()];
+    final policy = AccessPolicy({
+      'kho.read',
+      'kho.cost',
+      'inventory.read',
+      'nk.read',
+    });
+    final layout = buildAppShellLayout(
+      manifest: manifest,
+      declared: entries,
+      visible: [
+        for (final e in entries)
+          if (e.access.isSatisfiedBy(policy)) e,
+      ],
+      routes: {
+        for (final m in modules)
+          for (final r in m.routes()) r.name: r,
+      },
+      allowed: (r) => r.access.isSatisfiedBy(policy),
+      supports: (_) => true,
+    );
+    final rail = railEntriesOf(layout.byKey('stock')!);
+    final byGroup = {
+      for (final e in rail)
+        e.label: [for (final i in e.items) i.entry.routeName],
+    };
+    // Thứ tự nhóm theo bản khai báo (Lô hàng đứng đầu), trang trong nhóm
+    // theo web `app-menu-sections.ts`.
+    expect(byGroup, {
+      'Nhập hàng': [
+        'kho.in',
+        'kho.purchases',
+        'kho.lots',
+        'kho.suppliers',
+        'import.costs',
+      ],
+      'Tồn kho': [
+        'kho.stock',
+        'kho.newGoods',
+        'kho.moves',
+        'kho.counts',
+        'kho.adjust',
+      ],
+      'Xuất hàng': ['kho.out', 'kho.returns', 'kho.vat'],
+      'Danh mục': ['kho.catalog', 'kho.warehouses'],
+      'Báo cáo kho': ['kho.nxt', 'kho.card', 'kho.aged', 'kho.flow'],
+    });
+    expect(byGroup.values.expand((x) => x).length, 19);
+    expect(rail.last.divider, isTrue);
+    // Mục cài đặt khác của bản khai báo vẫn không vào menu app.
+    expect(settingsInAppMenu, {'kho_warehouses'});
   });
 
   test('Nhân sự: ba nhóm Của tôi · Công · KPI và lương', () {

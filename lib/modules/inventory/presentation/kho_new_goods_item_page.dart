@@ -13,11 +13,13 @@ import '../application/kho_moi_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
+import '../domain/kho_reports.dart';
 import '../routes.dart';
 import 'kho_new_goods_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_report_ui.dart';
 
 /// Một model hàng mới (KHO-3, artifact kho-ng-item; `GET /kho/items/{id}`):
 /// Còn bán + vốn BQ (`kho.cost`) · Tồn · Đã giữ cho đơn · Sắp về; giá lẻ ·
@@ -409,6 +411,48 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
     return InventoryFormat.isoDay(DateTime(t.year, t.month));
   }
 
+  bool _busy = false;
+
+  /// ⋯ Xuất Excel (KHO-3 để lại, KHO-7): đúng cột thẻ kho của web.
+  Future<void> _more(
+    BuildContext anchor,
+    KhoCard? card,
+    KhoMeta meta,
+    bool cost,
+  ) async {
+    final pick = await showKhoMenu(
+      anchor,
+      [
+        khoMenuEntry(
+          'export',
+          LucideIcons.fileDown,
+          'Xuất Excel',
+          enabled: card != null && !_busy,
+        ),
+      ],
+      menuKey: const ValueKey('kho-icard-more-menu'),
+      label: 'Thêm thao tác thẻ kho',
+    );
+    if (pick != 'export' || card == null || !mounted) return;
+    final from = _from();
+    final to = ref.read(khoTodayProvider);
+    setState(() => _busy = true);
+    await khoSaveExcel(
+      context,
+      ref,
+      file: khoCardFileName(from, to),
+      sheet: 'Thẻ kho',
+      rows: khoCardExcelRows(
+        card,
+        money: cost && card.openingValue != null,
+        from: from,
+        warehouseName: meta.warehouseName,
+        docLabel: (t, l) => meta.docTypes[t] ?? l,
+      ),
+    );
+    if (mounted) setState(() => _busy = false);
+  }
+
   Future<void> _pickWh(KhoMeta meta) async {
     final r = await showInvOptions<String>(
       context: context,
@@ -430,7 +474,6 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
     final card = res.valueOrNull;
     final month = ref.watch(inventoryTodayProvider).month;
     final rows = card?.rows.reversed.toList();
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
     final slivers = <Widget>[
       SliverToBoxAdapter(
@@ -514,7 +557,7 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
             itemCount: rows.length,
             itemBuilder: (context, n) {
               final r = rows[n];
-              return _CardRow(row: r, meta: meta, cost: cost, muted: muted);
+              return KhoCardLedgerRow(row: r, meta: meta, cost: cost);
             },
           ),
         ],
@@ -530,6 +573,12 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
           if (item != null && item.code.isNotEmpty) item.code,
           if (_wh == null) 'Tất cả kho' else meta.warehouseName(_wh) ?? 'Kho',
         ].join(' · '),
+        actions: [
+          KhoMoreButton(
+            key: const ValueKey('kho-icard-more'),
+            onOpen: (anchor) => _more(anchor, card, meta, cost),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(khoItemCardProvider(q).future),
@@ -552,22 +601,26 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
   }
 }
 
-class _CardRow extends StatelessWidget {
-  const _CardRow({
+/// Một dòng thẻ kho dạng sổ (artifact kho-card-ledger): "NK-0052 · Nhập hàng
+/// mới" · ±N; dòng phụ ngày · kho · tồn sau · giá trị. Chuyển kho khi xem mọi
+/// kho: một dòng xám "từ … sang …". Dùng cho thẻ kho mã hàng mới và báo cáo
+/// Thẻ kho (KHO-7).
+class KhoCardLedgerRow extends StatelessWidget {
+  const KhoCardLedgerRow({
+    super.key,
     required this.row,
     required this.meta,
     required this.cost,
-    required this.muted,
   });
 
   final KhoCardRow row;
   final KhoMeta meta;
   final bool cost;
-  final Color muted;
 
   @override
   Widget build(BuildContext context) {
     final r = row;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final date = InventoryFormat.dmy(r.date);
     final label = [if (r.reversal) 'Huỷ', r.docLabel].join(' ');
     final title = r.docCode.isEmpty ? label : '${r.docCode} · $label';

@@ -52,6 +52,11 @@ const tabIcons = <String, IconData>{
   // Nhập hàng (KHO-4).
   'kho.in': OmniFillIcons.trayArrowDown,
   'kho.purchases': OmniFillIcons.shoppingBag,
+  // Danh sách kho + Báo cáo kho (KHO-7).
+  'kho.warehouses': OmniFillIcons.warehouse,
+  'kho.nxt': OmniFillIcons.table,
+  'kho.card': OmniFillIcons.notebook,
+  'kho.flow': OmniFillIcons.flowArrow,
   // Công việc
   'plans.teams': OmniFillIcons.kanban,
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
@@ -117,6 +122,10 @@ const tabIconsLine = <String, IconData>{
   'kho.moves': OmniLineIcons.arrowsLeftRight,
   'kho.in': OmniLineIcons.trayArrowDown,
   'kho.purchases': OmniLineIcons.shoppingBag,
+  'kho.warehouses': OmniLineIcons.warehouse,
+  'kho.nxt': OmniLineIcons.table,
+  'kho.card': OmniLineIcons.notebook,
+  'kho.flow': OmniLineIcons.flowArrow,
   // Công việc
   'plans.teams': OmniLineIcons.kanban,
   'plans.timeline': OmniLineIcons.chartBarHorizontal,
@@ -219,6 +228,11 @@ abstract final class OmniFillIcons {
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);
   static const hourglass = IconData(0xe2b2, fontFamily: _font);
+  // Phosphor Warehouse · Table · Notebook · FlowArrow (KHO-7).
+  static const warehouse = IconData(0xecd4, fontFamily: _font);
+  static const table = IconData(0xe476, fontFamily: _font);
+  static const notebook = IconData(0xe34e, fontFamily: _font);
+  static const flowArrow = IconData(0xe6ec, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
   // Phosphor "ListChecks" — Quy trình nhập khẩu (NK-8).
@@ -294,6 +308,11 @@ abstract final class OmniLineIcons {
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);
   static const hourglass = IconData(0xe2b2, fontFamily: _font);
+  // Phosphor Warehouse · Table · Notebook · FlowArrow (KHO-7).
+  static const warehouse = IconData(0xecd4, fontFamily: _font);
+  static const table = IconData(0xe476, fontFamily: _font);
+  static const notebook = IconData(0xe34e, fontFamily: _font);
+  static const flowArrow = IconData(0xe6ec, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
   static const listChecks = IconData(0xeadc, fontFamily: _font);

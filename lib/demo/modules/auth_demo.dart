@@ -339,6 +339,9 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'kho_card', 'group': 'reports'},
             {'key': 'kho_aged', 'group': 'reports'},
             {'key': 'kho_flow', 'group': 'reports'},
+            // API để Danh sách kho ở `group: settings`; app vẽ trong nhóm
+            // Danh mục như web (KHO-7).
+            {'key': 'kho_warehouses', 'group': 'settings'},
           ],
         },
         {

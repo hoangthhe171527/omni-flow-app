@@ -88,12 +88,35 @@ abstract final class InventoryRoutes {
   static const khoLotPart = 'kho.lot.part';
   static const khoLotPartPath = '/kho/lots/:lotId/:part';
 
-  // Báo cáo trên app (Đợt 5, câu 40): Tồn lâu + Thẻ kho đủ của một cây.
+  // Báo cáo trên app: Tồn lâu + Thẻ kho đủ của một cây (Đợt 5); KHO-7 thêm
+  // Nhập–xuất–tồn, Thẻ kho (báo cáo), Luồng hàng như web.
   static const khoAged = 'kho.aged';
   static const khoAgedPath = '/kho/aged';
 
   static const khoUnitCard = 'kho.unit.card';
   static const khoUnitCardPath = '/kho/units/:unitId/card';
+
+  /// Nhập–xuất–tồn (KHO-7, web `/kho/reports/nxt`).
+  static const khoNxt = 'kho.nxt';
+  static const khoNxtPath = '/kho/reports/nxt';
+
+  /// Phiếu của một ô NXT (artifact kho-nxt-docs) — con của [khoNxtPath], mở
+  /// tương đối nên thanh tab giữ mục. Tham số ô nằm trong `?…`.
+  static const khoNxtDocs = 'kho.nxt.docs';
+  static const khoNxtDocsPath = 'docs';
+
+  /// Thẻ kho (KHO-7, web `/kho/reports/card`): `?unit=<id>` hoặc
+  /// `?item=<id>` mở sẵn một cây / mã; trống thì hỏi chọn.
+  static const khoCard = 'kho.card';
+  static const khoCardPath = '/kho/reports/card';
+
+  /// Luồng hàng (KHO-7, web `/kho/reports/flow`).
+  static const khoFlow = 'kho.flow';
+  static const khoFlowPath = '/kho/reports/flow';
+
+  /// Danh sách kho (KHO-7, web `/kho/warehouses`); ghi cần `kho.settings`.
+  static const khoWarehouses = 'kho.warehouses';
+  static const khoWarehousesPath = '/kho/warehouses';
 
   /// Hàng đã giao (phiếu xuất XK — web `/kho/out`).
   static const khoOut = 'kho.out';

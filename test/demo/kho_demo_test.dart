@@ -8,6 +8,7 @@ import 'package:omni_app/modules/inventory/data/kho_moi_api.dart';
 import 'package:omni_app/modules/inventory/domain/kho_adjust_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_out.dart';
+import 'package:omni_app/modules/inventory/domain/kho_reports.dart';
 import 'package:omni_app/modules/inventory/domain/kho_stock.dart';
 
 /// Máy chủ demo phần Tồn kho (KHO-1 … KHO-5): màn `/kho/stock`, `/kho/moves`,
@@ -364,4 +365,73 @@ void main() {
     expect(row.invoice.status, 'issued');
     expect(row.invoice.no, '0001300');
   });
+
+  test(
+    'KHO-7: báo cáo kho mở được; NXT khớp phiếu của ô; Danh sách kho',
+    () async {
+      const f = KhoReportFilter(period: KhoPeriod('2026-11-01', '2026-12-31'));
+      final nxt = await kho.nxt(f);
+      expect(nxt.rows, isNotEmpty);
+      final row = nxt.rows.firstWhere((r) => r.inbound.qty > 0);
+      final docs = await kho.nxtDocs(
+        KhoNxtDocsQuery(
+          filter: f,
+          byItem: false,
+          row: row.key,
+          col: KhoNxtCol.inbound,
+        ),
+      );
+      expect(docs.sumQty, row.inbound.qty);
+      expect(docs.items, isNotEmpty);
+      expect((await kho.nxt(f, byItem: true)).rows, isNotEmpty);
+
+      final flow = await kho.flow(f);
+      expect(flow.units.sumIn, greaterThan(0));
+      expect(flow.lots, isNotEmpty);
+      expect((await kho.workSummary()).doing, greaterThanOrEqualTo(0));
+
+      final aged = await kho.aged();
+      expect(aged.buckets.length, 5);
+      expect(aged.items, isNotEmpty);
+      expect((await kho.aged(warehouseId: 'w-q7')).qty, lessThan(aged.qty));
+
+      final card = await kho.card(
+        itemId: 'it-ghe',
+        period: const KhoPeriod('2026-12-01', '2026-12-31'),
+      );
+      expect(card.rows, isNotEmpty);
+
+      // Danh sách kho: thêm, tên trùng 422, kho còn hàng không ngừng / xoá.
+      expect((await kho.warehouses()).length, 2);
+      await expectLater(
+        kho.createWarehouse(name: 'Kho chính'),
+        throwsA(isA<ValidationException>()),
+      );
+      final w = await kho.createWarehouse(
+        name: 'Kho Thủ Đức',
+        addr: 'Võ Văn Ngân',
+      );
+      expect(
+        (await kho.meta()).warehouses.map((x) => x.name),
+        contains('Kho Thủ Đức'),
+      );
+      await expectLater(
+        kho.updateWarehouse('w-q7', {'off': true}),
+        throwsA(isA<ValidationException>()),
+      );
+      await expectLater(
+        kho.deleteWarehouse('w-main'),
+        throwsA(isA<ValidationException>()),
+      );
+      expect((await kho.updateWarehouse(w.id, {'off': true})).off, isTrue);
+      await kho.deleteWarehouse(w.id);
+      expect((await kho.warehouses()).length, 2);
+      await kho.saveSellerWarehouses({
+        'm-lan': ['w-main'],
+      });
+      expect(await kho.sellerWarehouses(), {
+        'm-lan': ['w-main'],
+      });
+    },
+  );
 }

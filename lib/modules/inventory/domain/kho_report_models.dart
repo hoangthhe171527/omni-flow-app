@@ -3,11 +3,11 @@ import 'package:flutter/foundation.dart';
 import '../../../core/utils/json.dart';
 import 'kho_moi_models.dart';
 
-/// Báo cáo Kho trên app (rà soát Kho/NK/Bán hàng Đợt 5, câu 33, 34, 40 — duyệt
-/// 02/12/2026): app chỉ có Tồn lâu và Thẻ kho (trong chi tiết cây); NXT, Luồng
-/// hàng chỉ trên web. Đọc `GET /kho/reports/aged`, `/kho/reports/card` (API
-/// #187). Thiếu `kho.cost` thì API bỏ mọi trường giá trị (`value`, `values`,
-/// `balance.value`…) nên mọi số tiền ở đây nullable — màn ẩn tiền (câu 41).
+/// Báo cáo Kho trên app: Tồn lâu và Thẻ kho (Đợt 5, câu 33–34); KHO-7 thêm
+/// Nhập–xuất–tồn, Luồng hàng (`kho_reports.dart`). Đọc `GET /kho/reports/aged`,
+/// `/kho/reports/card` (API #187). Thiếu `kho.cost` thì API bỏ mọi trường giá
+/// trị (`value`, `values`, `balance.value`…) nên mọi số tiền ở đây nullable —
+/// màn ẩn tiền (câu 41).
 
 /// Số cây + vốn của một ô (vd `over`).
 typedef KhoQtyValue = ({int qty, double? value});
@@ -56,14 +56,74 @@ class KhoAgedKind {
 /// Một cây quá ngưỡng (`units[]` — như `/kho/units` + số ngày quá).
 @immutable
 class KhoAgedUnit {
-  const KhoAgedUnit({required this.unit, this.overDays = 0});
+  const KhoAgedUnit({
+    required this.unit,
+    this.overDays = 0,
+    this.since,
+    this.sinceReturn = false,
+  });
 
-  factory KhoAgedUnit.fromJson(Map<String, dynamic> j) =>
-      KhoAgedUnit(unit: KhoUnit.fromJson(j), overDays: j.intOr('over_days'));
+  factory KhoAgedUnit.fromJson(Map<String, dynamic> j) => KhoAgedUnit(
+    unit: KhoUnit.fromJson(j),
+    overDays: j.intOr('over_days'),
+    since: j.str('since'),
+    sinceReturn: j.flag('since_return'),
+  );
 
   final KhoUnit unit;
 
   /// Số ngày đã quá ngưỡng của loại.
+  final int overDays;
+
+  /// Ngày bắt đầu tính tuổi (nhập, hoặc ngày khách trả khi [sinceReturn]).
+  final String? since;
+  final bool sinceReturn;
+}
+
+/// Một mã hàng mới quá ngưỡng (`items[]`, API #199): tuổi tính từ lần bán
+/// gần nhất, chưa bán thì lần nhập gần nhất.
+@immutable
+class KhoAgedItem {
+  const KhoAgedItem({
+    required this.id,
+    this.code,
+    this.name = '',
+    this.kindId,
+    this.qty = 0,
+    this.value,
+    this.since,
+    this.sinceSale = false,
+    this.days = 0,
+    this.threshold = 0,
+    this.overDays = 0,
+  });
+
+  factory KhoAgedItem.fromJson(Map<String, dynamic> j) => KhoAgedItem(
+    id: j.strOr('id', ''),
+    code: j.str('code'),
+    name: j.strOr('name', ''),
+    kindId: j.str('kind_id'),
+    qty: j.intOr('qty'),
+    value: j.dbl('value'),
+    since: j.str('since'),
+    sinceSale: j.flag('since_sale'),
+    days: j.intOr('days'),
+    threshold: j.intOr('threshold'),
+    overDays: j.intOr('over_days'),
+  );
+
+  final String id;
+  final String? code;
+  final String name;
+  final String? kindId;
+  final int qty;
+
+  /// Vốn nằm (null khi thiếu `kho.cost`).
+  final double? value;
+  final String? since;
+  final bool sinceSale;
+  final int days;
+  final int threshold;
   final int overDays;
 }
 
@@ -78,10 +138,14 @@ class KhoAged {
     this.over = (qty: 0, value: null),
     this.units = const [],
     this.unitsTotal = 0,
+    this.items = const [],
+    this.itemsTotal = 0,
+    this.avgDays,
   });
 
   factory KhoAged.fromJson(Map<String, dynamic> j) {
     final t = j.child('totals');
+    final items = j.mapList('items').map(KhoAgedItem.fromJson).toList();
     return KhoAged(
       asOf: j.strOr('as_of', ''),
       kinds: j.mapList('kinds').map(KhoAgedKind.fromJson).toList(),
@@ -93,8 +157,24 @@ class KhoAged {
       over: _qv(t.child('over')),
       units: j.mapList('units').map(KhoAgedUnit.fromJson).toList(),
       unitsTotal: j.intOr('units_total'),
+      items: items,
+      itemsTotal: j.intOr('items_total', items.length),
+      avgDays: t.dbl('avg_days')?.round(),
     );
   }
+
+  /// Hàng mới quá ngưỡng (theo số chiếc), xếp theo số ngày quá.
+  final List<KhoAgedItem> items;
+  final int itemsTotal;
+
+  /// Tuổi tồn trung bình (ngày) của mọi hàng đang tồn; null khi kho trống.
+  final int? avgDays;
+
+  /// Số theo 5 mốc 0–30 · 31–90 · 91–180 · 181–365 · trên 365 (artifact
+  /// kho-aged `stat5`).
+  List<int> get buckets => [
+    for (var i = 0; i < 5; i++) i < counts.length ? counts[i] : 0,
+  ];
 
   final String asOf;
   final List<KhoAgedKind> kinds;
@@ -193,6 +273,7 @@ class KhoCardRow {
     this.fromWarehouseIds = const [],
     this.toWarehouseIds = const [],
     this.note = const KhoCardNote(),
+    this.moved = 0,
   });
 
   factory KhoCardRow.fromJson(Map<String, dynamic> j) {
@@ -215,8 +296,12 @@ class KhoCardRow {
       fromWarehouseIds: j.strList('from_warehouse_ids'),
       toWarehouseIds: j.strList('to_warehouse_ids'),
       note: KhoCardNote.fromJson(j.child('note')),
+      moved: j.intOr('moved'),
     );
   }
+
+  /// Số cái đã chuyển (dòng chuyển kho xám khi xem mọi kho).
+  final int moved;
 
   final String date;
   final String docId;
@@ -255,11 +340,20 @@ class KhoCard {
     this.closingValue,
     this.inQty = 0,
     this.outQty = 0,
+    this.subjectLabel = '',
+    this.subjectSerial,
+    this.from = '',
+    this.to = '',
   });
 
   factory KhoCard.fromJson(Map<String, dynamic> j) {
     final totals = j.child('totals');
+    final subject = j.child('subject');
     return KhoCard(
+      subjectLabel: subject.strOr('label', ''),
+      subjectSerial: subject.str('serial'),
+      from: j.strOr('from', ''),
+      to: j.strOr('to', ''),
       rows: j.mapList('rows').map(KhoCardRow.fromJson).toList(),
       openingQty: j.child('opening').intOr('qty'),
       closingQty: j.child('closing').intOr('qty'),
@@ -270,6 +364,14 @@ class KhoCard {
       outQty: totals.child('out').intOr('qty'),
     );
   }
+
+  /// Tên cây / mã của thẻ (`subject.label`, + serial của cây).
+  final String subjectLabel;
+  final String? subjectSerial;
+
+  /// Kỳ server đã dùng (Y-m-d).
+  final String from;
+  final String to;
 
   /// Giá trị đầu / cuối kỳ; null khi thiếu `kho.cost` (KHO-3 thẻ kho mã hàng
   /// mới).
