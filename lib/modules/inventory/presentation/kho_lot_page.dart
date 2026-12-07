@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/utils/decimal_input.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
@@ -795,9 +796,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
     super.dispose();
   }
 
-  double? get _value => double.tryParse(
-    _rate.text.trim().replaceAll('.', '').replaceAll(',', '.'),
-  );
+  double? get _value => parseDecimalInput(_rate.text);
 
   /// Hôm nay thuộc tháng đã khoá sổ: API chặn ghi phiếu GV (`assertOpen`).
   bool get _periodLocked => khoMonthLocked(

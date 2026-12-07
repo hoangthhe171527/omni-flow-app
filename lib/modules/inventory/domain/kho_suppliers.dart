@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../core/utils/decimal_input.dart';
 
 import '../../../core/utils/json.dart';
 import 'kho_lot_models.dart';
@@ -344,11 +345,7 @@ class KhoSupplierDraft {
 }
 
 /// `205,5` / `205.5` → 205.5; trống / sai → null.
-double? khoParseRate(String text) {
-  final t = text.trim().replaceAll(' ', '').replaceAll(',', '.');
-  if (t.isEmpty) return null;
-  return double.tryParse(t);
-}
+double? khoParseRate(String text) => parseDecimalInput(text);
 
 /// 210.0 → `210`; 205.5 → `205,5` (ô nhập, dấu phẩy thập phân).
 String khoRateInput(double v) {
