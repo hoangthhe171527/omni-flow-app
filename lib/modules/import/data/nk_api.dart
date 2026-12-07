@@ -364,9 +364,20 @@ class NkApi {
     });
   }
 
-  Future<NkSettings> settings() async {
-    final res = await _api.get('/nk/settings');
-    final o = res.object;
+  Future<NkSettings> settings() async =>
+      _settingsOf((await _api.get('/nk/settings')).object);
+
+  /// Lưu cài đặt Nhập khẩu (`PUT /nk/settings`, `nk.settings`) — thân dựng bởi
+  /// `NkProcessDraft.body` / `resetBody` (chỉ `vat_into_cost` + `process`;
+  /// `process: null` = về quy trình mẫu). Route KHÔNG có middleware
+  /// `idempotency` (lưu cả danh sách, gửi lại vẫn ra cùng kết quả) nên không
+  /// gửi khoá. 422: `process` (trống / quá 30 bước), `process.N.name|days|docs`.
+  Future<NkSettings> saveSettings(Map<String, Object?> body) async {
+    final res = await _api.put('/nk/settings', body: body);
+    return _settingsOf(res.object);
+  }
+
+  static NkSettings _settingsOf(Map<String, dynamic> o) {
     return NkSettings(
       steps: o.mapList('process').map(NkStep.fromJson).toList(),
       payTemplate: o['pay_template'] is Map

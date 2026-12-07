@@ -167,9 +167,18 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   // Nhập khẩu (artifact nk-menu, duyệt 07/12/2026): 10 mục / 4 nhóm như web
   // (`app_rail.dart`), nhưng CHỈ mục đã có màn trên app — mục chưa có màn
-  // (Quy trình, Vận chuyển, Tỉ giá yên, Phân tích nhà cung cấp)
+  // (Vận chuyển, Tỉ giá yên, Phân tích nhà cung cấp)
   // không có khoá nên ẩn, không mở web; PR sau thêm khoá khi có màn.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
+  // Quy trình nhập khẩu (NK-8): Chi tiết lô mở dưới nhánh này (tab giữ mục).
+  // Đọc `nk.read` + `kho.read`; Sửa quy trình cần `nk.settings`.
+  'nk_process': AppItemSpec(
+    'import.process',
+    label: 'Quy trình nhập khẩu',
+    icon: LucideIcons.listChecks,
+    selectedIcon: LucideIcons.listChecks,
+    capabilities: [_nhapKhau],
+  ),
   // Lô hàng của Nhập khẩu (NK-2): cùng màn danh sách với Kho, chạm lô mở
   // Chi tiết lô Nhập khẩu.
   'nk_lots': AppItemSpec(
@@ -256,6 +265,7 @@ const tabLabels = <String, String>{
   'kho.adjust': 'Chỉnh kho',
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
+  'import.process': 'Quy trình',
   'import.costs': 'Chi phí',
   'import.forwarders': 'Đại lý',
   'import.customs': 'Hải quan',

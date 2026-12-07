@@ -21,6 +21,8 @@ import 'package:omni_app/modules/import/presentation/customs_page.dart';
 import 'package:omni_app/modules/import/presentation/lot_form_page.dart';
 import 'package:omni_app/modules/import/presentation/lot_items_page.dart';
 import 'package:omni_app/modules/import/presentation/lots_page.dart';
+import 'package:omni_app/modules/import/presentation/process_edit_page.dart';
+import 'package:omni_app/modules/import/presentation/process_page.dart';
 import 'package:omni_app/modules/import/presentation/track_page.dart';
 import 'package:omni_app/modules/import/routes.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
@@ -76,9 +78,33 @@ class FakeNkApi extends NkApi {
   @override
   Future<NkLot> lot(String id) async => byId[id]!;
 
+  /// Cài đặt Nhập khẩu (NK-8: quy trình + VAT) — `saveSettings` ghi lại.
+  NkSettings settingsData = const NkSettings(
+    steps: fakeSteps,
+    payTemplate: fakeTemplate,
+  );
+  final settingsSaves = <Map<String, Object?>>[];
+
   @override
-  Future<NkSettings> settings() async =>
-      const NkSettings(steps: fakeSteps, payTemplate: fakeTemplate);
+  Future<NkSettings> settings() async => settingsData;
+
+  @override
+  Future<NkSettings> saveSettings(Map<String, Object?> body) async {
+    settingsSaves.add(body);
+    _maybeFail();
+    final raw = body['process'];
+    settingsData = NkSettings(
+      steps: raw == null
+          ? fakeSteps
+          : [
+              for (final s in raw as List)
+                NkStep.fromJson(Map<String, dynamic>.from(s as Map)),
+            ],
+      payTemplate: settingsData.payTemplate,
+      vatIntoCost: body['vat_into_cost'] as bool?,
+    );
+    return settingsData;
+  }
 
   /// Danh bạ đại lý (NK-6) — test ghi đè để có hồ sơ đủ ô.
   List<NkForwarder> fwds = const [
@@ -1068,6 +1094,18 @@ Future<FakeNkApi> pumpNk(
         name: ImportRoutes.lots,
         builder: (_, s) => const NkLotsPage(),
         routes: [go(ImportModule.lotTree(ImportRoutes.lotsBranch))],
+      ),
+      // Quy trình (NK-8): Sửa quy trình ở gốc (khai trước), Chi tiết lô dưới.
+      GoRoute(
+        path: ImportRoutes.processEditPath,
+        name: ImportRoutes.processEdit,
+        builder: (_, s) => const NkProcessEditPage(),
+      ),
+      GoRoute(
+        path: ImportRoutes.processPath,
+        name: ImportRoutes.process,
+        builder: (_, s) => const NkProcessPage(),
+        routes: [go(ImportModule.lotTree(ImportRoutes.processBranch))],
       ),
       // Hải quan (NK-7) + Tờ khai của lô ngay dưới.
       GoRoute(

@@ -9,6 +9,7 @@ import 'package:omni_app/modules/import/domain/nk_customs.dart';
 import 'package:omni_app/modules/import/domain/nk_forwarders.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
+import 'package:omni_app/modules/import/domain/nk_process.dart';
 import 'package:omni_app/modules/inventory/data/kho_moi_api.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 
@@ -254,6 +255,36 @@ void main() {
       saved.notes,
       contains('Lô đã có khoản Thuế nhập khẩu, không thêm lại.'),
     );
+  });
+
+  test('NK-8: quy trình 8 bước, lô có việc sót; lưu / 422 / về mẫu', () async {
+    final s = await nk.settings();
+    expect(s.steps, hasLength(8));
+    expect(s.steps.first.who, 'Admin');
+    expect(s.steps.first.docs, contains('Sale Contract'));
+    final running = nkProcRunning(await nk.listLots());
+    expect(running.where(nkProcHasMissing), isNotEmpty);
+    expect(running.every((l) => l.proc.currentStep != null), isTrue);
+
+    final d = NkProcessDraft.of(s.steps, vat: false);
+    final saved = await nk.saveSettings(d.removed(7).body());
+    expect(saved.steps, hasLength(7));
+    expect(saved.vatIntoCost, isFalse);
+    await expectLater(
+      nk.saveSettings(d.replaced(0, d.steps.first.copyWith(name: ' ')).body()),
+      throwsA(
+        isA<ValidationException>().having(
+          (e) => e.errors.keys,
+          'errors',
+          contains('process.0.name'),
+        ),
+      ),
+    );
+    final reset = await nk.saveSettings(
+      NkProcessDraft.of(saved.steps, vat: true).resetBody(),
+    );
+    expect(reset.steps, hasLength(8));
+    expect(reset.vatIntoCost, isTrue);
   });
 
   test('NK-7: lô đã chốt, tờ khai đã vào chi phí: sửa thuế → 422', () async {

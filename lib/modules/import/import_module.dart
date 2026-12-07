@@ -25,6 +25,8 @@ import 'presentation/lots_page.dart';
 import 'presentation/lot_page.dart';
 import 'presentation/pay_line_page.dart';
 import 'presentation/pay_page.dart';
+import 'presentation/process_edit_page.dart';
+import 'presentation/process_page.dart';
 import 'presentation/track_page.dart';
 import 'routes.dart';
 
@@ -34,7 +36,7 @@ import 'routes.dart';
 /// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3); Nhà cung cấp (NK-4,
 /// dùng chung màn Kho); Chi phí nhập hàng + chia khoản nhiều lô (NK-5, cũng
 /// là mục `kho_costs` của Kho); Đại lý hải quan + báo giá + bảng kê (NK-6);
-/// Hải quan + tờ khai (NK-7).
+/// Hải quan + tờ khai (NK-7); Quy trình nhập khẩu + Sửa quy trình (NK-8).
 /// Mục web chưa có màn
 /// app thì ẩn (`appItemSpecs`), các PR sau bật.
 class ImportModule extends OmniModule {
@@ -62,6 +64,13 @@ class ImportModule extends OmniModule {
   // Chi phí nhập hàng: đọc lô + xem giá vốn (kiểm định NK: thiếu `kho.cost`
   // thì ẩn mục).
   static const _costRead = AccessRequirement.all(['kho.read', 'kho.cost']);
+
+  // Sửa quy trình nhập khẩu (NK-8): `PUT /nk/settings` cần `nk.settings`.
+  static const _processEdit = AccessRequirement.all([
+    NkPermissions.read,
+    'kho.read',
+    NkPermissions.settings,
+  ]);
 
   @override
   List<ModuleRoute> routes() => [
@@ -189,6 +198,24 @@ class ImportModule extends OmniModule {
               NkCustomsFormPage(lotId: state.pathParameters['lotId'] ?? ''),
         ),
       ],
+    ),
+    // Quy trình nhập khẩu (artifact nk-process-edit, NK-8): Sửa quy trình là
+    // route riêng ở gốc, khai TRƯỚC Quy trình (`edit` không thành `:lotId`);
+    // cần `nk.settings` (`PUT /nk/settings`).
+    ModuleRoute(
+      path: ImportRoutes.processEditPath,
+      name: ImportRoutes.processEdit,
+      access: _processEdit,
+      builder: (_, _) => const NkProcessEditPage(),
+    ),
+    // Quy trình nhập khẩu (artifact nk-process · nk-process-steps, NK-8):
+    // Chi tiết lô mở dưới nhánh này (giữ tab). Đọc `nk.read` + `kho.read`.
+    ModuleRoute(
+      path: ImportRoutes.processPath,
+      name: ImportRoutes.process,
+      access: _read,
+      builder: (_, _) => const NkProcessPage(),
+      children: [lotTree(ImportRoutes.processBranch)],
     ),
     ModuleRoute(
       path: ImportRoutes.trackPath,

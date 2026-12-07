@@ -565,6 +565,7 @@ void main() {
       final app = layout({'nk.read', 'kho.read'}).apps.single;
       expect(app.items.map((i) => i.key), [
         'nk_track',
+        'nk_process',
         'nk_lots',
         'nk_suppliers',
         'nk_forwarders',
@@ -579,16 +580,20 @@ void main() {
       expect(byKey['nk_forwarders']?.entry.routeName, 'import.forwarders');
       // NK-7: Hải quan có màn.
       expect(byKey['nk_customs']?.entry.routeName, 'import.customs');
+      // NK-8: Quy trình nhập khẩu có màn.
+      expect(byKey['nk_process']?.entry.routeName, 'import.process');
     });
 
-    test('nhóm như web: Tổng quan (một mục → ô lẻ) · Đơn mua', () {
+    test('nhóm như web: Tổng quan · Đơn mua · Thông quan và vận chuyển', () {
       final app = layout({'nk.read', 'kho.read'}).apps.single;
       final rail = railEntriesOf(app);
       expect(rail.map((e) => e.key), [
-        'nk_track',
+        'group:overview',
         'group:purchase',
         'group:clearance',
       ]);
+      expect(rail[0].label, 'Tổng quan');
+      expect(rail[0].items.map((i) => i.key), ['nk_track', 'nk_process']);
       expect(rail[1].label, 'Đơn mua');
       expect(rail[1].items.map((i) => i.key), ['nk_lots', 'nk_suppliers']);
       expect(rail[2].label, 'Thông quan và vận chuyển');
