@@ -32,6 +32,10 @@ export 'presentation/widgets/pick_order_units_sheet.dart' show pickOrderUnits;
 export 'presentation/widgets/remove_from_order.dart'
     show confirmRemoveFromOrder;
 export 'presentation/widgets/sell_sheet.dart' show openSellSheet;
+// Thu đàn cũ đổi mới ở trang đơn (KHO-4, web `TradeIn`): quyền + form.
+export 'application/kho_inbound_providers.dart'
+    show khoInboundPermsProvider, KhoInboundPerms;
+export 'presentation/kho_purchase_forms.dart' show openKhoTradeIn;
 // Lô hàng của Nhập khẩu (NK-2) = màn danh sách Lô hàng của Kho.
 export 'presentation/kho_lots_page.dart' show KhoLotsView, KhoLotsAccess;
 // Nhà cung cấp dùng chung Kho + Nhập khẩu (NK-4, web `suppliers-page.tsx`).

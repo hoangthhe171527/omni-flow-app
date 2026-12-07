@@ -11,6 +11,10 @@ import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_catalog_forms.dart';
 import 'presentation/kho_catalog_page.dart';
 import 'presentation/kho_counts_page.dart';
+import 'presentation/kho_in_page.dart';
+import 'presentation/kho_purchases_page.dart';
+import 'presentation/kho_stock_import_page.dart';
+import 'presentation/print/kho_purchase_paper_page.dart';
 import 'presentation/kho_lot_page.dart';
 import 'presentation/kho_lots_page.dart';
 import 'presentation/kho_new_goods_item_page.dart';
@@ -70,6 +74,33 @@ class InventoryModule extends OmniModule {
       rootNavigator: true,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoStockScanPage(),
+    ),
+    // Nhập tồn từ Excel (KHO-4): ⋯ của Tồn kho › Nhập từ Excel. Màn tự gác
+    // capability `kho.nhap-ton` + `kho.adjust` như web.
+    ModuleRoute(
+      path: InventoryRoutes.khoStockImportPath,
+      name: InventoryRoutes.khoStockImport,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoStockImportPage(),
+    ),
+    // Nhập kho + Mua trong nước (KHO-4): Kho › Nhập hàng. Chi tiết phiếu mua
+    // (+ Giấy mua bán) là màn con của cả hai — mở tương đối, giữ tab.
+    ModuleRoute(
+      path: InventoryRoutes.khoInPath,
+      name: InventoryRoutes.khoIn,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoInPage(),
+      children: [_purchaseRoute(InventoryRoutes.khoInPurchase, inPath: true)],
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoPurchasesPath,
+      name: InventoryRoutes.khoPurchases,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoPurchasesPage(),
+      children: [_purchaseRoute(InventoryRoutes.khoPurchase)],
     ),
     // Hàng mới (web `/kho/new-goods`): Kho › Tồn kho › Hàng mới, hoặc ⋯ của
     // Tồn kho. Một model + thẻ kho của model là màn con (KHO-3): mở theo
@@ -230,6 +261,28 @@ class InventoryModule extends OmniModule {
         to: e.value,
       ),
   ];
+
+  /// Chi tiết phiếu mua + Giấy mua bán (con), tên route theo nơi mở.
+  static ModuleRoute _purchaseRoute(String name, {bool inPath = false}) =>
+      ModuleRoute(
+        path: inPath
+            ? InventoryRoutes.khoInPurchasePath
+            : InventoryRoutes.khoPurchasePath,
+        name: name,
+        access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+        builder: (_, state) =>
+            KhoPurchasePage(purchaseId: state.pathParameters['purchaseId']!),
+        children: [
+          ModuleRoute(
+            path: InventoryRoutes.khoPurchasePaperPath,
+            name: '$name.paper',
+            access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+            builder: (_, state) => KhoPurchasePaperPage(
+              purchaseId: state.pathParameters['purchaseId']!,
+            ),
+          ),
+        ],
+      );
 
   @override
   List<ModuleNavEntry> navEntries() => [

@@ -46,7 +46,11 @@ AppException mapDioException(DioException error) {
       message ?? 'Dữ liệu chưa hợp lệ.',
       errors: _fieldErrors(map['errors']),
       reason: _reason(map),
-      data: map['data'],
+      // Hoàn tác nhập tồn (`POST /kho/imports/{id}/undo`) trả danh sách vướng
+      // ở `blocked` ngoài `data`.
+      data:
+          map['data'] ??
+          (map['blocked'] is List ? {'blocked': map['blocked']} : null),
     ),
     429 => _rateLimited(message, error.response?.headers.value('retry-after')),
     _ when status != null && status >= 500 => ServerException(

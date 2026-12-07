@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../../customers/customers.dart';
@@ -7,7 +8,10 @@ import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart';
 
 final inventoryApiProvider = Provider<InventoryApi>((ref) {
-  return InventoryApi(ref.watch(apiClientProvider));
+  return InventoryApi(
+    ref.watch(apiClientProvider),
+    ref.watch(idempotencyKeysProvider),
+  );
 });
 
 /// Số của lệnh gỡ một cây khỏi đơn (omni-flow-docs/api/kho-moi/03): bản xem trước
@@ -50,9 +54,14 @@ OrderUnitRemoval _removal(Map<String, dynamic> m) {
 ///
 /// Body ghi đúng tên khoá của controller API (`OrderController::fromUnits`).
 class InventoryApi {
-  InventoryApi(this._api);
+  InventoryApi(this._api, [IdempotencyKeys? keys])
+    : _keys = keys ?? IdempotencyKeys();
 
   final ApiClient _api;
+
+  /// Khoá chống gửi lặp của lệnh Bán (`POST /orders/from-units`, middleware
+  /// `idempotency` từ API #277): một khoá cho một lượt gửi.
+  final IdempotencyKeys _keys;
 
   static String _e(String id) => Uri.encodeComponent(id);
 
@@ -87,36 +96,40 @@ class InventoryApi {
     String? vatMode,
     num? vatAmount,
   }) async {
-    final res = await _api.post(
-      '/orders/from-units',
-      body: {
-        'customer_id': customerId,
-        if (unitIds.isNotEmpty || (items.isEmpty && lotLines.isEmpty))
-          'unit_ids': unitIds,
-        if (items.isNotEmpty) 'items': [for (final i in items) i.toPayload()],
-        // Đặt trước theo lô (treo A1): cây `{lot_id, iid}`, hàng mới chờ lô
-        // `{lot_id, nid, qty}`; lỗi 422 `lot_lines.N.*`.
-        if (lotLines.isNotEmpty) 'lot_lines': lotLines,
-        if (prices != null && prices.isNotEmpty) 'prices': prices,
-        'order_id': ?orderId,
-        if (deposit != null && deposit > 0) ...{
-          'deposit': deposit,
-          // Cọc thành đợt thu "Cọc" thật (rà soát Bán hàng §4.1): ngày nhận,
-          // hình thức, tài khoản. Không gửi ngày = cọc chỉ nằm ở metadata.
-          'deposit_paid_at': ?depositPaidAt,
-          'deposit_method': ?depositMethod,
-          'deposit_account_id': ?depositAccountId,
-        },
-        'deliver_on': ?deliverOn,
-        // Giữ hàng đến (Đợt 5, câu 37): đơn mới chưa cọc. Thiếu → API đặt
-        // hôm nay + 7.
-        'hold_until': ?holdUntil,
-        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
-        // Hóa đơn VAT của đơn mới (TC-2): `8` = 8% tiền hàng (server tính),
-        // `custom` = số tiền nhập tay; không gửi = không xuất.
-        'vat_mode': ?vatMode,
-        if (vatMode == 'custom') 'vat_amount': vatAmount ?? 0,
+    const path = '/orders/from-units';
+    final body = <String, Object?>{
+      'customer_id': customerId,
+      if (unitIds.isNotEmpty || (items.isEmpty && lotLines.isEmpty))
+        'unit_ids': unitIds,
+      if (items.isNotEmpty) 'items': [for (final i in items) i.toPayload()],
+      // Đặt trước theo lô (treo A1): cây `{lot_id, iid}`, hàng mới chờ lô
+      // `{lot_id, nid, qty}`; lỗi 422 `lot_lines.N.*`.
+      if (lotLines.isNotEmpty) 'lot_lines': lotLines,
+      if (prices != null && prices.isNotEmpty) 'prices': prices,
+      'order_id': ?orderId,
+      if (deposit != null && deposit > 0) ...{
+        'deposit': deposit,
+        // Cọc thành đợt thu "Cọc" thật (rà soát Bán hàng §4.1): ngày nhận,
+        // hình thức, tài khoản. Không gửi ngày = cọc chỉ nằm ở metadata.
+        'deposit_paid_at': ?depositPaidAt,
+        'deposit_method': ?depositMethod,
+        'deposit_account_id': ?depositAccountId,
       },
+      'deliver_on': ?deliverOn,
+      // Giữ hàng đến (Đợt 5, câu 37): đơn mới chưa cọc. Thiếu → API đặt
+      // hôm nay + 7.
+      'hold_until': ?holdUntil,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      // Hóa đơn VAT của đơn mới (TC-2): `8` = 8% tiền hàng (server tính),
+      // `custom` = số tiền nhập tay; không gửi = không xuất.
+      'vat_mode': ?vatMode,
+      if (vatMode == 'custom') 'vat_amount': vatAmount ?? 0,
+    };
+    // Một khoá cho một lượt gửi: bấm lại khi lượt trước chưa có câu trả lời
+    // (mất mạng, 409 đang xử lý) dùng chung khoá — không tạo hai đơn.
+    final res = await _keys.run(
+      IdempotencyKeys.signature('POST', path, body),
+      (headers) => _api.send('POST', path, body: body, headers: headers),
     );
     final o = res.object;
     return (
