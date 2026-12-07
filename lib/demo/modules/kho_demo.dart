@@ -591,6 +591,11 @@ void registerKhoOrderDemo(DemoRoutes r) {
       {'id': 'ma-cash', 'name': 'Tiền mặt'},
     ]),
   );
+  // KHO-6: đơn của Hàng đã giao / Khách trả (mã + khách) — đường riêng từng
+  // đơn, đơn khác rơi xuống `/orders/{id}` của Nhập khẩu.
+  for (final e in _demoOrders.entries) {
+    r.get('/orders/${e.key}', (_) => ok(e.value));
+  }
 }
 
 void registerKhoDemo(DemoRoutes r) {
@@ -671,7 +676,7 @@ void registerKhoDemo(DemoRoutes r) {
   });
 
   r.get('/kho/units/{id}', (req) {
-    final u = _units.where((x) => x['id'] == req.params['id']).firstOrNull;
+    final u = _unitById(req.params['id']);
     if (u == null) return notFound();
     final w = u['work'];
     return ok({
@@ -1602,13 +1607,63 @@ final _inDocs = <Map<String, dynamic>>[
     'warehouse_id': 'w-main',
     'lines': [
       {
-        'unit_id': null,
+        'unit_id': 'ku-s4',
         'name': 'KAWAI KS-2F',
         'serial': '2210744',
-        'cost': 31500000,
+        'price': 31500000,
+        'cost': 21000000,
       },
     ],
     'qty_lines': const <Object>[],
+    'reason': 'Khách đổi ý',
+    'by_name': 'Lan',
+    'ref': {'order_id': 'dh-128'},
+    'meta': {'refund': 31500000, 'value': 31500000, 'account_id': 'ma-vcb'},
+  },
+  // KHO-6: phiếu khách trả thêm (Kho Q7, một phiếu đã huỷ — viên xám).
+  {
+    'id': 'th-8',
+    'type': 'TH',
+    'code': 'TH-0008',
+    'date': '2026-11-28',
+    'status': 'posted',
+    'warehouse_id': 'w-q7',
+    'lines': const <Object>[],
+    'qty_lines': [
+      {
+        'item_id': 'it-led',
+        'name': 'Đèn piano LED',
+        'qty': 1,
+        'price': 850000,
+        'cost': 180000,
+      },
+    ],
+    'reason': 'Đèn không sáng',
+    'by_name': 'Minh',
+    'ref': {'order_id': 'dh-131'},
+    'meta': {'refund': 850000, 'value': 850000, 'account_id': 'ma-cash'},
+  },
+  {
+    'id': 'th-7',
+    'type': 'TH',
+    'code': 'TH-0007',
+    'date': '2026-11-20',
+    'status': 'cancelled',
+    'warehouse_id': 'w-main',
+    'lines': const <Object>[],
+    'qty_lines': [
+      {
+        'item_id': 'it-ghe',
+        'name': 'Ghế piano BC-1',
+        'qty': 1,
+        'price': 1200000,
+        'cost': 900000,
+      },
+    ],
+    'reason': 'nhận nhầm',
+    'by_name': 'Lan',
+    'ref': {'order_id': 'dh-125'},
+    'meta': {'refund': 0, 'value': 1200000},
   },
 ];
 
@@ -1776,6 +1831,26 @@ bool _docHit(Map<String, dynamic> d, DemoRequest req) {
   if (wh != null && d['warehouse_id'] != wh && d['to_warehouse_id'] != wh) {
     return false;
   }
+  // KHO-6 (Đợt 4 KH-31): phiếu có ít nhất một dòng thuộc lô / loại (gồm
+  // loại con).
+  final lot = req.q('lot_id');
+  if (lot != null &&
+      !(d['lines'] as List).cast<Map>().any((l) => l['lot_id'] == lot)) {
+    return false;
+  }
+  final kind = req.q('kind_id');
+  if (kind != null) {
+    final kinds = {
+      kind,
+      for (final k in _kindsFull)
+        if (k['parent_id'] == kind) k['id'],
+    };
+    final lines = [
+      ...(d['lines'] as List).cast<Map>(),
+      ...(d['qty_lines'] as List).cast<Map>(),
+    ];
+    if (!lines.any((l) => kinds.contains(l['kind_id']))) return false;
+  }
   final date = '${d['date']}';
   final from = req.q('from');
   final to = req.q('to');
@@ -1795,7 +1870,7 @@ bool _docHit(Map<String, dynamic> d, DemoRequest req) {
 }
 
 List<Map<String, dynamic>> _allInDocs() =>
-    [..._inDocs, ..._purchases, ..._ops]
+    [..._inDocs, ..._purchases, ..._ops, ..._outDocs]
       ..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
 
 /// Cột của mẫu nhập tồn (`StockImportCells::COLUMNS`).
@@ -1985,28 +2060,47 @@ Map<String, dynamic> _importPreview(Map<String, dynamic> body) {
 /// (`/kho/stock/import`).
 void registerKhoInboundDemo(DemoRoutes r) {
   r.get('/kho/docs/summary', (req) {
-    var docs = 0, units = 0, qty = 0, cost = 0;
+    var docs = 0, units = 0, qty = 0, cost = 0, price = 0, refund = 0;
+    // KHO-6: `exclude_returned` bỏ hàng khách đã trả khỏi số giao / tiền.
+    final noBack = req.q('exclude_returned') != null;
     final byReason = <String, Map<String, int>>{};
+    final orders = <String, int>{};
     for (final d in _allInDocs()) {
       if (!_docHit(d, req)) continue;
       docs++;
       if (d['type'] == 'DC') _dcSum(byReason, d);
+      refund += ((d['meta'] as Map?)?['refund'] as int?) ?? 0;
+      final orderId = (d['ref'] as Map?)?['order_id'];
+      if (d['type'] == 'XK' && orderId is String) {
+        orders[orderId] = _orderMoney[orderId]?['due'] ?? 0;
+      }
       for (final l in (d['lines'] as List).cast<Map>()) {
+        if (noBack && l['returned'] == true) continue;
         units++;
         cost += (l['cost'] as int?) ?? 0;
+        price += (l['price'] as int?) ?? 0;
       }
       for (final l in (d['qty_lines'] as List).cast<Map>()) {
-        final n = (l['qty'] as int?) ?? 0;
+        final n =
+            ((l['qty'] as int?) ?? 0) -
+            (noBack ? (l['returned_qty'] as int?) ?? 0 : 0);
         qty += n;
         cost += ((l['cost'] ?? l['price']) as int? ?? 0) * n;
+        price += ((l['price'] as int?) ?? 0) * n;
       }
     }
+    final due = orders.values.where((v) => v > 0);
     return ok({
-      'orders': 0,
+      'orders': orders.length,
       'docs': docs,
       'units': units,
       'qty': qty,
       'cost': cost,
+      'price': price,
+      'profit': price - cost,
+      'refund': refund,
+      'receivable': due.fold<int>(0, (a, v) => a + v),
+      'receivable_orders': due.length,
       'by_reason': byReason,
     });
   });
@@ -2344,7 +2438,7 @@ Map<String, dynamic> _unitLine(Map<String, dynamic> u) => {
 };
 
 Map<String, dynamic>? _unitById(Object? id) =>
-    _units.where((u) => u['id'] == id).firstOrNull;
+    [..._units, ..._soldUnits].where((u) => u['id'] == id).firstOrNull;
 
 Map<String, dynamic>? _itemById(Object? id) =>
     _items.where((i) => i['id'] == id).firstOrNull;
@@ -3107,3 +3201,676 @@ DemoResponse _createAdjustment(DemoRequest req) {
   _ops.add(doc);
   return created(doc);
 }
+
+// ---------------- KHO-6: Xuất hàng ----------------
+
+/// Đơn của các lần giao demo (`GET /orders/{id}` rút gọn).
+final _demoOrders = <String, Map<String, dynamic>>{
+  'dh-139': {
+    'id': 'dh-139',
+    'code': 'DH-2026-0139',
+    'customer_name': 'Lê Hoàng Nam',
+  },
+  'dh-137': {
+    'id': 'dh-137',
+    'code': 'DH-2026-0137',
+    'customer_name': 'Phạm Minh Đức',
+  },
+  'dh-131': {
+    'id': 'dh-131',
+    'code': 'DH-2026-0131',
+    'customer_name': 'Trần Quốc Bảo',
+  },
+  'dh-128': {
+    'id': 'dh-128',
+    'code': 'DH-2026-0128',
+    'customer_name': 'Lê Thu Hà',
+  },
+  'dh-125': {
+    'id': 'dh-125',
+    'code': 'DH-2026-0125',
+    'customer_name': 'Nguyễn An',
+  },
+  'dh-120': {
+    'id': 'dh-120',
+    'code': 'DH-2026-0120',
+    'customer_name': 'Võ Thanh Tâm',
+  },
+};
+
+/// Tiền đơn như `KhoOrderMoney::of` (tổng gồm VAT, đã thu, còn thu).
+final _orderMoney = <String, Map<String, int>>{
+  'dh-139': {
+    'total': 44400000,
+    'paid': 24400000,
+    'due': 20000000,
+    'goods': 44400000,
+    'vat': 0,
+  },
+  'dh-137': {
+    'total': 33480000,
+    'paid': 33480000,
+    'due': 0,
+    'goods': 31000000,
+    'vat': 2480000,
+  },
+  'dh-128': {'total': 0, 'paid': 0, 'due': 0, 'goods': 0, 'vat': 0},
+  'dh-120': {
+    'total': 24900000,
+    'paid': 24900000,
+    'due': 0,
+    'goods': 24900000,
+    'vat': 0,
+  },
+};
+
+/// Cây đã giao / khách đã trả của demo (không nằm trong Tồn kho demo).
+final _soldUnits = <Map<String, dynamic>>[
+  {
+    ..._u(
+      'ku-s1',
+      'W3006104',
+      'YAMAHA',
+      'W106',
+      lot: 'nk-58',
+      lotText: 'EP 58',
+      received: '2026-05-28',
+      sale: 'delivered',
+      orderId: 'dh-139',
+      cost: 32200000,
+      yen: 92000,
+      invoiceYen: 92000,
+    ),
+    'sold_price': 42000000,
+    'delivered_at': '2026-12-05',
+    'customer_id': 'kh-139',
+  },
+  {
+    ..._u(
+      'ku-s2',
+      '2381507',
+      'KAWAI',
+      'K-200',
+      lot: 'nk-61',
+      lotText: 'EP 61',
+      received: '2026-09-11',
+      sale: 'delivered',
+      orderId: 'dh-137',
+      cost: 23500000,
+      yen: 118000,
+    ),
+    'sold_price': 31000000,
+    'delivered_at': '2026-12-03',
+    'customer_id': 'kh-137',
+    'invoice': {
+      'status': 'created',
+      'no': '0001284',
+      'date': '2026-12-03',
+      'price': 31000000,
+      'vr': '8',
+    },
+  },
+  {
+    ..._u(
+      'ku-s3',
+      'U1M-77120',
+      'YAMAHA',
+      'U1M',
+      lot: 'nk-58',
+      lotText: 'EP 58',
+      received: '2026-05-28',
+      sale: 'delivered',
+      orderId: 'dh-120',
+      cost: 17000000,
+      yen: 76000,
+      invoiceYen: 74000,
+    ),
+    'sold_price': 24900000,
+    'delivered_at': '2026-10-28',
+    'customer_id': 'kh-120',
+    // Hóa đơn tạo trong tháng 10 (đã khoá sổ): chọn nhiều báo bỏ qua.
+    'invoice': {
+      'status': 'created',
+      'no': '0001190',
+      'date': '2026-10-28',
+      'price': 24900000,
+      'vr': '10',
+    },
+  },
+  {
+    // Khách trả 01/12 (TH-0009): về Còn bán ở Kho chính.
+    ..._u(
+      'ku-s4',
+      '2210744',
+      'KAWAI',
+      'KS-2F',
+      source: 'manual',
+      received: '2026-10-02',
+      returnedAt: '2026-12-01',
+      cost: 21000000,
+    ),
+  },
+];
+
+/// Tỉ lệ ₫/¥ của lô (giá Invoice theo lô khi chưa điền tỉ giá).
+const _lotRates = {'nk-58': 178.5, 'nk-61': 181.2};
+
+Map<String, dynamic> _xkLine(
+  String unitId,
+  int price, {
+  bool returned = false,
+}) {
+  final u = _unitById(unitId)!;
+  return {
+    ..._unitLine(u),
+    'brand': u['brand'],
+    'model': u['model'],
+    'lot_id': u['lot_id'],
+    'lot_code': u['lot_text'],
+    'price': price,
+    'vat': 0,
+    'revalue': 0,
+    'returned': returned,
+    'invoice': u['invoice'] ?? {'status': 'none'},
+  };
+}
+
+/// Phiếu xuất XK của demo (Hàng đã giao) — mới nhất trước.
+final _outDocs = <Map<String, dynamic>>[
+  {
+    'id': 'xk-204',
+    'type': 'XK',
+    'code': 'XK-0204',
+    'date': '2026-12-05',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [_xkLine('ku-s1', 42000000)],
+    'qty_lines': [
+      {
+        'item_id': 'it-ghe',
+        'name': 'Ghế piano BC-1',
+        'brand': 'YAMAHA',
+        'model': 'Ghế piano BC-1',
+        'kind_id': 'k-acc',
+        'qty': 2,
+        'returned_qty': 0,
+        'price': 1200000,
+        'cost': 900000,
+        'vat': 0,
+      },
+    ],
+    'ref': {'order_id': 'dh-139'},
+    'order_money': {'total': 44400000, 'paid': 24400000, 'due': 20000000},
+    'by_name': 'Minh',
+  },
+  {
+    'id': 'xk-203',
+    'type': 'XK',
+    'code': 'XK-0203',
+    'date': '2026-12-03',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [
+      {..._xkLine('ku-s2', 31000000), 'vat': 2480000},
+    ],
+    'qty_lines': const <Object>[],
+    'ref': {'order_id': 'dh-137'},
+    'order_money': {'total': 33480000, 'paid': 33480000, 'due': 0},
+    'by_name': 'Lan',
+  },
+  {
+    'id': 'xk-198',
+    'type': 'XK',
+    'code': 'XK-0198',
+    'date': '2026-11-28',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [_xkLine('ku-s4', 31500000, returned: true)],
+    'qty_lines': const <Object>[],
+    'ref': {'order_id': 'dh-128'},
+    'order_money': {'total': 0, 'paid': 0, 'due': 0},
+    'by_name': 'Lan',
+  },
+  {
+    'id': 'xk-180',
+    'type': 'XK',
+    'code': 'XK-0180',
+    'date': '2026-10-28',
+    'status': 'posted',
+    'warehouse_id': 'w-main',
+    'lines': [_xkLine('ku-s3', 24900000)],
+    'qty_lines': const <Object>[],
+    'ref': {'order_id': 'dh-120'},
+    'order_money': {'total': 24900000, 'paid': 24900000, 'due': 0},
+    'by_name': 'Minh',
+  },
+];
+
+var _thSeq = 9;
+
+/// Trần hoàn như `KhoOrderMoney::refundMax` (demo: không VAT theo %).
+int _refundMax(String orderId, int value) {
+  final m = _orderMoney[orderId];
+  if (m == null) return 0;
+  final v = value < m['paid']! - (m['total']! - value)
+      ? value
+      : m['paid']! - (m['total']! - value);
+  return v < 0 ? 0 : v;
+}
+
+/// Giá trị hàng trả + kiểm như `KhoReturns::collect`; lỗi → 422 theo ô.
+({int value, DemoResponse? error, List<Map<String, dynamic>> units})
+_returnCollect(Map<String, dynamic> b) {
+  final orderId = '${b['order_id'] ?? ''}';
+  final doc = _outDocs
+      .where((d) => (d['ref'] as Map)['order_id'] == orderId)
+      .firstOrNull;
+  if (doc == null) {
+    return (
+      value: 0,
+      error: _fieldError('order_id', 'Không tìm thấy đơn.'),
+      units: const [],
+    );
+  }
+  var value = 0;
+  final units = <Map<String, dynamic>>[];
+  for (final id in (b['unit_ids'] as List? ?? const []).cast<String>()) {
+    final l = (doc['lines'] as List)
+        .cast<Map<String, dynamic>>()
+        .where((x) => x['unit_id'] == id)
+        .firstOrNull;
+    if (l == null || l['returned'] == true) {
+      return (
+        value: 0,
+        error: _fieldError('unit_ids', 'Cây không còn ở trạng thái Đã giao.'),
+        units: const [],
+      );
+    }
+    value += (l['price'] as int?) ?? 0;
+    units.add(l);
+  }
+  final items = (b['items'] as List? ?? const []).cast<Map>();
+  for (final (n, it) in items.indexed) {
+    final l = (doc['qty_lines'] as List)
+        .cast<Map<String, dynamic>>()
+        .where((x) => x['item_id'] == it['item_id'])
+        .firstOrNull;
+    final qty = (it['qty'] as num?)?.toInt() ?? 0;
+    final left = l == null
+        ? 0
+        : (l['qty'] as int) - ((l['returned_qty'] as int?) ?? 0);
+    if (qty < 1 || qty > left) {
+      return (
+        value: 0,
+        error: _fieldError(
+          'items.$n.qty',
+          'Số lượng trả vượt số đã giao trừ số đã trả.',
+        ),
+        units: const [],
+      );
+    }
+    value += qty * ((l!['price'] as int?) ?? 0);
+  }
+  if (units.isEmpty && items.isEmpty) {
+    return (
+      value: 0,
+      error: _fieldError('unit_ids', 'Chọn ít nhất một món khách trả.'),
+      units: const [],
+    );
+  }
+  return (value: value, error: null, units: units);
+}
+
+/// Một dòng màn Xuất hóa đơn VAT như `KhoSalesInvoices::row`.
+Map<String, dynamic> _invoiceRow(Map<String, dynamic> u) {
+  final inv = (u['invoice'] as Map?)?.cast<String, dynamic>() ?? const {};
+  final status = inv['status'] == 'created' || inv['status'] == 'issued'
+      ? inv['status'] as String
+      : 'none';
+  final jpy = (u['invoice_yen'] ?? u['yen']) as int?;
+  final rateSet = inv['rate'] is num && (inv['rate'] as num) > 0;
+  final lotRate = _lotRates[u['lot_id']];
+  final rate = rateSet ? (inv['rate'] as num).toDouble() : lotRate;
+  final vnd = jpy != null && rate != null
+      ? (jpy * rate).round()
+      : u['cost'] as int?;
+  final price = inv['price'] as int?;
+  final order = _demoOrders[u['order_id']];
+  return {
+    'id': u['id'],
+    'brand': u['brand'],
+    'model': u['model'],
+    'serial': u['serial'],
+    'kind_id': u['kind_id'],
+    'lot_id': u['lot_id'],
+    'lot_code': u['lot_text'],
+    'sale': u['sale'],
+    'order_id': u['order_id'],
+    'customer_id': u['customer_id'],
+    'customer_name': order?['customer_name'],
+    'invoice_jpy': jpy,
+    'by_yen': u['invoice_yen'] == null && u['yen'] != null,
+    'rate': rate,
+    'rate_set': rateSet,
+    'lot_rate': lotRate,
+    'invoice_vnd': vnd,
+    'sale_price': u['sold_price'] ?? u['order_price'],
+    'invoice': {
+      'status': status,
+      'no': status == 'none' ? null : inv['no'],
+      'date': status == 'none' ? null : inv['date'],
+      'price': price,
+      'vr': inv['vr'],
+      'note': inv['note'],
+    },
+    'profit': price != null && vnd != null ? price - vnd : null,
+    'sort': '${u['delivered_at'] ?? u['received_at'] ?? ''}',
+  };
+}
+
+/// Cây của màn VAT theo lọc (`q`, `scope`, `lot_id`).
+List<Map<String, dynamic>> _invoiceRows(DemoRequest req) {
+  final scope = req.q('scope') ?? 'all';
+  final lot = req.q('lot_id');
+  final q = req.q('q')?.toLowerCase();
+  final rows = [
+    for (final u in [..._units, ..._soldUnits])
+      if ((scope == 'in'
+              ? _inStock(u)
+              : scope == 'out'
+              ? u['sale'] == 'delivered'
+              : _inStock(u) || u['sale'] == 'delivered') &&
+          (lot == null || u['lot_id'] == lot))
+        _invoiceRow(u),
+  ];
+  return [
+    for (final r in rows)
+      if (q == null ||
+          [
+            r['brand'],
+            r['model'],
+            r['serial'],
+            (r['invoice'] as Map)['no'],
+            r['customer_name'],
+          ].join(' ').toLowerCase().contains(q))
+        r,
+  ]..sort((a, b) => '${b['sort']}'.compareTo('${a['sort']}'));
+}
+
+/// Ghi hóa đơn của cây như `KhoSalesInvoices::save` (bỏ khoá rỗng).
+void _saveInvoice(Map<String, dynamic> u, Map<String, Object?> next) {
+  final clean = {
+    for (final e in next.entries)
+      if (e.value != null && e.value != '') e.key: e.value,
+  };
+  u['invoice'] = clean.isEmpty ? null : clean;
+}
+
+/// Hàng đã giao · Khách trả hàng · Xuất hóa đơn VAT (KHO-6). Mở trên web demo
+/// bằng `?shell=1` → Kho › Xuất hàng (`/kho/out`, `/kho/returns`,
+/// `/kho/vat`).
+void registerKhoOutDemo(DemoRoutes r) {
+  r.post('/kho/returns/preview', (req) {
+    final c = _returnCollect(req.json);
+    if (c.error case final e?) return e;
+    final orderId = '${req.json['order_id']}';
+    return ok({'value': c.value, 'refund_max': _refundMax(orderId, c.value)});
+  });
+
+  r.post('/kho/returns', (req) {
+    final b = req.json;
+    final date = '${b['date'] ?? '2026-12-07'}';
+    if (_demoLocked(date)) return _fieldError('date', _demoLockedText);
+    final c = _returnCollect(b);
+    if (c.error case final e?) return e;
+    final orderId = '${b['order_id']}';
+    final refund = (b['refund'] as num?)?.toInt() ?? 0;
+    final max = _refundMax(orderId, c.value);
+    if (refund > max) {
+      return _fieldError(
+        'refund',
+        'Số tiền hoàn không được vượt ${_dots(max)} đ (phần khách đã trả cho '
+            'hàng trả lại).',
+      );
+    }
+    if (refund > 0 && b['account_id'] == null) {
+      return _fieldError('account_id', 'Chọn tài khoản');
+    }
+    final doc = _outDocs.firstWhere(
+      (d) => (d['ref'] as Map)['order_id'] == orderId,
+    );
+    final unitIds = (b['unit_ids'] as List? ?? const []).cast<String>();
+    final items = (b['items'] as List? ?? const []).cast<Map>();
+    for (final l in (doc['lines'] as List).cast<Map<String, dynamic>>()) {
+      if (unitIds.contains(l['unit_id'])) {
+        l['returned'] = true;
+        _unitById(l['unit_id'])?['sale'] = 'available';
+      }
+    }
+    final qtyLines = <Map<String, dynamic>>[];
+    for (final it in items) {
+      final l = (doc['qty_lines'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((x) => x['item_id'] == it['item_id']);
+      final n = (it['qty'] as num).toInt();
+      l['returned_qty'] = ((l['returned_qty'] as int?) ?? 0) + n;
+      qtyLines.add({
+        'item_id': l['item_id'],
+        'name': l['name'],
+        'qty': n,
+        'price': l['price'],
+        'cost': l['cost'],
+      });
+    }
+    final m = _orderMoney[orderId];
+    if (m != null) {
+      m['total'] = m['total']! - c.value;
+      m['paid'] = m['paid']! - refund;
+      m['due'] = m['total']! - m['paid']! < 0 ? 0 : m['total']! - m['paid']!;
+      doc['order_money'] = {
+        'total': m['total'],
+        'paid': m['paid'],
+        'due': m['due'],
+      };
+    }
+    _thSeq++;
+    final th = {
+      'id': 'th-$_thSeq',
+      'type': 'TH',
+      'code': 'TH-${_thSeq.toString().padLeft(4, '0')}',
+      'date': date,
+      'status': 'posted',
+      'warehouse_id': b['warehouse_id'] ?? 'w-main',
+      'lines': [
+        for (final l in c.units)
+          {
+            'unit_id': l['unit_id'],
+            'name': l['name'],
+            'serial': l['serial'],
+            'price': l['price'],
+            'cost': l['cost'],
+          },
+      ],
+      'qty_lines': qtyLines,
+      'reason': b['reason'],
+      'by_name': 'Bạn',
+      'ref': {'order_id': orderId},
+      'meta': {
+        'refund': refund,
+        'value': c.value,
+        'account_id': b['account_id'],
+        'reset_refurb': b['reset_refurb'] == true,
+        if (b['reset_refurb'] == true && c.units.isNotEmpty)
+          'refurb_reset': {
+            'created': {for (final l in c.units) '${l['unit_id']}': 't-new'},
+            'skipped': <String, String>{},
+          },
+      },
+    };
+    _ops.add(th);
+    return created(th);
+  });
+
+  r.post('/kho/returns/{id}/cancel', (req) {
+    final d = _allInDocs()
+        .where((x) => x['id'] == req.params['id'] && x['type'] == 'TH')
+        .firstOrNull;
+    if (d == null) return notFound();
+    if (d['status'] != 'posted') {
+      return _fieldError('id', 'Phiếu đã huỷ.');
+    }
+    d['status'] = 'cancelled';
+    return ok(d);
+  });
+
+  r.get('/kho/invoices', (req) {
+    final base = _invoiceRows(req);
+    final tab = req.q('status');
+    final rows = tab == null
+        ? base
+        : [
+            for (final x in base)
+              if ((x['invoice'] as Map)['status'] == tab) x,
+          ];
+    final counts = {'all': base.length, 'none': 0, 'created': 0, 'issued': 0};
+    final kpi = {
+      'none_vnd': 0,
+      'created_price': 0,
+      'issued_price': 0,
+      'jpy': 0,
+      'vnd': 0,
+    };
+    for (final x in base) {
+      final inv = x['invoice'] as Map;
+      final st = inv['status'] as String;
+      counts[st] = counts[st]! + 1;
+      kpi['jpy'] = kpi['jpy']! + ((x['invoice_jpy'] as int?) ?? 0);
+      kpi['vnd'] = kpi['vnd']! + ((x['invoice_vnd'] as int?) ?? 0);
+      if (st == 'none') {
+        kpi['none_vnd'] = kpi['none_vnd']! + ((x['invoice_vnd'] as int?) ?? 0);
+      } else {
+        kpi['${st}_price'] =
+            kpi['${st}_price']! + ((inv['price'] as int?) ?? 0);
+      }
+    }
+    final perPage = req.qInt('per_page', 50).clamp(5, 100);
+    final page = req.qInt('page', 1).clamp(1, 1000);
+    final start = (page - 1) * perPage;
+    final slice = start >= rows.length
+        ? const <Map<String, dynamic>>[]
+        : rows.sublist(start, (start + perPage).clamp(0, rows.length));
+    return DemoResponse(200, {
+      'data': slice,
+      'meta': {
+        'total': rows.length,
+        'page': page,
+        'per_page': perPage,
+        'counts': counts,
+        'kpi': kpi,
+        'truncated': false,
+      },
+    });
+  });
+
+  r.put('/kho/units/{id}/invoice', (req) {
+    final u = _unitById(req.params['id']);
+    if (u == null) return notFound();
+    final b = req.json;
+    final old = (u['invoice'] as Map?)?.cast<String, dynamic>() ?? const {};
+    if (old['date'] is String && _demoLocked(old['date'] as String)) {
+      return _fieldError('date', _demoLockedText);
+    }
+    Object? pick(String k) => b.containsKey(k) ? b[k] : old[k];
+    var status =
+        b['status'] as String? ??
+        (old['status'] == 'created' || old['status'] == 'issued'
+            ? old['status'] as String
+            : 'none');
+    if (!b.containsKey('status') &&
+        status == 'none' &&
+        '${b['no'] ?? ''}'.trim().isNotEmpty) {
+      status = 'created';
+    }
+    final next = <String, Object?>{
+      'note': pick('note'),
+      'rate': pick('rate'),
+      'price': pick('price'),
+      'vr': pick('vr'),
+    };
+    if (status != 'none') {
+      final date = '${pick('date') ?? '2026-12-07'}';
+      if (_demoLocked(date)) return _fieldError('date', _demoLockedText);
+      next.addAll({'status': status, 'no': pick('no'), 'date': date});
+    }
+    _saveInvoice(u, next);
+    return ok(_invoiceRow(u));
+  });
+
+  r.post('/kho/units/invoice-mark', (req) {
+    final ids = (req.json['ids'] as List? ?? const []).cast<String>();
+    final issued = req.json['issued'] == true;
+    var updated = 0, locked = 0;
+    for (final id in ids) {
+      final u = _unitById(id);
+      if (u == null) continue;
+      final inv = (u['invoice'] as Map?)?.cast<String, dynamic>() ?? {};
+      final date = '${inv['date'] ?? ''}';
+      if ((date.isNotEmpty && _demoLocked(date)) ||
+          (issued && date.isEmpty && _demoLocked('2026-12-07'))) {
+        locked++;
+        continue;
+      }
+      if (issued == (inv['status'] == 'issued')) continue;
+      final next = <String, Object?>{
+        'note': inv['note'],
+        'rate': inv['rate'],
+        'price': inv['price'],
+        'vr': inv['vr'],
+        if (issued) ...{
+          'status': 'issued',
+          'no': inv['no'],
+          'date': date.isEmpty ? '2026-12-07' : date,
+        },
+      };
+      _saveInvoice(u, next);
+      updated++;
+    }
+    return ok({'updated': updated, 'locked': locked});
+  });
+
+  r.post('/kho/units/invoice-rate', (req) {
+    final b = req.json;
+    final rate = (b['rate'] as num?)?.toDouble();
+    final tab = b['status'] as String?;
+    final onlyEmpty = b['only_empty'] == true;
+    final rows = _invoiceRows(
+      DemoRequest(
+        method: 'GET',
+        path: '/kho/invoices',
+        params: const {},
+        query: {
+          for (final k in const ['q', 'scope', 'lot_id'])
+            if (b[k] != null) k: '${b[k]}',
+        },
+        body: null,
+      ),
+    );
+    var updated = 0;
+    for (final x in rows) {
+      final inv = x['invoice'] as Map;
+      if ((tab != null && inv['status'] != tab) ||
+          (onlyEmpty && x['rate_set'] == true)) {
+        continue;
+      }
+      final u = _unitById(x['id'])!;
+      final old = (u['invoice'] as Map?)?.cast<String, dynamic>() ?? {};
+      _saveInvoice(u, {...old, 'rate': rate});
+      updated++;
+    }
+    return ok({'updated': updated});
+  });
+}
+
+/// `42000000` thành `42.000.000` (câu lỗi demo).
+String _dots(int n) =>
+    '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');

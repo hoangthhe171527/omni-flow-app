@@ -746,26 +746,7 @@ final khoLotActionsProvider = Provider<KhoLotActions>(
   (ref) => KhoLotActions(ref.watch(khoMoiApiProvider)),
 );
 
-// ---------------- hàng đã giao ----------------
-
-/// Kỳ + lọc của Hàng đã giao: [days] ngày gần nhất (web `OutPage`: 30 · 90
-/// · 365); [lotId] / [kindId] chỉ khi API có `kho.dot4`.
-typedef KhoOutQuery = ({int days, String? lotId, String? kindId});
-
-final khoOutProvider = FutureProvider.autoDispose.family<KhoOut, KhoOutQuery>((
-  ref,
-  q,
-) async {
-  watchInventoryUnits(ref);
-  final today =
-      DateTime.tryParse(ref.watch(khoTodayProvider)) ?? DateTime.now();
-  final from = InventoryFormat.isoDay(
-    DateTime(today.year, today.month, today.day - q.days),
-  );
-  return ref
-      .watch(khoMoiApiProvider)
-      .out(from: from, lotId: q.lotId, kindId: q.kindId);
-});
+// Hàng đã giao, Khách trả hàng, Hóa đơn VAT (KHO-6): `kho_out_providers.dart`.
 
 // ---------------- phiếu điều chỉnh (Đợt 3a KH-16) ----------------
 

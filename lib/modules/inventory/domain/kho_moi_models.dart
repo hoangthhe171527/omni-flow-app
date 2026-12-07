@@ -396,10 +396,20 @@ class KhoUnit {
   }
 }
 
-/// Tình trạng hóa đơn bán ra của cây (`invoice`, web `InvoicePill`).
+/// Tình trạng hóa đơn bán ra của cây (`invoice`, web `InvoicePill`). Giá
+/// xuất, thuế suất, ghi chú, tỉ giá chỉ có khi người xem có `kho.cost` (API
+/// `KhoPresenter::unit` bỏ `price`, `rate` khi thiếu) — KHO-6 sheet kho-vat.
 @immutable
 class KhoUnitInvoice {
-  const KhoUnitInvoice({this.status = 'none', this.no, this.date});
+  const KhoUnitInvoice({
+    this.status = 'none',
+    this.no,
+    this.date,
+    this.price,
+    this.vr,
+    this.note,
+    this.rate,
+  });
 
   factory KhoUnitInvoice.fromJson(Map<String, dynamic> j) => KhoUnitInvoice(
     status: switch (j.str('status')) {
@@ -409,6 +419,10 @@ class KhoUnitInvoice {
     },
     no: j.str('no'),
     date: j.str('date'),
+    price: j.dbl('price')?.round(),
+    vr: j.str('vr'),
+    note: j.str('note'),
+    rate: j.dbl('rate'),
   );
 
   static const none = KhoUnitInvoice();
@@ -417,6 +431,13 @@ class KhoUnitInvoice {
   final String status;
   final String? no;
   final String? date;
+
+  /// Giá xuất hóa đơn (đồng), thuế suất (`10` · `8` · `5` · `0` · `kct`),
+  /// ghi chú, tỉ giá xuất hóa đơn đã điền (null = theo tỉ lệ lô).
+  final int? price;
+  final String? vr;
+  final String? note;
+  final double? rate;
 
   /// Nhãn như web `kho.json vat.status`.
   String get label => switch (status) {

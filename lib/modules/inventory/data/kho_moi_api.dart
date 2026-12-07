@@ -10,6 +10,7 @@ import '../domain/kho_files.dart';
 import '../domain/kho_inbound.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
+import '../domain/kho_out.dart';
 import '../domain/kho_report_models.dart';
 import '../domain/kho_stock.dart';
 import '../domain/kho_stock_import.dart';
@@ -758,48 +759,170 @@ class KhoMoiApi {
 
   // ---------------- hàng đã giao (web `/kho/out`) ----------------
 
-  /// Phiếu xuất XK đã ghi sổ từ ngày [from] (100 phiếu mới nhất, trần
-  /// `per_page` của API) + ô tổng gộp ở server (trừ cây khách đã trả).
-  ///
-  /// Đợt 4 (KH-31): [lotId] / [kindId] (gồm loại con) lọc phiếu có ít nhất
-  /// một dòng thuộc lô / loại đó.
-  Future<KhoOut> out({
-    required String from,
-    String? lotId,
-    String? kindId,
+  // ---------------- xuất hàng (KHO-6) ----------------
+
+  static Map<String, dynamic> _metaOf(Map<String, dynamic> raw) =>
+      raw['meta'] is Map
+      ? (raw['meta'] as Map).cast<String, dynamic>()
+      : const <String, dynamic>{};
+
+  /// Một trang phiếu XK đã ghi của Hàng đã giao (`GET /kho/docs?type=XK
+  /// &with_returned=1`, mới nhất trước): dòng phiếu + tổng số phiếu khớp
+  /// lọc. Không cắt ở 100 phiếu — màn tải trang tiếp khi cuộn.
+  Future<({List<KhoOutRow> rows, int docs, int total})> outDocs(
+    KhoOutQuery q, {
+    required String today,
+    int page = 1,
+    int perPage = maxPerPage,
+  }) async {
+    final res = await _api.get(
+      '/kho/docs',
+      query: {
+        ...q.params(today),
+        'q': _q(q.q),
+        'with_returned': 1,
+        'page': page,
+        'per_page': perPage,
+      },
+    );
+    final docs = res.list;
+    return (
+      rows: [for (final d in docs) ...KhoOutRow.ofDoc(d)],
+      docs: docs.length,
+      total: _metaOf(res.raw).intOr('total', docs.length),
+    );
+  }
+
+  /// Ô tổng của Hàng đã giao trên MỌI phiếu của kỳ, trừ hàng khách đã trả
+  /// (`exclude_returned=1`): giá bán gồm VAT, vốn, lãi, còn phải thu.
+  Future<KhoOutSummary> outSummary(
+    KhoOutQuery q, {
+    required String today,
+  }) async => KhoOutSummary.fromJson(
+    (await _api.get(
+      '/kho/docs/summary',
+      query: {...q.params(today), 'exclude_returned': 1},
+    )).object,
+  );
+
+  /// Lần giao để nhận hàng trả (web `ReturnDialog`): phiếu XK đã ghi, mới
+  /// nhất trước, [q] số phiếu / serial / tên hàng. Kèm cây đã trả, số hàng
+  /// mới đã trả, tiền đơn (`kho.cost`).
+  Future<({List<KhoDelivery> items, int total})> deliveries({
+    String? q,
+    int perPage = 20,
   }) async {
     final res = await _api.get(
       '/kho/docs',
       query: {
         'type': 'XK',
         'status': 'posted',
-        'from': from,
-        'page': 1,
-        'per_page': maxPerPage,
+        'q': _q(q),
+        'per_page': perPage,
         'with_returned': 1,
-        'lot_id': ?lotId,
-        'kind_id': ?kindId,
       },
     );
-    final meta = res.raw['meta'] is Map
-        ? (res.raw['meta'] as Map).cast<String, dynamic>()
-        : const <String, dynamic>{};
-    final sum = await _api.get(
-      '/kho/docs/summary',
-      query: {
-        'type': 'XK',
-        'status': 'posted',
-        'from': from,
-        'exclude_returned': 1,
-        'lot_id': ?lotId,
-        'kind_id': ?kindId,
-      },
+    final items = res.list.map(KhoDelivery.fromJson).toList();
+    return (items: items, total: _total(res.raw, items.length));
+  }
+
+  /// Phiếu khách trả TH, mới nhất trước (cả phiếu đã huỷ — viên xám).
+  Future<({List<KhoReturnDoc> items, int total})> returns({
+    String? q,
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final res = await _api.get(
+      '/kho/docs',
+      query: {'type': 'TH', 'q': _q(q), 'page': page, 'per_page': perPage},
     );
+    final items = res.list.map(KhoReturnDoc.fromJson).toList();
+    return (items: items, total: _total(res.raw, items.length));
+  }
+
+  /// Ô số của Khách trả hàng: mọi phiếu TH đã ghi.
+  Future<KhoReturnsSummary> returnsSummary() async =>
+      KhoReturnsSummary.fromJson(
+        (await _api.get(
+          '/kho/docs/summary',
+          query: {'type': 'TH', 'status': 'posted'},
+        )).object,
+      );
+
+  /// Trần hoàn tiền cho phần đang chọn (`POST /kho/returns/preview`, đợt W
+  /// A3): cùng công thức với lúc ghi (gồm VAT) — app không tự tính. Không
+  /// ghi gì nên không cần `Idempotency-Key`.
+  Future<({int value, int refundMax})> returnPreview(
+    Map<String, Object?> body,
+  ) async {
+    final o = (await _api.post('/kho/returns/preview', body: body)).object;
     return (
-      rows: [for (final d in res.list) ...KhoOutRow.ofDoc(d)],
-      docTotal: meta.intOr('total', res.list.length),
-      summary: KhoOutSummary.fromJson(sum.object),
+      value: o.dbl('value')?.round() ?? 0,
+      refundMax: o.dbl('refund_max')?.round() ?? 0,
     );
+  }
+
+  /// Nhận hàng khách trả (`POST /kho/returns`, `kho.write`, `idempotency`):
+  /// thân [khoReturnBody]. 422 theo ô: `refund` (vượt trần), `account_id`,
+  /// `date` (tháng khoá sổ / sau hôm nay), `unit_ids`, `items.N.qty`.
+  Future<KhoReturnDoc> createReturn(Map<String, Object?> body) async =>
+      KhoReturnDoc.fromJson(await _write('POST', '/kho/returns', body));
+
+  /// Huỷ phiếu khách trả (`POST /kho/returns/{id}/cancel`, `kho.close`,
+  /// `idempotency`): hàng về lại Đã giao theo đơn, khoản hoàn gỡ khỏi đơn.
+  Future<void> cancelReturn(String id) =>
+      _write('POST', '/kho/returns/${_e(id)}/cancel', const {});
+
+  /// Màn Xuất hóa đơn VAT (`GET /kho/invoices`, `kho.cost`): một trang cây +
+  /// đếm tab, ô số trên mọi cây khớp lọc.
+  Future<KhoInvoicePage> invoices(
+    KhoInvoiceFilter f, {
+    int page = 1,
+    int perPage = 50,
+  }) async {
+    final res = await _api.get(
+      '/kho/invoices',
+      query: {...f.params, 'page': page, 'per_page': perPage},
+    );
+    return KhoInvoicePage.fromRaw(res.raw);
+  }
+
+  /// Sửa hóa đơn của một cây (`PUT /kho/units/{id}/invoice`, `idempotency`):
+  /// [changes] chỉ gồm trường đã đổi ([khoInvoiceChanges]).
+  Future<KhoInvoiceRow> updateInvoice(
+    String unitId,
+    Map<String, Object?> changes,
+  ) async => KhoInvoiceRow.fromJson(
+    await _write('PUT', '/kho/units/${_e(unitId)}/invoice', changes),
+  );
+
+  /// Đánh dấu đã xuất / bỏ đánh dấu nhiều cây (`POST /kho/units/invoice-mark`):
+  /// cây thuộc tháng đã khoá sổ bị bỏ qua (`locked`).
+  Future<({int updated, int locked})> markInvoices(
+    List<String> ids, {
+    required bool issued,
+  }) async {
+    final o = await _write('POST', '/kho/units/invoice-mark', {
+      'ids': ids,
+      'issued': issued,
+    });
+    return (updated: o.intOr('updated'), locked: o.intOr('locked'));
+  }
+
+  /// Điền tỉ giá xuất hóa đơn cho mọi cây đang lọc (`POST /kho/units/
+  /// invoice-rate`); [rate] null = xoá, quay về tỉ lệ lô.
+  Future<int> fillInvoiceRate(
+    KhoInvoiceFilter f, {
+    required double? rate,
+    required bool onlyEmpty,
+  }) async {
+    final o = await _write('POST', '/kho/units/invoice-rate', {
+      for (final e in f.params.entries)
+        if (e.value != null) e.key: e.value,
+      'rate': rate,
+      if (onlyEmpty) 'only_empty': true,
+    });
+    return o.intOr('updated');
   }
 
   // ---------------- nhập hàng (KHO-4) ----------------

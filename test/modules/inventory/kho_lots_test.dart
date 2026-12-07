@@ -10,6 +10,7 @@ import 'package:omni_app/core/files/file_io.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/sheet/sheet_file.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/domain/kho_out.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_lot_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_lots_page.dart';
@@ -106,7 +107,9 @@ void main() {
     });
 
     test('hàng đã giao: phiếu XK + ô tổng đúng khoá web /kho/out', () async {
-      final out = await api.out(from: '2026-09-02');
+      const q = KhoOutQuery();
+      final out = await api.outDocs(q, today: '2026-12-01');
+      final summary = await api.outSummary(q, today: '2026-12-01');
       expect(server.queries['/kho/docs'], {
         'type': 'XK',
         'status': 'posted',
@@ -124,7 +127,8 @@ void main() {
       expect(out.rows.map((r) => r.name), ['YAMAHA U1H', 'Ghế piano BC-1']);
       expect(out.rows.first.returned, isTrue);
       expect(out.rows.last.price, 3000000, reason: 'đơn giá × số lượng');
-      expect(out.summary.units, 1);
+      expect(out.total, 1);
+      expect(summary.units, 1);
     });
   });
 
@@ -368,17 +372,17 @@ void main() {
   group('Hàng đã giao', () {
     testWidgets('ô tổng từ server, dòng phiếu XK, cây khách trả', (t) async {
       await pump(t, const KhoOutPage());
-      // Số chính là tiền bán đủ số (artifact app-0412 › Đã giao); cây +
-      // chiếc lùi về chữ nhỏ bên phải.
+      // KHO-6 (artifact kho-out): số chính là giá bán gồm VAT đủ số; món ·
+      // đơn lùi về chữ nhỏ bên phải; giá vốn, lãi gộp ở hàng số phụ.
       final total = find.byKey(const ValueKey('kho-out-total'));
       Finder inTotal(String s) =>
           find.descendant(of: total, matching: find.text(s));
       expect(inTotal('51.000.000đ'), findsOneWidget);
-      expect(inTotal('1 cây + 2'), findsOneWidget, reason: 'cây + chiếc');
-      expect(inTotal('Giá bán'), findsNothing);
-      expect(find.text('Lãi'), findsOneWidget);
+      expect(inTotal('3 món · 1 đơn'), findsOneWidget);
+      expect(inTotal('Giá bán gồm VAT'), findsOneWidget);
+      expect(find.text('Lãi gộp'), findsOneWidget);
       expect(find.text('YAMAHA U1H'), findsOneWidget);
-      expect(find.text('Khách trả'), findsOneWidget);
+      expect(find.text('Khách đã trả'), findsOneWidget);
       expect(find.text('Ghế piano BC-1 × 2'), findsOneWidget);
     });
 
@@ -386,14 +390,14 @@ void main() {
       await pump(t, const KhoOutPage(), perms: noCost, money: false);
       final total = find.byKey(const ValueKey('kho-out-total'));
       expect(
-        find.descendant(of: total, matching: find.text('1 cây + 2')),
+        find.descendant(of: total, matching: find.text('3 món')),
         findsOneWidget,
       );
       expect(
         find.descendant(of: total, matching: find.textContaining('₫')),
         findsNothing,
       );
-      expect(find.text('Lãi'), findsNothing);
+      expect(find.text('Lãi gộp'), findsNothing);
       expect(find.text('YAMAHA U1H'), findsOneWidget);
     });
   });

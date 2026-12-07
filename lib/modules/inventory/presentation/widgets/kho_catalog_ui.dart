@@ -82,6 +82,7 @@ class KhoTextField extends StatelessWidget {
     this.placeholder,
     this.money = false,
     this.digits = false,
+    this.decimal = false,
     this.enabled = true,
     this.maxLength,
     this.maxLines = 1,
@@ -102,6 +103,9 @@ class KhoTextField extends StatelessWidget {
   final String? placeholder;
   final bool money;
   final bool digits;
+
+  /// Số thập phân (tỉ giá, thuế suất) — đọc bằng `parseDecimalInput`.
+  final bool decimal;
   final bool enabled;
   final int? maxLength;
   final int maxLines;
@@ -112,7 +116,7 @@ class KhoTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
-    final number = money || digits;
+    final number = money || digits || decimal;
     return OmniGroupField(
       label: label,
       error: error,
@@ -125,7 +129,11 @@ class KhoTextField extends StatelessWidget {
         maxLength: maxLength,
         maxLines: maxLines,
         minLines: 1,
-        keyboardType: number ? TextInputType.number : null,
+        keyboardType: decimal
+            ? const TextInputType.numberWithOptions(decimal: true)
+            : number
+            ? TextInputType.number
+            : null,
         inputFormatters: money
             ? const [KhoThousandsFormatter()]
             : digits

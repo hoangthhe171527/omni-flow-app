@@ -12,6 +12,7 @@ import '../../tasks/domain/task_permissions.dart';
 import '../../tasks/routes.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_moi_providers.dart';
+import '../application/kho_out_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_moi_adapters.dart';
 import '../domain/kho_report_models.dart';
@@ -20,6 +21,7 @@ import 'kho_adjust_new_page.dart';
 import 'kho_unit_edit_page.dart';
 import 'kho_unit_photos_page.dart';
 import 'widgets/inventory_ui.dart';
+import 'widgets/kho_invoice_sheet.dart';
 import 'widgets/kho_moi_ui.dart';
 import 'widgets/kho_note_sheet.dart';
 import 'widgets/kho_unit_sheets.dart';
@@ -387,6 +389,9 @@ class KhoUnitPage extends ConsumerWidget {
     final card = ref.watch(khoUnitCardProvider(u.id)).valueOrNull;
     final history = card?.rows.length ?? d.ledger.length;
     final inv = u.invoice;
+    final canInvoice =
+        ref.watch(khoOutPermsProvider).invoiceEdit &&
+        (u.inStock || u.sale == KhoSale.delivered);
 
     void openTask(String id) =>
         router?.pushNamed(TaskRoutes.detail, pathParameters: {'id': id});
@@ -419,6 +424,9 @@ class KhoUnitPage extends ConsumerWidget {
             chevron: false,
             onTap: () => showKhoReopenSheet(context, ref, u, ep.taskId),
           ),
+        // KHO-6: chạm mở sheet "Tình trạng xuất hóa đơn" (artifact kho-vat)
+        // khi ghi được hóa đơn (`kho.cost` + `kho.write` | `finance.expenses`,
+        // capability `kho.invoices`) và cây còn trong kho / đã giao.
         OmniGroupRow(
           key: const ValueKey('kho-unit-invoice'),
           title: 'Hóa đơn VAT',
@@ -426,7 +434,23 @@ class KhoUnitPage extends ConsumerWidget {
             inv.label,
             if (inv.status != 'none' && inv.no != null) 'Số ${inv.no}',
           ].join(' · '),
-          chevron: false,
+          chevron: canInvoice,
+          onTap: canInvoice
+              ? () => showKhoInvoiceSheet(
+                  context,
+                  KhoInvoiceTarget(
+                    unitId: u.id,
+                    caption: [
+                      u.name,
+                      if (u.serial.isNotEmpty) u.serial,
+                    ].join(' · '),
+                    invoice: inv,
+                    rate: inv.rate,
+                    lotRate: d.lot?.rate,
+                    hasJpy: u.invoiceYen != null || u.yen != null,
+                  ),
+                )
+              : null,
         ),
         OmniGroupRow(
           key: const ValueKey('kho-unit-history'),

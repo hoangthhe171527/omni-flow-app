@@ -270,6 +270,8 @@ void registerAuthDemo(DemoRoutes r) {
           'kho.dot4',
           // Nhập tồn từ Excel (KHO-4).
           'kho.nhap-ton',
+          // Xuất hóa đơn VAT (KHO-6).
+          'kho.invoices',
         ],
       ],
     }),

@@ -131,8 +131,8 @@ const appItemSpecs = <String, AppItemSpec>{
     shellOnly: true,
   ),
   // Kho (artifact kho-menu 07/12/2026): đủ mục / nhóm như web
-  // (`app_rail.dart`); mục chưa có màn app (Khách trả, VAT, Danh sách kho,
-  // NXT, Thẻ kho, Luồng hàng — KHO-6..7) chưa có khoá → không vẽ, bật dần.
+  // (`app_rail.dart`); mục chưa có màn app (Danh sách kho, NXT, Thẻ kho,
+  // Luồng hàng — KHO-7) chưa có khoá → không vẽ, bật dần.
   'inventory_lots': _khoLots,
   'inventory_stock': _khoStock,
   'inventory_reservations': _khoCounts,
@@ -151,6 +151,23 @@ const appItemSpecs = <String, AppItemSpec>{
     capabilities: [_kho],
   ),
   'kho_out': _khoOut,
+  // Khách trả hàng + Xuất hóa đơn VAT (KHO-6): nhóm Xuất hàng. Khách trả đọc
+  // `kho.read` (nhận hàng `kho.write`, màn tự gác); VAT cần `kho.cost` (route)
+  // + capability `kho.invoices` như web.
+  'kho_returns': AppItemSpec(
+    'kho.returns',
+    label: 'Khách trả hàng',
+    icon: LucideIcons.undo2,
+    selectedIcon: LucideIcons.undo2,
+    capabilities: [_kho],
+  ),
+  'kho_vat': AppItemSpec(
+    'kho.vat',
+    label: 'Xuất hóa đơn VAT',
+    icon: LucideIcons.receipt,
+    selectedIcon: LucideIcons.receipt,
+    capabilities: [_kho, 'kho.invoices'],
+  ),
   'kho_suppliers': _khoSuppliers,
   // Hàng mới (KHO-1): tách khỏi phân đoạn của Tồn kho như web `/kho/new-goods`.
   'kho_new_goods': AppItemSpec(
@@ -324,6 +341,8 @@ const appItemSpecs = <String, AppItemSpec>{
 const tabLabels = <String, String>{
   'kho.lots': 'Lô hàng',
   'kho.out': 'Đã giao',
+  'kho.returns': 'Khách trả',
+  'kho.vat': 'Hóa đơn',
   'kho.suppliers': 'NCC',
   'import.suppliers': 'NCC',
   'kho.adjust': 'Chỉnh kho',

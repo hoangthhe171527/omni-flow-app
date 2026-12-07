@@ -7,8 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
+import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_out_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_edit_page.dart';
@@ -89,6 +91,7 @@ void main() {
     Set<String> tasks = const {'tasks.read'},
     _Server? server,
     Widget? home,
+    bool invoices = false,
   }) async {
     t.view.physicalSize = const Size(390, 1800);
     t.view.devicePixelRatio = 1;
@@ -111,6 +114,16 @@ void main() {
           ),
           accessProvider.overrideWithValue(AccessPolicy(tasks)),
           inventoryTodayProvider.overrideWithValue(DateTime(2026, 12, 7)),
+          // KHO-6: ghi hóa đơn (`kho.cost` + `kho.write`, `kho.invoices`).
+          khoOutPermsProvider.overrideWithValue(
+            KhoOutPerms(
+              read: true,
+              write: true,
+              cost: cost,
+              invoices: invoices,
+              invoiceEdit: invoices && cost,
+            ),
+          ),
         ],
         child: MaterialApp(home: home ?? KhoUnitPage(unitId: id)),
       ),
@@ -125,6 +138,28 @@ void main() {
   }
 
   group('trang cây', () {
+    testWidgets('KHO-6: dòng Hóa đơn VAT mở sheet tình trạng xuất hóa đơn', (
+      t,
+    ) async {
+      await pump(t, invoices: true);
+      final row = find.byKey(const ValueKey('kho-unit-invoice'));
+      await t.ensureVisible(row);
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(find.text('Tình trạng xuất hóa đơn'), findsOneWidget);
+      expect(find.text('YAMAHA U1H · 4410023'), findsOneWidget);
+      expect(find.byKey(const ValueKey('kho-inv-no')), findsOneWidget);
+      expect(find.byKey(const ValueKey('kho-inv-rate')), findsOneWidget);
+    });
+
+    testWidgets('KHO-6: không ghi được hóa đơn: dòng chỉ xem', (t) async {
+      await pump(t);
+      final row = t.widget<OmniGroupRow>(
+        find.byKey(const ValueKey('kho-unit-invoice')),
+      );
+      expect(row.onTap, isNull);
+    });
+
     testWidgets('giá vốn đủ chạm mở sheet đủ thành phần như web', (t) async {
       await pump(t);
       expect(find.text('28.900.000đ'), findsOneWidget);
