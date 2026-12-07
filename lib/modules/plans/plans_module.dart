@@ -20,6 +20,8 @@ import 'presentation/plan_board_page.dart';
 import 'presentation/plan_fields_page.dart';
 import 'presentation/teams_page.dart';
 import 'presentation/timeline_page.dart';
+import 'presentation/work_material_move_page.dart';
+import 'presentation/work_materials_page.dart';
 import 'presentation/work_service_page.dart';
 import 'presentation/work_services_page.dart';
 import 'routes.dart';
@@ -168,6 +170,34 @@ class PlansModule extends OmniModule {
           access: const AccessRequirement.all(['work.deliveries']),
           builder: (_, state) =>
               DeliveryTripPage(orderId: state.pathParameters['orderId']!),
+        ),
+      ],
+    ),
+    // Vật tư xưởng (VIEC-5): xem `kho.read`; Ghi vật tư (nhập / xuất) là màn
+    // CON (`epPushSub`) nên tab giữ mục, cần `kho.write` như route API.
+    ModuleRoute(
+      path: '/work/materials',
+      name: PlanRoutes.materials,
+      access: const AccessRequirement.all(['kho.read']),
+      builder: (_, _) => const WorkMaterialsPage(),
+      children: [
+        ModuleRoute(
+          path: PlanRoutes.materialInPath,
+          name: PlanRoutes.materialIn,
+          access: const AccessRequirement.all(['kho.write']),
+          builder: (_, state) => WorkMaterialMovePage(
+            isIn: true,
+            materialId: state.uri.queryParameters['id'],
+          ),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.materialOutPath,
+          name: PlanRoutes.materialOut,
+          access: const AccessRequirement.all(['kho.write']),
+          builder: (_, state) => WorkMaterialMovePage(
+            isIn: false,
+            materialId: state.uri.queryParameters['id'],
+          ),
         ),
       ],
     ),

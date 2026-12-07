@@ -185,11 +185,17 @@ void main() {
       );
     });
 
-    test('lọc PM theo nguồn ở máy; tháng; tuần', () {
+    test('lọc PM theo nguồn ở máy chủ (source, API #278); tháng; tuần', () {
       const q = KhoInQuery(source: KhoInSource.domestic);
       expect(q.type, 'PM');
-      expect(q.keeps(KhoInDoc.fromJson(_docs[1])), isFalse);
+      expect(q.params['source'], 'domestic');
+      expect(
+        const KhoInQuery(source: KhoInSource.buyback).params['source'],
+        'buyback',
+      );
+      expect(const KhoInQuery(source: KhoInSource.lot).params['source'], null);
       expect(const KhoInQuery().type, 'LO,PM,NL,NK,TH');
+      expect(const KhoInQuery().params['source'], isNull);
       expect(khoMonthRange('2026-12-07'), (
         from: '2026-12-01',
         to: '2026-12-31',
@@ -426,6 +432,25 @@ void main() {
       final s = server.gets.where((g) => g.$1 == '/kho/docs/summary').last;
       expect(s.$2['status'], 'posted');
     });
+
+    testWidgets(
+      'lọc Thu mua: gửi source lên cả sổ lẫn tổng, tổng của máy chủ',
+      (t) async {
+        final server = await _pump(t, home: const KhoInPage());
+        await t.tap(find.byKey(const ValueKey('kho-in-source')));
+        await t.pumpAndSettle();
+        // Sheet nằm trên sổ (sổ cũng có một phiếu thu mua).
+        await t.tap(find.text('Thu mua của khách').last);
+        await t.pumpAndSettle();
+        final q = server.gets.where((g) => g.$1 == '/kho/docs').last.$2;
+        expect((q['type'], q['source']), ('PM', 'buyback'));
+        final s = server.gets.where((g) => g.$1 == '/kho/docs/summary').last.$2;
+        expect((s['type'], s['source']), ('PM', 'buyback'));
+        // Không cộng lại trên máy: khối tổng vẫn là số của /kho/docs/summary.
+        expect(find.text('412.300.000đ'), findsOneWidget);
+        expect(find.text('9 lần nhập'), findsOneWidget);
+      },
+    );
 
     testWidgets('Nhập hàng: chỉ kho.adjust → chỉ Nhập lẻ 1 cây', (t) async {
       await _pump(

@@ -51,4 +51,12 @@ abstract final class PlanRoutes {
   static const deliveryCarriers = 'plans.deliveryCarriers';
   static const deliveryCarriersPath = 'nha-xe';
   static const deliveryTripPath = ':orderId';
+
+  /// Vật tư xưởng (VIEC-5, web `/work/materials`): danh sách (cả Gần đây),
+  /// Ghi vật tư — Nhập (`nhap`) / Xuất (`xuat`), `?id=` chọn sẵn vật tư.
+  static const materials = 'plans.materials';
+  static const materialIn = 'plans.materialIn';
+  static const materialOut = 'plans.materialOut';
+  static const materialInPath = 'nhap';
+  static const materialOutPath = 'xuat';
 }

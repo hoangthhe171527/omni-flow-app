@@ -77,34 +77,23 @@ final khoInboundPermsProvider = Provider<KhoInboundPerms>((ref) {
   );
 });
 
-/// Một trang chứng từ nhập (100 mới nhất khớp lọc) — máy lọc tiếp nguồn
-/// Mua trong nước / Thu mua (cùng loại `PM`).
+/// Một trang chứng từ nhập (100 mới nhất khớp lọc). Nguồn Mua trong nước /
+/// Thu mua lọc ở máy chủ (`source`, API #278).
 final khoInDocsProvider = FutureProvider.autoDispose
     .family<({List<KhoInDoc> items, int total}), KhoInQuery>((ref, q) async {
       watchInventoryUnits(ref);
       if (!ref.watch(khoMoiPermsProvider).read) {
         return (items: const <KhoInDoc>[], total: 0);
       }
-      final r = await ref.watch(khoMoiApiProvider).inboundDocs(q);
-      return (
-        items: [
-          for (final d in r.items)
-            if (q.keeps(d)) d,
-        ],
-        total: r.total,
-      );
+      return ref.watch(khoMoiApiProvider).inboundDocs(q);
     });
 
-/// Ô số của sổ Nhập kho (`/kho/docs/summary`). Lọc Mua trong nước / Thu mua
-/// riêng thì máy chủ không tách được (cùng loại `PM`) → null, màn cộng trên
-/// danh sách.
+/// Ô số của sổ Nhập kho (`/kho/docs/summary`) trên MỌI chứng từ khớp lọc —
+/// cả khi lọc riêng Mua trong nước / Thu mua (`source`, API #278).
 final khoInSummaryProvider = FutureProvider.autoDispose
     .family<KhoDocsSummary?, KhoInQuery>((ref, q) async {
       watchInventoryUnits(ref);
       if (!ref.watch(khoMoiPermsProvider).read) return null;
-      if (q.source == KhoInSource.domestic || q.source == KhoInSource.buyback) {
-        return null;
-      }
       return ref.watch(khoMoiApiProvider).inboundSummary(q);
     });
 

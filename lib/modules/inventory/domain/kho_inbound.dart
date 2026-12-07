@@ -34,6 +34,13 @@ enum KhoInSource {
   /// Mọi loại chứng từ nhập (web `INBOUND_TYPES`).
   static const allTypes = 'LO,PM,NL,NK,TH';
 
+  /// `meta.source` của phiếu mua (`GET /kho/docs?source=`); nguồn khác null.
+  String? get purchaseSource => switch (this) {
+    domestic => 'domestic',
+    buyback => 'buyback',
+    _ => null,
+  };
+
   static KhoInSource? of(String type, String? purchaseSource) => switch (type) {
     'LO' => lot,
     'PM' => purchaseSource == 'buyback' ? buyback : domestic,
@@ -237,19 +244,19 @@ class KhoInQuery {
     to: identical(to, _keep) ? this.to : to as String?,
   );
 
-  /// Loại chứng từ gửi API: phiếu mua cả hai nguồn chung loại `PM`, máy
-  /// lọc tiếp theo `meta.source` (web lọc ở máy).
+  /// Loại chứng từ gửi API: phiếu mua cả hai nguồn chung loại `PM`.
   String get type => source?.type ?? KhoInSource.allTypes;
 
+  /// Gửi cả `GET /kho/docs` lẫn `/kho/docs/summary`: phiếu mua tách nguồn
+  /// bằng `source` (`meta.source`, API #278) — máy chủ lọc và cộng tổng,
+  /// máy không lọc lại.
   Map<String, Object?> get params => {
     'type': type,
+    'source': source?.purchaseSource,
     'q': q.trim().isEmpty ? null : q.trim(),
     'from': from,
     'to': to,
   };
-
-  /// Chứng từ có thuộc nguồn đang lọc không (PM tách theo `meta.source`).
-  bool keeps(KhoInDoc d) => source == null || d.source == source;
 
   @override
   bool operator ==(Object other) =>
