@@ -32,6 +32,7 @@ const tabIcons = <String, IconData>{
   // Cùng màn với Kho nhưng khác mục (thanh tab không lặp icon).
   'import.suppliers': OmniFillIcons.handshake,
   'import.costs': OmniFillIcons.coins,
+  'import.forwarders': OmniFillIcons.anchor,
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
   'kho.aged': OmniFillIcons.hourglass,
@@ -84,6 +85,7 @@ const tabIconsLine = <String, IconData>{
   'kho.suppliers': OmniLineIcons.storefront,
   'import.suppliers': OmniLineIcons.handshake,
   'import.costs': OmniLineIcons.coins,
+  'import.forwarders': OmniLineIcons.anchor,
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
   'kho.aged': OmniLineIcons.hourglass,
@@ -151,6 +153,8 @@ abstract final class OmniFillIcons {
   static const question = IconData(0xe3e8, fontFamily: _font);
   static const sparkle = IconData(0xe6a2, fontFamily: _font);
 
+  // Phosphor "Anchor" — Đại lý hải quan (NK-6).
+  static const anchor = IconData(0xe514, fontFamily: _font);
   static const archive = IconData(0xe00c, fontFamily: _font);
   static const bell = IconData(0xe0ce, fontFamily: _font);
   static const bellRinging = IconData(0xe5e8, fontFamily: _font);
@@ -207,6 +211,8 @@ abstract final class OmniLineIcons {
   static const _font = 'PhosphorRegular';
   static const fileMagnifyingGlass = IconData(0xe238, fontFamily: _font);
 
+  // Phosphor "Anchor" — Đại lý hải quan (NK-6).
+  static const anchor = IconData(0xe514, fontFamily: _font);
   static const archive = IconData(0xe00c, fontFamily: _font);
   static const bell = IconData(0xe0ce, fontFamily: _font);
   static const bellRinging = IconData(0xe5e8, fontFamily: _font);

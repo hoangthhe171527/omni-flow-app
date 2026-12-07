@@ -9,6 +9,7 @@ import '../domain/nk_lot_grid.dart';
 import '../../inventory/inventory.dart' show watchInventoryUnits;
 import '../data/nk_api.dart';
 import '../domain/nk_format.dart';
+import '../domain/nk_forwarders.dart';
 import '../../team/team.dart' show teamMembersProvider;
 import '../domain/nk_history.dart';
 import '../domain/nk_lot_ops.dart';
@@ -36,6 +37,7 @@ class NkPerms {
     this.close = false,
     this.preEdit = false,
     this.lotFiles = false,
+    this.fwdDelete = false,
   });
 
   final bool read;
@@ -90,6 +92,13 @@ class NkPerms {
   /// `nk.write`; khả năng `nk.dot4`).
   final bool lotFiles;
 
+  /// Xoá đại lý hải quan (`DELETE /nk/forwarders/{id}`: `nk.settings`).
+  final bool fwdDelete;
+
+  /// Nhập / trả / xoá bảng kê phí đại lý (`nk.write` + `kho.cost`) — cùng cổng
+  /// ghi tiền của lô.
+  bool get bills => money;
+
   /// Chốt / mở chốt giá vốn (`kho.close` + `kho.cost`).
   bool get closeCost => close && cost;
 
@@ -141,6 +150,7 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
         lotsRead &&
         s.apiSupports('nk.dot4') &&
         (s.policy.can('kho.write') || s.policy.can(NkPermissions.write)),
+    fwdDelete: read && s.policy.can(NkPermissions.settings),
   );
 });
 
@@ -276,9 +286,25 @@ final nkLotHistoryProvider = FutureProvider.autoDispose
 final nkForwardersProvider = FutureProvider.autoDispose<List<NkForwarder>>((
   ref,
 ) async {
-  if (!ref.watch(nkPermsProvider).read) return const [];
-  return ref.watch(nkApiProvider).forwarders();
+  return (await ref.watch(nkFwdPageProvider.future)).rows;
 });
+
+/// Danh bạ đại lý hải quan + 4 thẻ (NK-6). Đọc lại khi Nhập khẩu ghi (bảng
+/// kê đổi phí dịch vụ hải quan của lô).
+final nkFwdPageProvider = FutureProvider.autoDispose<NkFwdPage>((ref) async {
+  ref.watch(nkRevisionProvider);
+  if (!ref.watch(nkPermsProvider).read) {
+    return (rows: const <NkForwarder>[], summary: const NkFwdSummary());
+  }
+  return ref.watch(nkApiProvider).forwardersPage();
+});
+
+/// Một đại lý trong danh bạ (hồ sơ, form); null = không có / đã xoá.
+final nkForwarderProvider = FutureProvider.autoDispose
+    .family<NkForwarder?, String>((ref, id) async {
+      final page = await ref.watch(nkFwdPageProvider.future);
+      return page.rows.where((f) => f.id == id).firstOrNull;
+    });
 
 /// Lưu thay đổi của khay lô: hành trình trước, rồi từng việc quy trình. Trả lô
 /// sau lần ghi cuối. Lỗi giữa chừng ném ra; phần đã ghi vẫn giữ (màn tải lại).

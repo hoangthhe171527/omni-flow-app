@@ -10,6 +10,8 @@ import 'domain/nk_lot_ops.dart';
 import 'domain/nk_models.dart';
 import 'presentation/cost_split_page.dart';
 import 'presentation/costs_page.dart';
+import 'presentation/forwarder_page.dart';
+import 'presentation/forwarders_page.dart';
 import 'presentation/history_page.dart';
 import 'presentation/lot_files_page.dart';
 import 'presentation/lot_print_page.dart';
@@ -29,7 +31,8 @@ import 'routes.dart';
 /// mới / Sửa lô + Hàng của lô (NK-2); Nhập kho, Tệp đính kèm, Bản in, ⋯ của
 /// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3); Nhà cung cấp (NK-4,
 /// dùng chung màn Kho); Chi phí nhập hàng + chia khoản nhiều lô (NK-5, cũng
-/// là mục `kho_costs` của Kho). Mục web chưa có màn
+/// là mục `kho_costs` của Kho); Đại lý hải quan + báo giá + bảng kê (NK-6).
+/// Mục web chưa có màn
 /// app thì ẩn (`appItemSpecs`), các PR sau bật.
 class ImportModule extends OmniModule {
   const ImportModule();
@@ -140,6 +143,30 @@ class ImportModule extends OmniModule {
           ],
         ),
         lotTree(ImportRoutes.costsBranch),
+      ],
+    ),
+    // Đại lý hải quan (artifact nk-fwd · nk-fwd-info · nk-fwd-detail, NK-6):
+    // hồ sơ và Chi tiết lô của đại lý mở dưới nhánh này (giữ tab). Đọc
+    // `nk.read` + `kho.read`; ghi / xoá / bảng kê do màn tự gác theo
+    // `nk.write` / `nk.settings` / `kho.cost`.
+    ModuleRoute(
+      path: ImportRoutes.forwardersPath,
+      name: ImportRoutes.forwarders,
+      access: _read,
+      builder: (_, _) => const NkForwardersPage(),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.forwarderPath,
+          name: ImportRoutes.forwarder,
+          access: _read,
+          builder: (_, state) => NkForwarderPage(
+            forwarderId: state.pathParameters['fwdId'] ?? '',
+            tab: state.uri.queryParameters[ImportRoutes.forwarderTab] == 'bills'
+                ? NkFwdTab.bills
+                : NkFwdTab.info,
+          ),
+          children: [lotTree(ImportRoutes.forwardersBranch)],
+        ),
       ],
     ),
     ModuleRoute(

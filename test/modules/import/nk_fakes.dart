@@ -8,6 +8,7 @@ import 'package:omni_app/modules/import/application/nk_providers.dart';
 import 'package:omni_app/core/module/module_route.dart';
 import 'package:omni_app/modules/import/data/nk_api.dart';
 import 'package:omni_app/modules/import/domain/nk_costs.dart';
+import 'package:omni_app/modules/import/domain/nk_forwarders.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
 import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/domain/nk_history.dart';
@@ -76,8 +77,8 @@ class FakeNkApi extends NkApi {
   Future<NkSettings> settings() async =>
       const NkSettings(steps: fakeSteps, payTemplate: fakeTemplate);
 
-  @override
-  Future<List<NkForwarder>> forwarders() async => const [
+  /// Danh bạ đại lý (NK-6) — test ghi đè để có hồ sơ đủ ô.
+  List<NkForwarder> fwds = const [
     NkForwarder(
       id: 'f1',
       name: 'Sao Mai',
@@ -85,6 +86,66 @@ class FakeNkApi extends NkApi {
     ),
     NkForwarder(id: 'f2', name: 'Cũ', off: true),
   ];
+  NkFwdSummary fwdSummary = const NkFwdSummary();
+  final fwdSaves = <(String?, Map<String, Object?>)>[];
+  final fwdDeletes = <String>[];
+  final billSaves = <(String, Map<String, Object?>)>[];
+  final billPays = <(String, String, String, List<NkBillPay>)>[];
+  final billDeletes = <(String, String)>[];
+
+  @override
+  Future<NkFwdPage> forwardersPage() async => (rows: fwds, summary: fwdSummary);
+
+  @override
+  Future<NkForwarder> saveForwarder(
+    String? id,
+    Map<String, Object?> body,
+  ) async {
+    _maybeFail();
+    fwdSaves.add((id, body));
+    final saved = NkForwarder(
+      id: id ?? 'fw-new',
+      name: (body['short'] as String?) ?? (body['name'] as String?) ?? '',
+    );
+    if (id == null) fwds = [...fwds, saved];
+    return fwds.firstWhere((f) => f.id == saved.id);
+  }
+
+  @override
+  Future<void> deleteForwarder(String id) async {
+    _maybeFail();
+    fwdDeletes.add(id);
+    fwds = [
+      for (final f in fwds)
+        if (f.id != id) f,
+    ];
+  }
+
+  @override
+  Future<NkForwarder> saveBill(String fid, Map<String, Object?> body) async {
+    _maybeFail();
+    billSaves.add((fid, body));
+    return fwds.firstWhere((f) => f.id == fid);
+  }
+
+  @override
+  Future<NkForwarder> payBill(
+    String fid,
+    String billId, {
+    required String paidAt,
+    required List<NkBillPay> pays,
+  }) async {
+    _maybeFail();
+    billPays.add((fid, billId, paidAt, pays));
+    return fwds.firstWhere((f) => f.id == fid);
+  }
+
+  @override
+  Future<NkForwarder> deleteBill(String fid, String billId) async {
+    _maybeFail();
+    billDeletes.add((fid, billId));
+    return fwds.firstWhere((f) => f.id == fid);
+  }
 
   @override
   Future<double?> lastFxRate() async => null;

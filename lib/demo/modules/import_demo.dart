@@ -284,6 +284,14 @@ final _lots = <Map<String, dynamic>>[
         cat: 'duty',
         src: 'customs:duty',
       ),
+      // NK-6: phí dịch vụ hải quan ước tính — bảng kê Sao Mai sẽ thay.
+      _cost(
+        'c63b-dv',
+        'Phí dịch vụ hải quan',
+        vnd: 5000000,
+        due: '2026-12-15',
+        cat: 'service',
+      ),
       _cost(
         'c63-4',
         'Phí trừ cược vỏ container',
@@ -372,7 +380,7 @@ final _lots = <Map<String, dynamic>>[
       ),
       _cost(
         'c64-5',
-        'Bảng kê Sao Mai',
+        'Phí dịch vụ hải quan BK-1188',
         vnd: 5000000,
         paid: '2026-12-02',
         cat: 'service',
@@ -1668,33 +1676,7 @@ void registerImportDemo(DemoRoutes r) {
       'pay_template': _payTemplate,
     }),
   );
-  r.get(
-    '/nk/forwarders',
-    (_) => ok([
-      {
-        'id': 'fw-saomai',
-        'name': 'Sao Mai Logistics',
-        'short': 'Sao Mai',
-        'stats': {
-          'fee_by_lot': {
-            'nk-63b': {'vnd': 0, 'status': null},
-            'nk-64': {'vnd': 5000000, 'status': 'paid'},
-            'nk-65': {'vnd': 0, 'status': null},
-          },
-        },
-      },
-      {
-        'id': 'fw-vinatrans',
-        'name': 'Vinatrans',
-        'short': null,
-        'stats': {
-          'fee_by_lot': {
-            'nk-63': {'vnd': 9200000, 'status': 'planned'},
-          },
-        },
-      },
-    ]),
-  );
+  _registerForwarders(r);
   r.put('/nk/lots/{id}/ship', (req) {
     final lot = _lots.where((l) => l['id'] == req.params['id']).firstOrNull;
     if (lot == null) return notFound();
@@ -2021,4 +2003,620 @@ void _releasePre(Map<String, dynamic> lot, String? iid) {
       totals['pre'] = (((totals['pre'] as num?) ?? 1) - 1).clamp(0, 1 << 20);
     }
   }
+}
+
+// ---------------- Đại lý hải quan + bảng kê (NK-6) ----------------
+
+/// Đại lý demo (`GET /nk/forwarders`, API `KhoForwarders`): Sao Mai đủ hồ sơ
+/// (nhân sự, tài khoản, hai báo giá, một bảng kê đã trả cho EP 64), Vinatrans
+/// gán EP 63, Hải An chưa có lô (xoá được), Phương Linh ngừng dùng.
+final _forwarders = <Map<String, dynamic>>[
+  {
+    'id': 'fw-saomai',
+    'name': 'Công ty TNHH Sao Mai Logistics',
+    'short': 'Sao Mai',
+    'tax': '0312456789',
+    'contact': 'Chị Lan',
+    'phone': '028 3740 2211',
+    'email': 'ops@saomai.vn',
+    'ports': 'Cát Lái, Hiệp Phước',
+    'address': 'Q.2, TP Thủ Đức',
+    'accts': [
+      {
+        'kind': 'company',
+        'no': '0071001234567',
+        'owner': 'CTY TNHH SAO MAI LOGISTICS',
+        'bank': 'Vietcombank',
+        'swift': null,
+      },
+    ],
+    'staff': 25,
+    'biz': 'Khai báo hải quan hàng nhập, kéo container cảng Cát Lái, xin C/O',
+    'services': ['hq', 'cont'],
+    'note': 'Thanh toán trong 7 ngày sau bảng kê',
+    'people': [
+      {
+        'name': 'Nguyễn Thị Lan',
+        'role': 'Chứng từ, khai báo',
+        'phone': '0903 412 778',
+        'email': '',
+        'zalo': '0903412778',
+        'note': '',
+      },
+      {
+        'name': 'Trần Văn Hậu',
+        'role': 'Điều xe kéo cont',
+        'phone': '0918 220 615',
+        'email': '',
+        'zalo': '',
+        'note': '',
+      },
+    ],
+    'quotes': [
+      {
+        'id': 'q-sm-2026',
+        'title': 'Báo giá dịch vụ 2026',
+        'date': '2026-01-01',
+        'valid': '2026-12-31',
+        'note': '',
+        'lines': [
+          {
+            'name': 'Phí khai báo hải quan',
+            'unit': 'tờ khai',
+            'price': 1200000,
+            'note': null,
+          },
+          {
+            'name': 'Kéo container về kho',
+            'unit': "cont 40'",
+            'price': 3800000,
+            'note': 'nội thành',
+          },
+        ],
+        'files': [
+          {
+            'id': 'fq-1',
+            'name': 'BaoGia-SaoMai-2026.pdf',
+            'url': 'https://example.com/BaoGia-SaoMai-2026.pdf',
+            'mime_type': 'application/pdf',
+            'size': 317440,
+          },
+        ],
+      },
+      {
+        'id': 'q-sm-2025',
+        'title': 'Báo giá 2025',
+        'date': '2025-01-02',
+        'valid': '2025-12-31',
+        'note': '',
+        'lines': [
+          {
+            'name': 'Phí khai báo hải quan',
+            'unit': 'tờ khai',
+            'price': 1100000,
+            'note': null,
+          },
+        ],
+        'files': <Object>[],
+      },
+    ],
+    'bills': [
+      {
+        'id': 'bk-1',
+        'no': 'BK-1188',
+        'date': '2026-11-28',
+        'amount': 5000000,
+        'status': 'paid',
+        'paid_at': '2026-12-02',
+        'pays': [
+          {'account_id': 'ma-vcb', 'amount': 5000000},
+        ],
+        'account_id': 'ma-vcb',
+        'split_by': 'manual',
+        'split': [
+          {'lot_id': 'nk-64', 'amount': 5000000},
+        ],
+      },
+    ],
+    'off': false,
+  },
+  {
+    'id': 'fw-vinatrans',
+    'name': 'Vinatrans',
+    'short': null,
+    'contact': 'Anh Hùng',
+    'phone': '0909 118 226',
+    'ports': 'Cát Lái',
+    'accts': <Object>[],
+    'services': ['hq'],
+    'people': <Object>[],
+    'quotes': <Object>[],
+    'bills': <Object>[],
+    'off': false,
+  },
+  {
+    'id': 'fw-haian',
+    'name': 'Hải An Express',
+    'short': null,
+    'contact': 'Chị Mai',
+    'phone': '0225 3835 110',
+    'ports': 'Hải Phòng',
+    'accts': <Object>[],
+    'services': ['hq', 'sea'],
+    'people': <Object>[],
+    'quotes': [
+      {
+        'id': 'q-ha-1',
+        'title': 'Báo giá tháng 11',
+        'date': '2026-11-01',
+        'valid': '2026-11-30',
+        'note': '',
+        'lines': [
+          {
+            'name': 'Phí khai báo hải quan',
+            'unit': 'tờ khai',
+            'price': 1000000,
+            'note': null,
+          },
+        ],
+        'files': <Object>[],
+      },
+    ],
+    'bills': <Object>[],
+    'off': false,
+  },
+  {
+    'id': 'fw-phuonglinh',
+    'name': 'Công ty Phương Linh',
+    'short': 'Phương Linh',
+    'accts': <Object>[],
+    'services': ['hq'],
+    'people': <Object>[],
+    'quotes': <Object>[],
+    'bills': <Object>[],
+    'off': true,
+  },
+];
+
+const _shippingCats = {'sea', 'truck', 'port', 'customs_fee', 'service'};
+
+String? _fwdOf(Map<String, dynamic> lot) =>
+    (lot['ship'] as Map<String, dynamic>)['forwarder_id'] as String?;
+
+List<Map<String, dynamic>> _costsOf(Map<String, dynamic> lot) =>
+    (lot['costs'] as List).cast<Map<String, dynamic>>();
+
+/// Chi phí logistics của lô (nhóm vận chuyển, khoản hoàn âm).
+int _logistics(Map<String, dynamic> lot) {
+  var sum = 0;
+  for (final c in _costsOf(lot)) {
+    if (_shippingCats.contains(c['cat'])) {
+      sum += (c['refund'] == true ? -1 : 1) * (c['vnd'] as num? ?? 0).toInt();
+    }
+  }
+  return sum;
+}
+
+/// Phí dịch vụ hải quan của lô (API `serviceFee`).
+Map<String, Object?> _serviceFee(Map<String, dynamic> lot) {
+  var vnd = 0;
+  var estimate = 0;
+  var billed = false;
+  var unpaid = false;
+  for (final c in _costsOf(lot)) {
+    if (c['bill_id'] != null) {
+      billed = true;
+      vnd += (c['vnd'] as num? ?? 0).toInt();
+      unpaid = unpaid || c['status'] != 'paid';
+    } else if (_isServiceEstimate(c)) {
+      estimate += (c['vnd'] as num? ?? 0).toInt();
+    }
+  }
+  return {
+    'vnd': vnd,
+    'status': billed ? (unpaid ? 'planned' : 'paid') : null,
+    'estimate': estimate,
+  };
+}
+
+bool _isServiceEstimate(Map<String, dynamic> c) =>
+    c['bill_id'] == null &&
+    c['split'] == null &&
+    c['status'] != 'paid' &&
+    '${c['name']}'.toLowerCase().contains('dịch vụ hải quan');
+
+/// Đại lý kèm `stats`, `unpaid`, `lots` như API `KhoForwarders::list`.
+Map<String, dynamic> _presentForwarder(Map<String, dynamic> f) {
+  final mine = _lots.where((l) => _fwdOf(l) == f['id']).toList();
+  final byLot = {for (final l in mine) l['id'] as String: _logistics(l)};
+  final fees = {for (final l in mine) l['id'] as String: _serviceFee(l)};
+  final cost = byLot.values.fold<int>(0, (a, v) => a + v);
+  final received = mine.where((l) => l['status'] == 'received').length;
+  return {
+    ...f,
+    'lots': mine.length,
+    'unpaid': [
+      for (final b in (f['bills'] as List).cast<Map<String, dynamic>>())
+        if (b['status'] != 'paid') (b['amount'] as num).toInt(),
+    ].fold<int>(0, (a, v) => a + v),
+    'stats': {
+      'lots': mine.length,
+      'active': mine.length - received,
+      'received': received,
+      'cost_vnd': cost,
+      'per_lot': mine.isEmpty ? null : (cost / mine.length).round(),
+      'by_lot': byLot,
+      'fee_by_lot': fees,
+      'waiting_codes': [
+        for (final l in mine)
+          if (fees[l['id']]!['status'] == null) l['code'],
+      ],
+    },
+  };
+}
+
+Map<String, Object?> _forwarderSummary() {
+  final year = DateTime.now().year;
+  final active = <String>[];
+  final loose = <String>[];
+  var cost = 0;
+  for (final l in _lots) {
+    final f = _fwdOf(l);
+    final received = l['status'] == 'received';
+    if (f != null && !received) active.add(l['code'] as String);
+    if (f == null && !received && l['stage'] != 'ordered') {
+      loose.add(l['code'] as String);
+    }
+    final day = '${l['eta'] ?? l['received_at'] ?? l['ordered_at'] ?? ''}';
+    if (f != null && day.startsWith('$year')) cost += _logistics(l);
+  }
+  return {
+    'active_lots': active.length,
+    'active_codes': active.take(3).toList(),
+    'year': year,
+    'year_cost_vnd': cost,
+    'unassigned_lots': loose.length,
+    'unassigned_codes': loose.take(3).toList(),
+  };
+}
+
+Map<String, dynamic>? _findForwarder(String? id) =>
+    _forwarders.where((f) => f['id'] == id).firstOrNull;
+
+/// Ghi đại lý như API (`NkForwarderRequest` + `KhoForwarders::attrs`, rút
+/// gọn): tên bắt buộc, không trùng; nhân sự bỏ dòng trống; báo giá có id.
+DemoResponse? _applyForwarder(
+  Map<String, dynamic> f,
+  Map<String, dynamic> body,
+) {
+  final name = '${body['name'] ?? f['name'] ?? ''}'.trim();
+  if (name.isEmpty) return _fieldError('name', 'Nhập tên đơn vị.');
+  final taken = _forwarders.any(
+    (x) =>
+        x['id'] != f['id'] &&
+        '${x['name']}'.toLowerCase() == name.toLowerCase(),
+  );
+  if (taken) return _fieldError('name', 'Đã có đơn vị tên này.');
+  final email = '${body['email'] ?? ''}'.trim();
+  if (email.isNotEmpty && !email.contains('@')) {
+    return _fieldError(
+      'email',
+      'Trường email phải là một địa chỉ email hợp lệ.',
+    );
+  }
+  for (final k in const [
+    'short',
+    'tax',
+    'contact',
+    'phone',
+    'email',
+    'ports',
+    'address',
+    'accts',
+    'staff',
+    'biz',
+    'services',
+    'note',
+    'off',
+  ]) {
+    if (body.containsKey(k)) f[k] = body[k];
+  }
+  f['name'] = name;
+  if (body['people'] case final List people) {
+    f['people'] = [
+      for (final p in people.cast<Map<String, dynamic>>())
+        if ('${p['name'] ?? ''}${p['phone'] ?? ''}${p['email'] ?? ''}'
+            .trim()
+            .isNotEmpty)
+          p,
+    ];
+  }
+  if (body['quotes'] case final List quotes) {
+    f['quotes'] = [
+      for (final q in quotes.cast<Map<String, dynamic>>())
+        {...q, 'id': q['id'] ?? 'q-${_seq++}'},
+    ];
+  }
+  return null;
+}
+
+/// Ghi bảng kê như API `KhoForwarders::saveBill` (rút gọn): tổng chia = tổng
+/// phí; lô mới phải gán đại lý này; mỗi lô một bảng kê; thay khoản "dịch vụ
+/// hải quan" ước tính; Đã trả cần ngày ≤ hôm nay, ngoài tháng khoá sổ, tổng
+/// tài khoản = bảng kê.
+DemoResponse _saveBill(Map<String, dynamic> f, Map<String, dynamic> body) {
+  final bills = (f['bills'] as List).cast<Map<String, dynamic>>();
+  final id = body['id'] as String? ?? 'bk-${_seq++}';
+  final prev = bills.where((b) => b['id'] == id).firstOrNull;
+  if (body['id'] != null && prev == null) return notFound();
+  final amount = (body['amount'] as num? ?? 0).toInt();
+  if (amount < 1) return _fieldError('amount', 'Nhập tổng phí.');
+  final split = <String, int>{};
+  for (final s in (body['split'] as List? ?? const []).cast<Map>()) {
+    final a = (s['amount'] as num? ?? 0).toInt();
+    if (a > 0) split['${s['lot_id']}'] = (split['${s['lot_id']}'] ?? 0) + a;
+  }
+  if (split.values.fold<int>(0, (a, v) => a + v) != amount) {
+    return _fieldError('split', 'Tổng phần chia phải bằng tổng tiền bảng kê.');
+  }
+  final status = '${body['status'] ?? 'planned'}';
+  String? paidAt;
+  var pays = <Map<String, Object?>>[];
+  if (status == 'paid') {
+    paidAt = '${body['paid_at'] ?? body['date']}';
+    if (paidAt.compareTo(_today()) > 0) {
+      return _fieldError('paid_at', 'Ngày trả chưa tới. Ghi khi đã trả thật.');
+    }
+    if (paidAt.substring(0, 7).compareTo(_lockedThrough) <= 0) {
+      return _fieldError('date', _lockedText);
+    }
+    pays = [
+      for (final p in (body['pays'] as List? ?? const []).cast<Map>())
+        if ((p['amount'] as num? ?? 0) > 0)
+          {
+            'account_id': p['account_id'],
+            'amount': (p['amount'] as num).toInt(),
+          },
+    ];
+    if (pays.isEmpty) {
+      pays = [
+        {'account_id': body['account_id'], 'amount': amount},
+      ];
+    }
+    final sum = pays.fold<int>(0, (a, p) => a + (p['amount']! as int));
+    if (sum != amount) {
+      return _fieldError(
+        'pays',
+        'Tổng các tài khoản phải bằng ${_dots(amount)} ₫.',
+      );
+    }
+  }
+  final prevLots = [
+    for (final s in (prev?['split'] as List? ?? const []).cast<Map>())
+      '${s['lot_id']}',
+  ];
+  final touch = {...prevLots, ...split.keys};
+  for (final lid in split.keys) {
+    final lot = _lots.where((l) => l['id'] == lid).firstOrNull;
+    if (lot == null) return _fieldError('split', 'Không tìm thấy.');
+    if (!prevLots.contains(lid) && _fwdOf(lot) != f['id']) {
+      return _fieldError(
+        'split',
+        'Lô ${lot['code']} chưa gán đại lý này. Gán đại lý ở Theo dõi lô '
+            'trước.',
+      );
+    }
+    if (_costsOf(lot).any((c) => c['bill_id'] != null && c['bill_id'] != id)) {
+      return _fieldError(
+        'split',
+        'Lô ${lot['code']} đã có bảng kê phí. Mỗi lô chỉ chia một lần.',
+      );
+    }
+  }
+  // Khoản đã trả của bảng kê cũ trong tháng khoá sổ: không bỏ được.
+  for (final lid in touch) {
+    final lot = _lots.where((l) => l['id'] == lid).firstOrNull;
+    for (final c
+        in lot == null ? const <Map<String, dynamic>>[] : _costsOf(lot)) {
+      if (c['bill_id'] == id &&
+          c['status'] == 'paid' &&
+          '${c['date']}'.substring(0, 7).compareTo(_lockedThrough) <= 0) {
+        return _fieldError('date', _lockedText);
+      }
+    }
+  }
+  final no = '${body['no'] ?? ''}'.trim();
+  final bill = <String, dynamic>{
+    'id': id,
+    'no': no,
+    'date': body['date'],
+    'amount': amount,
+    'status': status,
+    'paid_at': paidAt,
+    'pays': pays,
+    'account_id': pays.firstOrNull?['account_id'],
+    'split_by': body['split_by'] ?? 'manual',
+    'split': [
+      for (final e in split.entries) {'lot_id': e.key, 'amount': e.value},
+    ],
+  };
+  final queue = pays.isEmpty
+      ? [
+          {'account_id': null, 'amount': amount},
+        ]
+      : [for (final p in pays) Map<String, Object?>.of(p)];
+  for (final lid in touch) {
+    final lot = _lots.firstWhere((l) => l['id'] == lid);
+    final costs = _unfillBill(_costsOf(lot), id);
+    final segs = <Map<String, Object?>>[];
+    var need = split[lid] ?? 0;
+    while (need > 0 && queue.isNotEmpty) {
+      final k = need < (queue.first['amount']! as int)
+          ? need
+          : queue.first['amount']! as int;
+      segs.add({'account_id': queue.first['account_id'], 'amount': k});
+      queue.first['amount'] = (queue.first['amount']! as int) - k;
+      need -= k;
+      if (queue.first['amount'] == 0) queue.removeAt(0);
+    }
+    lot['costs'] = _fillBill(costs, segs, bill);
+  }
+  // Danh sách mới (danh sách mẫu có kiểu phần tử hẹp hơn, không thêm vào được).
+  f['bills'] = prev == null
+      ? [...bills, bill]
+      : [for (final b in bills) identical(b, prev) ? bill : b];
+  return ok(_presentForwarder(f));
+}
+
+/// Bỏ khoản của bảng kê [billId]; khoản ước tính bị thay được trả lại.
+List<Map<String, dynamic>> _unfillBill(
+  List<Map<String, dynamic>> costs,
+  String billId,
+) {
+  final out = <Map<String, dynamic>>[];
+  var restored = false;
+  for (final c in costs) {
+    if (c['bill_id'] != billId) {
+      out.add(c);
+    } else if (!restored && c['bill_prev'] is Map) {
+      restored = true;
+      out.add(Map<String, dynamic>.from(c['bill_prev'] as Map));
+    }
+  }
+  return out;
+}
+
+/// Ghi phần bảng kê của lô: thay khoản ước tính đầu tiên, không có thì thêm.
+List<Map<String, dynamic>> _fillBill(
+  List<Map<String, dynamic>> costs,
+  List<Map<String, Object?>> segs,
+  Map<String, dynamic> bill,
+) {
+  if (segs.isEmpty) return costs;
+  final est = costs.indexWhere(_isServiceEstimate);
+  final paid = bill['status'] == 'paid';
+  final rows = [
+    for (var n = 0; n < segs.length; n++)
+      {
+        ..._cost(
+          'c-${_seq++}',
+          'Phí dịch vụ hải quan ${bill['no']}'.trim(),
+          vnd: segs[n]['amount']! as int,
+          paid: paid ? bill['paid_at'] as String : null,
+          cat: 'service',
+          bill: bill['id'] as String,
+        ),
+        'date': paid ? bill['paid_at'] : bill['date'],
+        'account_id': segs[n]['account_id'],
+        if (n == 0 && est >= 0) 'bill_prev': costs[est],
+      },
+  ];
+  if (est < 0) return [...costs, ...rows];
+  return [...costs]
+    ..removeAt(est)
+    ..insertAll(est, rows);
+}
+
+String _dots(int n) =>
+    n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+
+void _registerForwarders(DemoRoutes r) {
+  r.get(
+    '/nk/forwarders',
+    (_) => DemoResponse(200, {
+      'success': true,
+      'data': [for (final f in _forwarders) _presentForwarder(f)],
+      'meta': {'summary': _forwarderSummary()},
+    }),
+  );
+  r.post('/nk/forwarders', (req) {
+    final f = <String, dynamic>{
+      'id': 'fw-new-${_seq++}',
+      'accts': <Object>[],
+      'services': <Object>[],
+      'people': <Object>[],
+      'quotes': <Object>[],
+      'bills': <Object>[],
+      'off': false,
+    };
+    final err = _applyForwarder(f, req.json);
+    if (err != null) return err;
+    _forwarders.add(f);
+    return created(_presentForwarder(f));
+  });
+  r.put('/nk/forwarders/{id}', (req) {
+    final f = _findForwarder(req.params['id']);
+    if (f == null) return notFound();
+    final copy = {...f};
+    final err = _applyForwarder(copy, req.json);
+    if (err != null) return err;
+    f.addAll(copy);
+    return ok(_presentForwarder(f));
+  });
+  r.delete('/nk/forwarders/{id}', (req) {
+    final f = _findForwarder(req.params['id']);
+    if (f == null) return notFound();
+    final n = _lots.where((l) => _fwdOf(l) == f['id']).length;
+    if (n > 0) {
+      return _fieldError(
+        'id',
+        'Đơn vị đã gắn với $n lô nên không xóa được. Hãy tích “Ngừng dùng”.',
+      );
+    }
+    if ((f['bills'] as List).isNotEmpty) {
+      return _fieldError(
+        'id',
+        'Đơn vị đã có bảng kê phí nên không xóa được. Hãy tích “Ngừng dùng”.',
+      );
+    }
+    _forwarders.remove(f);
+    return ok({'deleted': true});
+  });
+  r.put('/nk/forwarders/{id}/bills', (req) {
+    final f = _findForwarder(req.params['id']);
+    return f == null ? notFound() : _saveBill(f, req.json);
+  });
+  r.post('/nk/forwarders/{id}/bills/{bill}/pay', (req) {
+    final f = _findForwarder(req.params['id']);
+    final b = (f?['bills'] as List?)
+        ?.cast<Map<String, dynamic>>()
+        .where((b) => b['id'] == req.params['bill'])
+        .firstOrNull;
+    if (f == null || b == null) return notFound();
+    final paidAt = '${req.json['paid_at'] ?? ''}';
+    if (paidAt.isEmpty) return _fieldError('paid_at', 'Chọn ngày trả.');
+    final pays = req.json['pays'];
+    if (pays is! List || pays.isEmpty || pays.length > 10) {
+      return _fieldError('pays', 'Nhập từ 1 đến 10 tài khoản.');
+    }
+    return _saveBill(f, {
+      ...b,
+      'status': 'paid',
+      'paid_at': paidAt,
+      'pays': pays,
+    });
+  });
+  r.delete('/nk/forwarders/{id}/bills/{bill}', (req) {
+    final f = _findForwarder(req.params['id']);
+    final bills = (f?['bills'] as List?)?.cast<Map<String, dynamic>>();
+    final b = bills?.where((b) => b['id'] == req.params['bill']).firstOrNull;
+    if (f == null || b == null) return notFound();
+    for (final s in (b['split'] as List).cast<Map>()) {
+      final lot = _lots.where((l) => l['id'] == s['lot_id']).firstOrNull;
+      if (lot == null) continue;
+      for (final c in _costsOf(lot)) {
+        if (c['bill_id'] == b['id'] &&
+            c['status'] == 'paid' &&
+            '${c['date']}'.substring(0, 7).compareTo(_lockedThrough) <= 0) {
+          return _fieldError('date', _lockedText);
+        }
+      }
+      lot['costs'] = _unfillBill(_costsOf(lot), b['id'] as String);
+    }
+    f['bills'] = [
+      for (final x in bills!)
+        if (!identical(x, b)) x,
+    ];
+    return ok(_presentForwarder(f));
+  });
 }
