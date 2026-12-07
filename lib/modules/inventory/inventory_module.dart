@@ -134,21 +134,25 @@ class InventoryModule extends OmniModule {
       builder: (_, state) =>
           KhoAdjustDocPage(docId: state.pathParameters['docId']!),
     ),
-    // Nhà cung cấp đọc sổ Kho mới (`/kho/suppliers`).
+    // Nhà cung cấp (artifact nk-suppliers, dùng chung với Nhập khẩu): hồ sơ
+    // là màn con — mở tương đối, giữ tab.
     ModuleRoute(
       path: InventoryRoutes.khoSuppliersPath,
       name: InventoryRoutes.khoSuppliers,
       rootNavigator: true,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const SuppliersPage(),
-    ),
-    ModuleRoute(
-      path: InventoryRoutes.khoSupplierPath,
-      name: InventoryRoutes.khoSupplier,
-      rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
-      builder: (_, state) =>
-          SupplierDetailPage(supplierId: state.pathParameters['supplierId']!),
+      children: [
+        ModuleRoute(
+          path: InventoryRoutes.khoSupplierPath,
+          name: InventoryRoutes.khoSupplier,
+          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          builder: (_, state) => SupplierDetailPage(
+            supplierId: state.pathParameters['supplierId']!,
+            startNewLot: state.uri.queryParameters['newLot'] == '1',
+          ),
+        ),
+      ],
     ),
     // Liên kết màn Kho cũ (gỡ 03/12/2026) → màn Kho mới tương ứng.
     for (final e in InventoryRoutes.legacyRedirects.entries)

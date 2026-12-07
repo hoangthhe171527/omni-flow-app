@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
@@ -8,9 +9,13 @@ import '../domain/kho_files.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
+import '../domain/kho_suppliers.dart';
 
 final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
-  return KhoMoiApi(ref.watch(apiClientProvider));
+  return KhoMoiApi(
+    ref.watch(apiClientProvider),
+    ref.watch(idempotencyKeysProvider),
+  );
 });
 
 /// Một trang cây của `GET /kho/units` (`meta: {total, page, per_page}`).
@@ -21,9 +26,13 @@ typedef KhoUnitPage = ({List<KhoUnit> items, int total, int page});
 /// Bán / Đặt trước vẫn qua `POST /orders/from-units` (InventoryApi.sell), như
 /// web `sales-stock.ts`.
 class KhoMoiApi {
-  KhoMoiApi(this._api);
+  KhoMoiApi(this._api, [IdempotencyKeys? keys])
+    : _keys = keys ?? IdempotencyKeys();
 
   final ApiClient _api;
+
+  /// Khoá chống gửi lặp cho route có middleware `idempotency` (NCC).
+  final IdempotencyKeys _keys;
 
   /// Trần `per_page` của API (`KhoStockController::units`).
   static const maxPerPage = 100;
@@ -345,21 +354,48 @@ class KhoMoiApi {
   Future<KhoSupplier> supplier(String id) async =>
       KhoSupplier.fromJson((await _api.get('/kho/suppliers/${_e(id)}')).object);
 
-  /// `POST /kho/suppliers {name}` (`kho.write`) — server cấp mã `NCC…`, loại
-  /// mặc định Nhập khẩu; hồ sơ đầy đủ sửa trên web. Tên trùng → 422 `name`.
-  Future<KhoSupplier> createSupplier(String name) async => KhoSupplier.fromJson(
-    (await _api.post('/kho/suppliers', body: {'name': name.trim()})).object,
-  );
+  /// Thêm NCC (`POST /kho/suppliers`, `kho.write`, `idempotency`) — thân
+  /// `KhoSupplierDraft.body`; mã trống thì server cấp `NCC…`. Tên / mã trùng
+  /// → 422 `name` / `code`.
+  Future<KhoSupplier> createSupplier(Map<String, Object?> body) =>
+      _supplierWrite('POST', '/kho/suppliers', body);
 
-  /// Sửa hồ sơ NCC (`PUT /kho/suppliers/{id}`, `kho.write`): [changes] chỉ
-  /// gồm trường đổi — server gộp với hồ sơ đang có (`KhoSuppliers::update`),
-  /// riêng `accts` thay cả danh sách. Tên trùng → 422 `name`.
-  Future<KhoSupplier> updateSupplier(
-    String id,
-    Map<String, Object?> changes,
-  ) async => KhoSupplier.fromJson(
-    (await _api.put('/kho/suppliers/${_e(id)}', body: changes)).object,
-  );
+  /// Sửa NCC (`PUT /kho/suppliers/{id}`, `kho.write`, `idempotency`): server
+  /// gộp với hồ sơ đang có (`KhoSuppliers::update`), `accts` thay cả danh
+  /// sách. `{off: true|false}` = Ngừng giao dịch / Giao dịch lại.
+  Future<KhoSupplier> updateSupplier(String id, Map<String, Object?> changes) =>
+      _supplierWrite('PUT', '/kho/suppliers/${_e(id)}', changes);
+
+  /// Xoá NCC (`DELETE /kho/suppliers/{id}`, `kho.settings`, `idempotency`).
+  /// NCC còn lô → 422 `errors.id` ("Nhà cung cấp còn N lô hàng…").
+  Future<void> deleteSupplier(String id) {
+    final path = '/kho/suppliers/${_e(id)}';
+    return _keys.run(IdempotencyKeys.signature('DELETE', path), (
+      headers,
+    ) async {
+      await _api.send('DELETE', path, headers: headers);
+    });
+  }
+
+  Future<KhoSupplier> _supplierWrite(
+    String method,
+    String path,
+    Map<String, Object?> body,
+  ) =>
+      _keys.run(IdempotencyKeys.signature(method, path, body), (headers) async {
+        final res = await _api.send(method, path, body: body, headers: headers);
+        return KhoSupplier.fromJson(res.object);
+      });
+
+  /// Lịch sử sửa của NCC (`GET /audit/logs`, quyền xem nhật ký) — mới nhất
+  /// trước.
+  Future<List<KhoAuditEntry>> supplierAudit(String id) async {
+    final res = await _api.get(
+      '/audit/logs',
+      query: {'target_type': 'kho_supplier', 'target_id': id, 'per_page': 20},
+    );
+    return res.list.map(KhoAuditEntry.fromJson).toList();
+  }
 
   // ---------------- hàng đã giao (web `/kho/out`) ----------------
 

@@ -929,7 +929,9 @@ Future<FakeNkApi> pumpNk(
       GoRoute(
         path: ImportRoutes.lotNewPath,
         name: ImportRoutes.lotNew,
-        builder: (_, s) => const NkLotFormPage(),
+        builder: (_, s) => NkLotFormPage(
+          supplierId: s.uri.queryParameters[ImportRoutes.lotNewSupplier],
+        ),
       ),
       GoRoute(
         path: ImportRoutes.lotEditPath,

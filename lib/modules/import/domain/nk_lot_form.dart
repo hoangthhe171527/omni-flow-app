@@ -1,20 +1,13 @@
 import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/domain/kho_suppliers.dart' show khoIncoterms;
 import 'nk_lot_grid.dart';
 
 /// Form Lô hàng mới / Sửa chi tiết lô — phần thuần (web `LotFormDialog`,
 /// `lot-page.tsx`; API `SaveLotRequest`, `KhoLots::create|update`).
 
 /// Bảy điều kiện giao API nhận (`in:EXW,…,DDP`) + nhãn web
-/// `lots.form.incoOpt`.
-const nkIncoterms = <String, String>{
-  'EXW': 'EXW · nhận tại kho người bán',
-  'FCA': 'FCA · giao cho người chuyên chở',
-  'FOB': 'FOB · giao lên tàu ở cảng Nhật',
-  'CFR': 'CFR · người bán trả cước biển',
-  'CIF': 'CIF · người bán trả cước và bảo hiểm',
-  'DAP': 'DAP · giao tại nơi đến, chưa thông quan',
-  'DDP': 'DDP · giao tại nơi đến, đã nộp thuế',
-};
+/// `lots.form.incoOpt` — dùng chung với form NCC của Kho.
+const nkIncoterms = khoIncoterms;
 
 /// Nhóm người mua tự trả cước biển → kiểm tờ khai cộng cước + bảo hiểm.
 const _incoAddFreight = {'EXW', 'FCA', 'FOB', 'CFR'};

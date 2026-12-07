@@ -53,6 +53,9 @@ abstract final class ImportRoutes {
   static const lotNew = 'import.lot.new';
   static const lotNewPath = '/import/lots/new';
 
+  /// Query của [lotNewPath]: id NCC điền sẵn ("Tạo đơn mua từ …", NK-4).
+  static const lotNewSupplier = 'supplier';
+
   static const lotEdit = 'import.lot.edit';
   static const lotEditPath = '/import/lots/:lotId/edit';
 
@@ -60,4 +63,16 @@ abstract final class ImportRoutes {
   /// `PUT /kho/lots/{id}` với `items` + `news`.
   static const lotItems = 'import.lot.items';
   static const lotItemsPath = '/import/lots/:lotId/items';
+
+  /// Nhà cung cấp của Nhập khẩu (artifact nk-suppliers, NK-4): cùng màn với
+  /// Nhà cung cấp của Kho (`SuppliersPage`); hồ sơ NCC và Chi tiết lô mở NGAY
+  /// dưới nhánh này nên thanh tab giữ "NCC".
+  static const suppliers = 'import.suppliers';
+  static const suppliersPath = '/import/suppliers';
+
+  static const supplier = 'import.supplier';
+  static const supplierPath = ':supplierId';
+
+  /// Tiền tố tên cây Chi tiết lô dưới hồ sơ NCC (`import.suppliers.lot…`).
+  static const suppliersBranch = 'import.suppliers.';
 }

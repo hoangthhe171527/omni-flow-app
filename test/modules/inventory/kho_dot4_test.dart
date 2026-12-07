@@ -16,14 +16,13 @@ import 'package:omni_app/modules/inventory/presentation/kho_lot_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_out_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_stock_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_page.dart';
-import 'package:omni_app/modules/inventory/presentation/suppliers_page.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/kho_files_ui.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
 /// Kho / Nhập khẩu Đợt 4 trên app (duyệt 04/12/2026, artifact app-0412):
-/// Sửa NCC bản gọn, sheet Thanh lý, chi tiết phiếu (người mua, tệp, sửa phiếu
+/// Sheet Thanh lý, chi tiết phiếu (người mua, tệp, sửa phiếu
 /// Đã ghi), lọc NCC ở Tồn kho, lọc Lô / Loại ở Hàng đã giao, chứng từ lô.
 /// Thiếu khả năng `kho.dot4` / `nk.dot4` → ẩn phần mới.
 void main() {
@@ -73,121 +72,6 @@ void main() {
     await t.pumpAndSettle();
     return api;
   }
-
-  group('Sửa NCC bản gọn', () {
-    _Api api({Object? putReply}) => _Api({
-      'GET /kho/suppliers/s1': (_) => _supplier,
-      'GET /kho/lots': (_) => <Object>[],
-      'PUT /kho/suppliers/s1': (o) => putReply ?? _supplier,
-    });
-
-    testWidgets('chỉ gửi trường đổi; tài khoản đầu sửa, tài khoản sau giữ', (
-      t,
-    ) async {
-      final server = await pump(
-        t,
-        const SupplierDetailPage(supplierId: 's1'),
-        api(),
-      );
-      expect(find.text('NCC007'), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('inv-sup-edit')));
-      await t.pumpAndSettle();
-      expect(find.text('Sửa nhà cung cấp'), findsOneWidget);
-      await t.enterText(
-        find.byKey(const ValueKey('sup-edit-contact-input')),
-        'Sato Yui',
-      );
-      await t.enterText(
-        find.byKey(const ValueKey('sup-edit-bank-input')),
-        'SMBC',
-      );
-      await t.ensureVisible(find.byKey(const ValueKey('sup-edit-off-switch')));
-      await t.tap(find.byKey(const ValueKey('sup-edit-off-switch')));
-      await t.pump();
-      await t.tap(find.byKey(const ValueKey('sup-edit-save')));
-      await t.pumpAndSettle();
-      final put = server.writes.single;
-      expect(put.$1, 'PUT /kho/suppliers/s1');
-      expect(put.$2, {
-        'contact': 'Sato Yui',
-        'off': true,
-        'accts': [
-          {
-            'kind': 'company',
-            'no': '0123456',
-            'owner': 'Tanaka Gakki KK',
-            'bank': 'SMBC',
-            'swift': 'BOTKJPJT',
-          },
-          {
-            'kind': 'personal',
-            'no': '999',
-            'owner': null,
-            'bank': 'JP Bank',
-            'swift': null,
-          },
-        ],
-      });
-      expect(find.text('Sửa nhà cung cấp'), findsNothing);
-      expect(find.text('Đã lưu Tanaka Gakki.'), findsOneWidget);
-    });
-
-    testWidgets('422 tên trùng: câu hiện dưới ô, sheet ở lại', (t) async {
-      await pump(
-        t,
-        const SupplierDetailPage(supplierId: 's1'),
-        api(
-          putReply: const _Reply(422, {
-            'message': 'Tên nhà cung cấp đã có.',
-            'errors': {
-              'name': ['Tên nhà cung cấp đã có.'],
-            },
-          }),
-        ),
-      );
-      await t.tap(find.byKey(const ValueKey('inv-sup-edit')));
-      await t.pumpAndSettle();
-      await t.enterText(
-        find.byKey(const ValueKey('sup-edit-name-input')),
-        'Kawai Shop',
-      );
-      await t.tap(find.byKey(const ValueKey('sup-edit-save')));
-      await t.pumpAndSettle();
-      expect(find.text('Tên nhà cung cấp đã có.'), findsOneWidget);
-      expect(find.text('Sửa nhà cung cấp'), findsOneWidget);
-    });
-
-    testWidgets('bấm Lưu hai lần khi lượt đầu chưa xong: một lượt ghi', (
-      t,
-    ) async {
-      final server = api()..hold = Completer<void>();
-      await pump(t, const SupplierDetailPage(supplierId: 's1'), server);
-      await t.tap(find.byKey(const ValueKey('inv-sup-edit')));
-      await t.pumpAndSettle();
-      await t.enterText(
-        find.byKey(const ValueKey('sup-edit-phone-input')),
-        '090',
-      );
-      final save = find.byKey(const ValueKey('sup-edit-save'));
-      await t.tap(save);
-      await t.pump();
-      await t.tap(save, warnIfMissed: false);
-      await t.pump();
-      server.hold!.complete();
-      await t.pumpAndSettle();
-      expect(server.writes.length, 1);
-    });
-
-    testWidgets('không có kho.write: không có nút Sửa', (t) async {
-      await pump(
-        t,
-        const SupplierDetailPage(supplierId: 's1'),
-        api(),
-        perms: const {'kho.read'},
-      );
-      expect(find.byKey(const ValueKey('inv-sup-edit')), findsNothing);
-    });
-  });
 
   group('Sheet Thanh lý', () {
     _Api api({Object? postReply}) => _Api({

@@ -12,6 +12,7 @@ import 'presentation/history_page.dart';
 import 'presentation/lot_files_page.dart';
 import 'presentation/lot_print_page.dart';
 import 'presentation/receive_page.dart';
+import 'presentation/suppliers_page.dart';
 import 'presentation/lot_form_page.dart';
 import 'presentation/lot_items_page.dart';
 import 'presentation/lots_page.dart';
@@ -24,7 +25,8 @@ import 'routes.dart';
 /// Phân hệ **Nhập khẩu** trên app: Theo dõi lô + Chi tiết lô + Lịch sử +
 /// Thanh toán lô + Sửa khoản (NK-1, artifact 07/12/2026); Lô hàng + Lô hàng
 /// mới / Sửa lô + Hàng của lô (NK-2); Nhập kho, Tệp đính kèm, Bản in, ⋯ của
-/// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3). Mục web chưa có màn
+/// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3); Nhà cung cấp (NK-4,
+/// dùng chung màn Kho). Mục web chưa có màn
 /// app thì ẩn (`appItemSpecs`), các PR sau bật.
 class ImportModule extends OmniModule {
   const ImportModule();
@@ -57,7 +59,9 @@ class ImportModule extends OmniModule {
       path: ImportRoutes.lotNewPath,
       name: ImportRoutes.lotNew,
       access: _lotWrite,
-      builder: (_, _) => const NkLotFormPage(),
+      builder: (_, state) => NkLotFormPage(
+        supplierId: state.uri.queryParameters[ImportRoutes.lotNewSupplier],
+      ),
     ),
     ModuleRoute(
       path: ImportRoutes.lotEditPath,
@@ -81,6 +85,27 @@ class ImportModule extends OmniModule {
       access: _lotsRead,
       builder: (_, _) => const NkLotsPage(),
       children: [lotTree(ImportRoutes.lotsBranch)],
+    ),
+    // Nhà cung cấp (artifact nk-suppliers · nk-supplier, NK-4): cùng màn với
+    // Kho; hồ sơ NCC và Chi tiết lô của NCC mở dưới nhánh này (giữ tab).
+    // Đọc `kho.read`; ghi / xoá do màn tự gác theo `kho.write` / `kho.settings`.
+    ModuleRoute(
+      path: ImportRoutes.suppliersPath,
+      name: ImportRoutes.suppliers,
+      access: _lotsRead,
+      builder: (_, _) => const NkSuppliersPage(),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.supplierPath,
+          name: ImportRoutes.supplier,
+          access: _lotsRead,
+          builder: (_, state) => NkSupplierPage(
+            supplierId: state.pathParameters['supplierId'] ?? '',
+            startNewLot: state.uri.queryParameters['newLot'] == '1',
+          ),
+          children: [lotTree(ImportRoutes.suppliersBranch)],
+        ),
+      ],
     ),
     ModuleRoute(
       path: ImportRoutes.trackPath,

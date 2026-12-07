@@ -6,6 +6,7 @@ import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/modules/import/application/nk_providers.dart';
 import 'package:omni_app/modules/import/import_module.dart';
+import 'package:omni_app/modules/import/routes.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -483,10 +484,37 @@ void main() {
       },
     );
 
+    testWidgets('"Tạo đơn mua từ NCC" (NK-4): ?supplier= điền sẵn NCC', (
+      t,
+    ) async {
+      await pumpNk(t, initialLocation: '/import/lots/new?supplier=s1');
+      expect(find.text('Tokyo Gakki'), findsOneWidget);
+      expect(find.text('210,00 đ/¥'), findsOneWidget);
+      expect(find.text('Osaka'), findsOneWidget);
+    });
+
+    testWidgets('NCC ngừng giao dịch: không điền sẵn', (t) async {
+      await pumpNk(t, initialLocation: '/import/lots/new?supplier=s2');
+      expect(find.text('Ngừng'), findsNothing);
+      expect(find.text('210,00 đ/¥'), findsNothing);
+    });
+
     testWidgets('thiếu kho.write: không có nút +', (t) async {
       await pumpNk(t, perms: const NkPerms(read: true, write: true));
       expect(find.byKey(const ValueKey('nk-track-new')), findsNothing);
     });
+  });
+
+  test('Nhà cung cấp (NK-4): hồ sơ + Chi tiết lô dưới /import/suppliers', () {
+    final r = const ImportModule().routes().singleWhere(
+      (r) => r.name == ImportRoutes.suppliers,
+    );
+    expect(r.path, '/import/suppliers');
+    final detail = r.children.single;
+    expect(detail.name, ImportRoutes.supplier);
+    expect(detail.path, ':supplierId');
+    expect(detail.children.single.name, 'import.suppliers.lot');
+    expect(detail.children.single.path, ':lotId');
   });
 
   group('Menu Nhập khẩu (nk-menu)', () {
@@ -545,7 +573,7 @@ void main() {
       expect(app.more, isEmpty, reason: '3 mục vừa thanh, không "Thêm"');
       final byKey = {for (final i in app.items) i.key: i};
       expect(byKey['nk_lots']?.entry.routeName, 'import.lots');
-      expect(byKey['nk_suppliers']?.entry.routeName, 'kho.suppliers');
+      expect(byKey['nk_suppliers']?.entry.routeName, 'import.suppliers');
     });
 
     test('nhóm như web: Tổng quan (một mục → ô lẻ) · Đơn mua', () {

@@ -29,6 +29,8 @@ const tabIcons = <String, IconData>{
   'import.track': OmniFillIcons.fileMagnifyingGlass,
   'import.lots': OmniFillIcons.stack,
   'kho.suppliers': OmniFillIcons.storefront,
+  // Cùng màn với Kho nhưng khác mục (thanh tab không lặp icon).
+  'import.suppliers': OmniFillIcons.handshake,
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
   'kho.aged': OmniFillIcons.hourglass,
@@ -79,6 +81,7 @@ const tabIconsLine = <String, IconData>{
   'import.track': OmniLineIcons.fileMagnifyingGlass,
   'import.lots': OmniLineIcons.stack,
   'kho.suppliers': OmniLineIcons.storefront,
+  'import.suppliers': OmniLineIcons.handshake,
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
   'kho.aged': OmniLineIcons.hourglass,
@@ -180,6 +183,7 @@ abstract final class OmniFillIcons {
   static const stack = IconData(0xe466, fontFamily: _font);
   static const stamp = IconData(0xea48, fontFamily: _font);
   static const storefront = IconData(0xe470, fontFamily: _font);
+  static const handshake = IconData(0xe582, fontFamily: _font);
   static const tag = IconData(0xe478, fontFamily: _font);
   // Phosphor "Target" — mục KPI.
   static const target = IconData(0xe47c, fontFamily: _font);
@@ -233,6 +237,7 @@ abstract final class OmniLineIcons {
   static const stack = IconData(0xe466, fontFamily: _font);
   static const stamp = IconData(0xea48, fontFamily: _font);
   static const storefront = IconData(0xe470, fontFamily: _font);
+  static const handshake = IconData(0xe582, fontFamily: _font);
   static const tag = IconData(0xe478, fontFamily: _font);
   // Phosphor "Target" — mục KPI.
   static const target = IconData(0xe47c, fontFamily: _font);

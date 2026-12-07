@@ -702,8 +702,8 @@ class KhoSupplierAccount {
 }
 
 /// Nhà cung cấp Kho mới (`GET /kho/suppliers`, `/kho/suppliers/{id}`) — sổ
-/// thật thay `/inventory/suppliers` (gỡ 03/12/2026). Công nợ NCC xem ở web
-/// (báo cáo Nhập khẩu).
+/// thật thay `/inventory/suppliers` (gỡ 03/12/2026). Số lô, số cây, còn phải
+/// trả tính từ lô ([KhoSupStat], như web `suppliers-page.tsx`).
 @immutable
 class KhoSupplier {
   const KhoSupplier({
@@ -715,6 +715,7 @@ class KhoSupplier {
     this.country,
     this.contact,
     this.phone,
+    this.fax,
     this.email,
     this.address,
     this.note,
@@ -734,6 +735,7 @@ class KhoSupplier {
     country: j.str('country'),
     contact: j.str('contact'),
     phone: j.str('phone'),
+    fax: j.str('fax'),
     email: j.str('email'),
     address: j.str('address'),
     note: j.str('note'),
@@ -756,6 +758,7 @@ class KhoSupplier {
   final String? country;
   final String? contact;
   final String? phone;
+  final String? fax;
   final String? email;
   final String? address;
   final String? note;
