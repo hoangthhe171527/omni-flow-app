@@ -561,7 +561,77 @@ void main() {
       );
     }
 
-    test('chỉ mục đã có màn; không mục nào mở web', () {
+    test('NK-9: đủ 10 mục / 4 nhóm như web khi có kho.cost', () {
+      final app = layout({'nk.read', 'kho.read', 'kho.cost'}).apps.single;
+      expect(app.all.map((i) => i.key), [
+        'nk_track',
+        'nk_process',
+        'nk_lots',
+        'nk_suppliers',
+        'nk_costs',
+        'nk_forwarders',
+        'nk_customs',
+        'nk_shipping',
+        'nk_fx',
+        'nk_supplier_report',
+      ]);
+      expect(app.all.any((i) => i.isWeb), isFalse);
+      expect(app.reports.map((i) => i.key), ['nk_fx', 'nk_supplier_report']);
+      final byKey = {for (final i in app.all) i.key: i};
+      expect(byKey['nk_shipping']?.entry.routeName, 'import.shipping');
+      expect(byKey['nk_fx']?.entry.routeName, 'import.fx');
+      expect(
+        byKey['nk_supplier_report']?.entry.routeName,
+        'import.supplierReport',
+      );
+      expect(byKey['nk_shipping']?.entry.label, 'Vận chuyển');
+      expect(byKey['nk_fx']?.entry.label, 'Tỉ giá yên');
+      expect(
+        byKey['nk_supplier_report']?.entry.label,
+        'Phân tích nhà cung cấp',
+      );
+      final rail = railEntriesOf(app);
+      expect(rail.map((e) => e.key), [
+        'group:overview',
+        'group:purchase',
+        'group:clearance',
+        'group:reports',
+      ]);
+      expect(rail.map((e) => e.label), [
+        'Tổng quan',
+        'Đơn mua',
+        'Thông quan và vận chuyển',
+        'Báo cáo',
+      ]);
+      expect(rail[2].items.map((i) => i.key), [
+        'nk_forwarders',
+        'nk_customs',
+        'nk_shipping',
+      ]);
+      expect(rail[3].items.map((i) => i.key), ['nk_fx', 'nk_supplier_report']);
+      expect(rail.expand((e) => e.items), hasLength(10));
+    });
+
+    test('báo cáo: con mở dưới nhánh (giữ tab)', () {
+      final routes = {for (final r in module.routes()) r.name: r};
+      expect(routes[ImportRoutes.shipping]?.path, '/import/shipping');
+      expect(
+        routes[ImportRoutes.shipping]?.children.single.name,
+        'import.shipping.lot',
+      );
+      expect(routes[ImportRoutes.fx]?.path, '/import/fx');
+      expect(routes[ImportRoutes.fx]?.children.single.name, 'import.fx.lot');
+      final sup = routes[ImportRoutes.supplierReport]!;
+      expect(sup.path, '/import/supplier-report');
+      expect(sup.children.single.name, ImportRoutes.supplierReportSupplier);
+      expect(sup.children.single.path, ':supplierId');
+      expect(
+        sup.children.single.children.single.name,
+        'import.supplierReport.lot',
+      );
+    });
+
+    test('thiếu kho.cost: ẩn Chi phí + ba báo cáo; không mục nào mở web', () {
       final app = layout({'nk.read', 'kho.read'}).apps.single;
       expect(app.items.map((i) => i.key), [
         'nk_track',

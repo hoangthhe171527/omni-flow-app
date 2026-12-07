@@ -1,0 +1,384 @@
+import 'package:intl/intl.dart';
+
+import '../../../core/utils/json.dart';
+import 'nk_format.dart';
+
+/// Báo cáo Nhập khẩu (NK-9, artifact nk-shipping · nk-ship-lots · nk-fx ·
+/// nk-fx-pays · nk-supplier-report; web `shipping-page.tsx`, `fx-page.tsx`,
+/// `supplier-report-page.tsx`; API `KhoImportReports`). Chỉ đọc: số do máy
+/// chủ tính, app chỉ định dạng như web.
+
+// ---------------------------------------------------------------- vận chuyển
+
+/// Năm nhóm phí vận chuyển (`ImportRules::SHIPPING_CATS`), nhãn web
+/// `import.json` `ship.cat.*` — đúng thứ tự cột web.
+const nkShippingCats = <String, String>{
+  'sea': 'Cước biển',
+  'truck': 'Vận chuyển nội địa',
+  'port': 'Phí cảng, lưu kho bãi',
+  'customs_fee': 'Phí hải quan',
+  'service': 'Phí dịch vụ, khai báo',
+};
+
+/// Công ty chưa ghi (web `ship.noForwarder`).
+const nkNoForwarder = 'Chưa ghi';
+
+Map<String, int> _byCat(Map<String, dynamic> j) {
+  final raw = j.child('by_cat');
+  return {for (final c in nkShippingCats.keys) c: raw.intOr(c)};
+}
+
+/// Một công ty vận chuyển (`forwarders[]` của `GET /nk/reports/shipping`).
+class NkShipForwarder {
+  const NkShipForwarder({
+    this.id,
+    this.name,
+    this.lots = 0,
+    this.units = 0,
+    this.byCat = const {},
+    this.total = 0,
+    this.perLot,
+    this.perUnit,
+  });
+
+  factory NkShipForwarder.fromJson(Map<String, dynamic> j) => NkShipForwarder(
+    id: j.str('forwarder_id'),
+    name: j.str('forwarder'),
+    lots: j.intOr('lots'),
+    units: j.intOr('units'),
+    byCat: _byCat(j),
+    total: j.intOr('total'),
+    perLot: j['per_lot'] == null ? null : j.intOr('per_lot'),
+    perUnit: j['per_unit'] == null ? null : j.intOr('per_unit'),
+  );
+
+  final String? id;
+  final String? name;
+  final int lots;
+
+  /// Số món = cây + hàng mới.
+  final int units;
+  final Map<String, int> byCat;
+  final int total;
+  final int? perLot;
+  final int? perUnit;
+
+  String get label => name ?? nkNoForwarder;
+}
+
+/// Chi phí vận chuyển của một lô (`lots[]`).
+class NkShipLot {
+  const NkShipLot({
+    required this.lotId,
+    required this.code,
+    this.forwarder,
+    this.eta,
+    this.units = 0,
+    this.byCat = const {},
+    this.total = 0,
+    this.perUnit,
+  });
+
+  factory NkShipLot.fromJson(Map<String, dynamic> j) => NkShipLot(
+    lotId: j.strOr('lot_id', ''),
+    code: j.strOr('code', ''),
+    forwarder: j.str('forwarder'),
+    eta: j.str('eta'),
+    units: j.intOr('units'),
+    byCat: _byCat(j),
+    total: j.intOr('total'),
+    perUnit: j['per_unit'] == null ? null : j.intOr('per_unit'),
+  );
+
+  final String lotId;
+  final String code;
+  final String? forwarder;
+  final String? eta;
+  final int units;
+  final Map<String, int> byCat;
+  final int total;
+  final int? perUnit;
+
+  String get forwarderLabel => forwarder ?? nkNoForwarder;
+}
+
+class NkShipping {
+  const NkShipping({this.forwarders = const [], this.lots = const []});
+
+  factory NkShipping.fromJson(Map<String, dynamic> j) => NkShipping(
+    forwarders: j.mapList('forwarders').map(NkShipForwarder.fromJson).toList(),
+    lots: j.mapList('lots').map(NkShipLot.fromJson).toList(),
+  );
+
+  final List<NkShipForwarder> forwarders;
+  final List<NkShipLot> lots;
+}
+
+/// Tiền của ô web `money()`: 0 / không có thì "—".
+String nkMoneyOrDash(int? v) => v == null || v == 0 ? '—' : NkFormat.vnd(v);
+
+/// Tên tệp "Xuất Excel" (web `exportRowsToExcel(…, "van-chuyen-nhap-khau")`).
+const nkShippingExportFile = 'van-chuyen-nhap-khau.xlsx';
+
+/// Dòng "Xuất Excel" — đúng cột web `exportXlsx`: Lô, Công ty, ETA, Số món, 5
+/// nhóm phí, Tổng (₫), TB một món (₫).
+List<Map<String, Object?>> nkShippingExportRows(List<NkShipLot> lots) => [
+  for (final l in lots)
+    <String, Object?>{
+      'Lô': l.code,
+      'Công ty': l.forwarderLabel,
+      'ETA': l.eta == null ? '' : NkFormat.date(l.eta!),
+      'Số món': l.units,
+      for (final e in nkShippingCats.entries) e.value: l.byCat[e.key] ?? 0,
+      'Tổng (₫)': l.total,
+      'TB một món (₫)': l.perUnit ?? '',
+    },
+];
+
+// ---------------------------------------------------------------- tỉ giá yên
+
+/// Tỉ giá bình quân một tháng (`GET /nk/reports/fx`, mới nhất trước).
+class NkFxMonth {
+  const NkFxMonth({
+    required this.month,
+    this.count = 0,
+    this.jpy = 0,
+    this.vnd = 0,
+    this.rate = 0,
+    this.change,
+  });
+
+  factory NkFxMonth.fromJson(Map<String, dynamic> j) => NkFxMonth(
+    month: j.strOr('month', ''),
+    count: j.intOr('count'),
+    jpy: j.intOr('jpy'),
+    vnd: j.intOr('vnd'),
+    rate: j.dbl('rate') ?? 0,
+    change: j.dbl('change'),
+  );
+
+  /// `YYYY-MM`.
+  final String month;
+  final int count;
+  final int jpy;
+  final int vnd;
+  final double rate;
+
+  /// % so với tháng trước (đã làm tròn 1 số lẻ ở API); null = tháng đầu.
+  final double? change;
+}
+
+/// Một lần trả tiền yên (`payments[]` của `GET /nk/reports/fx/payments`).
+class NkFxPayment {
+  const NkFxPayment({
+    required this.date,
+    required this.lotId,
+    required this.lotCode,
+    this.name,
+    this.jpy = 0,
+    this.vnd = 0,
+    this.rate = 0,
+    this.accountId,
+  });
+
+  factory NkFxPayment.fromJson(Map<String, dynamic> j) => NkFxPayment(
+    date: j.strOr('date', ''),
+    lotId: j.strOr('lot_id', ''),
+    lotCode: j.strOr('lot_code', ''),
+    name: j.str('name'),
+    jpy: j.intOr('jpy'),
+    vnd: j.intOr('vnd'),
+    rate: j.dbl('rate') ?? 0,
+    accountId: j.str('account_id'),
+  );
+
+  final String date;
+  final String lotId;
+  final String lotCode;
+  final String? name;
+  final int jpy;
+  final int vnd;
+  final double rate;
+  final String? accountId;
+}
+
+/// Thẻ + bảng từng lần trả. [count] / [average] tính trên MỌI lần trả;
+/// [payments] tối đa 200 lần gần nhất.
+class NkFxPayments {
+  const NkFxPayments({
+    this.count = 0,
+    this.average,
+    this.last,
+    this.payments = const [],
+  });
+
+  factory NkFxPayments.fromJson(Map<String, dynamic> j) {
+    final s = j.child('summary');
+    final last = s.child('last');
+    return NkFxPayments(
+      count: s.intOr('count'),
+      average: s.dbl('average'),
+      last: last.isEmpty ? null : NkFxPayment.fromJson(last),
+      payments: j.mapList('payments').map(NkFxPayment.fromJson).toList(),
+    );
+  }
+
+  final int count;
+  final double? average;
+  final NkFxPayment? last;
+  final List<NkFxPayment> payments;
+}
+
+/// Màn Tỉ giá yên: theo tháng + (API có `nk.dot4`) từng lần trả và tên nguồn
+/// tiền.
+typedef NkFxView = ({
+  List<NkFxMonth> months,
+  NkFxPayments? pays,
+  Map<String, String> accounts,
+});
+
+/// Trần dòng từng lần trả của API (`fxPayments(limit: 200)`).
+const nkFxPaymentsLimit = 200;
+
+/// `11/2026` từ `2026-11` (web `month()`).
+String nkMonthLabel(String ym) =>
+    ym.length >= 7 ? '${ym.substring(5, 7)}/${ym.substring(0, 4)}' : ym;
+
+/// `167,42 đ/¥`.
+String nkRatePerYen(double r) => '${NkFormat.rate(r)} đ/¥';
+
+String _dec(num n, int max) {
+  final f = NumberFormat.decimalPattern('vi_VN')
+    ..minimumFractionDigits = 0
+    ..maximumFractionDigits = max;
+  return f.format(n);
+}
+
+/// Chênh so với tháng trước: `+0,8%`, `-0,4%`, `0%` (web `pct`, tối đa 1 số
+/// lẻ).
+String nkFxPct(double n) => '${n > 0 ? '+' : ''}${_dec(n, 1)}%';
+
+/// Ngày của một lần trả: `26/11` trong năm nay, `26/11/2025` năm khác.
+String nkPayDay(String ymd, String today) =>
+    ymd.length >= 4 &&
+        today.length >= 4 &&
+        ymd.substring(0, 4) == today.substring(0, 4)
+    ? NkFormat.dayMonth(ymd)
+    : NkFormat.date(ymd);
+
+// ---------------------------------------------------------- phân tích NCC
+
+/// Một model nhập nhiều (3 model đầu, kèm giá ¥ TB).
+typedef NkTopModel = ({String model, int count, int avgYen});
+
+/// Một nhà cung cấp (`GET /nk/reports/suppliers?year=`).
+class NkSupplierStat {
+  const NkSupplierStat({
+    required this.supplierId,
+    this.name,
+    this.lots = 0,
+    this.units = 0,
+    this.missing = 0,
+    this.missingPct,
+    this.avgYen,
+    this.avgCost,
+    this.bad = 0,
+    this.badPct,
+    this.newsQty = 0,
+    this.newsYen = 0,
+    this.leadDays,
+    this.topModels = const [],
+  });
+
+  factory NkSupplierStat.fromJson(Map<String, dynamic> j) {
+    final tops = [
+      for (final m in j.mapList('top_models'))
+        (
+          model: m.strOr('model', ''),
+          count: m.intOr('count'),
+          avgYen: m.intOr('avg_yen'),
+        ),
+    ];
+    final top = j.child('top_model');
+    return NkSupplierStat(
+      supplierId: j.strOr('supplier_id', ''),
+      name: j.str('supplier'),
+      lots: j.intOr('lots'),
+      units: j.intOr('units'),
+      missing: j.intOr('missing'),
+      missingPct: j.dbl('missing_pct'),
+      avgYen: j['avg_yen'] == null ? null : j.intOr('avg_yen'),
+      avgCost: j['avg_cost'] == null ? null : j.intOr('avg_cost'),
+      bad: j.intOr('bad'),
+      badPct: j.dbl('bad_pct'),
+      newsQty: j.intOr('news_qty'),
+      newsYen: j.intOr('news_yen'),
+      leadDays: j['lead_days'] == null ? null : j.intOr('lead_days'),
+      // API cũ chỉ có `top_model` (không giá ¥).
+      topModels: tops.isNotEmpty || top.isEmpty
+          ? tops
+          : [
+              (
+                model: top.strOr('model', ''),
+                count: top.intOr('count'),
+                avgYen: 0,
+              ),
+            ],
+    );
+  }
+
+  final String supplierId;
+  final String? name;
+  final int lots;
+  final int units;
+  final int missing;
+  final double? missingPct;
+  final int? avgYen;
+
+  /// Giá vốn về kho TB (giá vốn thật của cây đã nhận).
+  final int? avgCost;
+
+  /// Cây lỗi (việc xưởng báo sự cố, tân trang "Lỗi", điều chỉnh xuất "Hỏng").
+  final int bad;
+  final double? badPct;
+  final int newsQty;
+  final int newsYen;
+  final int? leadDays;
+  final List<NkTopModel> topModels;
+
+  String get label => name ?? '—';
+
+  /// Cây lỗi tô đỏ khi ≥ 10% (web `badPct >= 10`).
+  bool get badAlert => (badPct ?? 0) >= 10;
+}
+
+/// `4%` (web `pct` của Phân tích NCC: làm tròn, không số lẻ).
+String nkSupPct(double n) => '${_dec(n, 0)}%';
+
+/// Ô "Cây lỗi": `2 (12%)` như web; không lỗi thì `0`.
+String nkSupBad(NkSupplierStat s) => s.bad > 0 && s.badPct != null
+    ? '${NkFormat.number(s.bad)} (${nkSupPct(s.badPct!)})'
+    : NkFormat.number(s.bad);
+
+/// Ô "Cây thiếu": `3 · 1,0%` (artifact) — tỉ lệ trên cây đã nhận + thiếu.
+String nkSupMissing(NkSupplierStat s) => s.missing > 0 && s.missingPct != null
+    ? '${NkFormat.number(s.missing)} · ${_dec(s.missingPct!, 1)}%'
+    : NkFormat.number(s.missing);
+
+/// Một model: `Yamaha U1H ×84 · 126.000 ¥` (web cột "Model nhập nhiều").
+String nkTopModelLine(NkTopModel m) => m.avgYen > 0
+    ? '${m.model} ×${m.count} · ${NkFormat.yen(m.avgYen)}'
+    : '${m.model} ×${m.count}';
+
+/// Ô "Hàng mới": `46 · 207.000 ¥`; không có thì "—".
+String nkSupNews(NkSupplierStat s) => s.newsQty > 0
+    ? '${NkFormat.number(s.newsQty)} · ${NkFormat.yen(s.newsYen)}'
+    : '—';
+
+/// Lọc năm của web: Tất cả, năm nay, hai năm trước.
+List<int> nkSupplierYears(String today) {
+  final y =
+      int.tryParse(today.length >= 4 ? today.substring(0, 4) : '') ??
+      DateTime.now().year;
+  return [y, y - 1, y - 2];
+}

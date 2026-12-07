@@ -14,10 +14,13 @@ import 'presentation/customs_form_page.dart';
 import 'presentation/customs_page.dart';
 import 'presentation/forwarder_page.dart';
 import 'presentation/forwarders_page.dart';
+import 'presentation/fx_page.dart';
 import 'presentation/history_page.dart';
 import 'presentation/lot_files_page.dart';
 import 'presentation/lot_print_page.dart';
 import 'presentation/receive_page.dart';
+import 'presentation/shipping_page.dart';
+import 'presentation/supplier_report_page.dart';
 import 'presentation/suppliers_page.dart';
 import 'presentation/lot_form_page.dart';
 import 'presentation/lot_items_page.dart';
@@ -36,9 +39,9 @@ import 'routes.dart';
 /// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3); Nhà cung cấp (NK-4,
 /// dùng chung màn Kho); Chi phí nhập hàng + chia khoản nhiều lô (NK-5, cũng
 /// là mục `kho_costs` của Kho); Đại lý hải quan + báo giá + bảng kê (NK-6);
-/// Hải quan + tờ khai (NK-7); Quy trình nhập khẩu + Sửa quy trình (NK-8).
-/// Mục web chưa có màn
-/// app thì ẩn (`appItemSpecs`), các PR sau bật.
+/// Hải quan + tờ khai (NK-7); Quy trình nhập khẩu + Sửa quy trình (NK-8);
+/// báo cáo Vận chuyển, Tỉ giá yên, Phân tích nhà cung cấp (NK-9) — đủ 10 mục
+/// / 4 nhóm như web.
 class ImportModule extends OmniModule {
   const ImportModule();
 
@@ -70,6 +73,15 @@ class ImportModule extends OmniModule {
     NkPermissions.read,
     'kho.read',
     NkPermissions.settings,
+  ]);
+
+  // Báo cáo Nhập khẩu (NK-9): `/nk/reports/*` cần `nk.read` + `kho.cost`
+  // (`routes.php`); lô đọc qua `/kho/lots` nên thêm `kho.read` như các mục
+  // khác — thiếu `kho.cost` thì mục ẩn.
+  static const _reports = AccessRequirement.all([
+    NkPermissions.read,
+    'kho.read',
+    'kho.cost',
   ]);
 
   @override
@@ -216,6 +228,41 @@ class ImportModule extends OmniModule {
       access: _read,
       builder: (_, _) => const NkProcessPage(),
       children: [lotTree(ImportRoutes.processBranch)],
+    ),
+    // Báo cáo (NK-9): Vận chuyển · Tỉ giá yên · Phân tích nhà cung cấp —
+    // `/nk/reports/*` cần `nk.read` + `kho.cost`.
+    ModuleRoute(
+      path: ImportRoutes.shippingPath,
+      name: ImportRoutes.shipping,
+      access: _reports,
+      builder: (_, _) => const NkShippingPage(),
+      children: [lotTree(ImportRoutes.shippingBranch)],
+    ),
+    // Chạm một lần trả mở Chi tiết lô dưới nhánh này (giữ tab).
+    ModuleRoute(
+      path: ImportRoutes.fxPath,
+      name: ImportRoutes.fx,
+      access: _reports,
+      builder: (_, _) => const NkFxPage(),
+      children: [lotTree(ImportRoutes.fxBranch)],
+    ),
+    // Chạm NCC mở hồ sơ NCC (NK-4) dưới nhánh này; lô của NCC dưới hồ sơ.
+    ModuleRoute(
+      path: ImportRoutes.supplierReportPath,
+      name: ImportRoutes.supplierReport,
+      access: _reports,
+      builder: (_, _) => const NkSupplierReportPage(),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.supplierPath,
+          name: ImportRoutes.supplierReportSupplier,
+          access: _reports,
+          builder: (_, state) => NkSupplierPage(
+            supplierId: state.pathParameters['supplierId'] ?? '',
+          ),
+          children: [lotTree(ImportRoutes.supplierReportBranch)],
+        ),
+      ],
     ),
     ModuleRoute(
       path: ImportRoutes.trackPath,

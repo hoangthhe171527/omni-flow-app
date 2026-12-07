@@ -407,6 +407,7 @@ final _lots = <Map<String, dynamic>>[
         vnd: 326000000,
         paid: '2026-11-20',
         cat: 'goods',
+        account: 'ma-vcb',
       ),
       _cost(
         'c63-2',
@@ -510,6 +511,7 @@ final _lots = <Map<String, dynamic>>[
         vnd: 233856000,
         paid: '2026-10-30',
         cat: 'goods',
+        account: 'ma-cash',
       ),
       _cost(
         'c64-2',
@@ -518,6 +520,7 @@ final _lots = <Map<String, dynamic>>[
         vnd: 580636000,
         paid: '2026-11-26',
         cat: 'goods',
+        account: 'ma-vcb',
       ),
       _cost(
         'c64-3',
@@ -754,6 +757,7 @@ final _lots = <Map<String, dynamic>>[
         vnd: 297600000,
         paid: '2026-11-05',
         cat: 'goods',
+        account: 'ma-vcb',
       ),
       _cost(
         'c61-2',
@@ -1424,6 +1428,7 @@ Map<String, dynamic> _cost(
   String? dep,
   String? bill,
   Map<String, Object?>? split,
+  String? account,
 }) => {
   'cid': cid,
   'name': name,
@@ -1432,7 +1437,7 @@ Map<String, dynamic> _cost(
   'status': paid == null ? 'planned' : 'paid',
   'date': paid,
   'due_date': due,
-  'account_id': null,
+  'account_id': account,
   'refund': false,
   'cat': cat,
   'files': const <Object>[],
@@ -1860,26 +1865,17 @@ void registerImportDemo(DemoRoutes r) {
       'locked_through': _lockedThrough,
     }),
   );
-  r.get('/nk/reports/fx/payments', (_) {
-    final pays = [
-      for (final l in _lots)
-        for (final c in (l['costs'] as List).cast<Map<String, dynamic>>())
-          if (c['status'] == 'paid' &&
-              (c['jpy'] as num) > 0 &&
-              (c['vnd'] as num) > 0)
-            {
-              'date': c['date'],
-              'lot_code': l['code'],
-              'jpy': c['jpy'],
-              'vnd': c['vnd'],
-              'rate':
-                  ((c['vnd'] as num) / (c['jpy'] as num) * 100).round() / 100,
-            },
-    ]..sort((a, b) => '${b['date']}'.compareTo('${a['date']}'));
-    return ok({
-      'summary': {'count': pays.length, 'last': pays.firstOrNull},
-      'payments': pays,
-    });
+  // Báo cáo Nhập khẩu (NK-9) — tính từ lô demo như `KhoImportReports`.
+  r.get('/nk/reports/fx/payments', (_) => ok(_fxPayments()));
+  r.get('/nk/reports/fx', (_) => ok(_fxMonths()));
+  r.get('/nk/reports/shipping', (_) => ok(_shippingReport()));
+  r.get('/nk/reports/suppliers', (req) {
+    final y = req.q('year');
+    final year = y == null || y.isEmpty ? null : int.tryParse(y);
+    if (y != null && y.isNotEmpty && (year == null || year < 2000)) {
+      return unprocessable('Năm không hợp lệ.');
+    }
+    return ok(_supplierReport(year));
   });
   r.get('/audit/logs', (req) {
     if (req.q('target_type') == 'kho_supplier') {
@@ -2907,4 +2903,297 @@ void _registerForwarders(DemoRoutes r) {
     ];
     return ok(_presentForwarder(f));
   });
+}
+
+// ---------------- Báo cáo Nhập khẩu (NK-9) ----------------
+// Chép rút gọn `KhoImportReports` của API: tính thẳng từ lô demo nên số khớp
+// mọi màn khác (Thanh toán lô, Chi phí nhập hàng, Đại lý hải quan).
+
+/// Thứ tự nhóm phí vận chuyển (`ImportRules::SHIPPING_CATS`).
+const _shipCatOrder = ['sea', 'truck', 'port', 'customs_fee', 'service'];
+
+/// Cây có sự cố ở xưởng (demo cho cột "Cây lỗi").
+const _defectUnits = {'u-63-2'};
+
+/// Số món của lô demo: cây + hàng mới (API `unitCount`); lô demo chưa kê cây
+/// lấy số cây ở `totals.units`.
+int _unitsOf(Map<String, dynamic> lot) {
+  final items = (lot['items'] as List).length;
+  final news = [
+    for (final n in (lot['news'] as List).cast<Map>())
+      (n['qty'] as num).toInt(),
+  ].fold<int>(0, (s, n) => s + n);
+  final units = items > 0
+      ? items
+      : ((lot['totals'] as Map)['units'] as num? ?? 0).toInt();
+  return units + news;
+}
+
+int? _avg(int sum, int n) => n > 0 ? (sum / n).round() : null;
+
+Map<String, dynamic> _shippingReport() {
+  final names = {
+    for (final f in _forwarders) f['id'] as String: f['name'] as String,
+  };
+  final lots = <Map<String, dynamic>>[];
+  final by = <String, Map<String, dynamic>>{};
+  for (final l in _lots) {
+    if (l['stage'] == 'ordered' && l['status'] != 'received') continue;
+    final sum = {for (final c in _shipCatOrder) c: 0};
+    for (final c in _costsOf(l)) {
+      final cat = c['cat'];
+      if (sum.containsKey(cat)) {
+        sum[cat as String] =
+            sum[cat]! +
+            (c['refund'] == true ? -1 : 1) * (c['vnd'] as num? ?? 0).toInt();
+      }
+    }
+    final fid = _fwdOf(l);
+    final units = _unitsOf(l);
+    final total = sum.values.fold<int>(0, (s, v) => s + v);
+    final row = <String, dynamic>{
+      'lot_id': l['id'],
+      'code': l['code'],
+      'forwarder_id': fid,
+      'forwarder': fid == null ? null : names[fid],
+      'eta': l['eta'],
+      'containers': '${l['container'] ?? ''}'.trim().isEmpty ? 0 : 1,
+      'units': units,
+      'by_cat': sum,
+      'total': total,
+      'per_unit': _avg(total, units),
+    };
+    lots.add(row);
+    final f = by.putIfAbsent(
+      fid ?? '',
+      () => {
+        'forwarder_id': fid,
+        'forwarder': row['forwarder'],
+        'lots': 0,
+        'units': 0,
+        'containers': 0,
+        'by_cat': {for (final c in _shipCatOrder) c: 0},
+        'total': 0,
+      },
+    );
+    f['lots'] = (f['lots'] as int) + 1;
+    f['units'] = (f['units'] as int) + units;
+    f['containers'] = (f['containers'] as int) + (row['containers'] as int);
+    final fc = f['by_cat'] as Map<String, int>;
+    sum.forEach((k, v) => fc[k] = fc[k]! + v);
+    f['total'] = (f['total'] as int) + total;
+  }
+  final out = [
+    for (final f in by.values)
+      {
+        ...f,
+        'per_lot': _avg(f['total'] as int, f['lots'] as int),
+        'per_unit': _avg(f['total'] as int, f['units'] as int),
+        'per_container': _avg(f['total'] as int, f['containers'] as int),
+      },
+  ];
+  out.sort((a, b) {
+    final na = a['forwarder_id'] == null ? 1 : 0;
+    final nb = b['forwarder_id'] == null ? 1 : 0;
+    return na != nb
+        ? na - nb
+        : (b['total'] as int).compareTo(a['total'] as int);
+  });
+  lots.sort((a, b) => '${b['eta'] ?? ''}'.compareTo('${a['eta'] ?? ''}'));
+  return {'forwarders': out, 'lots': lots};
+}
+
+/// Khoản đã trả có cả ¥ và ₫ (không tính khoản hoàn), mới nhất trước.
+List<Map<String, dynamic>> _yenPays() {
+  final rows = [
+    for (final l in _lots)
+      for (final c in _costsOf(l))
+        if (c['status'] == 'paid' &&
+            c['refund'] != true &&
+            (c['jpy'] as num? ?? 0) > 0 &&
+            (c['vnd'] as num? ?? 0) > 0 &&
+            c['date'] != null)
+          <String, dynamic>{
+            'date': c['date'],
+            'lot_id': l['id'],
+            'lot_code': l['code'],
+            'cost_id': c['cid'],
+            'name': c['name'],
+            'jpy': (c['jpy'] as num).toInt(),
+            'vnd': (c['vnd'] as num).toInt(),
+            'rate': ((c['vnd'] as num) / (c['jpy'] as num) * 100).round() / 100,
+            'account_id': c['account_id'],
+          },
+  ];
+  rows.sort((a, b) {
+    final d = '${b['date']}'.compareTo('${a['date']}');
+    return d != 0 ? d : '${b['lot_code']}'.compareTo('${a['lot_code']}');
+  });
+  return rows;
+}
+
+Map<String, dynamic> _fxPayments() {
+  final rows = _yenPays();
+  final jpy = rows.fold<int>(0, (s, r) => s + (r['jpy'] as int));
+  final vnd = rows.fold<int>(0, (s, r) => s + (r['vnd'] as int));
+  return {
+    'summary': {
+      'count': rows.length,
+      'jpy': jpy,
+      'vnd': vnd,
+      'average': jpy > 0 ? (vnd / jpy * 100).round() / 100 : null,
+      'last': rows.firstOrNull,
+    },
+    'payments': rows.take(200).toList(),
+  };
+}
+
+List<Map<String, dynamic>> _fxMonths() {
+  final m = <String, Map<String, dynamic>>{};
+  for (final r in _yenPays()) {
+    final k = '${r['date']}'.substring(0, 7);
+    final x = m.putIfAbsent(
+      k,
+      () => {'month': k, 'count': 0, 'jpy': 0, 'vnd': 0},
+    );
+    x['count'] = (x['count'] as int) + 1;
+    x['jpy'] = (x['jpy'] as int) + (r['jpy'] as int);
+    x['vnd'] = (x['vnd'] as int) + (r['vnd'] as int);
+  }
+  final keys = m.keys.toList()..sort();
+  final out = <Map<String, dynamic>>[];
+  double? prev;
+  for (final k in keys) {
+    final x = m[k]!;
+    final rate = ((x['vnd'] as int) / (x['jpy'] as int) * 100).round() / 100;
+    out.add({
+      ...x,
+      'rate': rate,
+      'change': prev == null
+          ? null
+          : ((rate - prev) / prev * 1000).round() / 10,
+    });
+    prev = rate;
+  }
+  return out.reversed.toList();
+}
+
+List<Map<String, dynamic>> _supplierReport(int? year) {
+  bool inYear(Map<String, dynamic> l) {
+    if (year == null) return true;
+    final day = l['status'] == 'received'
+        ? '${l['received_at'] ?? ''}'
+        : '${l['ordered_at'] ?? l['created_at'] ?? ''}';
+    return day.length >= 4 && int.tryParse(day.substring(0, 4)) == year;
+  }
+
+  final by = <String, Map<String, dynamic>>{};
+  for (final l in _lots.where(inYear)) {
+    final sid = '${l['supplier_id'] ?? ''}';
+    final s = by.putIfAbsent(
+      sid,
+      () => {
+        'supplier_id': sid,
+        'supplier': l['supplier_name'],
+        'lots': 0,
+        'units': 0,
+        'received': 0,
+        'missing': 0,
+        'yen': 0,
+        'cost_sum': 0,
+        'cost_n': 0,
+        'bad': 0,
+        'news_qty': 0,
+        'news_yen': 0,
+        'days': <int>[],
+        'models': <String, List<int>>{},
+      },
+    );
+    s['lots'] = (s['lots'] as int) + 1;
+    final totals = l['totals'] as Map;
+    final received = (totals['received'] as num? ?? 0).toInt();
+    final perUnit = received > 0
+        ? ((totals['cost_basis_vnd'] as num? ?? 0) / received).round()
+        : 0;
+    for (final r in (l['items'] as List).cast<Map<String, dynamic>>()) {
+      s['units'] = (s['units'] as int) + 1;
+      final yen = (r['yen'] as num? ?? 0).toInt();
+      s['yen'] = (s['yen'] as int) + yen;
+      final mk = '${r['brand'] ?? ''} ${r['model'] ?? ''}'.trim();
+      if (mk.isNotEmpty) {
+        final m = (s['models'] as Map<String, List<int>>).putIfAbsent(
+          mk,
+          () => [0, 0],
+        );
+        m[0]++;
+        m[1] += yen;
+      }
+      if (r['status'] == 'received') s['received'] = (s['received'] as int) + 1;
+      if (r['status'] == 'missing') s['missing'] = (s['missing'] as int) + 1;
+      final uid = r['unit_id'];
+      if (uid != null && perUnit > 0) {
+        s['cost_sum'] = (s['cost_sum'] as int) + perUnit;
+        s['cost_n'] = (s['cost_n'] as int) + 1;
+        if (_defectUnits.contains(uid)) s['bad'] = (s['bad'] as int) + 1;
+      }
+    }
+    for (final n in (l['news'] as List).cast<Map>()) {
+      final q = (n['qty'] as num? ?? 0).toInt();
+      s['news_qty'] = (s['news_qty'] as int) + q;
+      s['news_yen'] =
+          (s['news_yen'] as int) + q * (n['yen'] as num? ?? 0).toInt();
+    }
+    final from = DateTime.tryParse('${l['ordered_at'] ?? ''}');
+    final to = DateTime.tryParse('${l['received_at'] ?? ''}');
+    if (from != null && to != null) {
+      (s['days'] as List<int>).add(to.difference(from).inDays);
+    }
+  }
+  final out = [
+    for (final s in by.values)
+      () {
+        final models = (s['models'] as Map<String, List<int>>).entries.toList()
+          ..sort((a, b) => b.value[0].compareTo(a.value[0]));
+        final top = [
+          for (final e in models.take(3))
+            {
+              'model': e.key,
+              'count': e.value[0],
+              'avg_yen': (e.value[1] / e.value[0]).round(),
+            },
+        ];
+        final units = s['units'] as int;
+        final costN = s['cost_n'] as int;
+        final all = (s['received'] as int) + (s['missing'] as int);
+        final days = s['days'] as List<int>;
+        return <String, dynamic>{
+          'supplier_id': s['supplier_id'],
+          'supplier': s['supplier'],
+          'lots': s['lots'],
+          'units': units,
+          'received': s['received'],
+          'missing': s['missing'],
+          'avg_yen': _avg(s['yen'] as int, units),
+          'avg_cost': _avg(s['cost_sum'] as int, costN),
+          'bad': s['bad'],
+          'bad_pct': costN > 0
+              ? ((s['bad'] as int) / costN * 1000).round() / 10
+              : null,
+          'news_qty': s['news_qty'],
+          'news_yen': s['news_yen'],
+          'avg_rate': null,
+          'missing_pct': all > 0
+              ? ((s['missing'] as int) / all * 1000).round() / 10
+              : null,
+          'lead_days': days.isEmpty
+              ? null
+              : (days.fold<int>(0, (a, b) => a + b) / days.length).round(),
+          'top_models': top,
+          'top_model': top.isEmpty
+              ? null
+              : {'model': top.first['model'], 'count': top.first['count']},
+        };
+      }(),
+  ]..sort((a, b) => (b['units'] as int).compareTo(a['units'] as int));
+  return out;
 }

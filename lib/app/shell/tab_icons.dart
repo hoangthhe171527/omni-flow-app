@@ -35,6 +35,10 @@ const tabIcons = <String, IconData>{
   'import.costs': OmniFillIcons.coins,
   'import.forwarders': OmniFillIcons.anchor,
   'import.customs': OmniFillIcons.certificate,
+  // Báo cáo Nhập khẩu (NK-9).
+  'import.shipping': OmniFillIcons.boat,
+  'import.fx': OmniFillIcons.currencyJpy,
+  'import.supplierReport': OmniFillIcons.presentationChart,
   'kho.counts': OmniFillIcons.clipboardText,
   'kho.out': OmniFillIcons.checkCircle,
   'kho.aged': OmniFillIcons.hourglass,
@@ -90,6 +94,9 @@ const tabIconsLine = <String, IconData>{
   'import.costs': OmniLineIcons.coins,
   'import.forwarders': OmniLineIcons.anchor,
   'import.customs': OmniLineIcons.certificate,
+  'import.shipping': OmniLineIcons.boat,
+  'import.fx': OmniLineIcons.currencyJpy,
+  'import.supplierReport': OmniLineIcons.presentationChart,
   'kho.counts': OmniLineIcons.clipboardText,
   'kho.out': OmniLineIcons.checkCircle,
   'kho.aged': OmniLineIcons.hourglass,
@@ -160,6 +167,11 @@ abstract final class OmniFillIcons {
   // Phosphor "Anchor" — Đại lý hải quan (NK-6).
   static const anchor = IconData(0xe514, fontFamily: _font);
   static const archive = IconData(0xe00c, fontFamily: _font);
+  // Phosphor "Boat", "CurrencyJpy", "PresentationChart" — báo cáo Nhập
+  // khẩu (NK-9).
+  static const boat = IconData(0xe786, fontFamily: _font);
+  static const currencyJpy = IconData(0xe55a, fontFamily: _font);
+  static const presentationChart = IconData(0xe656, fontFamily: _font);
   static const bell = IconData(0xe0ce, fontFamily: _font);
   static const bellRinging = IconData(0xe5e8, fontFamily: _font);
   static const bookmarkSimple = IconData(0xe0ea, fontFamily: _font);
@@ -222,6 +234,9 @@ abstract final class OmniLineIcons {
   // Phosphor "Anchor" — Đại lý hải quan (NK-6).
   static const anchor = IconData(0xe514, fontFamily: _font);
   static const archive = IconData(0xe00c, fontFamily: _font);
+  static const boat = IconData(0xe786, fontFamily: _font);
+  static const currencyJpy = IconData(0xe55a, fontFamily: _font);
+  static const presentationChart = IconData(0xe656, fontFamily: _font);
   static const bell = IconData(0xe0ce, fontFamily: _font);
   static const bellRinging = IconData(0xe5e8, fontFamily: _font);
   static const bookmarkSimple = IconData(0xe0ea, fontFamily: _font);

@@ -15,6 +15,7 @@ import '../domain/nk_history.dart';
 import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart';
 import '../domain/nk_pay.dart';
+import '../domain/nk_reports.dart';
 
 /// Quyền app Nhập khẩu của người đang đăng nhập. Đọc lô cần cả `nk.read` và
 /// `kho.read` (lô nằm ở `/kho/lots`), cờ `kho_moi` + `nhap_khau` và khả năng
@@ -111,6 +112,10 @@ class NkPerms {
   /// Nhập / trả / xoá bảng kê phí đại lý (`nk.write` + `kho.cost`) — cùng cổng
   /// ghi tiền của lô.
   bool get bills => money;
+
+  /// Báo cáo Vận chuyển · Tỉ giá yên · Phân tích NCC (`/nk/reports/*`:
+  /// `nk.read` + `kho.cost`, NK-9).
+  bool get reports => read && cost;
 
   /// Chốt / mở chốt giá vốn (`kho.close` + `kho.cost`).
   bool get closeCost => close && cost;
@@ -296,6 +301,54 @@ final nkFxRateProvider = FutureProvider.autoDispose<double?>((ref) async {
     return null;
   }
 });
+
+/// Vận chuyển (NK-9): so sánh công ty + chi phí từng lô. Đọc lại khi Nhập
+/// khẩu ghi (khoản chi lô, bảng kê đổi số).
+final nkShippingProvider = FutureProvider.autoDispose<NkShipping>((ref) async {
+  ref.watch(nkRevisionProvider);
+  if (!ref.watch(nkPermsProvider).reports) return const NkShipping();
+  return ref.watch(nkApiProvider).shipping();
+});
+
+/// Tỉ giá yên (NK-9): theo tháng; API có `nk.dot4` thì thêm từng lần trả +
+/// tên nguồn tiền (lỗi đọc tài khoản → không tên, như web).
+final nkFxViewProvider = FutureProvider.autoDispose<NkFxView>((ref) async {
+  ref.watch(nkRevisionProvider);
+  final perms = ref.watch(nkPermsProvider);
+  if (!perms.reports) {
+    return (
+      months: const <NkFxMonth>[],
+      pays: null,
+      accounts: const <String, String>{},
+    );
+  }
+  final api = ref.watch(nkApiProvider);
+  // Hai lệnh đọc cùng lúc; lỗi bên nào cũng báo (không bỏ lỗi trôi).
+  final got = await Future.wait<Object>([
+    api.fxMonths(),
+    if (perms.fx) api.fxPayments(),
+  ]);
+  final months = got.first as List<NkFxMonth>;
+  final pays = got.length > 1 ? got[1] as NkFxPayments : null;
+  var accounts = const <String, String>{};
+  if (perms.fx) {
+    try {
+      final all = await ref.watch(khoMoiApiProvider).moneyAccounts();
+      accounts = {for (final a in all) a.id: a.name};
+    } on Object {
+      accounts = const {};
+    }
+  }
+  return (months: months, pays: pays, accounts: accounts);
+});
+
+/// Phân tích nhà cung cấp (NK-9) theo năm (null = mọi lô).
+final nkSupplierReportProvider = FutureProvider.autoDispose
+    .family<List<NkSupplierStat>, int?>((ref, year) async {
+      ref.watch(nkRevisionProvider);
+      if (!ref.watch(nkPermsProvider).reports) return const [];
+      return ref.watch(nkApiProvider).supplierReport(year);
+    });
 
 /// Lịch sử lô: mốc của lô + nhật ký hệ thống (khi có quyền xem nhật ký).
 final nkLotHistoryProvider = FutureProvider.autoDispose

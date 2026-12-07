@@ -15,6 +15,7 @@ import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/domain/nk_history.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/domain/nk_pay.dart';
+import 'package:omni_app/modules/import/domain/nk_reports.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_grid.dart';
 import 'package:omni_app/modules/import/presentation/customs_form_page.dart';
 import 'package:omni_app/modules/import/presentation/customs_page.dart';
@@ -178,6 +179,52 @@ class FakeNkApi extends NkApi {
 
   @override
   Future<double?> lastFxRate() async => null;
+
+  /// Báo cáo (NK-9) — test ghi đè số; [reportError] ném ở lần đọc báo cáo
+  /// kế tiếp (lỗi mạng, 403).
+  NkShipping shippingData = fakeShipping;
+  List<NkFxMonth> fxMonthsData = fakeFxMonths;
+  NkFxPayments fxPaymentsData = fakeFxPayments;
+  List<NkSupplierStat> supplierData = fakeSupplierStats;
+  final supplierYears = <int?>[];
+  Object? reportError;
+  int fxPaymentReads = 0;
+
+  void _reportFail() {
+    final e = reportError;
+    if (e != null) {
+      reportError = null;
+      throw e;
+    }
+  }
+
+  @override
+  Future<NkShipping> shipping() async {
+    _reportFail();
+    return shippingData;
+  }
+
+  @override
+  Future<List<NkFxMonth>> fxMonths() async {
+    _reportFail();
+    return fxMonthsData;
+  }
+
+  @override
+  Future<NkFxPayments> fxPayments() async {
+    fxPaymentReads++;
+    return fxPaymentsData;
+  }
+
+  @override
+  Future<List<NkSupplierStat>> supplierReport(int? year) async {
+    supplierYears.add(year);
+    _reportFail();
+    return [
+      for (final s in supplierData)
+        if (year == null || year == 2026) s,
+    ];
+  }
 
   @override
   Future<List<NkAuditEntry>> lotAudit(String lotId) async => audit;
@@ -657,6 +704,132 @@ class FakeKhoMoiApi extends KhoMoiApi {
   Future<List<MoneyAccount>> moneyAccounts() async => accounts;
 }
 
+/// Báo cáo Vận chuyển mẫu (artifact nk-shipping · nk-ship-lots).
+const fakeShipping = NkShipping(
+  forwarders: [
+    NkShipForwarder(
+      id: 'f1',
+      name: 'Sao Mai Logistics',
+      lots: 9,
+      units: 312,
+      total: 253350000,
+      perLot: 28150000,
+      perUnit: 812019,
+    ),
+    NkShipForwarder(lots: 1, units: 12, total: 12240000, perLot: 12240000),
+  ],
+  lots: [
+    NkShipLot(
+      lotId: 'l64',
+      code: 'NK43795',
+      forwarder: 'Sao Mai',
+      eta: '2026-11-20',
+      units: 26,
+      byCat: {
+        'sea': 10200000,
+        'truck': 3200000,
+        'port': 2400000,
+        'customs_fee': 1400000,
+        'service': 9200000,
+      },
+      total: 26400000,
+      perUnit: 1015385,
+    ),
+    NkShipLot(lotId: 'l63b', code: 'NK43760', units: 12),
+  ],
+);
+
+/// Tỉ giá theo tháng (mới nhất trước) + từng lần trả (artifact nk-fx).
+const fakeFxMonths = [
+  NkFxMonth(
+    month: '2026-11',
+    count: 5,
+    jpy: 9120000,
+    vnd: 1532616000,
+    rate: 168.05,
+    change: 0.8,
+  ),
+  NkFxMonth(
+    month: '2026-10',
+    count: 4,
+    jpy: 6300000,
+    vnd: 1050336000,
+    rate: 166.72,
+    change: -0.4,
+  ),
+  NkFxMonth(
+    month: '2026-09',
+    count: 6,
+    jpy: 8450000,
+    vnd: 1414530000,
+    rate: 167.4,
+  ),
+];
+
+const fakeFxPayments = NkFxPayments(
+  count: 38,
+  average: 167.42,
+  last: NkFxPayment(
+    date: '2026-11-26',
+    lotId: 'l64',
+    lotCode: 'NK43827',
+    jpy: 2110000,
+    vnd: 354691000,
+    rate: 168.1,
+    accountId: 'a1',
+  ),
+  payments: [
+    NkFxPayment(
+      date: '2026-11-26',
+      lotId: 'l64',
+      lotCode: 'NK43827',
+      jpy: 2110000,
+      vnd: 354691000,
+      rate: 168.1,
+      accountId: 'a1',
+    ),
+    NkFxPayment(
+      date: '2025-10-30',
+      lotId: 'l63b',
+      lotCode: 'NK43811',
+      jpy: 1440000,
+      vnd: 240192000,
+      rate: 166.8,
+      accountId: 'a2',
+    ),
+  ],
+);
+
+/// Phân tích NCC mẫu (artifact nk-supplier-report).
+const fakeSupplierStats = [
+  NkSupplierStat(
+    supplierId: 's1',
+    name: 'Tanaka Gakki',
+    lots: 12,
+    units: 296,
+    missing: 3,
+    missingPct: 1.0,
+    avgYen: 142000,
+    avgCost: 29820000,
+    bad: 12,
+    badPct: 4.1,
+    newsQty: 46,
+    newsYen: 207000,
+    leadDays: 31,
+    topModels: [(model: 'Yamaha U1H', count: 84, avgYen: 126000)],
+  ),
+  NkSupplierStat(
+    supplierId: 's2',
+    name: 'Kyushu Musical',
+    lots: 5,
+    units: 112,
+    avgYen: 128500,
+    bad: 13,
+    badPct: 12,
+    leadDays: 36,
+  ),
+];
+
 const fakeSteps = [
   NkStep(id: 's1', stage: NkStage.ordered, name: 'Đặt hàng'),
   NkStep(id: 's3', stage: NkStage.departed, name: 'Xuất cảng Nhật'),
@@ -1049,6 +1222,7 @@ Future<FakeNkApi> pumpNk(
   String? lockedThrough,
   List<MoneyAccount> accounts = FakeKhoMoiApi.twoAccounts,
   void Function(FakeNkApi api)? setup,
+  List<Override> overrides = const [],
 }) async {
   t.view.physicalSize = const Size(390, 2400);
   t.view.devicePixelRatio = 1;
@@ -1107,6 +1281,13 @@ Future<FakeNkApi> pumpNk(
         builder: (_, s) => const NkProcessPage(),
         routes: [go(ImportModule.lotTree(ImportRoutes.processBranch))],
       ),
+      // Báo cáo (NK-9): route thật của module (cây lô / hồ sơ NCC dưới).
+      for (final name in const [
+        ImportRoutes.shipping,
+        ImportRoutes.fx,
+        ImportRoutes.supplierReport,
+      ])
+        go(const ImportModule().routes().singleWhere((r) => r.name == name)),
       // Hải quan (NK-7) + Tờ khai của lô ngay dưới.
       GoRoute(
         path: ImportRoutes.customsPath,
@@ -1149,6 +1330,7 @@ Future<FakeNkApi> pumpNk(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
+        ...overrides,
         nkApiProvider.overrideWithValue(api),
         nkPermsProvider.overrideWithValue(perms),
         nkTodayProvider.overrideWithValue('2026-11-30'),
