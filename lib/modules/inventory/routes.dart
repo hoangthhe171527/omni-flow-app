@@ -20,6 +20,24 @@ abstract final class InventoryRoutes {
   static const khoNewGoods = 'kho.newGoods';
   static const khoNewGoodsPath = '/kho/new-goods';
 
+  /// Một model hàng mới (KHO-3, artifact kho-ng-item) — con của
+  /// [khoNewGoodsPath], mở theo đường dẫn tương đối nên thanh tab giữ mục.
+  static const khoNewGoodsItem = 'kho.newGoods.item';
+  static const khoNewGoodsItemPath = ':itemId';
+
+  /// Thẻ kho của một model hàng mới (artifact kho-card-ledger) — con của
+  /// [khoNewGoodsItemPath].
+  static const khoNewGoodsCard = 'kho.newGoods.card';
+  static const khoNewGoodsCardPath = 'card';
+
+  /// Danh mục hàng (KHO-3, web `/kho/catalog`).
+  static const khoCatalog = 'kho.catalog';
+  static const khoCatalogPath = '/kho/catalog';
+
+  /// Loại hàng (artifact kho-catalog-kinds) — con của [khoCatalogPath].
+  static const khoCatalogKinds = 'kho.catalog.kinds';
+  static const khoCatalogKindsPath = 'kinds';
+
   static const khoUnit = 'kho.unit';
   static const khoUnitPath = '/kho/units/:unitId';
 
@@ -71,7 +89,7 @@ abstract final class InventoryRoutes {
   /// Đường dẫn màn Kho cũ (gỡ 03/12/2026) → màn Kho mới tương ứng: liên kết
   /// cũ không chết. Id lô / NCC của sổ cũ không có ở Kho mới nên màn chi tiết
   /// cũ về danh sách. Kiểm kê cũ về Kiểm kê, Đang giữ về Tồn kho (phân đoạn
-  /// Đã giữ), Danh mục hàng (chưa có màn app) về Tồn kho.
+  /// Đã giữ), Danh mục hàng về Danh mục hàng (KHO-3).
   static const legacyRedirects = <String, String>{
     '/inventory/stock': khoStockPath,
     '/inventory/lots': khoLotsPath,
@@ -79,7 +97,7 @@ abstract final class InventoryRoutes {
     '/inventory/lots/:lotId/receive': khoLotsPath,
     '/inventory/suppliers': khoSuppliersPath,
     '/inventory/suppliers/:supplierId': khoSuppliersPath,
-    '/inventory/catalog': khoStockPath,
+    '/inventory/catalog': khoCatalogPath,
     '/inventory/reservations': khoStockPath,
     '/inventory/counts': khoCountsPath,
     '/inventory/delivered': khoOutPath,

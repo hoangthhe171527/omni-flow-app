@@ -8,9 +8,12 @@ import 'domain/inventory_permissions.dart';
 import 'application/kho_moi_providers.dart';
 import 'presentation/kho_adjust_page.dart';
 import 'presentation/kho_aged_page.dart';
+import 'presentation/kho_catalog_forms.dart';
+import 'presentation/kho_catalog_page.dart';
 import 'presentation/kho_counts_page.dart';
 import 'presentation/kho_lot_page.dart';
 import 'presentation/kho_lots_page.dart';
+import 'presentation/kho_new_goods_item_page.dart';
 import 'presentation/kho_new_goods_page.dart';
 import 'presentation/kho_out_page.dart';
 import 'presentation/kho_stock_page.dart';
@@ -69,13 +72,50 @@ class InventoryModule extends OmniModule {
       builder: (_, _) => const KhoStockScanPage(),
     ),
     // Hàng mới (web `/kho/new-goods`): Kho › Tồn kho › Hàng mới, hoặc ⋯ của
-    // Tồn kho.
+    // Tồn kho. Một model + thẻ kho của model là màn con (KHO-3): mở theo
+    // đường dẫn tương đối nên bản sao tab `/a/kho/new-goods/…` giữ mục.
     ModuleRoute(
       path: InventoryRoutes.khoNewGoodsPath,
       name: InventoryRoutes.khoNewGoods,
       rootNavigator: true,
       access: const AccessRequirement.all([KhoMoiReadAccess.read]),
       builder: (_, _) => const KhoNewGoodsPage(),
+      children: [
+        ModuleRoute(
+          path: InventoryRoutes.khoNewGoodsItemPath,
+          name: InventoryRoutes.khoNewGoodsItem,
+          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          builder: (_, state) =>
+              KhoNewGoodsItemPage(itemId: state.pathParameters['itemId'] ?? ''),
+          children: [
+            ModuleRoute(
+              path: InventoryRoutes.khoNewGoodsCardPath,
+              name: InventoryRoutes.khoNewGoodsCard,
+              access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+              builder: (_, state) =>
+                  KhoItemCardPage(itemId: state.pathParameters['itemId'] ?? ''),
+            ),
+          ],
+        ),
+      ],
+    ),
+    // Danh mục hàng (KHO-3, web `/kho/catalog`): Kho › Danh mục › Danh mục
+    // hàng, hoặc ⋯ của Tồn kho. Loại hàng là màn con (giữ tab); ghi do màn
+    // tự gác theo `kho.settings`.
+    ModuleRoute(
+      path: InventoryRoutes.khoCatalogPath,
+      name: InventoryRoutes.khoCatalog,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      builder: (_, _) => const KhoCatalogPage(),
+      children: [
+        ModuleRoute(
+          path: InventoryRoutes.khoCatalogKindsPath,
+          name: InventoryRoutes.khoCatalogKinds,
+          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          builder: (_, _) => const KhoCatalogKindsPage(),
+        ),
+      ],
     ),
     ModuleRoute(
       path: InventoryRoutes.khoUnitPath,

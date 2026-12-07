@@ -5,6 +5,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_models.dart';
+import '../domain/kho_catalog.dart';
 import '../domain/kho_files.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_moi_models.dart';
@@ -168,13 +169,142 @@ class KhoMoiApi {
       KhoUnitDetail.fromJson((await _api.get('/kho/units/${_e(id)}')).object);
 
   /// Hàng mới (danh sách có trần 2.000 mã ở server).
-  Future<List<KhoItem>> items({String? q, String? kindId}) async {
+  Future<List<KhoItem>> items({
+    String? q,
+    String? kindId,
+    String? warehouseId,
+  }) async {
     final res = await _api.get(
       '/kho/items',
-      query: {'q': _q(q), 'kind_id': kindId},
+      query: {'q': _q(q), 'kind_id': kindId, 'warehouse_id': warehouseId},
     );
     return res.list.map(KhoItem.fromJson).toList();
   }
+
+  // ---------------- Hàng mới đủ như web (KHO-3) ----------------
+
+  /// Một mã hàng mới kèm sổ (`GET /kho/items/{id}`, `kho.read`).
+  Future<KhoItemDetail> item(String id) async {
+    final o = (await _api.get('/kho/items/${_e(id)}')).object;
+    return (
+      item: KhoItem.fromJson(o),
+      ledger: o.mapList('ledger').map(KhoItemLedgerRow.fromJson).toList(),
+    );
+  }
+
+  /// Lịch sử nhập xuất hàng mới, mọi model (`GET /kho/items-ledger`, K-15).
+  Future<List<KhoItemLedgerRow>> itemsLedger({int limit = 10}) async {
+    final res = await _api.get('/kho/items-ledger', query: {'limit': limit});
+    return res.list.map(KhoItemLedgerRow.fromJson).toList();
+  }
+
+  /// Nhập hàng mới (`POST /kho/new-goods`, `kho.write`, `idempotency`). Một
+  /// dòng: `item_id` (mã có sẵn) hoặc `item` (mã mới). Trả mã phiếu NK.
+  Future<String?> receiveNewGoods(Map<String, Object?> body) {
+    const path = '/kho/new-goods';
+    return _keys.run(IdempotencyKeys.signature('POST', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('POST', path, body: body, headers: headers);
+      return res.object.str('code');
+    });
+  }
+
+  /// Sửa model hàng mới (`PUT /kho/items/{id}`, `kho.adjust`).
+  Future<KhoItem> updateItem(String id, Map<String, Object?> body) async =>
+      KhoItem.fromJson(
+        (await _api.put('/kho/items/${_e(id)}', body: body)).object,
+      );
+
+  /// Xoá model (`DELETE /kho/items/{id}`, `kho.adjust`): chỉ khi tồn 0 và
+  /// không giữ cho đơn (422 `id` ngược lại).
+  Future<void> deleteItem(String id) => _api.delete('/kho/items/${_e(id)}');
+
+  /// Số chiếc dành bán lẻ (`PUT /kho/items/{id}/retail-qty`, `kho.write`).
+  Future<KhoItem> setItemRetailQty(String id, int qty) async =>
+      KhoItem.fromJson(
+        (await _api.put(
+          '/kho/items/${_e(id)}/retail-qty',
+          body: {'retail_qty': qty},
+        )).object,
+      );
+
+  /// Thẻ kho của một mã hàng mới (`GET /kho/reports/card?item_id=`).
+  Future<KhoCard> itemCard(
+    String itemId, {
+    required String from,
+    String? to,
+    String? warehouseId,
+  }) async => KhoCard.fromJson(
+    (await _api.get(
+      '/kho/reports/card',
+      query: {
+        'item_id': itemId,
+        'from': from,
+        'to': to,
+        'warehouse_id': warehouseId,
+      },
+    )).object,
+  );
+
+  // ---------------- Danh mục hàng (KHO-3) ----------------
+
+  /// Loại hàng đủ trường (`GET /kho/kinds`).
+  Future<List<KhoKind>> kinds() async =>
+      (await _api.get('/kho/kinds')).list.map(KhoKind.fromJson).toList();
+
+  /// Nơi đang dùng loại (`GET /kho/kinds/{id}/usage`).
+  Future<KhoKindUsage> kindUsage(String id) async => KhoKindUsage.fromJson(
+    (await _api.get('/kho/kinds/${_e(id)}/usage')).object,
+  );
+
+  /// Thêm / sửa / xoá loại (`kho.settings`).
+  Future<KhoKind> createKind(Map<String, Object?> body) async =>
+      KhoKind.fromJson((await _api.post('/kho/kinds', body: body)).object);
+
+  Future<KhoKind> updateKind(String id, Map<String, Object?> body) async =>
+      KhoKind.fromJson(
+        (await _api.put('/kho/kinds/${_e(id)}', body: body)).object,
+      );
+
+  Future<void> deleteKind(String id) => _api.delete('/kho/kinds/${_e(id)}');
+
+  /// Mọi mã của danh mục (`GET /kho/catalog`, `kho.read`).
+  Future<List<KhoCatalogEntry>> catalog() async => (await _api.get(
+    '/kho/catalog',
+  )).list.map(KhoCatalogEntry.fromJson).toList();
+
+  /// Thêm / sửa / xoá mã (`kho.settings`). Xoá không đổi tồn.
+  Future<KhoCatalogEntry> createCatalog(Map<String, Object?> body) async =>
+      KhoCatalogEntry.fromJson(
+        (await _api.post('/kho/catalog', body: body)).object,
+      );
+
+  Future<KhoCatalogEntry> updateCatalog(
+    String id,
+    Map<String, Object?> body,
+  ) async => KhoCatalogEntry.fromJson(
+    (await _api.put('/kho/catalog/${_e(id)}', body: body)).object,
+  );
+
+  Future<void> deleteCatalog(String id) =>
+      _api.delete('/kho/catalog/${_e(id)}');
+
+  /// Số liệu theo loại / mã (`GET /kho/stats`).
+  Future<KhoStats> stats() async =>
+      KhoStats.fromJson((await _api.get('/kho/stats')).object);
+
+  /// Model có cây trong kho mà danh mục chưa có (`GET /kho/catalog-pull`).
+  Future<List<KhoPullCandidate>> catalogPullPreview() async => (await _api.get(
+    '/kho/catalog-pull',
+  )).list.map(KhoPullCandidate.fromJson).toList();
+
+  /// Thêm các model [keys] vào danh mục (`POST /kho/catalog-pull`,
+  /// `kho.settings`). Trả số mã đã thêm.
+  Future<int> catalogPull(List<String> keys) async => (await _api.post(
+    '/kho/catalog-pull',
+    body: {'keys': keys},
+  )).object.intOr('created');
 
   // ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
 

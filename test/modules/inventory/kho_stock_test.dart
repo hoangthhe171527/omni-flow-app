@@ -675,10 +675,18 @@ void main() {
     testWidgets('tồn · giữ · về, "Còn bán n" hoặc "Hết"', (t) async {
       await _pump(t, home: const KhoNewGoodsPage());
       expect(find.text('Giá trị tồn'), findsOneWidget);
-      expect(find.text('Ghế piano BC-1'), findsOneWidget);
-      expect(find.text('YAMAHA · Đen · tồn 10 · giữ 2'), findsOneWidget);
+      // KHO-3: tên đủ như web (hãng model · màu), dòng phụ mã · tồn · giữ.
+      expect(find.text('YAMAHA Ghế piano BC-1 · Đen'), findsOneWidget);
+      expect(find.text('N-0001 · tồn 10 · giữ 2'), findsOneWidget);
       expect(find.text('Còn bán 8'), findsOneWidget);
-      expect(find.text('Hết'), findsOneWidget);
+      // "Hết" của dòng (viên phân đoạn "Hết" cũng có chữ này).
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('kho-item-i-led')),
+          matching: find.text('Hết'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

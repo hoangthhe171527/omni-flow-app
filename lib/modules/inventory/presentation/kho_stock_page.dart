@@ -32,13 +32,18 @@ import 'widgets/sell_sheet.dart';
 ///   → chọn nhiều, khay "N cây · Thao tác": Dành bán lẻ / Bỏ (`kho.write`),
 ///   Chuyển kho (`kho.write` + nhiều kho), Bán / Đặt trước (`orders.write` +
 ///   `inventory.reserve`), Sửa nhanh (`kho.adjust`, một cây), Xuất Excel.
-/// - ⋯: Gom theo mã · Cột hiển thị · Xuất Excel · Hàng mới.
+/// - ⋯: Gom theo mã · Cột hiển thị · Xuất Excel · Danh mục hàng · Hàng mới.
 ///
 /// [lotId]: mở sẵn lọc theo lô (lối "Xem cây của lô trong Tồn kho").
+///
+/// [q]: tìm sẵn (lối "Xem N cây" của Danh mục hàng, KHO-3); [allTabs]: mở ở
+/// phân đoạn Tất cả.
 class KhoStockPage extends ConsumerStatefulWidget {
-  const KhoStockPage({super.key, this.lotId});
+  const KhoStockPage({super.key, this.lotId, this.q, this.allTabs = false});
 
   final String? lotId;
+  final String? q;
+  final bool allTabs;
 
   @override
   ConsumerState<KhoStockPage> createState() => _KhoStockPageState();
@@ -73,9 +78,13 @@ _MenuItem _item(
 );
 
 class _KhoStockPageState extends ConsumerState<KhoStockPage> {
-  late KhoStockQuery _q = widget.lotId == null
-      ? const KhoStockQuery()
-      : KhoStockQuery(tab: KhoStockTab.all, lotId: widget.lotId);
+  late KhoStockQuery _q = KhoStockQuery(
+    tab: widget.lotId != null || widget.allTabs
+        ? KhoStockTab.all
+        : KhoStockTab.available,
+    lotId: widget.lotId,
+    q: widget.q?.trim() ?? '',
+  );
   bool _grouped = false;
   bool _selecting = false;
   final _picked = <String>{};
@@ -152,7 +161,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   }
 
   /// ⋯ của Tồn kho (artifact kho-stock-more; web `stock-page.tsx:371-406`).
-  /// Nhập từ Excel và Danh mục hàng hiện khi app có màn (KHO-3, KHO-4).
+  /// Danh mục hàng mở màn KHO-3; Nhập từ Excel hiện khi app có màn (KHO-4).
   Future<void> _more(BuildContext anchor, KhoMeta meta) async {
     final perms = ref.read(khoMoiPermsProvider);
     final total = ref.read(khoUnitsProvider(_listQuery)).valueOrNull?.total;
@@ -172,7 +181,8 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           note: total == null ? null : KhoUi.units(total),
           enabled: (total ?? 0) > 0 && !_busy,
         ),
-        _item('newGoods', LucideIcons.packagePlus, 'Hàng mới', divider: true),
+        _item('catalog', LucideIcons.listTree, 'Danh mục hàng', divider: true),
+        _item('newGoods', LucideIcons.packagePlus, 'Hàng mới'),
       ],
       menuKey: const Key('kho-stock-more-menu'),
       label: 'Thêm thao tác Tồn kho',
@@ -192,6 +202,8 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         );
       case 'export':
         await _export(null, meta);
+      case 'catalog':
+        await GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoCatalog);
       case 'newGoods':
         await GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoNewGoods);
     }

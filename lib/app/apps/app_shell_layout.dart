@@ -132,8 +132,8 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   // Kho (artifact kho-menu 07/12/2026): đủ mục / nhóm như web
   // (`app_rail.dart`); mục chưa có màn app (Nhập kho, Mua trong nước, Chuyển
-  // kho, Khách trả, VAT, Danh mục, Danh sách kho, NXT, Thẻ kho, Luồng hàng —
-  // KHO-2..7) chưa có khoá → không vẽ, bật dần.
+  // kho, Khách trả, VAT, Danh sách kho, NXT, Thẻ kho, Luồng hàng — KHO-4..7)
+  // chưa có khoá → không vẽ, bật dần.
   'inventory_lots': _khoLots,
   'inventory_stock': _khoStock,
   'inventory_reservations': _khoCounts,
@@ -150,6 +150,15 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Hàng mới',
     icon: LucideIcons.packagePlus,
     selectedIcon: LucideIcons.packagePlus,
+    capabilities: [_kho],
+  ),
+  // Danh mục hàng (KHO-3, web `/kho/catalog`): mã hàng, loại hàng, lấy mã từ
+  // tồn, nhập / xuất Excel. Đọc `kho.read`; ghi `kho.settings` (màn tự gác).
+  'kho_catalog': AppItemSpec(
+    'kho.catalog',
+    label: 'Danh mục hàng',
+    icon: LucideIcons.listTree,
+    selectedIcon: LucideIcons.listTree,
     capabilities: [_kho],
   ),
   // Phiếu điều chỉnh (Đợt 3a, artifact `artifact-app-3ab`): mục điều hướng
@@ -294,6 +303,7 @@ const tabLabels = <String, String>{
   'kho.suppliers': 'NCC',
   'import.suppliers': 'NCC',
   'kho.adjust': 'Chỉnh kho',
+  'kho.catalog': 'Danh mục',
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
   'import.process': 'Quy trình',
