@@ -41,10 +41,19 @@ class BoardTaskCard extends ConsumerStatefulWidget {
     this.delay = Duration.zero,
     this.rise = true,
     this.canComplete = false,
+    this.action,
+    this.onLongPress,
   });
 
   final Task task;
   final VoidCallback onTap;
+
+  /// Nút cuối thẻ (artifact viec-daco "Chuyển sang ›", viec-theo-nguoi "Giao
+  /// cho ›"). Có nút thì người làm về đầu hàng meta, nút đứng mép phải.
+  final Widget? action;
+
+  /// Chạm giữ thẻ: menu nhanh (viec-the-nhanh).
+  final VoidCallback? onLongPress;
 
   /// Độ trễ của hiệu ứng `rise`, để các thẻ trong một cột hiện lần lượt.
   final Duration delay;
@@ -351,23 +360,44 @@ class _BoardTaskCardState extends ConsumerState<BoardTaskCard>
           ),
         Padding(
           padding: EdgeInsets.only(top: 8, left: canCompleteThis ? 28 : 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: meta,
+          child: widget.action == null
+              ? Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: meta,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    _Assignees(
+                      names: task.assigneeNames,
+                      avatars: task.assigneeAvatars,
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _Assignees(
+                            names: task.assigneeNames,
+                            avatars: task.assigneeAvatars,
+                          ),
+                          ...meta,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    widget.action!,
+                  ],
                 ),
-              ),
-              const SizedBox(width: 6),
-              _Assignees(
-                names: task.assigneeNames,
-                avatars: task.assigneeAvatars,
-              ),
-            ],
-          ),
         ),
       ],
     );
@@ -379,6 +409,7 @@ class _BoardTaskCardState extends ConsumerState<BoardTaskCard>
         type: MaterialType.transparency,
         child: InkWell(
           onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
           borderRadius: const BorderRadius.all(Radius.circular(10)),
           child: Container(
             key: const ValueKey('card-shell'),

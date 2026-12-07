@@ -350,14 +350,21 @@ void registerAuthDemo(DemoRoutes r) {
           'order': 2,
           'enabled': true,
           'items': [
+            // Chép `apps.php` (VIEC-1): mục chưa có màn app tự ẩn.
             {'key': 'ap_refurb'},
             {'key': 'ep_refurb'},
             {'key': 'loose_tasks'},
+            {'key': 'work_services'},
+            {'key': 'work_deliveries'},
+            {'key': 'work_materials'},
             {'key': 'projects'},
             {'key': 'archived_tasks'},
             {'key': 'documents'},
             {'key': 'drive'},
             {'key': 'work_reports', 'group': 'reports'},
+            {'key': 'work_productivity', 'group': 'reports'},
+            {'key': 'work_allocation', 'group': 'reports'},
+            {'key': 'work_settings', 'group': 'settings'},
           ],
         },
         {

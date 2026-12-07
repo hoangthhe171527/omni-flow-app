@@ -59,6 +59,7 @@ const tabIcons = <String, IconData>{
   'kho.flow': OmniFillIcons.flowArrow,
   // Công việc
   'plans.teams': OmniFillIcons.kanban,
+  'plans.acoustic': OmniFillIcons.pianoKeys,
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
   'plans.archived': OmniFillIcons.archive,
   'plans.electric': OmniFillIcons.sparkle,
@@ -128,6 +129,7 @@ const tabIconsLine = <String, IconData>{
   'kho.flow': OmniLineIcons.flowArrow,
   // Công việc
   'plans.teams': OmniLineIcons.kanban,
+  'plans.acoustic': OmniLineIcons.pianoKeys,
   'plans.timeline': OmniLineIcons.chartBarHorizontal,
   'plans.archived': OmniLineIcons.archive,
   'plans.electric': OmniLineIcons.sparkle,
@@ -196,6 +198,8 @@ abstract final class OmniFillIcons {
   // Phosphor "Anchor" — Đại lý hải quan (NK-6).
   static const anchor = IconData(0xe514, fontFamily: _font);
   static const archive = IconData(0xe00c, fontFamily: _font);
+  // Phosphor "PianoKeys" — Đàn cơ (VIEC-1).
+  static const pianoKeys = IconData(0xe9c8, fontFamily: _font);
   // Phosphor "Boat", "CurrencyJpy", "PresentationChart" — báo cáo Nhập
   // khẩu (NK-9).
   static const boat = IconData(0xe786, fontFamily: _font);
@@ -280,6 +284,8 @@ abstract final class OmniLineIcons {
   // Phosphor "Anchor" — Đại lý hải quan (NK-6).
   static const anchor = IconData(0xe514, fontFamily: _font);
   static const archive = IconData(0xe00c, fontFamily: _font);
+  // Phosphor "PianoKeys" — Đàn cơ (VIEC-1).
+  static const pianoKeys = IconData(0xe9c8, fontFamily: _font);
   static const boat = IconData(0xe786, fontFamily: _font);
   static const currencyJpy = IconData(0xe55a, fontFamily: _font);
   static const presentationChart = IconData(0xe656, fontFamily: _font);

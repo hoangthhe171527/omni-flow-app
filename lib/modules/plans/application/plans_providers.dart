@@ -2,16 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/config/app_config.dart';
 import '../../../core/network/active_tenant.dart';
 import '../../../core/realtime/realtime_client.dart';
 import '../../../security/session/session_controller.dart';
 import '../../tasks/application/tasks_providers.dart';
-import '../../tasks/tasks.dart';
 import '../../tasks/domain/task.dart';
 import '../data/plans_api.dart';
 import '../domain/board_person.dart';
 import '../domain/plan.dart';
+import '../domain/trashed_item.dart';
 import '../domain/workshop_kpi.dart';
 import '../domain/team.dart';
 
@@ -243,6 +242,47 @@ final planTasksProvider = FutureProvider.autoDispose.family<PlanTasks, String>((
   ref.watch(taskRealtimeSignalProvider);
 
   return loadAllTasksInPlan(ref.watch(plansApiProvider), planId);
+});
+
+/// Khoá của một bảng theo phạm vi lưu trữ (Bộ lọc › Lưu trữ).
+typedef PlanTasksScope = ({String planId, String archived});
+
+/// Việc của kế hoạch theo phạm vi lưu trữ: `active` là đúng
+/// [planTasksProvider] (cùng một lượt tải, cùng realtime); `archived` / `all`
+/// tải riêng (`GET /tasks?archived=`) — server lọc, như web.
+final planTasksScopedProvider = FutureProvider.autoDispose
+    .family<PlanTasks, PlanTasksScope>((ref, key) {
+      if (key.archived == 'active') {
+        return ref.watch(planTasksProvider(key.planId).future);
+      }
+      ref.watch(taskRealtimeSignalProvider);
+      return loadAllTasksInPlan(
+        ref.watch(plansApiProvider),
+        key.planId,
+        archived: key.archived,
+      );
+    });
+
+/// Id kế hoạch hệ thống Đàn cơ (`GET /tasks/ap/project`) cho mục menu Đàn cơ.
+/// Server lấy hoặc tạo một lần mỗi công ty; giữ trong phiên.
+final acousticPlanIdProvider = FutureProvider.autoDispose<String>((ref) {
+  ref.lingerAfterLastListener();
+  return ref.watch(plansApiProvider).acousticPlanId();
+});
+
+/// Thùng rác công việc của một kế hoạch.
+final trashedTasksProvider = FutureProvider.autoDispose
+    .family<List<TrashedItem>, String>((ref, planId) {
+      ref.watch(taskRealtimeSignalProvider);
+      return ref.watch(plansApiProvider).trashedTasks(planId: planId);
+    });
+
+/// Thùng rác dự án của công ty.
+final trashedPlansProvider = FutureProvider.autoDispose<List<TrashedItem>>((
+  ref,
+) {
+  ref.watch(planRealtimeSignalProvider);
+  return ref.watch(plansApiProvider).trashedPlans();
 });
 
 /// Số cây xong tháng này và mốc thưởng kế tiếp.
@@ -478,87 +518,19 @@ final boardBucketsProvider = Provider.autoDispose
       return built;
     }, name: 'boardBuckets');
 
-/// Khoá của một lượt tìm trong kế hoạch.
-typedef PlanSearchKey = ({String planId, String query});
-
-/// Kết quả một lượt tìm: id các việc khớp, và [capped] = đã dừng ở trần
-/// [kMaxTasksOnBoard] mà server có thể còn nữa.
-typedef PlanSearchResult = ({Set<String> ids, bool capped});
-
-/// Id các việc khớp [PlanSearchKey.query] trong một kế hoạch, theo
-/// `GET /tasks?project_id=&search=` (server khớp tiền tố token trên tiêu đề,
-/// mã, tên khách). Bảng giữ nguyên cách chia cột và chỉ lọc theo tập này, nên
-/// thẻ vẫn nhận realtime như thường.
-///
-/// Đi hết các trang như [loadAllTasksInPlan], cùng trần [kMaxTasksOnBoard]:
-/// bảng đã nạp tới 500 việc, nên chỉ lấy trang đầu (100) là giấu mất thẻ khớp
-/// đang nằm ngay trên bảng. Dừng theo dữ liệu (trang thiếu), không theo
-/// `last_page`.
-final planTaskSearchProvider = FutureProvider.autoDispose
-    .family<PlanSearchResult, PlanSearchKey>((ref, key) async {
-      final api = ref.watch(tasksApiProvider);
-      final ids = <String>{};
-      Future<List<Task>> fetch(int page) async => (await api.list(
-        projectId: key.planId,
-        search: key.query,
-        page: page,
-        perPage: AppConfig.maxPerPage,
-      )).items;
-
-      // Trang đầu đi một mình: đa số lượt tìm kết thúc ở đây. Chỉ khi nó đầy
-      // mới gọi các trang còn lại CÙNG LÚC (1 RTT thay vì 4), rồi gộp theo
-      // đúng thứ tự trang.
-      final firstPage = await api.list(
-        projectId: key.planId,
-        search: key.query,
-        page: 1,
-        perPage: AppConfig.maxPerPage,
-      );
-      final first = firstPage.items;
-      ids.addAll(first.map((t) => t.id));
-      if (first.length < AppConfig.maxPerPage) {
-        return (ids: ids, capped: false);
-      }
-      final capPages = (kMaxTasksOnBoard / AppConfig.maxPerPage).ceil();
-      // API trả `total` → biết trước số trang: chỉ gọi đúng các trang cần và
-      // không phải dò trang sau trần. Không có `total` (0) → gọi đủ tới trần.
-      final total = firstPage.pagination.total;
-      if (total > 0) {
-        final need = (total / AppConfig.maxPerPage).ceil().clamp(1, capPages);
-        final more = await Future.wait([
-          for (var page = 2; page <= need; page++) fetch(page),
-        ]);
-        for (final items in more) {
-          ids.addAll(items.map((t) => t.id));
-        }
-        return (
-          ids: ids.take(kMaxTasksOnBoard).toSet(),
-          capped: total > kMaxTasksOnBoard,
-        );
-      }
-      final lastPage = capPages;
-      final rest = await Future.wait([
-        for (var page = 2; page <= lastPage; page++) fetch(page),
-      ]);
-      var full = true;
-      for (final items in rest) {
-        ids.addAll(items.map((t) => t.id));
-        if (items.length < AppConfig.maxPerPage) full = false;
-      }
-      if (!full) return (ids: ids, capped: false);
-
-      // Năm trang đầy không có nghĩa là còn nữa: đúng 500 kết quả cũng trông
-      // như vậy. Dò đúng một việc sau trần (`per_page=1`, trang 501) — có
-      // thì mới báo "Đang hiện N kết quả đầu".
-      final probe = await api.list(
-        projectId: key.planId,
-        search: key.query,
-        page: kMaxTasksOnBoard + 1,
-        perPage: 1,
-      );
-
-      return (
-        ids: ids.take(kMaxTasksOnBoard).toSet(),
-        capped: probe.items.isNotEmpty,
-      );
-    }, name: 'planTaskSearch');
+/// Kế hoạch đang chạy mà người dùng quản lý được (server trả 403 cho kế hoạch
+/// khác) — như web `SendWorkshopDialog`.
+final workshopPlansProvider = FutureProvider.autoDispose<List<Plan>>((
+  ref,
+) async {
+  final session = ref.watch(sessionProvider);
+  final me = session.user?.id;
+  final manageAll = ref.watch(taskAccessProvider).isAssigner;
+  final plans = await ref.watch(plansApiProvider).plans();
+  return [
+    for (final p in plans)
+      if (p.planStatus == PlanStatus.active &&
+          (manageAll || (me != null && p.roleOf(me).canManagePlan)))
+        p,
+  ];
+});

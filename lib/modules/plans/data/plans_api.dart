@@ -11,6 +11,7 @@ import '../../tasks/domain/task.dart';
 import '../domain/board_unit.dart';
 import '../domain/plan.dart';
 import '../domain/feed_entry.dart';
+import '../domain/trashed_item.dart';
 import '../domain/workshop_kpi.dart';
 import '../domain/team.dart';
 
@@ -249,7 +250,7 @@ class PlansApi {
   /// khi có, dạng `YYYY-MM-DD` (luật `date`).
   Future<Plan> copyPlan(
     String planId, {
-    required String name,
+    String? name,
     bool copyTasks = true,
     bool asTemplate = false,
     DateTime? startDate,
@@ -257,7 +258,8 @@ class PlansApi {
     final response = await _client.post(
       '/projects/${pathSegment(planId)}/copy',
       body: {
-        'name': name,
+        // Không tên: server tự đặt (như web "Nhân bản dự án" / "Lưu thành mẫu").
+        'name': ?name,
         'copy_tasks': copyTasks,
         'as_template': asTemplate,
         if (startDate != null)
@@ -377,6 +379,46 @@ class PlansApi {
     return Plan.fromJson(response.object);
   }
 
+  /// Kế hoạch hệ thống Đàn cơ (`GET /tasks/ap/project`, `tasks.read`): server
+  /// lấy hoặc tạo, trả bản ghi thô — app chỉ cần id rồi nạp như kế hoạch
+  /// thường (`GET /projects/{id}` mang `stats`).
+  Future<String> acousticPlanId() async {
+    final response = await _client.get('$_tasks/ap/project');
+    return response.object.strOr('id', '');
+  }
+
+  /// Thùng rác công việc của một kế hoạch (`GET /tasks/trashed?project_id`).
+  Future<List<TrashedItem>> trashedTasks({String? planId}) async {
+    final response = await _client.get(
+      '$_tasks/trashed',
+      query: {
+        if (planId != null && planId.isNotEmpty) 'project_id': planId,
+        'per_page': AppConfig.maxPerPage,
+      },
+    );
+    return response.list.map(TrashedItem.task).toList();
+  }
+
+  /// Khôi phục việc (`POST /tasks/{id}/restore`): về đúng nhóm việc cũ. Chỉ
+  /// chủ / quản lý kế hoạch hoặc người tạo (API `RestoreTask`, 403).
+  Future<void> restoreTask(String taskId) async {
+    await _client.post('$_tasks/${pathSegment(taskId)}/restore');
+  }
+
+  /// Thùng rác dự án (`GET /projects/trashed`).
+  Future<List<TrashedItem>> trashedPlans() async {
+    final response = await _client.get(
+      '/projects/trashed',
+      query: {'per_page': AppConfig.maxPerPage},
+    );
+    return response.list.map(TrashedItem.plan).toList();
+  }
+
+  /// Khôi phục dự án (`POST /projects/{id}/restore`), kèm công việc của nó.
+  Future<void> restorePlan(String planId) async {
+    await _client.post('/projects/${pathSegment(planId)}/restore');
+  }
+
   /// Tìm cây trong kho cho "Thêm việc · Chọn đàn": `GET /kho/units?tab=all`
   /// (Kho mới, cần `kho.read`) — `all` = mọi cây còn trong kho. Kho cũ
   /// `/inventory/units` đã gỡ ngày 03/12/2026.
@@ -423,11 +465,14 @@ class PlansApi {
     String planId, {
     int page = 1,
     int perPage = AppConfig.defaultPerPage,
+    String archived = 'active',
   }) async {
     final response = await _client.get(
       '/tasks',
       query: {
         'project_id': planId,
+        // `active` là mặc định của server: không gửi khoá (Bộ lọc › Lưu trữ).
+        if (archived != 'active') 'archived': archived,
         'page': page,
         'per_page': perPage,
         // Tường minh, dù lọc theo project_id đã ngầm cho ra thứ tự này. Một
@@ -464,6 +509,7 @@ class PlanPatch {
     this.status,
     this.members,
     this.customFields,
+    this.defaultPoints,
   }) : assert(
          cover == null || OmniCovers.names.contains(cover),
          'cover JSON phải là một tên trong OmniCovers.names, nhận "$cover"',
@@ -493,6 +539,10 @@ class PlanPatch {
   /// Cả mảng định nghĩa trường tuỳ chỉnh — server thay cả mảng.
   final List<CustomFieldDef>? customFields;
 
+  /// Điểm KPI mặc định mỗi việc (`default_points`, 0–100.000; 0 = không dùng
+  /// điểm). Chỉ chủ / quản lý kế hoạch.
+  final int? defaultPoints;
+
   bool get isEmpty => toJson().isEmpty;
 
   Map<String, dynamic> toJson() => {
@@ -511,6 +561,7 @@ class PlanPatch {
     },
     if (customFields != null)
       'custom_fields': [for (final field in customFields!) field.toJson()],
+    'default_points': ?defaultPoints,
   };
 }
 
@@ -539,7 +590,11 @@ typedef PlanTasks = ({List<Task> tasks, bool truncated});
 ///
 /// Nạp hết chứ không cuộn-vô-tận vì bảng chia theo cột: một việc chưa nạp là
 /// một cột hiện sai số lượng, và không ai cuộn tới nó để phát hiện ra.
-Future<PlanTasks> loadAllTasksInPlan(PlansApi api, String planId) async {
+Future<PlanTasks> loadAllTasksInPlan(
+  PlansApi api,
+  String planId, {
+  String archived = 'active',
+}) async {
   final all = <Task>[];
   var reachedEnd = false;
 
@@ -549,6 +604,7 @@ Future<PlanTasks> loadAllTasksInPlan(PlansApi api, String planId) async {
       planId,
       page: page,
       perPage: _pageSize,
+      archived: archived,
     );
     all.addAll(result.items);
 
@@ -576,7 +632,12 @@ Future<PlanTasks> loadAllTasksInPlan(PlansApi api, String planId) async {
       ];
       final batchResults = await Future.wait(
         batchPages.map(
-          (p) => api.tasksInPlan(planId, page: p, perPage: _pageSize),
+          (p) => api.tasksInPlan(
+            planId,
+            page: p,
+            perPage: _pageSize,
+            archived: archived,
+          ),
         ),
       );
       for (final pageResult in batchResults) {

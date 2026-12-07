@@ -9,6 +9,8 @@ import '../application/plans_providers.dart';
 import '../data/plan_cover_upload.dart';
 import '../data/plans_api.dart';
 import '../domain/plan.dart';
+import 'plan_fields_page.dart';
+import 'plan_members_page.dart';
 import 'widgets/cover_picker.dart';
 
 /// Nút "Lưu" trên thanh trên của các màn sửa kế hoạch (cùng kiểu
@@ -328,6 +330,41 @@ class _EditPlanPageState extends ConsumerState<EditPlanPage> {
                       ),
                     ),
                   ],
+                  // Màn con (artifact viec-du-an-form): Thành viên, Trường
+                  // tuỳ chỉnh — trước nằm ở ⋯ bảng (viec-bang-menu gom lại).
+                  const SizedBox(height: OmniGroupSection.gap),
+                  OmniGroupSection(
+                    dividerIndent: 16,
+                    children: [
+                      OmniGroupRow(
+                        key: const Key('edit-plan-members'),
+                        title: 'Thành viên',
+                        value:
+                            '${{..._plan!.memberIds, ?_plan!.ownerId}.length}',
+                        chevron: true,
+                        onTap: () => Navigator.of(context).push(
+                          omniPageRoute<bool>(
+                            context: context,
+                            builder: (_) =>
+                                PlanMembersPage(planId: widget.planId),
+                          ),
+                        ),
+                      ),
+                      OmniGroupRow(
+                        key: const Key('edit-plan-fields'),
+                        title: 'Trường tuỳ chỉnh',
+                        value: '${_plan!.customFields.length}',
+                        chevron: true,
+                        onTap: () => Navigator.of(context).push(
+                          omniPageRoute<bool>(
+                            context: context,
+                            builder: (_) =>
+                                PlanFieldsPage(planId: widget.planId),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
       ),

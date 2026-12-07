@@ -14,6 +14,9 @@ abstract final class PlanRoutes {
   /// Việc đã lưu trữ (mở từ menu Vận hành, hoặc lọc theo một kế hoạch).
   static const archived = 'plans.archived';
 
+  /// Bảng Đàn cơ (kế hoạch hệ thống `ap_refurb`, web `/work/acoustic`).
+  static const acoustic = 'plans.acoustic';
+
   /// Tân trang đàn điện: danh sách cây + chi tiết một cây.
   static const electric = 'plans.electric';
   static const electricDetail = 'plans.electricDetail';

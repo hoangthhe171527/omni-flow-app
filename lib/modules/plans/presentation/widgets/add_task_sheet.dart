@@ -5,30 +5,25 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../../security/session/session_controller.dart';
-import '../../data/plans_api.dart';
+import '../../application/board_actions.dart';
 import '../../domain/board_unit.dart';
 
-/// Lựa chọn ở tấm "Thêm việc": gõ tên, chọn cây, hoặc mở trang tạo đầy đủ.
+/// Lựa chọn ở tấm "Thêm vào {nhóm}": các cây đã chọn, hoặc tạo việc theo tên.
 sealed class AddTaskChoice {
   const AddTaskChoice();
 }
 
-class AddTypedTask extends AddTaskChoice {
-  const AddTypedTask(this.title);
-  final String title;
-}
-
+/// Mỗi cây một việc (`POST /tasks/from-units`).
 class AddUnitTasks extends AddTaskChoice {
   const AddUnitTasks(this.unitIds);
   final List<String> unitIds;
 }
 
-class OpenFullCreate extends AddTaskChoice {
-  const OpenFullCreate();
+/// Không có cây: mở "Thêm việc mới" với tên đã gõ.
+class AddByTitle extends AddTaskChoice {
+  const AddByTitle(this.title);
+  final String title;
 }
-
-/// Kiểu thêm dùng lần trước (bản mẫu: "Mặc định nhớ kiểu dùng lần trước").
-final addTaskModeProvider = StateProvider<int>((ref) => 0);
 
 /// Có xem được Kho để chọn cây không: capability `kho` + `kho.read` (Kho mới;
 /// Kho cũ gỡ 03/12/2026).
@@ -37,14 +32,15 @@ final canPickUnitsProvider = Provider<bool>((ref) {
   return s.apiSupports('kho') && s.policy.can('kho.read');
 });
 
-/// Tấm "Thêm việc" khi bấm + ở cột (TNP_DON_HANG_THEO_CAY §6, bản mẫu 7LZPEX
-/// "App · Thêm việc"): Gõ tên / Chọn đàn. Trang tạo đầy đủ vẫn mở được.
+/// "Thêm vào {nhóm}" (artifact viec-them-cay; web ô thêm việc cuối cột
+/// `inline-task-adder`): một ô gõ hoặc quét serial, tick nhiều cây; cây đang
+/// ở xưởng mờ ("Đang ở xưởng") và server bỏ qua; không có cây thì "Tạo việc
+/// tên …". Chỉ mở khi xem được Kho ([canPickUnitsProvider]).
 Future<AddTaskChoice?> showAddTaskSheet(
   BuildContext context, {
   required String sectionName,
 }) => showOmniSheet<AddTaskChoice>(
   context: context,
-  guardInput: true,
   builder: (_) => _AddTaskSheet(sectionName: sectionName),
 );
 
@@ -57,19 +53,12 @@ class _AddTaskSheet extends ConsumerStatefulWidget {
 }
 
 class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
-  final _title = TextEditingController();
   final _picked = <String, BoardUnit>{};
   String _q = '';
   List<BoardUnit> _found = const [];
   bool _loading = false;
   Object? _error;
   int _seq = 0;
-
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
 
   Future<void> _search(String q) async {
     final needle = q.trim();
@@ -84,13 +73,28 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
       _error = null;
     });
     try {
-      final rows = await ref.read(plansApiProvider).searchUnits(needle);
+      final rows = await ref.read(boardActionsProvider).searchUnits(needle);
       if (!mounted || seq != _seq) return;
       setState(() => _found = rows);
     } catch (e) {
       if (mounted && seq == _seq) setState(() => _error = e);
     } finally {
       if (mounted && seq == _seq) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _scan() async {
+    final code = await showOmniBarcodeScanner(
+      context,
+      title: 'Quét serial',
+      manualHint: 'Serial',
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    await _search(code);
+    // Quét trúng đúng một cây còn thêm được: tick luôn.
+    final free = _found.where((u) => !u.busy).toList();
+    if (free.length == 1 && mounted) {
+      setState(() => _picked[free.single.id] = free.single);
     }
   }
 
@@ -101,88 +105,45 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final canPick = ref.watch(canPickUnitsProvider);
-    final mode = canPick ? ref.watch(addTaskModeProvider) : 0;
-    final title = _title.text.trim();
+    // Cây đã chọn luôn hiện đầu danh sách, kể cả khi đổi từ khoá.
+    final rows = [
+      ..._picked.values,
+      for (final u in _found)
+        if (!_picked.containsKey(u.id)) u,
+    ];
+    final n = _picked.length;
 
-    final Widget footer;
-    final List<Widget> children;
-    if (mode == 0) {
-      children = [
-        OmniGroupSection(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'Tên công việc *',
-                    style: OmniType.micro.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  TextField(
-                    key: const Key('add-task-title'),
-                    controller: _title,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.sentences,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      hintText: 'Tên việc',
-                      filled: false,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(vertical: 4),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    onSubmitted: (v) {
-                      if (v.trim().isNotEmpty) {
-                        Navigator.of(context).pop(AddTypedTask(v.trim()));
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        OmniGroupSection(
-          children: [
-            OmniGroupRow(
-              key: const Key('add-task-full'),
-              title: 'Thêm chi tiết',
-              subtitle: 'Người làm, hạn chót, nhãn màu, tệp đính kèm',
-              icon: LucideIcons.slidersHorizontal,
-              chevron: true,
-              onTap: () => Navigator.of(context).pop(const OpenFullCreate()),
-            ),
-          ],
-        ),
-      ];
-      footer = FilledButton(
+    return OmniSheetBody(
+      semanticsLabel: 'Thêm vào ${widget.sectionName}',
+      header: OmniSheetHeader(title: 'Thêm vào ${widget.sectionName}'),
+      footer: FilledButton(
         key: const Key('add-task-submit'),
-        onPressed: title.isEmpty
+        onPressed: n == 0
             ? null
-            : () => Navigator.of(context).pop(AddTypedTask(title)),
-        child: const Text('Thêm việc'),
-      );
-    } else {
-      // Cây đã chọn luôn hiện đầu danh sách, kể cả khi đổi từ khoá.
-      final rows = [
-        ..._picked.values,
-        for (final u in _found)
-          if (!_picked.containsKey(u.id)) u,
-      ];
-      children = [
+            : () => Navigator.of(
+                context,
+              ).pop(AddUnitTasks(_picked.keys.toList())),
+        child: Text(
+          n == 0 ? 'Thêm cây' : 'Thêm $n cây',
+          style: const TextStyle(fontFeatures: OmniType.tabular),
+        ),
+      ),
+      children: [
         OmniSearchField(
           key: const Key('add-task-unit-search'),
-          hint: 'Tìm serial, model',
+          fieldKey: const Key('add-task-unit-input'),
+          hint: 'Gõ serial hoặc model',
+          value: _q,
+          autofocus: true,
           onChanged: _search,
+          trailing: IconButton(
+            key: const Key('add-task-scan'),
+            tooltip: 'Quét serial',
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            padding: EdgeInsets.zero,
+            onPressed: _scan,
+            icon: const Icon(LucideIcons.camera, size: OmniIconSize.md),
+          ),
         ),
         if (rows.isNotEmpty)
           OmniGroupSection(
@@ -190,11 +151,11 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
               for (final u in rows)
                 OmniGroupRow(
                   key: ValueKey('add-task-unit-${u.id}'),
-                  title: [u.label, ?u.serial].join(' '),
+                  leading: OmniCheckMark(checked: _picked.containsKey(u.id)),
+                  title: [u.label, ?u.serial].join(' · '),
                   subtitle: u.busy
                       ? 'Đang ở ${u.busySection ?? 'xưởng'}'
                       : [?u.customerName, ?u.lotCode].join(' · '),
-                  selected: _picked.containsKey(u.id),
                   chevron: false,
                   onTap: u.busy ? null : () => _toggle(u),
                 ),
@@ -208,64 +169,47 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
           const OmniGroupSection(
             children: [
               OmniGroupRow(
-                title: 'Không tải được danh sách cây',
+                title: 'Không tìm được cây. Thử lại sau.',
                 chevron: false,
               ),
             ],
           )
-        else if (_q.length >= 2)
+        else if (_q.length < 2)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              'Gõ ít nhất 2 ký tự để tìm cây đang trong kho.',
+              style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          )
+        else
           const OmniGroupSection(
             children: [
-              OmniGroupRow(title: 'Không có cây khớp', chevron: false),
+              OmniGroupRow(
+                title: 'Không có cây khớp trong kho.',
+                chevron: false,
+              ),
             ],
           ),
-      ];
-      footer = FilledButton(
-        key: const Key('add-task-submit'),
-        onPressed: _picked.isEmpty
-            ? null
-            : () => Navigator.of(
-                context,
-              ).pop(AddUnitTasks(_picked.keys.toList())),
-        child: Text(
-          _picked.isEmpty ? 'Thêm việc' : 'Thêm ${_picked.length} việc',
-          style: const TextStyle(fontFeatures: OmniType.tabular),
-        ),
-      );
-    }
-
-    // Sheet ngắn (D16): một ô tên. Cây đã chọn là lựa chọn, không phải chữ
-    // gõ — không tính bẩn, không vào nháp.
-    return OmniSheetGuard(
-      draftKind: 'plans.task.add',
-      draftScope: widget.sectionName,
-      length: OmniSheetLength.short,
-      listenable: _title,
-      isDirty: () => _title.text.trim().isNotEmpty,
-      toDraft: () => {'title': _title.text},
-      onRestore: (d) => setState(() {
-        _title.text = d['title'] as String? ?? '';
-        ref.read(addTaskModeProvider.notifier).state = 0;
-      }),
-      summary: () => _title.text.trim(),
-      discardPrompt: 'Bỏ việc đang nhập?',
-      child: OmniSheetBody(
-        header: OmniSheetHeader(
-          title: 'Thêm việc',
-          subtitle: 'vào ${widget.sectionName}',
-        ),
-        footer: footer,
-        children: [
-          if (canPick)
-            OmniSegmented(
-              labels: const ['Gõ tên', 'Chọn đàn'],
-              index: mode,
-              onChanged: (i) =>
-                  ref.read(addTaskModeProvider.notifier).state = i,
-            ),
-          ...children,
-        ],
-      ),
+        if (_q.isNotEmpty)
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const Key('add-task-by-title'),
+                title: 'Không có cây? Tạo việc tên “$_q”',
+                chevron: false,
+                trailing: Text(
+                  'Tạo',
+                  style: OmniType.body.copyWith(
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () => Navigator.of(context).pop(AddByTitle(_q)),
+              ),
+            ],
+          ),
+      ],
     );
   }
 }
