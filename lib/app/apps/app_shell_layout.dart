@@ -167,9 +167,8 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   // Nhập khẩu (artifact nk-menu, duyệt 07/12/2026): 10 mục / 4 nhóm như web
   // (`app_rail.dart`), nhưng CHỈ mục đã có màn trên app — mục chưa có màn
-  // (Quy trình, Đại lý hải quan, Hải quan, Vận chuyển, Tỉ giá yên, Phân tích
-  // nhà cung cấp) không có khoá nên ẩn, không mở web; PR sau thêm khoá khi có
-  // màn.
+  // (Quy trình, Hải quan, Vận chuyển, Tỉ giá yên, Phân tích nhà cung cấp)
+  // không có khoá nên ẩn, không mở web; PR sau thêm khoá khi có màn.
   'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
   // Lô hàng của Nhập khẩu (NK-2): cùng màn danh sách với Kho, chạm lô mở
   // Chi tiết lô Nhập khẩu.
@@ -196,6 +195,15 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Chi phí nhập hàng',
     icon: LucideIcons.coins,
     selectedIcon: LucideIcons.coins,
+    capabilities: [_nhapKhau],
+  ),
+  // Đại lý hải quan (NK-6): hồ sơ, bảng kê và Chi tiết lô của đại lý mở dưới
+  // nhánh này (tab giữ mục). Đọc `nk.read` + `kho.read`.
+  'nk_forwarders': AppItemSpec(
+    'import.forwarders',
+    label: 'Đại lý hải quan',
+    icon: LucideIcons.anchor,
+    selectedIcon: LucideIcons.anchor,
     capabilities: [_nhapKhau],
   ),
   // Công việc
@@ -240,6 +248,7 @@ const tabLabels = <String, String>{
   'orders.preorders': 'Đặt trước',
   'import.track': 'Theo dõi',
   'import.costs': 'Chi phí',
+  'import.forwarders': 'Đại lý',
   'finance.expenses': 'Sổ chi',
   'finance.summary': 'Tổng hợp',
   'finance.catalog': 'Danh mục',

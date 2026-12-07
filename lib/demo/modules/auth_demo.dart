@@ -16,6 +16,8 @@ const _permissions = <String>[
   'chat.use',
   'nk.read',
   'nk.write',
+  // Xoá đại lý hải quan (NK-6, `DELETE /nk/forwarders/{id}`).
+  'nk.settings',
   'analytics.dashboard.read',
   'analytics.reports.read',
   'analytics.executive.read',

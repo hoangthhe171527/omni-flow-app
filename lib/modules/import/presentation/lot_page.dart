@@ -433,10 +433,13 @@ class _Body extends ConsumerWidget {
                 ),
               ),
               if (fwd != null)
+                // Chạm mở bảng kê của đại lý (artifact nk-fwd-detail, NK-6).
                 OmniGroupRow(
                   key: const ValueKey('nk-lot-fee'),
                   title: 'Phí dịch vụ hải quan',
-                  chevron: false,
+                  onTap: () => GoRouter.of(
+                    context,
+                  ).push(ImportRoutes.forwarderLocation(fwd.id, bills: true)),
                   value: switch (fwd.feeByLot[l.id]) {
                     final f? when f.billed => [
                       NkFormat.vnd(f.vnd),

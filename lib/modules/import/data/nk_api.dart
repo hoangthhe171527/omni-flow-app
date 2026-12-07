@@ -6,6 +6,7 @@ import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_files.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../domain/nk_costs.dart';
+import '../domain/nk_forwarders.dart';
 import '../domain/nk_history.dart';
 import '../domain/nk_lot_grid.dart';
 import '../domain/nk_lot_ops.dart';
@@ -348,10 +349,80 @@ class NkApi {
 
   Future<List<NkStep>> process() async => (await settings()).steps;
 
-  Future<List<NkForwarder>> forwarders() async {
+  Future<List<NkForwarder>> forwarders() async => (await forwardersPage()).rows;
+
+  // ---------------- đại lý hải quan + bảng kê (NK-6) ----------------
+
+  /// Danh bạ đại lý + 4 thẻ (`GET /nk/forwarders` → `data`, `meta.summary`;
+  /// `nk.read`). Tiền (chi phí logistics, phí theo lô) chỉ khi `kho.cost`.
+  Future<NkFwdPage> forwardersPage() async {
     final res = await _api.get('/nk/forwarders');
-    return res.list.map(NkForwarder.fromJson).toList();
+    final meta = res.raw['meta'];
+    final summary = meta is Map && meta['summary'] is Map
+        ? NkFwdSummary.fromJson(
+            Map<String, dynamic>.from(meta['summary'] as Map),
+          )
+        : const NkFwdSummary();
+    return (
+      rows: res.list.map(NkForwarder.fromJson).toList(),
+      summary: summary,
+    );
   }
+
+  /// Thêm ([id] null, `POST`) / sửa (`PUT /nk/forwarders/{id}`; cả `quotes`)
+  /// đại lý — `nk.write`. 422: `name` (trống / trùng), `email`, `accts.N.*`.
+  Future<NkForwarder> saveForwarder(String? id, Map<String, Object?> body) =>
+      _khoWrite(
+        id == null ? 'POST' : 'PUT',
+        id == null ? '/nk/forwarders' : '/nk/forwarders/${_e(id)}',
+        body,
+        NkForwarder.fromJson,
+      );
+
+  /// Xoá đại lý (`DELETE /nk/forwarders/{id}`, `nk.settings`): còn lô gắn /
+  /// có bảng kê → 422 `id`.
+  Future<void> deleteForwarder(String id) {
+    final path = '/nk/forwarders/${_e(id)}';
+    return _keys.run(IdempotencyKeys.signature('DELETE', path), (
+      headers,
+    ) async {
+      await _api.send('DELETE', path, headers: headers);
+    });
+  }
+
+  /// Nhập / bỏ ghi trả bảng kê (`PUT /nk/forwarders/{id}/bills`, `nk.write` +
+  /// `kho.cost`, `idempotency`). 422 `split` (lô đại lý khác, lô đã có bảng
+  /// kê, tổng lệch), `date` (tháng khoá sổ). Trả đại lý sau khi lưu.
+  Future<NkForwarder> saveBill(String fid, Map<String, Object?> body) =>
+      _khoWrite(
+        'PUT',
+        '/nk/forwarders/${_e(fid)}/bills',
+        body,
+        NkForwarder.fromJson,
+      );
+
+  /// Ghi đã trả / sửa thanh toán (`POST …/bills/{bill}/pay`, idempotency):
+  /// `paid_at` ≤ hôm nay, `pays` 1–10 dòng, tổng = bảng kê.
+  Future<NkForwarder> payBill(
+    String fid,
+    String billId, {
+    required String paidAt,
+    required List<NkBillPay> pays,
+  }) => _khoWrite('POST', '/nk/forwarders/${_e(fid)}/bills/${_e(billId)}/pay', {
+    'paid_at': paidAt,
+    'pays': [
+      for (final p in pays) {'account_id': p.accountId, 'amount': p.amount},
+    ],
+  }, NkForwarder.fromJson);
+
+  /// Xoá bảng kê (`DELETE …/bills/{bill}`, idempotency): khoản ước tính bị
+  /// thay được trả lại lô.
+  Future<NkForwarder> deleteBill(String fid, String billId) => _khoWrite(
+    'DELETE',
+    '/nk/forwarders/${_e(fid)}/bills/${_e(billId)}',
+    null,
+    NkForwarder.fromJson,
+  );
 
   /// Tỉ giá lần trả ¥ gần nhất của mọi lô (`GET /nk/reports/fx/payments` →
   /// `summary.last.rate`, D4). Null khi chưa có lần trả nào.

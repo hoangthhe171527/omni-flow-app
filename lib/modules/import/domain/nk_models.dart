@@ -1,10 +1,15 @@
 import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_files.dart';
 
+export 'nk_forwarders.dart' show NkForwarder, NkServiceFee;
+
 /// Quyền + cờ + khả năng API của app Nhập khẩu (API `modules/Kho` NK-1).
 abstract final class NkPermissions {
   static const read = 'nk.read';
   static const write = 'nk.write';
+
+  /// Cài đặt Nhập khẩu: quy trình, xoá đại lý hải quan (`routes.php`).
+  static const settings = 'nk.settings';
   static const all = [read, write];
 
   /// Cờ công ty (Cài đặt → Ứng dụng và tính năng) và khả năng API.
@@ -337,23 +342,6 @@ class NkReclose {
   String get reasonLabel => _labels[reason] ?? _labels['manual']!;
 }
 
-/// Phí dịch vụ hải quan của một lô (`forwarder.stats.fee_by_lot[lotId]`):
-/// phần bảng kê + trạng thái; [status] null = chưa có bảng kê.
-class NkServiceFee {
-  const NkServiceFee({this.vnd = 0, this.status});
-
-  factory NkServiceFee.fromJson(Map<String, dynamic> j) =>
-      NkServiceFee(vnd: j.intOr('vnd'), status: j.str('status'));
-
-  final int vnd;
-
-  /// `paid` | `planned` | null.
-  final String? status;
-
-  bool get billed => status != null;
-  bool get paid => status == 'paid';
-}
-
 /// Một bước quy trình (`GET /nk/settings` → `process`).
 class NkStep {
   const NkStep({required this.id, required this.stage, required this.name});
@@ -367,39 +355,6 @@ class NkStep {
   final String id;
   final NkStage stage;
   final String name;
-}
-
-/// Đại lý hải quan (`GET /nk/forwarders`). [off] = ngừng dùng: không chọn mới.
-class NkForwarder {
-  const NkForwarder({
-    required this.id,
-    required this.name,
-    this.off = false,
-    this.feeByLot = const {},
-  });
-
-  factory NkForwarder.fromJson(Map<String, dynamic> j) {
-    final fees = j.child('stats').child('fee_by_lot');
-    return NkForwarder(
-      id: j.strOr('id', ''),
-      name: j.str('short') ?? j.strOr('name', ''),
-      off: j.flag('off'),
-      feeByLot: {
-        for (final e in fees.entries)
-          if (e.value is Map)
-            e.key: NkServiceFee.fromJson(
-              Map<String, dynamic>.from(e.value as Map),
-            ),
-      },
-    );
-  }
-
-  final String id;
-  final String name;
-  final bool off;
-
-  /// Phí dịch vụ hải quan theo lô (thiếu `kho.cost` thì API bỏ).
-  final Map<String, NkServiceFee> feeByLot;
 }
 
 /// Cược vỏ container của lô (`lot.deposits[]`, ₫). Hoàn cược: số hoàn ≤ số

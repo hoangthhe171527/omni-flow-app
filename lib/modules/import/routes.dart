@@ -95,4 +95,25 @@ abstract final class ImportRoutes {
   static const split = 'import.costs.split';
   static const splitPath = ':sid';
   static const newSplit = 'new';
+
+  /// Đại lý hải quan (artifact nk-fwd, NK-6): danh bạ, chạm mở hồ sơ NGAY
+  /// dưới nhánh này (`:fwdId`) — thanh tab giữ "Đại lý". Chi tiết lô của
+  /// đại lý mở dưới hồ sơ (`:fwdId/:lotId`).
+  static const forwarders = 'import.forwarders';
+  static const forwardersPath = '/import/forwarders';
+
+  /// Hồ sơ đại lý (nk-fwd-info · nk-fwd-quotes · nk-fwd-detail): query
+  /// [forwarderTab] chọn phân đoạn mở sẵn (`bills` = Bảng kê).
+  static const forwarder = 'import.forwarder';
+  static const forwarderPath = ':fwdId';
+  static const forwarderTab = 'tab';
+
+  /// Tiền tố tên cây Chi tiết lô dưới hồ sơ đại lý.
+  static const forwardersBranch = 'import.forwarders.';
+
+  /// Đường hồ sơ đại lý [fid] (mở Bảng kê khi [bills]).
+  static String forwarderLocation(String fid, {bool bills = false}) => Uri(
+    path: '$forwardersPath/${Uri.encodeComponent(fid)}',
+    queryParameters: bills ? const {forwarderTab: 'bills'} : null,
+  ).toString();
 }

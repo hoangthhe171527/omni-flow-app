@@ -5,7 +5,9 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/demo/demo_app.dart';
 import 'package:omni_app/demo/demo_backend.dart';
 import 'package:omni_app/modules/import/data/nk_api.dart';
+import 'package:omni_app/modules/import/domain/nk_forwarders.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
+import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/inventory/data/kho_moi_api.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 
@@ -155,5 +157,80 @@ void main() {
     final after = await kho.lot('nk-66');
     expect(after.items.where((i) => i.hasPre), isEmpty);
     expect(after.items.first.status, KhoLotItemStatus.pending);
+  });
+
+  test('NK-6: đại lý hải quan — bảng kê thay phí ước tính, trả, xoá', () async {
+    final page = await nk.forwardersPage();
+    final sm = page.rows.firstWhere((f) => f.id == 'fw-saomai');
+    expect(sm.name, 'Sao Mai');
+    expect(sm.lots, 3);
+    expect(sm.feeByLot['nk-64']?.paid, isTrue);
+    expect(sm.waitingCodes, containsAll(['EP 63B', 'EP 65']));
+    expect(sm.quotes, hasLength(2));
+    expect(page.summary.unassignedLots, 1);
+    Matcher field(String k) => throwsA(
+      isA<ValidationException>().having((e) => e.errors.keys, 'errors', [k]),
+    );
+    // Lô của đại lý khác → 422 split.
+    await expectLater(
+      nk.saveBill('fw-saomai', {
+        'date': '2026-12-01',
+        'amount': 1000,
+        'split_by': 'manual',
+        'split': [
+          {'lot_id': 'nk-63', 'amount': 1000},
+        ],
+      }),
+      field('split'),
+    );
+    final saved = await nk.saveBill('fw-saomai', {
+      'id': null,
+      'no': 'BK-1205',
+      'date': '2026-12-01',
+      'amount': 6000000,
+      'split_by': 'equal',
+      'split': [
+        {'lot_id': 'nk-63b', 'amount': 3000000},
+        {'lot_id': 'nk-65', 'amount': 3000000},
+      ],
+    });
+    expect(saved.feeByLot['nk-63b']?.status, 'planned');
+    List<int> service(NkLot l) => [
+      for (final c in l.costs)
+        if (c.name.contains('dịch vụ hải quan')) c.vnd,
+    ];
+    // Bảng kê THAY khoản "dịch vụ hải quan" ước tính 5.000.000đ.
+    expect(service(await nk.lot('nk-63b')), [3000000]);
+    final bill = saved.bills.firstWhere((b) => b.no == 'BK-1205');
+    await expectLater(
+      nk.payBill(
+        'fw-saomai',
+        bill.id,
+        paidAt: '2026-12-01',
+        pays: const [NkBillPay(accountId: 'ma-vcb', amount: 1)],
+      ),
+      field('pays'),
+    );
+    final paid = await nk.payBill(
+      'fw-saomai',
+      bill.id,
+      paidAt: '2026-12-01',
+      pays: const [
+        NkBillPay(accountId: 'ma-vcb', amount: 4000000),
+        NkBillPay(accountId: 'ma-cash', amount: 2000000),
+      ],
+    );
+    expect(paid.bills.firstWhere((b) => b.id == bill.id).paid, isTrue);
+    expect(paid.feeByLot['nk-65']?.paid, isTrue);
+    await nk.deleteBill('fw-saomai', bill.id);
+    expect(service(await nk.lot('nk-63b')), [5000000]);
+    // Còn lô → không xoá được; đại lý mới xoá được.
+    await expectLater(nk.deleteForwarder('fw-saomai'), field('id'));
+    final made = await nk.saveForwarder(null, {'name': 'Đại lý thử'});
+    await nk.deleteForwarder(made.id);
+    expect(
+      (await nk.forwardersPage()).rows.any((f) => f.id == made.id),
+      isFalse,
+    );
   });
 }

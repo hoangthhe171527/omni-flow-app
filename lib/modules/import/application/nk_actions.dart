@@ -5,6 +5,7 @@ import '../../inventory/domain/kho_lot_models.dart';
 import '../../inventory/inventory.dart' show inventoryRevisionProvider;
 import '../data/nk_api.dart';
 import '../domain/nk_costs.dart';
+import '../domain/nk_forwarders.dart';
 import '../domain/nk_lot_grid.dart';
 import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart';
@@ -174,6 +175,29 @@ class NkActions {
 
   Future<void> deleteCostSplit(String sid) =>
       _bumpAll(_api.deleteCostSplit(sid));
+
+  // ---------------- đại lý hải quan + bảng kê (NK-6) ----------------
+
+  /// Thêm ([id] null) / sửa đại lý, cả báo giá (`quotes`).
+  Future<NkForwarder> saveForwarder(String? id, Map<String, Object?> body) =>
+      _bump(_api.saveForwarder(id, body));
+
+  /// Xoá đại lý: 422 `id` khi còn lô / có bảng kê.
+  Future<void> deleteForwarder(String id) => _bump(_api.deleteForwarder(id));
+
+  /// Nhập / bỏ ghi trả bảng kê — khoản của lô đổi theo: lô Kho cùng đọc lại.
+  Future<NkForwarder> saveBill(String fid, Map<String, Object?> body) =>
+      _bumpAll(_api.saveBill(fid, body));
+
+  Future<NkForwarder> payBill(
+    String fid,
+    String billId, {
+    required String paidAt,
+    required List<NkBillPay> pays,
+  }) => _bumpAll(_api.payBill(fid, billId, paidAt: paidAt, pays: pays));
+
+  Future<NkForwarder> deleteBill(String fid, String billId) =>
+      _bumpAll(_api.deleteBill(fid, billId));
 
   /// Thứ tự khoản / Giá trên invoice (`PUT /kho/lots/{id}/costs`).
   Future<NkLot> saveCostGrid(
