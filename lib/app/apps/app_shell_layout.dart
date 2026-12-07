@@ -337,8 +337,8 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   // Công việc (artifact viec-menu, VIEC-1): nhóm Tân trang · Dịch vụ · Vật tư ·
   // Dự án và tài liệu · Báo cáo như web (`app_rail.dart`). Mục chưa có màn app
-  // (Việc lẻ, Phiếu dịch vụ, Giao lắp, Vật tư, Tài liệu, Năng suất, Phân bổ,
-  // Cài đặt công việc) chưa khai ở đây nên tự ẩn — VIEC-2..8 bật dần.
+  // (Vật tư, Tài liệu, Năng suất, Phân bổ, Cài đặt công việc) chưa khai ở đây
+  // nên tự ẩn — VIEC-5..8 bật dần.
   // Đàn cơ: bảng việc của kế hoạch hệ thống (`GET /tasks/ap/project`).
   'ap_refurb': AppItemSpec(
     'plans.acoustic',
@@ -362,6 +362,30 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Đàn điện',
     icon: LucideIcons.keyboard,
     selectedIcon: LucideIcons.keyboard,
+  ),
+  // Việc lẻ · Phiếu dịch vụ · Giao hàng và lắp đặt (VIEC-4). Hai mục Dịch vụ
+  // cần capability của API như bản khai báo (`kho.services`,
+  // `kho.deliveries`); quyền lấy từ route (`work.services`,
+  // `work.deliveries`).
+  'loose_tasks': AppItemSpec(
+    'plans.loose',
+    label: 'Việc lẻ',
+    icon: LucideIcons.wrench,
+    selectedIcon: LucideIcons.wrench,
+  ),
+  'work_services': AppItemSpec(
+    'plans.services',
+    label: 'Phiếu dịch vụ',
+    icon: LucideIcons.clipboardList,
+    selectedIcon: LucideIcons.clipboardList,
+    capabilities: ['kho.services'],
+  ),
+  'work_deliveries': AppItemSpec(
+    'plans.deliveries',
+    label: 'Giao hàng và lắp đặt',
+    icon: LucideIcons.truck,
+    selectedIcon: LucideIcons.truck,
+    capabilities: ['kho.deliveries'],
   ),
   'work_reports': AppItemSpec('plans.timeline'),
   'archived_tasks': AppItemSpec(
@@ -424,6 +448,9 @@ const tabLabels = <String, String>{
   'plans.teams': 'Dự án',
   'plans.archived': 'Lưu trữ',
   'plans.electric': 'Đàn điện',
+  'plans.loose': 'Việc lẻ',
+  'plans.services': 'Dịch vụ',
+  'plans.deliveries': 'Giao lắp',
   'settings.notifications': 'Thông báo',
   'settings.permissions': 'Quyền',
   // Nhân sự (spec 03 §5.1): "Chấm công", "Công", "Đơn từ", "Lương".

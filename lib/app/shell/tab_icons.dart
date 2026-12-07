@@ -63,6 +63,9 @@ const tabIcons = <String, IconData>{
   'plans.timeline': OmniFillIcons.chartBarHorizontal,
   'plans.archived': OmniFillIcons.archive,
   'plans.electric': OmniFillIcons.sparkle,
+  'plans.loose': OmniFillIcons.wrench,
+  'plans.services': OmniFillIcons.toolbox,
+  'plans.deliveries': OmniFillIcons.van,
   // Tài chính
   'finance.expenses': OmniFillIcons.wallet,
   'finance.summary': OmniFillIcons.chartPieSlice,
@@ -133,6 +136,9 @@ const tabIconsLine = <String, IconData>{
   'plans.timeline': OmniLineIcons.chartBarHorizontal,
   'plans.archived': OmniLineIcons.archive,
   'plans.electric': OmniLineIcons.sparkle,
+  'plans.loose': OmniLineIcons.wrench,
+  'plans.services': OmniLineIcons.toolbox,
+  'plans.deliveries': OmniLineIcons.van,
   // Tài chính
   'finance.expenses': OmniLineIcons.wallet,
   'finance.summary': OmniLineIcons.chartPieSlice,
@@ -200,6 +206,11 @@ abstract final class OmniFillIcons {
   static const archive = IconData(0xe00c, fontFamily: _font);
   // Phosphor "PianoKeys" — Đàn cơ (VIEC-1).
   static const pianoKeys = IconData(0xe9c8, fontFamily: _font);
+  // Phosphor "Wrench" · "Toolbox" · "Van" — Việc lẻ, Phiếu dịch vụ, Giao
+  // hàng và lắp đặt (VIEC-4).
+  static const wrench = IconData(0xe5d4, fontFamily: _font);
+  static const toolbox = IconData(0xeca0, fontFamily: _font);
+  static const van = IconData(0xe826, fontFamily: _font);
   // Phosphor "Boat", "CurrencyJpy", "PresentationChart" — báo cáo Nhập
   // khẩu (NK-9).
   static const boat = IconData(0xe786, fontFamily: _font);
@@ -286,6 +297,11 @@ abstract final class OmniLineIcons {
   static const archive = IconData(0xe00c, fontFamily: _font);
   // Phosphor "PianoKeys" — Đàn cơ (VIEC-1).
   static const pianoKeys = IconData(0xe9c8, fontFamily: _font);
+  // Phosphor "Wrench" · "Toolbox" · "Van" — Việc lẻ, Phiếu dịch vụ, Giao
+  // hàng và lắp đặt (VIEC-4).
+  static const wrench = IconData(0xe5d4, fontFamily: _font);
+  static const toolbox = IconData(0xeca0, fontFamily: _font);
+  static const van = IconData(0xe826, fontFamily: _font);
   static const boat = IconData(0xe786, fontFamily: _font);
   static const currencyJpy = IconData(0xe55a, fontFamily: _font);
   static const presentationChart = IconData(0xe656, fontFamily: _font);

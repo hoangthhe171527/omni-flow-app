@@ -351,17 +351,23 @@ class _OmniTopBarState extends State<OmniTopBar>
                       key: const ValueKey('omni-top-bar-title'),
                       container: true,
                       header: true,
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.fade,
-                        style: OmniType.body.copyWith(
-                          color: scheme.onSurface,
-                          fontSize: 28,
-                          height: 1.2,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.4,
+                      // Tên dài (vd "Giao hàng và lắp đặt" cạnh hai nút ở
+                      // 390) thu nhỏ chữ cho vừa thay vì mờ cụt đuôi — gu
+                      // không cắt chữ (kiem-dinh B11).
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: OmniType.body.copyWith(
+                            color: scheme.onSurface,
+                            fontSize: 28,
+                            height: 1.2,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.4,
+                          ),
                         ),
                       ),
                     ),

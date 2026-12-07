@@ -896,8 +896,8 @@ void registerKhoDemo(DemoRoutes r) {
   // Tân trang đàn điện (`/tasks/ep/from-units`, `/tasks/{id}/ep/reopen`):
   // chuyển sang `ep_demo.dart` (VIEC-3) — Kho nhận lại cờ "đang tân trang"
   // qua [demoKhoEpStarted] / [demoKhoEpReopened].
-  // Việc lẻ: demo không có kế hoạch hệ thống — việc tạo không thuộc bảng.
-  r.get('/tasks/loose/project', (_) => ok({'id': ''}));
+  // Việc lẻ: kế hoạch hệ thống `/tasks/loose/project` nay ở work_demo
+  // (VIEC-4) — việc tạo từ trang cây vào đúng bảng Việc lẻ.
 
   // ---------------- KHO-3: Hàng mới ----------------
   r.get('/kho/items', (req) {

@@ -8,13 +8,20 @@ import '../tasks/domain/task_permissions.dart';
 import 'domain/board_views.dart';
 import 'presentation/acoustic_page.dart';
 import 'presentation/archived_tasks_page.dart';
+import 'presentation/deliveries_page.dart';
+import 'presentation/delivery_carriers_page.dart';
+import 'presentation/delivery_trip_page.dart';
 import 'presentation/ep_refurb_create_page.dart';
 import 'presentation/ep_refurb_detail_page.dart';
 import 'presentation/ep_refurb_page.dart';
+import 'presentation/loose_task_create_page.dart';
+import 'presentation/loose_tasks_page.dart';
 import 'presentation/plan_board_page.dart';
 import 'presentation/plan_fields_page.dart';
 import 'presentation/teams_page.dart';
 import 'presentation/timeline_page.dart';
+import 'presentation/work_service_page.dart';
+import 'presentation/work_services_page.dart';
 import 'routes.dart';
 
 /// Tầng trên của cây công việc: Team → Dự án → Nhóm việc → Công việc.
@@ -41,7 +48,14 @@ class PlansModule extends OmniModule {
   String get title => 'Kế hoạch';
 
   @override
-  List<String> get permissions => TaskPermissions.all;
+  List<String> get permissions => const [
+    ...TaskPermissions.all,
+    // Phiếu dịch vụ, Giao hàng và lắp đặt (VIEC-4, route API Kho).
+    'work.services',
+    'work.services.manage',
+    'work.deliveries',
+    'work.deliveries.manage',
+  ];
 
   @override
   List<ModuleRoute> routes() => [
@@ -93,6 +107,67 @@ class PlansModule extends OmniModule {
             taskId: state.pathParameters['id']!,
             done: state.uri.queryParameters['done'] == '1',
           ),
+        ),
+      ],
+    ),
+    // Việc lẻ · Phiếu dịch vụ · Giao hàng và lắp đặt (VIEC-4): màn con mở
+    // theo đường tương đối (`epPushSub`) nên ở lại nhánh tab — thanh tab giữ
+    // mục (cả bản sao `/a/work/...`). Quyền theo route API: Việc lẻ
+    // `tasks.read`; Phiếu dịch vụ `work.services`; Giao hàng
+    // `work.deliveries`, Nhà xe `work.deliveries.manage`.
+    ModuleRoute(
+      path: '/work/loose',
+      name: PlanRoutes.loose,
+      access: const AccessRequirement.any(TaskPermissions.anyRead),
+      builder: (_, _) => const LooseTasksPage(),
+      children: [
+        ModuleRoute(
+          path: PlanRoutes.looseCreatePath,
+          name: PlanRoutes.looseCreate,
+          access: const AccessRequirement.all([TaskPermissions.write]),
+          builder: (_, _) => const LooseTaskCreatePage(),
+        ),
+      ],
+    ),
+    ModuleRoute(
+      path: '/work/services',
+      name: PlanRoutes.services,
+      access: const AccessRequirement.all(['work.services']),
+      builder: (_, _) => const WorkServicesPage(),
+      children: [
+        ModuleRoute(
+          path: PlanRoutes.serviceCreatePath,
+          name: PlanRoutes.serviceCreate,
+          access: const AccessRequirement.all(['work.services']),
+          builder: (_, _) => const WorkServicePage(),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.serviceDetailPath,
+          name: PlanRoutes.serviceDetail,
+          access: const AccessRequirement.all(['work.services']),
+          builder: (_, state) =>
+              WorkServicePage(id: state.pathParameters['id']),
+        ),
+      ],
+    ),
+    ModuleRoute(
+      path: '/work/deliveries',
+      name: PlanRoutes.deliveries,
+      access: const AccessRequirement.all(['work.deliveries']),
+      builder: (_, _) => const DeliveriesPage(),
+      children: [
+        ModuleRoute(
+          path: PlanRoutes.deliveryCarriersPath,
+          name: PlanRoutes.deliveryCarriers,
+          access: const AccessRequirement.all(['work.deliveries.manage']),
+          builder: (_, _) => const DeliveryCarriersPage(),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.deliveryTripPath,
+          name: PlanRoutes.deliveryTrip,
+          access: const AccessRequirement.all(['work.deliveries']),
+          builder: (_, state) =>
+              DeliveryTripPage(orderId: state.pathParameters['orderId']!),
         ),
       ],
     ),

@@ -93,6 +93,11 @@ const _permissions = <String>[
   'organization.org_units.update',
   'organization.org_units.delete',
   'finance.expenses',
+  // Phiếu dịch vụ + Giao hàng và lắp đặt (VIEC-4).
+  'work.services',
+  'work.services.manage',
+  'work.deliveries',
+  'work.deliveries.manage',
   // Nhân sự: thợ + quản đốc (bản demo `?vai=tho` bỏ quyền quản đốc).
   ..._hrSelf,
   ..._hrManager,
@@ -272,6 +277,9 @@ void registerAuthDemo(DemoRoutes r) {
           'kho.nhap-ton',
           // Xuất hóa đơn VAT (KHO-6).
           'kho.invoices',
+          // Phiếu dịch vụ, Giao hàng và lắp đặt (VIEC-4).
+          'kho.services',
+          'kho.deliveries',
         ],
       ],
     }),

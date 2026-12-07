@@ -28,4 +28,27 @@ abstract final class PlanRoutes {
   /// mục "Đàn điện" cả ở bản sao `/a/work/electric`).
   static const electricCreatePath = 'tao-viec';
   static const electricDetailPath = ':id';
+
+  /// Việc lẻ (VIEC-4, web `/work/loose`): danh sách + "Việc lẻ mới" (màn con
+  /// của tab, mở theo đường tương đối như Đàn điện).
+  static const loose = 'plans.loose';
+  static const looseCreate = 'plans.looseCreate';
+  static const looseCreatePath = 'tao-viec';
+
+  /// Phiếu dịch vụ (VIEC-4, web `/work/services`): danh sách, Phiếu mới,
+  /// Phiếu (sửa, thu tiền, xoá). `tao-phieu` đứng trước `:id`.
+  static const services = 'plans.services';
+  static const serviceCreate = 'plans.serviceCreate';
+  static const serviceDetail = 'plans.serviceDetail';
+  static const serviceCreatePath = 'tao-phieu';
+  static const serviceDetailPath = ':id';
+
+  /// Giao hàng và lắp đặt (VIEC-4, web `/work/deliveries`): bảng giao,
+  /// Chuyến xe của một đơn, Nhà xe thuê ngoài. `nha-xe` đứng trước
+  /// `:orderId`.
+  static const deliveries = 'plans.deliveries';
+  static const deliveryTrip = 'plans.deliveryTrip';
+  static const deliveryCarriers = 'plans.deliveryCarriers';
+  static const deliveryCarriersPath = 'nha-xe';
+  static const deliveryTripPath = ':orderId';
 }

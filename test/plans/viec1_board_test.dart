@@ -765,8 +765,9 @@ void main() {
 
   test('menu Công việc: Đàn cơ mở bảng hệ thống, nhóm như web', () {
     expect(appItemSpecs['ap_refurb']?.routeName, 'plans.acoustic');
-    // Mục chưa có màn app: chưa khai, tự ẩn.
-    for (final k in ['loose_tasks', 'work_services', 'documents']) {
+    // Mục chưa có màn app: chưa khai, tự ẩn (Việc lẻ, Phiếu dịch vụ bật ở
+    // VIEC-4 — ghim ở `viec4_work_services_test.dart`).
+    for (final k in ['work_materials', 'documents']) {
       expect(appItemSpecs.containsKey(k), isFalse, reason: k);
     }
     ShellItem item(String key) => ShellItem(
