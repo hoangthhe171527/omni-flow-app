@@ -88,4 +88,32 @@ void main() {
     expect(u.rt, 36000000);
     expect(u.sale, KhoSale.available);
   });
+
+  test(
+    'KHO-2: trang cây có giá vốn đủ, ảnh, lô; tân trang; gỡ khỏi đơn',
+    () async {
+      final d = await kho.unit('ku-1');
+      expect(d.unit.costFull?.full, 21870000);
+      expect(d.unit.photos.length, 4);
+      expect(d.lot?.closed, isTrue);
+      expect(d.supplierName, isNotNull);
+      expect(d.unit.orderId, 'dh-148');
+
+      // Ảnh lưu bằng PUT photos; đọc lại thấy danh sách mới.
+      final kept = d.unit.photos.take(3).toList();
+      final saved = await kho.updateUnit('ku-1', {
+        'photos': [for (final p in kept) p.toJson()],
+      });
+      expect(saved.photos.length, 3);
+
+      // CASIO AP-470 (đàn điện, chưa có việc): đưa vào tân trang một lần.
+      final first = await kho.refurbFromUnit('ku-8', 'dung');
+      expect(first.created, 1);
+      final again = await kho.refurbFromUnit('ku-8', 'dung');
+      expect(again.created, 0);
+
+      final card = await kho.unitCard('ku-1', from: '2000-01-01');
+      expect(card.rows, isNotEmpty);
+    },
+  );
 }

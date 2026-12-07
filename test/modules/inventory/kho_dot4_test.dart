@@ -117,7 +117,7 @@ void main() {
       await fill(t);
       // Một tài khoản: chọn sẵn.
       expect(find.text('Tiền mặt quầy'), findsOneWidget);
-      expect(find.text('Thanh lý · 15.000.000 ₫'), findsOneWidget);
+      expect(find.text('Thanh lý · 15.000.000đ'), findsOneWidget);
       await t.enterText(
         find.byKey(const ValueKey('kho-liq-buyer-input')),
         'Anh Phong',

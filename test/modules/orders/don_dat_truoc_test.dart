@@ -141,7 +141,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('inv-sell-hold-until')), findsOneWidget);
-      expect(find.text('38.500.000 ₫'), findsOneWidget);
+      expect(find.text('38.500.000đ'), findsOneWidget);
 
       await t.tap(find.byKey(const ValueKey('inv-sell-save')));
       await t.pumpAndSettle();
@@ -161,7 +161,7 @@ void main() {
       final api = await pump(t);
       await t.tap(find.byKey(const ValueKey('inv-cust-d1')));
       await t.pumpAndSettle();
-      expect(find.text('32.000.000 ₫'), findsOneWidget);
+      expect(find.text('32.000.000đ'), findsOneWidget);
       expect(find.textContaining('Đại lý · giá sỉ'), findsOneWidget);
 
       await t.tap(find.byKey(const ValueKey('inv-sell-deposit')));

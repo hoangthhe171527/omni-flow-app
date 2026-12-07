@@ -373,6 +373,78 @@ class KhoMoiApi {
     body: {'unit_id': unitId, if (note.trim().isNotEmpty) 'note': note.trim()},
   );
 
+  // ---------------- tân trang đàn điện từ trang cây (KHO-2) ----------------
+
+  /// Đưa một cây vào tân trang đàn điện (`POST /tasks/ep/from-units`, quyền
+  /// `tasks.write`; web `unit-refurb.tsx`): [request] `dung` · `k2` · `kall`.
+  /// Không tạo được việc thì `meta` nói lý do (đã xong, đã giao, không tân
+  /// trang, không phải đàn điện, đã có việc).
+  Future<KhoRefurbResult> refurbFromUnit(String unitId, String request) async {
+    final res = await _api.post(
+      '/tasks/ep/from-units',
+      body: {
+        'unit_ids': [unitId],
+        'requests': {unitId: request},
+      },
+    );
+    final m = res.raw['meta'] is Map
+        ? (res.raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    bool has(String k) => m[k] is List && (m[k] as List).isNotEmpty;
+    return KhoRefurbResult(
+      created: m.intOr('created'),
+      confirmed: has('confirmed'),
+      notInStock: has('not_in_stock'),
+      noRefurb: has('no_refurb'),
+      notElectric: has('not_electric'),
+    );
+  }
+
+  /// Mở lại việc Đàn điện đã duyệt (`POST /tasks/{id}/ep/reopen`); lý do không
+  /// bắt buộc — trống thì không gửi.
+  Future<void> refurbReopen(String taskId, String reason) => _api.post(
+    '/tasks/${_e(taskId)}/ep/reopen',
+    body: {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
+  );
+
+  // ---------------- tạo việc lẻ gắn cây (KHO-2, parity 101) ----------------
+
+  /// Kế hoạch hệ thống "Việc lẻ" (`GET /tasks/loose/project`) — id để tạo việc.
+  Future<String> looseProjectId() async =>
+      (await _api.get('/tasks/loose/project')).object.strOr('id', '');
+
+  /// Tạo việc lẻ (`POST /tasks`, `tasks.write`; web `LooseTaskDialog`) rồi gắn
+  /// cây (`PUT /tasks/{id}/subject {unit_id}`). Trả id việc; gắn cây lỗi thì
+  /// ném lỗi của bước đó kèm id việc đã tạo ([KhoTaskSubjectError]).
+  Future<String> createUnitTask({
+    required String unitId,
+    required String title,
+    required String kind,
+    String? dueDate,
+    int? cost,
+  }) async {
+    final project = await looseProjectId();
+    final task = (await _api.post(
+      '/tasks',
+      body: {
+        'title': title.trim(),
+        if (project.isNotEmpty) 'project_id': project,
+        'loose_kind': kind,
+        'cost': ?cost,
+        'due_date': ?dueDate,
+        'priority': 'med',
+        'status': 'todo',
+      },
+    )).object;
+    final id = task.strOr('id', '');
+    try {
+      await _api.put('/tasks/${_e(id)}/subject', body: {'unit_id': unitId});
+    } catch (e) {
+      throw KhoTaskSubjectError(id, e);
+    }
+    return id;
+  }
+
   // ---------------- sửa thông tin một cây (treo D #50–#52) ----------------
 
   /// Sửa cây (`PUT /kho/units/{id}`, quyền `kho.adjust`): [changes] chỉ gồm

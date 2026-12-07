@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
+import 'kho_files.dart';
 
 /// Kho mới trên app (rà soát Kho/NK/Bán hàng 01/12/2026, câu 1): đọc `/kho/*`
 /// như web khi công ty bật cờ `kho_moi`. Hợp đồng: web
@@ -211,6 +212,12 @@ class KhoUnit {
     this.invoiceYen,
     this.refurbTpl,
     this.epDone,
+    this.refurbCost,
+    this.photos = const [],
+    this.invoice = KhoUnitInvoice.none,
+    this.costFull,
+    this.materialsCost,
+    this.looseCost,
   });
 
   factory KhoUnit.fromJson(Map<String, dynamic> j) => KhoUnit(
@@ -250,6 +257,18 @@ class KhoUnit {
     epDone: j['work'] is Map && j.child('work')['ep'] is Map
         ? j.child('work').child('ep').flag('done')
         : null,
+    refurbCost: j.dbl('refurb_cost'),
+    photos: khoFilesOf(j['photos']),
+    invoice: j['invoice'] is Map
+        ? KhoUnitInvoice.fromJson(j.child('invoice'))
+        : KhoUnitInvoice.none,
+    costFull: j['cost_full'] is Map
+        ? KhoCostFull.fromJson(j.child('cost_full'))
+        : null,
+    materialsCost: j['materials'] is Map
+        ? j.child('materials').dbl('total')
+        : null,
+    looseCost: j.dbl('loose_cost'),
   );
 
   final String id;
@@ -303,6 +322,28 @@ class KhoUnit {
   /// việc Đàn điện.
   final bool? epDone;
 
+  /// Chi phí tân trang nhập tay (đồng, K-10) — vắng khi thiếu `kho.cost`.
+  final double? refurbCost;
+
+  /// Ảnh đàn (≤ [maxPhotos], web `unit-photos.tsx`): lưu bằng `PUT
+  /// /kho/units/{id} {photos}`.
+  final List<KhoFile> photos;
+
+  /// Mỗi cây tối đa 20 ảnh (web `KHO_FILE_MAX`).
+  static const maxPhotos = 20;
+
+  /// Hóa đơn bán ra lưu ở cây (K-23/K-31).
+  final KhoUnitInvoice invoice;
+
+  /// Giá vốn đủ (TC-2, chỉ chi tiết cây + `kho.cost`).
+  final KhoCostFull? costFull;
+
+  /// Vật tư xưởng đã xuất cho cây (`materials.total`, chi tiết + `kho.cost`).
+  final double? materialsCost;
+
+  /// Việc lẻ đã xong gắn cây (`loose_cost`, chi tiết + `kho.cost`).
+  final double? looseCost;
+
   /// Tân trang xong (web `isRefurbDone`): mã không tân trang, hoặc việc mới
   /// nhất xong và không có vấn đề (Đàn điện theo cờ duyệt).
   bool get refurbDone {
@@ -324,7 +365,98 @@ class KhoUnit {
 
   /// Cây khách trả: ngày tồn tính từ ngày trả.
   bool get returned => returnedAt != null;
+
+  /// Cây còn trong kho (còn bán hoặc đang giữ cho đơn).
+  bool get inStock => sale == KhoSale.available || sale == KhoSale.reserved;
+
+  /// Cây đàn điện (web `UnitRefurb`): mẫu tân trang của mã trước, trống mới
+  /// đoán theo tên loại (`isElectricCategory`: không "cơ" / upright / grand).
+  bool isElectric(String? kindName) {
+    final tpl = refurbTpl;
+    if (tpl != null && tpl.isNotEmpty) return tpl == 'electric';
+    final c = (kindName ?? '').trim().toLowerCase();
+    if (c.isEmpty) return true;
+    return !RegExp(r'(^|\s)cơ(\s|$)|upright|grand').hasMatch(c);
+  }
 }
+
+/// Tình trạng hóa đơn bán ra của cây (`invoice`, web `InvoicePill`).
+@immutable
+class KhoUnitInvoice {
+  const KhoUnitInvoice({this.status = 'none', this.no, this.date});
+
+  factory KhoUnitInvoice.fromJson(Map<String, dynamic> j) => KhoUnitInvoice(
+    status: switch (j.str('status')) {
+      'created' => 'created',
+      'issued' => 'issued',
+      _ => 'none',
+    },
+    no: j.str('no'),
+    date: j.str('date'),
+  );
+
+  static const none = KhoUnitInvoice();
+
+  /// `none` · `created` · `issued`.
+  final String status;
+  final String? no;
+  final String? date;
+
+  /// Nhãn như web `kho.json vat.status`.
+  String get label => switch (status) {
+    'created' => 'Đã tạo',
+    'issued' => 'Đã xuất',
+    _ => 'Chưa xuất',
+  };
+}
+
+/// Giá vốn đủ của cây (TC-2, API `cost_full`): MỘT công thức cho trang cây,
+/// xem nhanh, Năng suất xưởng, Lãi lỗ.
+@immutable
+class KhoCostFull {
+  const KhoCostFull({
+    this.base = 0,
+    this.refurb = 0,
+    this.materials = 0,
+    this.loose = 0,
+    this.alloc = 0,
+    this.refurbTotal = 0,
+    this.full = 0,
+  });
+
+  factory KhoCostFull.fromJson(Map<String, dynamic> j) => KhoCostFull(
+    base: j.dbl('base') ?? 0,
+    refurb: j.dbl('refurb') ?? 0,
+    materials: j.dbl('materials') ?? 0,
+    loose: j.dbl('loose') ?? 0,
+    alloc: j.dbl('alloc') ?? 0,
+    refurbTotal: j.dbl('refurb_total') ?? 0,
+    full: j.dbl('full') ?? 0,
+  );
+
+  /// Giá vốn (theo lô / nhập tay).
+  final double base;
+
+  /// Chi phí tân trang nhập tay.
+  final double refurb;
+
+  /// Vật tư xưởng đã dùng.
+  final double materials;
+
+  /// Việc lẻ (vật tư, thuê ngoài) đã xong.
+  final double loose;
+
+  /// Phân bổ tân trang (tháng đã chốt).
+  final double alloc;
+  final double refurbTotal;
+
+  /// Giá vốn đủ = giá vốn + tân trang + vật tư + việc lẻ + phân bổ.
+  final double full;
+}
+
+/// Lô của cây (chi tiết cây, `lot`): mã, đã chốt chưa, tỉ lệ ₫/¥ (chỉ khi có
+/// `kho.cost`).
+typedef KhoUnitLot = ({String id, String code, bool closed, double? rate});
 
 /// Một việc tân trang của cây (`GET /kho/units/{id}` → `work[]`).
 @immutable
@@ -421,17 +553,56 @@ class KhoUnitDetail {
     required this.unit,
     this.ledger = const [],
     this.tasks = const [],
+    this.lot,
+    this.catalogCode,
+    this.supplierName,
   });
 
-  factory KhoUnitDetail.fromJson(Map<String, dynamic> j) => KhoUnitDetail(
-    unit: KhoUnit.fromJson(j),
-    ledger: j.mapList('ledger').map(KhoLedgerRow.fromJson).toList(),
-    tasks: j.mapList('work').map(KhoUnitTask.fromJson).toList(),
-  );
+  factory KhoUnitDetail.fromJson(Map<String, dynamic> j) {
+    final lot = j['lot'] is Map ? j.child('lot') : null;
+    final supplier = j['supplier'] is Map ? j.child('supplier') : null;
+    return KhoUnitDetail(
+      unit: KhoUnit.fromJson(j),
+      ledger: j.mapList('ledger').map(KhoLedgerRow.fromJson).toList(),
+      tasks: j.mapList('work').map(KhoUnitTask.fromJson).toList(),
+      lot: lot == null
+          ? null
+          : (
+              id: lot.strOr('id', ''),
+              code: lot.strOr('code', ''),
+              closed: lot.flag('closed'),
+              rate: lot.dbl('rate'),
+            ),
+      catalogCode: j.str('catalog_code'),
+      supplierName: supplier?.str('name'),
+    );
+  }
 
   final KhoUnit unit;
   final List<KhoLedgerRow> ledger;
   final List<KhoUnitTask> tasks;
+
+  /// Lô của cây (null = nhập tồn, nhập lẻ, thu mua, khách trả).
+  final KhoUnitLot? lot;
+
+  /// Mã hàng (model của mã Danh mục); null = cây chưa có mã.
+  final String? catalogCode;
+
+  /// Nhà cung cấp qua lô / phiếu mua trong nước.
+  final String? supplierName;
+
+  /// Việc Đàn điện của cây (web `epWorkOf`): việc đang mở trước, không có
+  /// thì việc đã duyệt gần nhất.
+  KhoUnitTask? get epTask {
+    final ep = tasks.where((t) => t.electric).toList();
+    return ep.where((t) => !t.electricDone).firstOrNull ?? ep.firstOrNull;
+  }
+
+  /// Việc để mở từ dòng Tân trang (web `unitTaskCard`): việc còn mở trước,
+  /// không có thì việc gần nhất.
+  KhoUnitTask? get mainTask =>
+      tasks.where((t) => t.state != KhoWork.done).firstOrNull ??
+      tasks.lastOrNull;
 
   /// Xoá được cây (khớp `KhoUnits::delete` của API, như web `canDeleteUnit`):
   /// còn bán, cả sổ chỉ có một chứng từ và đó là phiếu nhập lẻ (NL). Cây đã
@@ -676,3 +847,40 @@ enum KhoScanResult { found, notInList, unknown }
 
 /// Kết quả quét: tên cây (khi thấy) và kho đang giữ cây (khi không thuộc phiếu).
 typedef KhoScan = ({KhoScanResult result, String? name, String? warehouseId});
+
+/// Kết quả "Đưa vào tân trang" một cây (`POST /tasks/ep/from-units` →
+/// `meta`): số việc đã tạo, hoặc lý do không đưa được.
+@immutable
+class KhoRefurbResult {
+  const KhoRefurbResult({
+    this.created = 0,
+    this.confirmed = false,
+    this.notInStock = false,
+    this.noRefurb = false,
+    this.notElectric = false,
+  });
+
+  final int created;
+  final bool confirmed;
+  final bool notInStock;
+  final bool noRefurb;
+  final bool notElectric;
+
+  /// Câu báo khi không tạo được việc (web `kho.json unit.ep.not.*`).
+  String get reason => confirmed
+      ? 'Cây này đã tân trang xong. Bấm Mở lại tân trang để làm lại.'
+      : notInStock
+      ? 'Cây đã giao, không đưa vào tân trang đàn điện được.'
+      : noRefurb
+      ? 'Mẫu của cây đặt Không tân trang.'
+      : notElectric
+      ? 'Cây này không phải đàn điện.'
+      : 'Cây này đã có việc tân trang.';
+}
+
+/// Việc lẻ đã tạo nhưng chưa gắn được cây (`PUT /tasks/{id}/subject` lỗi).
+class KhoTaskSubjectError implements Exception {
+  const KhoTaskSubjectError(this.taskId, this.cause);
+  final String taskId;
+  final Object cause;
+}

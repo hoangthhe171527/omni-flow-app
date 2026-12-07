@@ -24,6 +24,9 @@ class FakeInventoryApi extends InventoryApi {
   final sells = <Map<String, Object?>>[];
   final created = <(String, String?)>[];
 
+  /// Lỗi ném ra ở lần bán kế tiếp (422 theo ô, 409…); null = tạo được.
+  Object? sellError;
+
   /// Cảnh báo giá trả kèm lần tạo đơn kế tiếp.
   List<PriceWarning> sellWarnings = const [];
 
@@ -45,6 +48,8 @@ class FakeInventoryApi extends InventoryApi {
     String? deliverOn,
     String? note,
     String? holdUntil,
+    String? vatMode,
+    num? vatAmount,
   }) async {
     sells.add({
       'customer_id': customerId,
@@ -60,7 +65,10 @@ class FakeInventoryApi extends InventoryApi {
       'deliver_on': ?deliverOn,
       'note': ?note,
       'hold_until': ?holdUntil,
+      'vat_mode': ?vatMode,
+      'vat_amount': ?vatAmount,
     });
+    if (sellError case final e?) throw e;
     return (id: 'o1', code: 'DH-1043', warnings: sellWarnings);
   }
 

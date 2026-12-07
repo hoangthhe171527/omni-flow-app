@@ -370,6 +370,77 @@ Future<void> deleteKhoUnit(WidgetRef ref, String unitId) async {
   bumpInventory(ref);
 }
 
+/// Lượt ghi của trang cây (KHO-2): ảnh đàn, Dành bán lẻ, tân trang đàn điện,
+/// tạo việc lẻ — màn chỉ gọi qua đây (`core_layer_test`). Ghi xong báo Kho
+/// đọc lại (cây, Tồn kho).
+class KhoUnitActions {
+  const KhoUnitActions(this._ref, this._api);
+  final Ref _ref;
+  final KhoMoiApi _api;
+
+  void _bump() => _ref.read(inventoryRevisionProvider.notifier).state++;
+
+  /// Thay cả danh sách ảnh của cây (`PUT /kho/units/{id} {photos}`,
+  /// `kho.adjust`).
+  Future<KhoUnit> savePhotos(String unitId, List<KhoFile> photos) async {
+    final u = await _api.updateUnit(unitId, {
+      'photos': [for (final p in photos) p.toJson()],
+    });
+    _bump();
+    return u;
+  }
+
+  /// Tải một ảnh lên `/kho/files` (chưa gắn vào cây).
+  Future<KhoFile> upload(String path, {String? filename}) =>
+      _api.uploadFile(path, filename: filename);
+
+  /// Dành bán lẻ / bỏ cho một cây (`POST /kho/units-retail`, `kho.write`);
+  /// trả số cây đã đổi (0 = cây đang giữ cho đơn, API bỏ qua).
+  Future<int> setRetail(String unitId, bool on) async {
+    final n = await _api.setRetail([unitId], on);
+    _bump();
+    return n;
+  }
+
+  /// Đưa cây vào tân trang đàn điện với yêu cầu [request].
+  Future<KhoRefurbResult> refurb(String unitId, String request) async {
+    final r = await _api.refurbFromUnit(unitId, request);
+    _bump();
+    return r;
+  }
+
+  /// Mở lại việc Đàn điện đã duyệt (lý do trống = không gửi).
+  Future<void> reopen(String taskId, String reason) async {
+    await _api.refurbReopen(taskId, reason);
+    _bump();
+  }
+
+  /// Tạo việc lẻ gắn cây; trả id việc.
+  Future<String> createTask({
+    required String unitId,
+    required String title,
+    required String kind,
+    String? dueDate,
+    int? cost,
+  }) async {
+    try {
+      return await _api.createUnitTask(
+        unitId: unitId,
+        title: title,
+        kind: kind,
+        dueDate: dueDate,
+        cost: cost,
+      );
+    } finally {
+      _bump();
+    }
+  }
+}
+
+final khoUnitActionsProvider = Provider<KhoUnitActions>(
+  (ref) => KhoUnitActions(ref, ref.watch(khoMoiApiProvider)),
+);
+
 // ---------------- báo cáo (Đợt 5, câu 33–34, 40) ----------------
 
 final khoAgedProvider = FutureProvider.autoDispose<KhoAged>((ref) async {

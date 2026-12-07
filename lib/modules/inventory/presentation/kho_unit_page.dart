@@ -18,19 +18,23 @@ import '../domain/kho_moi_adapters.dart';
 import '../domain/kho_report_models.dart';
 import '../routes.dart';
 import 'kho_unit_edit_page.dart';
+import 'kho_unit_photos_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_liquidate_sheet.dart';
 import 'widgets/kho_moi_ui.dart';
 import 'widgets/kho_note_sheet.dart';
+import 'widgets/kho_unit_sheets.dart';
 import 'widgets/money_keypad_sheet.dart';
 import 'widgets/sell_sheet.dart';
 
-/// Chi tiết cây Kho mới — màn đẩy `/kho/units/:unitId` (artifact `kho.html` ›
-/// App › Chi tiết cây): giá lẻ là số chính, giá sỉ + giá vốn ("tạm tính" khi
-/// lô chưa chốt); Thông tin; Tân trang đọc từ Công việc; Thẻ kho từ sổ chuyển
-/// động; "Bán / Đặt trước" ghim đáy. "…": Sửa thông tin (`kho.adjust`, mọi
-/// trạng thái cây — treo D #50) · Chuyển kho (`kho.write`, công ty nhiều
-/// kho) · Điều chỉnh (`kho.adjust`, cây còn bán) — treo C.
+/// Chi tiết cây Kho mới — màn đẩy `/kho/units/:unitId` (KHO-2, artifact
+/// `kho.src.html` kho-unit cột Đề xuất; web `unit-page.tsx`): giá lẻ là số
+/// chính, giá sỉ + giá vốn đủ (chạm mở sheet Giá vốn đủ, chỉ `kho.cost`);
+/// Giữ cho đơn; Thông tin; dòng Tân trang ›, Hóa đơn VAT, Lịch sử › (thẻ
+/// kho đủ). Khay đáy: cây còn bán → "Bán / Đặt trước"; cây đang giữ → "Gỡ
+/// khỏi đơn" + "Mở đơn". "⋯" (≤ 7 mục, theo quyền API): Sửa thông tin · Ảnh
+/// đàn · Chuyển kho · Dành bán lẻ · Lập phiếu điều chỉnh · Tạo việc (· Khách
+/// báo lỗi với cây đàn điện đã giao). Xoá cây ở cuối Sửa thông tin.
 class KhoUnitPage extends ConsumerWidget {
   const KhoUnitPage({super.key, required this.unitId});
   final String unitId;
@@ -41,45 +45,87 @@ class KhoUnitPage extends ConsumerWidget {
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final d = res.valueOrNull;
     final u = d?.unit;
+    final access = ref.watch(accessProvider);
+    // Bán / gỡ khỏi đơn: `orders.write` + `inventory.reserve` (API Đơn hàng).
     final canSell = ref.watch(inventoryPermsProvider).sell;
     final sellable = u != null && u.sale == KhoSale.available && canSell;
+    final heldOrder = u != null && u.sale == KhoSale.reserved
+        ? u.orderId
+        : null;
     // Khách báo lỗi (Đợt 3b DD-07, artifact `artifact-app-3ab`): người quản
     // lý kế hoạch, cây đàn điện đã giao đã có việc Đàn điện được duyệt.
     final canDefect =
         u != null &&
         u.sale == KhoSale.delivered &&
         (d?.tasks.any((t) => t.electricDone) ?? false) &&
-        ref.watch(accessProvider).can(TaskPermissions.manageAllProjects);
-    final more = u == null
+        access.can(TaskPermissions.manageAllProjects);
+    final more = d == null
         ? null
         : _UnitMore(
             context,
             ref,
-            u,
+            d,
             meta,
             canDefect: canDefect,
-            // Xoá cây (KH-21, như web): quyền điều chỉnh kho + cây nhập lẻ còn
-            // bán chưa qua phiếu nào khác.
-            canDelete: meta.canAdjust && (d?.deletable ?? false),
+            canTask: access.can(TaskPermissions.write),
           );
 
-    final dock = sellable
-        ? OmniBottomDock(
-            key: const ValueKey('kho-unit-dock'),
-            action: OmniTintedButtons(
-              child: FilledButton(
-                key: const ValueKey('kho-unit-sell'),
-                onPressed: () => openSellSheet(
-                  context,
-                  units: [
-                    khoUnitAsInventory(u, kindName: meta.kindName(u.kindId)),
-                  ],
+    final router = GoRouter.maybeOf(context);
+    final OmniBottomDock? dock;
+    if (heldOrder != null) {
+      final code = ref.watch(khoHoldOrderProvider(heldOrder)).valueOrNull?.code;
+      dock = OmniBottomDock(
+        key: const ValueKey('kho-unit-dock'),
+        action: Row(
+          children: [
+            if (canSell) ...[
+              Expanded(
+                child: OutlinedButton(
+                  key: const ValueKey('kho-unit-remove'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: OmniColors.dangerTextOf(context),
+                  ),
+                  onPressed: () => showKhoRemoveFromOrderSheet(
+                    context,
+                    unit: u!,
+                    orderId: heldOrder,
+                    orderCode: code,
+                  ),
+                  child: const Text('Gỡ khỏi đơn', maxLines: 1),
                 ),
-                child: const Text('Bán / Đặt trước'),
+              ),
+              const SizedBox(width: OmniSpacing.sm),
+            ],
+            Expanded(
+              child: FilledButton(
+                key: const ValueKey('kho-unit-open-order'),
+                onPressed: router == null
+                    ? null
+                    : () => router.pushNamed(
+                        OrdersRoutes.detail,
+                        pathParameters: {'orderId': heldOrder},
+                      ),
+                child: const Text('Mở đơn', maxLines: 1),
               ),
             ),
-          )
-        : null;
+          ],
+        ),
+      );
+    } else if (sellable) {
+      dock = OmniBottomDock(
+        key: const ValueKey('kho-unit-dock'),
+        action: FilledButton(
+          key: const ValueKey('kho-unit-sell'),
+          onPressed: () => openSellSheet(
+            context,
+            units: [khoUnitAsInventory(u, kindName: meta.kindName(u.kindId))],
+          ),
+          child: const Text('Bán / Đặt trước', maxLines: 1),
+        ),
+      );
+    } else {
+      dock = null;
+    }
 
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when d == null => [
@@ -101,7 +147,7 @@ class KhoUnitPage extends ConsumerWidget {
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock),
         actions: [
-          if (more != null && more.any)
+          if (more != null)
             Builder(
               builder: (btn) => IconButton(
                 key: const ValueKey('kho-unit-more'),
@@ -153,17 +199,27 @@ class KhoUnitPage extends ConsumerWidget {
     KhoMeta meta,
   ) {
     final u = d.unit;
-    final cost = ref.watch(khoMoiPermsProvider).cost ? u.cost : null;
-    final router = GoRouter.maybeOf(context);
-    final canTask = ref.watch(accessProvider).can(TaskPermissions.read);
-    void openTask(String id) =>
-        router?.pushNamed(TaskRoutes.detail, pathParameters: {'id': id});
+    final perms = ref.watch(khoMoiPermsProvider);
+    final showCost = perms.cost && u.cost != null;
     final looks = [
       ?u.color,
       ?u.size,
       if (u.pedal != null) '${u.pedal} pedal',
     ].join(' · ');
     final received = InventoryFormat.dmy(u.receivedAt);
+    final router = GoRouter.maybeOf(context);
+    final fullCost = u.costFull?.full ?? u.cost;
+
+    Future<void> openCost() async {
+      final edit = await showKhoUnitCostSheet(
+        context,
+        d,
+        canEdit: perms.adjust,
+      );
+      if (edit && context.mounted) {
+        await _openEdit(context, ref, d);
+      }
+    }
 
     return [
       OmniTotalCard(
@@ -173,13 +229,21 @@ class KhoUnitPage extends ConsumerWidget {
         amount: KhoUi.vnd(u.rt),
         stats: [
           OmniTotalStat(value: KhoUi.vnd(u.ws), label: 'Giá sỉ'),
-          if (cost != null)
+          if (showCost)
             OmniTotalStat(
-              value: KhoUi.vnd(cost),
-              label: u.costFinal ? 'Giá vốn' : 'Giá vốn tạm tính',
+              key: const ValueKey('kho-unit-cost'),
+              value: '${KhoUi.vnd(fullCost)} ›',
+              label: !u.costFinal
+                  ? 'Giá vốn tạm tính'
+                  : u.costFull != null
+                  ? 'Giá vốn đủ'
+                  : 'Giá vốn',
+              active: true,
+              onTap: openCost,
             ),
         ],
       ),
+      ?_holdSection(context, ref, u),
       OmniGroupSection(
         title: 'Thông tin',
         dividerIndent: 14,
@@ -209,9 +273,36 @@ class KhoUnitPage extends ConsumerWidget {
                     ),
             ),
           OmniGroupRow(
+            key: const ValueKey('kho-unit-received'),
             title: 'Nhập kho',
-            value: u.days == null ? received : '$received · ${u.days} ngày',
             chevron: false,
+            // Cùng cỡ chữ giá trị của dòng; Flexible: không tràn ở 390.
+            trailing: Flexible(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: received),
+                    if (u.days != null) ...[
+                      const TextSpan(text: ' · '),
+                      TextSpan(
+                        text: '${u.days} ngày',
+                        style: u.aged
+                            ? TextStyle(
+                                color: OmniColors.warningTextOf(context),
+                                fontWeight: FontWeight.w600,
+                              )
+                            : null,
+                      ),
+                    ],
+                  ],
+                ),
+                textAlign: TextAlign.end,
+                style: OmniType.bodySm.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontFeatures: OmniType.tabular,
+                ),
+              ),
+            ),
           ),
           if (u.returned)
             OmniGroupRow(
@@ -221,151 +312,195 @@ class KhoUnitPage extends ConsumerWidget {
             ),
           if (meta.warehouseName(u.warehouseId) case final wh?)
             OmniGroupRow(title: 'Kho', value: wh, chevron: false),
-          // Đơn đang giữ: dòng "Giữ cho DH-…" đầu Thẻ kho (artifact `a-card`).
+          if (d.supplierName case final s? when s.isNotEmpty)
+            OmniGroupRow(title: 'Nhà cung cấp', value: s, chevron: false),
+          if (u.retailOnly)
+            const OmniGroupRow(
+              title: 'Kênh bán',
+              value: 'Chỉ bán lẻ',
+              chevron: false,
+            ),
+          if (u.note case final n? when n.trim().isNotEmpty)
+            OmniGroupRow(title: 'Ghi chú', subtitle: n, chevron: false),
         ],
       ),
-      OmniGroupSection(
-        title: 'Tân trang',
-        dividerIndent: 16,
-        trailingTitle: canTask && d.tasks.isNotEmpty
-            ? TextButton(
-                key: const ValueKey('kho-unit-open-task'),
-                onPressed: () => openTask(d.tasks.first.taskId),
-                child: const Text('Mở việc'),
-              )
-            : null,
-        children: [
-          if (d.tasks.isEmpty)
-            OmniGroupRow(title: KhoWork.none.label, chevron: false)
-          else
-            for (final t in d.tasks)
-              OmniMoneyRow(
-                key: ValueKey('kho-unit-task-${t.taskId}'),
-                title: t.title,
-                // "Đội đàn cơ · hạn 05/12" (artifact Kho › App › Chi tiết cây).
-                subtitle: switch ([
-                  ?t.projectName,
-                  if (t.dueDate != null && t.state != KhoWork.done)
-                    'hạn ${KhoUi.dayMonth(t.dueDate)}',
-                ].join(' · ')) {
-                  '' => null,
-                  final s => Text(s),
-                },
-                status: OmniStatusLabel(
-                  label: t.state.label,
-                  tone: KhoUi.workTone(t.state),
-                ),
-                onTap: canTask && t.taskId.isNotEmpty
-                    ? () => openTask(t.taskId)
-                    : null,
-              ),
-        ],
-      ),
-      ?_stockCard(context, ref, d, meta),
+      _linksSection(context, ref, d, meta),
     ];
   }
 
-  /// Thẻ kho (Đợt 5, câu 34 + 40, artifact `a-card`): dòng giữ hàng "Giữ cho
-  /// DH-…" đầu thẻ, rồi các dòng sổ mới nhất trước, tên dòng nói việc gì
-  /// ("Nhận lô EP 63", "Chuyển sang Showroom"). Đọc `/kho/reports/card`;
-  /// đang tải hoặc API cũ thì vẽ sổ kèm chi tiết cây như trước.
-  Widget? _stockCard(
+  /// "Giữ cho đơn" (cây đang giữ) / "Đơn hàng" (cây đã giao): mã đơn, khách;
+  /// chạm mở đơn.
+  Widget? _holdSection(BuildContext context, WidgetRef ref, KhoUnit u) {
+    final orderId = u.orderId;
+    if (orderId == null ||
+        (u.sale != KhoSale.reserved && u.sale != KhoSale.delivered)) {
+      return null;
+    }
+    final router = GoRouter.maybeOf(context);
+    final o = ref.watch(khoHoldOrderProvider(orderId)).valueOrNull;
+    final code = o?.code ?? '';
+    return OmniGroupSection(
+      title: u.sale == KhoSale.reserved ? 'Giữ cho đơn' : 'Đơn hàng',
+      dividerIndent: 14,
+      children: [
+        OmniGroupRow(
+          key: const ValueKey('kho-unit-order'),
+          icon: LucideIcons.receipt,
+          title: code.isEmpty ? 'Đang giữ theo đơn' : code,
+          subtitle: o?.customerName,
+          onTap: router == null
+              ? null
+              : () => router.pushNamed(
+                  OrdersRoutes.detail,
+                  pathParameters: {'orderId': orderId},
+                ),
+        ),
+      ],
+    );
+  }
+
+  /// Dòng Tân trang ›, Mở lại tân trang, Hóa đơn VAT, Lịch sử ›.
+  Widget _linksSection(
     BuildContext context,
     WidgetRef ref,
     KhoUnitDetail d,
     KhoMeta meta,
   ) {
     final u = d.unit;
+    final access = ref.watch(accessProvider);
     final router = GoRouter.maybeOf(context);
-    final cost = ref.watch(khoMoiPermsProvider).cost;
-    final card = ref.watch(khoUnitCardProvider(u.id)).valueOrNull;
-    final rows = card?.rows.reversed.toList();
-    final Widget? hold = switch (u.orderId) {
-      final orderId? => _holdRow(ref, orderId, router),
-      null => null,
-    };
-    final List<Widget> lines = rows != null
-        ? [
-            for (final r in rows.take(_cardPreview))
-              KhoCardLine(row: r, meta: meta, cost: cost),
-          ]
+    final canTask = access.can(TaskPermissions.read);
+    final canManage = access.can(TaskPermissions.manageAllProjects);
+    final electric = u.isElectric(meta.kindName(u.kindId));
+    final ep = electric ? d.epTask : null;
+    final task = ep ?? d.mainTask;
+    // Đưa vào tân trang đàn điện (web `UnitRefurb`): cây trong kho, chưa có
+    // việc Đàn điện, người quản lý kế hoạch.
+    final canPut = electric && ep == null && u.inStock && canManage;
+    final canReopen = ep != null && ep.electricDone && canManage && u.inStock;
+    final state = task?.state ?? KhoWork.none;
+    final sub = task == null
+        ? null
         : [
-            for (final r in d.ledger.reversed)
-              OmniMoneyRow(
-                key: ValueKey('kho-unit-ledger-${r.id}'),
-                title: r.reversal
-                    ? 'Huỷ ${meta.docTypes[r.docType] ?? r.docType}'
-                    : meta.docTypes[r.docType] ?? r.docType,
-                // Dòng chỉ đổi giá trị (chốt giá vốn) không ghi số lượng.
-                amount: r.delta == 0
-                    ? null
-                    : (r.delta > 0 ? '+${r.delta}' : '${r.delta}'),
-                subtitle: Text(
-                  [
-                    InventoryFormat.dmy(r.date),
-                    r.docCode,
-                    ?meta.warehouseName(r.warehouseId),
-                  ].join(' · '),
-                ),
-              ),
-          ];
-    if (hold == null && lines.isEmpty) return null;
+            ?task.projectName,
+            if (task.dueDate != null && task.state != KhoWork.done)
+              'hạn ${KhoUi.dayMonth(task.dueDate)}',
+          ].join(' · ');
+    final card = ref.watch(khoUnitCardProvider(u.id)).valueOrNull;
+    final history = card?.rows.length ?? d.ledger.length;
+    final inv = u.invoice;
+
+    void openTask(String id) =>
+        router?.pushNamed(TaskRoutes.detail, pathParameters: {'id': id});
+
     return OmniGroupSection(
-      key: const ValueKey('kho-unit-card'),
-      title: 'Thẻ kho',
-      dividerIndent: 16,
-      trailingTitle: rows != null && rows.length > _cardPreview
-          ? TextButton(
-              key: const ValueKey('kho-unit-card-all'),
-              onPressed: () => router?.pushNamed(
+      key: const ValueKey('kho-unit-links'),
+      dividerIndent: 14,
+      children: [
+        OmniGroupRow(
+          key: const ValueKey('kho-unit-refurb'),
+          title: 'Tân trang',
+          subtitle: sub == null || sub.isEmpty ? null : sub,
+          trailing: OmniStatusLabel(
+            label: canPut ? 'Chưa tạo' : state.label,
+            tone: KhoUi.workTone(state),
+          ),
+          chevron: canPut || (task != null && canTask),
+          onTap: canPut
+              ? () => showKhoRefurbSheet(context, u)
+              : task != null && canTask && task.taskId.isNotEmpty
+              ? () => openTask(task.taskId)
+              : null,
+        ),
+        if (canReopen)
+          OmniGroupRow(
+            key: const ValueKey('kho-unit-reopen'),
+            icon: LucideIcons.rotateCcw,
+            title: 'Mở lại tân trang',
+            accent: true,
+            chevron: false,
+            onTap: () => showKhoReopenSheet(context, ref, u, ep.taskId),
+          ),
+        OmniGroupRow(
+          key: const ValueKey('kho-unit-invoice'),
+          title: 'Hóa đơn VAT',
+          value: [
+            inv.label,
+            if (inv.status != 'none' && inv.no != null) 'Số ${inv.no}',
+          ].join(' · '),
+          chevron: false,
+        ),
+        OmniGroupRow(
+          key: const ValueKey('kho-unit-history'),
+          title: 'Lịch sử',
+          value: '$history',
+          onTap: () {
+            if (router != null) {
+              router.pushNamed(
                 InventoryRoutes.khoUnitCard,
                 pathParameters: {'unitId': u.id},
-              ),
-              child: const Text('Xem đủ'),
-            )
-          : null,
-      children: [?hold, ...lines],
-    );
-  }
-
-  /// Số dòng sổ hiện trong chi tiết cây; nhiều hơn thì "Xem đủ".
-  static const _cardPreview = 5;
-
-  Widget _holdRow(WidgetRef ref, String orderId, GoRouter? router) {
-    final o = ref.watch(khoHoldOrderProvider(orderId)).valueOrNull;
-    final code = o?.code ?? '';
-    return OmniGroupRow(
-      key: const ValueKey('kho-unit-order'),
-      title: code.isEmpty ? 'Giữ cho đơn' : 'Giữ cho $code',
-      subtitle: o?.customerName,
-      value: 'Mở đơn',
-      onTap: router == null
-          ? null
-          : () => router.pushNamed(
-              OrdersRoutes.detail,
-              pathParameters: {'orderId': orderId},
-            ),
+              );
+            } else {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => KhoUnitCardPage(unitId: u.id),
+                ),
+              );
+            }
+          },
+        ),
+      ],
     );
   }
 }
 
-/// Menu "…" của chi tiết cây (artifact Kho › App › Chi tiết cây): Chuyển kho
-/// và Điều chỉnh — chọn trong danh sách, xác nhận, rồi ghi; lỗi hiện câu
-/// của server. Chỉ cây đang trong kho (chưa giao / xuất huỷ).
+/// Mở Sửa thông tin; xoá xong thì về Tồn kho.
+Future<void> _openEdit(
+  BuildContext context,
+  WidgetRef ref,
+  KhoUnitDetail d,
+) async {
+  final u = d.unit;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final router = GoRouter.maybeOf(context);
+  final r = await openKhoUnitEdit(
+    context,
+    u,
+    deletable: ref.read(khoMoiPermsProvider).adjust && d.deletable,
+  );
+  switch (r) {
+    case KhoUnitEditResult.saved:
+      showOmniToast(null, 'Đã lưu ${u.name}.', messenger: messenger);
+    case KhoUnitEditResult.deleted:
+      showOmniToast(
+        null,
+        'Đã xoá cây ${khoUnitLabel(u)}.',
+        messenger: messenger,
+      );
+      router?.goNamed(InventoryRoutes.khoStock);
+    case null:
+      break;
+  }
+}
+
+/// Menu "⋯" của chi tiết cây (artifact kho-unit-more): ≤ 7 mục, mục ẩn theo
+/// quyền API; Hóa đơn VAT, Tân trang, Lịch sử là dòng trên trang.
 class _UnitMore {
   _UnitMore(
     this.context,
     this.ref,
-    this.u,
+    this.d,
     this.meta, {
     this.canDefect = false,
-    this.canDelete = false,
+    this.canTask = false,
   });
 
   final BuildContext context;
   final WidgetRef ref;
-  final KhoUnit u;
+  final KhoUnitDetail d;
   final KhoMeta meta;
+
+  KhoUnit get u => d.unit;
 
   /// Chặn bấm hai lần khi đang ghi điều chỉnh.
   bool _busy = false;
@@ -393,22 +528,22 @@ class _UnitMore {
   /// (cây đã giao khoá hãng / model / serial trong form).
   bool get canEdit => meta.canAdjust;
 
+  /// Dành bán lẻ một cây (`POST /kho/units-retail`, `kho.write`): cây trong
+  /// kho chưa giữ cho đơn (API bỏ qua cây đang giữ).
+  bool get canRetail =>
+      _inStock && meta.canWrite && u.sale == KhoSale.available;
+
   /// "Khách báo lỗi" (cây đàn điện đã giao, quản lý kế hoạch).
   final bool canDefect;
 
-  /// "Xoá cây" (KH-21): xem [KhoUnitDetail.deletable].
-  final bool canDelete;
-
-  /// Cây đang gửi lệnh xoá: chặn bấm hai lần (đối tượng này dựng lại mỗi
-  /// lần vẽ nên giữ ở mức lớp).
-  static final _deleting = <String>{};
-
-  bool get any => canEdit || canTransfer || canAdjust || canDefect || canDelete;
+  /// "Tạo việc" (`tasks.write`, web `UnitTaskButton`).
+  final bool canTask;
 
   Future<void> open(BuildContext btn) async {
     final box = btn.findRenderObject() as RenderBox?;
     if (box == null) return;
     final anchor = box.localToGlobal(Offset.zero) & box.size;
+    final photos = u.photos.length;
     final pick = await showOmniAnchoredMenu<String>(
       context: context,
       anchor: anchor,
@@ -425,6 +560,13 @@ class _UnitMore {
               label: 'Sửa thông tin',
               onTap: () => Navigator.of(menu).pop('edit'),
             ),
+          OmniAnchoredMenuItem(
+            key: const ValueKey('kho-unit-photos'),
+            icon: LucideIcons.image,
+            label: 'Ảnh đàn',
+            trailing: photos == 0 ? null : Text('$photos'),
+            onTap: () => Navigator.of(menu).pop('photos'),
+          ),
           if (canTransfer)
             OmniAnchoredMenuItem(
               key: const ValueKey('kho-unit-transfer'),
@@ -432,11 +574,18 @@ class _UnitMore {
               label: 'Chuyển kho',
               onTap: () => Navigator.of(menu).pop('transfer'),
             ),
+          if (canRetail)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-unit-retail'),
+              icon: LucideIcons.badgeCheck,
+              label: u.retailOnly ? 'Bỏ dành bán lẻ' : 'Dành bán lẻ',
+              onTap: () => Navigator.of(menu).pop('retail'),
+            ),
           if (canAdjust)
             OmniAnchoredMenuItem(
               key: const ValueKey('kho-unit-adjust'),
               icon: LucideIcons.slidersHorizontal,
-              label: 'Điều chỉnh',
+              label: 'Lập phiếu điều chỉnh',
               onTap: () => Navigator.of(menu).pop('adjust'),
             ),
           if (canDefect)
@@ -446,14 +595,13 @@ class _UnitMore {
               label: 'Khách báo lỗi',
               onTap: () => Navigator.of(menu).pop('defect'),
             ),
-          if (canDelete)
+          if (canTask)
             OmniAnchoredMenuItem(
-              key: const ValueKey('kho-unit-delete'),
-              icon: LucideIcons.trash2,
-              label: 'Xoá cây',
-              destructive: true,
+              key: const ValueKey('kho-unit-task'),
+              icon: LucideIcons.squareCheck,
+              label: 'Tạo việc',
               divider: true,
-              onTap: () => Navigator.of(menu).pop('delete'),
+              onTap: () => Navigator.of(menu).pop('task'),
             ),
         ],
       ),
@@ -461,44 +609,19 @@ class _UnitMore {
     if (!context.mounted) return;
     switch (pick) {
       case 'edit':
-        if (await openKhoUnitEdit(context, u) && context.mounted) {
-          InvUi.toast(context, 'Đã lưu ${u.name}.');
-        }
+        await _openEdit(context, ref, d);
+      case 'photos':
+        await openKhoUnitPhotos(context, u.id);
       case 'transfer':
         await _transfer();
+      case 'retail':
+        await _retail();
       case 'adjust':
         await _adjust();
       case 'defect':
         await _defect();
-      case 'delete':
-        await _delete();
-    }
-  }
-
-  /// Xoá cây (KH-21, web `EditUnitDialog`): hỏi lại, xoá rồi về Tồn kho.
-  /// 422 (cây đã có sổ chuyển động) / 403 hiện câu của server, ở lại màn.
-  Future<void> _delete() async {
-    if (_deleting.contains(u.id)) return;
-    final label = u.serial.isEmpty ? u.name : '${u.name} ${u.serial}';
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Xoá cây $label?',
-      message:
-          'Cây bị xoá khỏi tồn kho cùng phiếu nhập lẻ, không khôi phục được.',
-      confirmLabel: 'Xoá cây',
-      destructive: true,
-    );
-    if (!ok || !context.mounted || !_deleting.add(u.id)) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final router = GoRouter.maybeOf(context);
-    try {
-      await deleteKhoUnit(ref, u.id);
-      showOmniToast(null, 'Đã xoá cây $label.', messenger: messenger);
-      router?.goNamed(InventoryRoutes.khoStock);
-    } catch (e) {
-      if (context.mounted) InvUi.toast(context, InvUi.error(e));
-    } finally {
-      _deleting.remove(u.id);
+      case 'task':
+        await showKhoUnitTaskSheet(context, u);
     }
   }
 
@@ -507,6 +630,22 @@ class _UnitMore {
       await call();
       bumpInventory(ref);
       if (context.mounted) InvUi.toast(context, done);
+    } catch (e) {
+      if (context.mounted) InvUi.toast(context, InvUi.error(e));
+    }
+  }
+
+  /// Dành bán lẻ / Bỏ (một cây, như chọn nhiều ở Tồn kho).
+  Future<void> _retail() async {
+    final on = !u.retailOnly;
+    try {
+      await ref.read(khoUnitActionsProvider).setRetail(u.id, on);
+      if (context.mounted) {
+        InvUi.toast(
+          context,
+          on ? 'Đã dành ${u.name} cho bán lẻ.' : 'Đã bỏ dành bán lẻ ${u.name}.',
+        );
+      }
     } catch (e) {
       if (context.mounted) InvUi.toast(context, InvUi.error(e));
     }

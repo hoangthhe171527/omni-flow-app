@@ -86,7 +86,7 @@ void main() {
     await pump(t, unit());
     expect(find.byKey(const ValueKey('kho-edit-group-cost')), findsNothing);
     expect(find.text('GIÁ VỐN'), findsNothing);
-    expect(find.text('Giá sàn 30.000.000 ₫ theo Danh mục hàng.'), findsOne);
+    expect(find.text('Giá sàn 30.000.000đ theo Danh mục hàng.'), findsOne);
     expect(input(t, 'rt').controller!.text, '38.500.000');
   });
 

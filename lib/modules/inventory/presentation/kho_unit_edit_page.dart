@@ -13,27 +13,42 @@ import '../domain/kho_moi_models.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_moi_ui.dart';
 
-/// Mở màn Sửa thông tin cây; trả `true` khi đã lưu.
-Future<bool> openKhoUnitEdit(BuildContext context, KhoUnit unit) async =>
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => KhoUnitEditPage(unit: unit),
-      ),
-    ) ??
-    false;
+/// Kết quả màn Sửa thông tin cây.
+enum KhoUnitEditResult { saved, deleted }
 
-/// Sửa thông tin cây (treo D #50–#52, artifact "Việc treo Kho D" › App › Sửa
-/// cây): nhóm iOS chữ HOA đầu nhóm — Thông tin (hãng, model, serial, màu,
-/// cao, pedal, ngày về kho — KH-32) · Giá bán (giá lẻ, giá sỉ, dành bán lẻ —
-/// khoá khi cây đang giữ cho đơn, KH-22; giá sàn chỉ xem) ·
-/// Giá vốn (chỉ khi có `kho.cost`; khoá khi lô còn tạm tính) · Ghi chú.
-/// Cây đã giao khoá hãng, model, serial. "Lưu" ghim đáy, chỉ gửi trường đổi
-/// (`PUT /kho/units/{id}`); lỗi của máy chủ hiện dưới đúng ô.
+/// Mở màn Sửa thông tin cây; [deletable] = hiện "Xoá cây" cuối form (KH-21,
+/// [KhoUnitDetail.deletable]). Trả null khi đóng không đổi gì.
+Future<KhoUnitEditResult?> openKhoUnitEdit(
+  BuildContext context,
+  KhoUnit unit, {
+  bool deletable = false,
+}) => Navigator.of(context).push<KhoUnitEditResult>(
+  MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => KhoUnitEditPage(unit: unit, deletable: deletable),
+  ),
+);
+
+/// Sửa thông tin cây (KHO-2, artifact kho-unit-edit · kho-unit-edit2; web
+/// `unit-page.tsx` `EditUnitDialog`): nhóm iOS — Thông tin (loại hàng, hãng,
+/// model, serial, màu, cao, pedal) · Giá bán (giá sỉ, giá lẻ, dành bán lẻ —
+/// khoá khi cây đang giữ cho đơn, KH-22; giá sàn chỉ xem) · Giá vốn (chỉ khi
+/// có `kho.cost`: giá Yên thực tế, giá Invoice, chi phí tân trang, giá vốn +
+/// lý do sửa → phiếu SV; khoá khi lô còn tạm tính) · Ngày về kho, Ghi chú ·
+/// "Xoá cây" chữ đỏ cuối form (cây nhập lẻ chưa qua phiếu khác). Cây đã giao
+/// khoá hãng, model, serial. "Lưu" ghim đáy, chỉ gửi trường đổi (`PUT
+/// /kho/units/{id}`, `kho.adjust`); 422 hiện dưới đúng ô.
 class KhoUnitEditPage extends ConsumerStatefulWidget {
-  const KhoUnitEditPage({super.key, required this.unit});
+  const KhoUnitEditPage({
+    super.key,
+    required this.unit,
+    this.deletable = false,
+  });
 
   final KhoUnit unit;
+
+  /// Hiện "Xoá cây" cuối form.
+  final bool deletable;
 
   @override
   ConsumerState<KhoUnitEditPage> createState() => _KhoUnitEditPageState();
@@ -48,13 +63,18 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
   late final _pedal = TextEditingController(text: _u.pedal ?? '');
   late final _rt = TextEditingController(text: _money(_u.rt));
   late final _ws = TextEditingController(text: _money(_u.ws));
+  late final _yen = TextEditingController(text: _money(_u.yen));
+  late final _invoiceYen = TextEditingController(text: _money(_u.invoiceYen));
+  late final _refurbCost = TextEditingController(text: _money(_u.refurbCost));
   late final _cost = TextEditingController(text: _money(_u.cost));
   late final _costNote = TextEditingController();
   late final _note = TextEditingController(text: _u.note ?? '');
   late bool _retail = _u.retailOnly;
   late DateTime? _received = _receivedOf(_u);
+  late String _kindId = _u.kindId;
 
   bool _saving = false;
+  bool _deleting = false;
   Map<String, String> _errors = const {};
 
   KhoUnit get _u => widget.unit;
@@ -87,6 +107,9 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     _pedal,
     _rt,
     _ws,
+    _yen,
+    _invoiceYen,
+    _refurbCost,
     _cost,
     _costNote,
     _note,
@@ -114,6 +137,13 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
 
   bool get _showCost => ref.read(khoMoiPermsProvider).cost;
 
+  /// Giá vốn đã đổi (chỉ khi có `kho.cost` và lô không còn tạm tính).
+  bool get _costChanged {
+    if (!_showCost || _u.costFromLot) return false;
+    final cost = _parse(_cost.text);
+    return cost != null && cost != _u.cost?.round();
+  }
+
   /// Chỉ trường đổi so với cây đang có (thân `PUT`).
   Map<String, Object?> get _changes {
     final m = <String, Object?>{};
@@ -127,6 +157,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
       if (v != was?.round()) m[key] = v;
     }
 
+    if (_kindId.isNotEmpty && _kindId != _u.kindId) m['kind_id'] = _kindId;
     if (!_u.identityLocked) {
       text('brand', _brand, _u.brand);
       text('model', _model, _u.model);
@@ -138,22 +169,45 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     if (_received case final d? when d != _receivedOf(_u)) {
       m['received_at'] = InventoryFormat.isoDay(d);
     }
-    money('rt', _rt, _u.rt);
     money('ws', _ws, _u.ws);
+    money('rt', _rt, _u.rt);
     if (!_retailLocked && _retail != _u.retailOnly) {
       m['retail_only'] = _retail;
     }
     text('note', _note, _u.note);
-    if (_showCost && !_u.costFromLot) {
-      final cost = _parse(_cost.text);
-      if (cost != null && cost != _u.cost?.round()) {
-        m['cost'] = cost;
+    if (_showCost) {
+      money('yen', _yen, _u.yen);
+      money('invoice_yen', _invoiceYen, _u.invoiceYen);
+      money('refurb_cost', _refurbCost, _u.refurbCost);
+      if (_costChanged) {
+        m['cost'] = _parse(_cost.text);
         final why = _costNote.text.trim();
         if (why.isNotEmpty) m['cost_note'] = why;
       }
     }
     return m;
   }
+
+  /// Ô hiện được lỗi dưới ô; lỗi trường khác báo bằng toast.
+  static const _known = {
+    'kind_id',
+    'brand',
+    'model',
+    'serial',
+    'color',
+    'size',
+    'pedal',
+    'rt',
+    'ws',
+    'retail_only',
+    'yen',
+    'invoice_yen',
+    'refurb_cost',
+    'cost',
+    'cost_note',
+    'note',
+    'received_at',
+  };
 
   Future<void> _save() async {
     final changes = _changes;
@@ -168,38 +222,50 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     });
     try {
       await updateKhoUnit(ref, _u.id, changes);
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted) Navigator.of(context).pop(KhoUnitEditResult.saved);
     } on ValidationException catch (e) {
       if (!mounted) return;
       final fields = <String, String>{
         for (final MapEntry(:key, :value) in e.errors.entries)
           if (value.isNotEmpty) key: value.first,
       };
-      const known = {
-        'brand',
-        'model',
-        'serial',
-        'color',
-        'size',
-        'pedal',
-        'rt',
-        'ws',
-        'cost',
-        'cost_note',
-        'note',
-        'received_at',
-      };
       setState(() {
         _saving = false;
         _errors = fields;
       });
-      final rest = fields.entries.where((f) => !known.contains(f.key));
+      final rest = fields.entries.where((f) => !_known.contains(f.key));
       if (fields.isEmpty || rest.isNotEmpty) {
         InvUi.toast(context, rest.firstOrNull?.value ?? e.message);
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
+      InvUi.toast(context, InvUi.error(e));
+    }
+  }
+
+  /// "Xoá cây" (KH-21, artifact kho-confirm-del): hỏi lại nêu cây và hệ quả,
+  /// xoá rồi đóng màn. 422 / 403 hiện câu của server, ở lại màn.
+  Future<void> _delete() async {
+    if (_deleting || _saving) return;
+    final u = _u;
+    final label = u.serial.isEmpty ? u.name : '${u.name} ${u.serial}';
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Xoá cây $label?',
+      message:
+          'Cây bị xoá khỏi tồn kho cùng phiếu nhập lẻ, không khôi phục được.',
+      confirmLabel: 'Xoá cây',
+      destructive: true,
+    );
+    if (!ok || !mounted || _deleting) return;
+    setState(() => _deleting = true);
+    try {
+      await deleteKhoUnit(ref, u.id);
+      if (mounted) Navigator.of(context).pop(KhoUnitEditResult.deleted);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
       InvUi.toast(context, InvUi.error(e));
     }
   }
@@ -226,6 +292,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         enabled: !locked,
         maxLines: maxLines,
         minLines: 1,
+        maxLength: key == 'cost_note' ? 500 : null,
         keyboardType: money ? TextInputType.number : keyboard,
         inputFormatters: money ? [_ThousandsFormatter()] : null,
         textInputAction: maxLines > 1
@@ -243,6 +310,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         decoration: omniBareDecoration(
           InputDecoration(
             hintText: hint,
+            counterText: '',
             suffixIcon: locked
                 ? Icon(LucideIcons.lock, size: OmniIconSize.sm, color: muted)
                 : null,
@@ -254,6 +322,22 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         ),
       ),
     );
+  }
+
+  /// Loại hàng (web: chỉ loại theo từng cây).
+  Future<void> _pickKind(List<KhoKind> kinds) async {
+    final r = await showInvOptions<String>(
+      context: context,
+      title: 'Loại hàng',
+      options: [for (final k in kinds) (k.id, k.name)],
+      selected: _kindId,
+    );
+    final id = r?.value;
+    if (id == null || !mounted) return;
+    setState(() {
+      _kindId = id;
+      _errors = {..._errors}..remove('kind_id');
+    });
   }
 
   /// Lịch chọn Ngày về kho: không cho ngày sau hôm nay (KH-32; API 422
@@ -324,12 +408,18 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     final u = _u;
     final lock = u.identityLocked;
     final showCost = ref.watch(khoMoiPermsProvider).cost;
+    final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
+    final unitKinds = [
+      for (final k in meta.kinds)
+        if (!k.byQty) k,
+    ];
     final dirty = _changes.isNotEmpty;
+    final busy = _saving || _deleting;
     final dock = OmniBottomDock(
       key: const ValueKey('kho-edit-dock'),
       action: FilledButton(
         key: const ValueKey('kho-edit-save'),
-        onPressed: dirty && !_saving ? _save : null,
+        onPressed: dirty && !busy ? _save : null,
         child: Text(_saving ? 'Đang lưu…' : 'Lưu'),
       ),
     );
@@ -341,13 +431,21 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         dividerIndent: 14,
         footer: lock ? 'Đã giao: không sửa hãng, model, serial.' : null,
         children: [
+          OmniGroupRow(
+            key: const ValueKey('kho-edit-kind'),
+            title: 'Loại hàng',
+            value: meta.kindName(_kindId) ?? '—',
+            error: _errors['kind_id'],
+            onTap: busy || unitKinds.isEmpty
+                ? null
+                : () => _pickKind(unitKinds),
+          ),
           _field('brand', 'Hãng', _brand, locked: lock),
           _field('model', 'Model', _model, locked: lock),
           _field('serial', 'Serial', _serial, locked: lock),
           _field('color', 'Màu', _color),
           _field('size', 'Cao (cm)', _size, keyboard: TextInputType.number),
           _field('pedal', 'Số pedal', _pedal, keyboard: TextInputType.number),
-          _receivedField(),
         ],
       ),
       OmniGroupSection(
@@ -355,19 +453,20 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         title: 'Giá bán',
         dividerIndent: 14,
         footer: u.floor == null
-            ? null
+            ? 'Giá sàn đặt ở Danh mục hàng.'
             : 'Giá sàn ${KhoUi.vnd(u.floor)} theo Danh mục hàng.',
         children: [
-          _field('rt', 'Giá lẻ (₫)', _rt, money: true),
           _field('ws', 'Giá sỉ (₫)', _ws, money: true),
+          _field('rt', 'Giá lẻ (₫)', _rt, money: true),
           OmniGroupRow(
             key: const ValueKey('kho-edit-retail'),
             title: 'Dành bán lẻ',
             subtitle: _retailLocked ? 'Đang giữ cho đơn, chưa đổi được' : null,
+            error: _errors['retail_only'],
             trailing: Switch.adaptive(
               key: const ValueKey('kho-edit-retail-switch'),
               value: _retail,
-              onChanged: _saving || _retailLocked
+              onChanged: busy || _retailLocked
                   ? null
                   : (v) => setState(() => _retail = v),
             ),
@@ -382,8 +481,17 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
           footer: u.costFromLot
               ? 'Tạm tính theo lô${u.lotText == null ? '' : ' ${u.lotText}'}. '
                     'Chốt giá vốn ở Lô hàng.'
-              : 'Đổi giá vốn ghi phiếu Sửa giá vốn.',
+              : 'Đổi giá vốn ghi phiếu Sửa giá vốn. Việc lẻ, vật tư, phân bổ '
+                    'tự cộng thêm.',
           children: [
+            _field('yen', 'Giá Yên thực tế (¥)', _yen, money: true),
+            _field('invoice_yen', 'Giá Invoice (¥)', _invoiceYen, money: true),
+            _field(
+              'refurb_cost',
+              'Chi phí tân trang (đ)',
+              _refurbCost,
+              money: true,
+            ),
             _field(
               'cost',
               'Giá vốn (₫)',
@@ -391,27 +499,44 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
               money: true,
               locked: u.costFromLot,
             ),
-            if (!u.costFromLot)
+            if (_costChanged)
               _field(
                 'cost_note',
-                'Ghi chú giá vốn',
+                'Lý do sửa giá vốn',
                 _costNote,
-                hint: 'Lý do sửa',
+                hint: 'Thiếu phí bốc xếp',
               ),
           ],
         ),
       OmniGroupSection(
         key: const ValueKey('kho-edit-group-note'),
-        title: 'Ghi chú',
         dividerIndent: 14,
-        children: [_field('note', 'Ghi chú', _note, maxLines: 4)],
+        footer: 'Ngày tồn tính từ ngày này.',
+        children: [
+          _receivedField(),
+          _field('note', 'Ghi chú', _note, maxLines: 4),
+        ],
       ),
+      if (widget.deletable)
+        OmniGroupSection(
+          children: [
+            OmniGroupRow(
+              key: const ValueKey('kho-edit-delete'),
+              title: _deleting ? 'Đang xoá…' : 'Xoá cây',
+              destructive: true,
+              onTap: busy ? null : _delete,
+            ),
+          ],
+        ),
     ];
 
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Sửa thông tin',
-        subtitle: u.name,
+        title: 'Sửa thông tin cây',
+        subtitle: [
+          u.name,
+          if (u.source.isNotEmpty) khoSourceLabel(u.source),
+        ].join(' · '),
         close: true,
         showAccount: false,
       ),
@@ -420,8 +545,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         body: ListView(
           key: const ValueKey('kho-edit-list'),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          // Nhóm cuối cuộn lên khỏi khay "Lưu" (artifact: Giá vốn nằm dưới
-          // nút đáy).
+          // Nhóm cuối cuộn lên khỏi khay "Lưu".
           padding: EdgeInsets.fromLTRB(
             16,
             8,
