@@ -146,18 +146,25 @@ class OmniTotalCard extends StatelessWidget {
                 color: scheme.outlineVariant.withValues(alpha: .7),
               ),
               const SizedBox(height: 10),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (var i = 0; i < stats.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 12),
-                    Expanded(
-                      flex: stats[i].flex,
-                      child: _Stat(stat: stats[i]),
-                    ),
+              // ≤ 3 số: một hàng. Từ 4 số: lưới 2 cột — bốn cột trên 390
+              // cắt nhãn ("Đã chốt đ…"), mà nhãn và số không được cắt.
+              for (final (r, row) in _rows(stats).indexed) ...[
+                if (r > 0) const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (var i = 0; i < row.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 12),
+                      Expanded(
+                        flex: stats.length > 3 ? 1 : row[i]!.flex,
+                        child: row[i] == null
+                            ? const SizedBox.shrink()
+                            : _Stat(stat: row[i]!),
+                      ),
+                    ],
                   ],
-                ],
-              ),
+                ),
+              ],
             ],
           ],
         ),
@@ -188,6 +195,16 @@ class _HeroAmount extends StatelessWidget {
   );
 }
 
+/// Hàng số của [OmniTotalCard]: ≤ 3 số một hàng; nhiều hơn thì lưới 2 cột
+/// (ô trống cuối giữ cột thẳng).
+List<List<OmniTotalStat?>> _rows(List<OmniTotalStat> stats) {
+  if (stats.length <= 3) return [stats];
+  return [
+    for (var i = 0; i < stats.length; i += 2)
+      [stats[i], i + 1 < stats.length ? stats[i + 1] : null],
+  ];
+}
+
 class _Stat extends StatelessWidget {
   const _Stat({required this.stat});
   final OmniTotalStat stat;
@@ -216,7 +233,7 @@ class _Stat extends StatelessWidget {
         ),
         Text(
           stat.label,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 12,

@@ -62,6 +62,13 @@ class KhoLotItem {
     this.prePrice,
     this.hasPre = false,
     this.extra = false,
+    this.kindId = '',
+    this.color,
+    this.size,
+    this.pedal,
+    this.invoiceYen,
+    this.ws,
+    this.retailOnly = false,
   });
 
   factory KhoLotItem.fromJson(Map<String, dynamic> j) {
@@ -80,6 +87,13 @@ class KhoLotItem {
       prePrice: pre?.dbl('price'),
       hasPre: pre != null,
       extra: j.flag('extra'),
+      kindId: j.strOr('kind_id', ''),
+      color: j['color']?.toString(),
+      size: j['size']?.toString(),
+      pedal: j['pedal']?.toString(),
+      invoiceYen: j.dbl('invoice_yen'),
+      ws: j.dbl('ws'),
+      retailOnly: j.flag('retail_only'),
     );
   }
 
@@ -105,6 +119,22 @@ class KhoLotItem {
   final bool hasPre;
   final bool extra;
 
+  /// Loại hàng (theo từng cây), màu, cỡ, pedal của cây — lưới "Hàng cũ ·
+  /// theo từng cây" của form lô (NK-2).
+  final String kindId;
+  final String? color;
+  final String? size;
+  final String? pedal;
+
+  /// Giá trên invoice ¥ của cây — vắng khi thiếu `kho.cost`.
+  final double? invoiceYen;
+
+  /// Giá sỉ ₫ (giá lẻ là [rt]).
+  final double? ws;
+
+  /// Dành bán lẻ (không hiện với khách đại lý).
+  final bool retailOnly;
+
   String get name => [brand, model].where((s) => s.isNotEmpty).join(' ');
 }
 
@@ -119,6 +149,9 @@ class KhoLotNews {
     this.qty = 0,
     this.receivedQty = 0,
     this.yen,
+    this.kindId = '',
+    this.ws,
+    this.rt,
   });
 
   factory KhoLotNews.fromJson(Map<String, dynamic> j) => KhoLotNews(
@@ -129,6 +162,9 @@ class KhoLotNews {
     qty: j.intOr('qty'),
     receivedQty: j.intOr('received_qty'),
     yen: j.dbl('yen'),
+    kindId: j.strOr('kind_id', ''),
+    ws: j.dbl('ws'),
+    rt: j.dbl('rt'),
   );
 
   final String nid;
@@ -138,6 +174,11 @@ class KhoLotNews {
   final int qty;
   final int receivedQty;
   final double? yen;
+
+  /// Loại hàng theo số lượng; giá sỉ / lẻ ₫ của một chiếc (NK-17).
+  final String kindId;
+  final double? ws;
+  final double? rt;
 
   String get name => model.isNotEmpty ? model : brand;
 }
@@ -304,6 +345,12 @@ class KhoLot {
     this.costs,
     this.totals = const KhoLotTotals(),
     this.files = const [],
+    this.supplierId,
+    this.deliveredAt,
+    this.invoiceYen,
+    this.presaleMode,
+    this.reclose = false,
+    this.forwarderName,
   });
 
   factory KhoLot.fromJson(Map<String, dynamic> j) {
@@ -341,6 +388,14 @@ class KhoLot {
           : null,
       totals: KhoLotTotals.fromJson(j.child('totals')),
       files: khoFilesOf(j['files']),
+      supplierId: j.str('supplier_id'),
+      deliveredAt: j.str('delivered_at'),
+      invoiceYen: j['invoice_yen'] is num
+          ? (j['invoice_yen'] as num).round()
+          : null,
+      presaleMode: j.str('presale_mode'),
+      reclose: j['reclose'] is Map,
+      forwarderName: ship.str('forwarder_name'),
     );
   }
 
@@ -385,6 +440,23 @@ class KhoLot {
   /// Chứng từ của lô có loại (Nhập khẩu Đợt 4, NK-14 — `files[]`).
   final List<KhoFile> files;
   final KhoLotTotals totals;
+
+  final String? supplierId;
+
+  /// Ngày giao hàng (NCC giao cho bên vận chuyển), `YYYY-MM-DD`.
+  final String? deliveredAt;
+
+  /// Giá trên invoice ¥ của cả lô (NK-22) — vắng khi thiếu `kho.cost`.
+  final int? invoiceYen;
+
+  /// Mở bán trước theo người: `none` · `admin` · `sales` (null = API cũ).
+  final String? presaleMode;
+
+  /// Lô bị mở chốt vì chi phí đổi (NK-08) — "Cần chốt lại".
+  final bool reclose;
+
+  /// Đại lý hải quan (`ship.forwarder_name`).
+  final String? forwarderName;
 
   /// Chặng: API trả `stage`; bản cũ chưa có thì suy từ trạng thái (web
   /// `lotStage`).
@@ -605,6 +677,9 @@ class KhoSupplier {
     this.note,
     this.accounts = const [],
     this.off = false,
+    this.rate0,
+    this.inco0,
+    this.iplace0,
   });
 
   factory KhoSupplier.fromJson(Map<String, dynamic> j) => KhoSupplier(
@@ -621,6 +696,9 @@ class KhoSupplier {
     note: j.str('note'),
     accounts: j.mapList('accts').map(KhoSupplierAccount.fromJson).toList(),
     off: j.flag('off'),
+    rate0: j.dbl('rate0'),
+    inco0: j.str('inco0'),
+    iplace0: j.str('iplace0'),
   );
 
   final String id;
@@ -642,6 +720,12 @@ class KhoSupplier {
 
   /// Ngừng giao dịch.
   final bool off;
+
+  /// Mặc định cho lô mới của NCC (thiết kế D:157): tỉ lệ tạm tính ₫/¥, điều
+  /// kiện giao, địa điểm giao.
+  final double? rate0;
+  final String? inco0;
+  final String? iplace0;
 
   String get typeLabel => type == 'domestic' ? 'Trong nước' : 'Nhập khẩu';
 }

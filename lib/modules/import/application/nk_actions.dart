@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/inventory.dart' show inventoryRevisionProvider;
 import '../data/nk_api.dart';
+import '../domain/nk_lot_grid.dart';
 import '../domain/nk_models.dart';
 import 'nk_providers.dart';
 
@@ -22,13 +25,28 @@ class NkActions {
     return out;
   }
 
+  /// Ghi lô (đầu lô, cây): màn Kho cùng đọc lại.
+  Future<T> _bumpAll<T>(Future<T> run) async {
+    final out = await _bump(run);
+    _ref.read(inventoryRevisionProvider.notifier).state++;
+    return out;
+  }
+
   // ---------------- lô ----------------
 
-  Future<NkLot> createLot({
-    required String code,
-    required String supplierId,
-    String? eta,
-  }) => _bump(_api.createLot(code: code, supplierId: supplierId, eta: eta));
+  /// Lô hàng mới đủ ô (`POST /kho/lots`).
+  Future<KhoLot> createLot(Map<String, Object?> body) =>
+      _bumpAll(_api.createLotFull(body));
+
+  /// Sửa đầu lô và / hoặc hàng của lô (`PUT /kho/lots/{id}`).
+  Future<KhoLot> updateLot(String id, Map<String, Object?> body) =>
+      _bumpAll(_api.updateLot(id, body));
+
+  /// Xoá lô (`DELETE /kho/lots/{id}`): 422 `errors.id` = lý do chặn.
+  Future<void> deleteLot(String id) => _bumpAll(_api.deleteLot(id));
+
+  /// Danh mục hàng cho "Điền theo danh mục" (chỉ đọc).
+  Future<List<NkCatalogRef>> catalog() => _api.catalog();
 
   Future<NkLot> updateShip(String id, Map<String, Object?> changes) =>
       _bump(_api.updateShip(id, changes));

@@ -9,8 +9,8 @@ import '../../../design/tokens/tokens.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
+import '../../inventory/domain/kho_lot_models.dart';
 import '../routes.dart';
-import 'new_lot_sheet.dart';
 
 /// Lọc nhanh từ số tổng (artifact nk-track: "Chạm số tổng để lọc").
 enum _Quick { late, waiting, owing }
@@ -49,10 +49,11 @@ class _TrackPageState extends ConsumerState<TrackPage> {
   void _open(NkLot lot) =>
       context.pushNamed(ImportRoutes.lot, pathParameters: {'lotId': lot.id});
 
+  /// Lô hàng mới (form đủ ô, NK-2) rồi mở lô vừa tạo.
   Future<void> _create() async {
-    final lot = await showNkNewLotSheet(context);
-    if (lot == null || !mounted) return;
-    _open(lot);
+    final made = await context.pushNamed<Object?>(ImportRoutes.lotNew);
+    if (made is! KhoLot || !mounted) return;
+    context.pushNamed(ImportRoutes.lot, pathParameters: {'lotId': made.id});
   }
 
   void _toggleQuick(_Quick q) => setState(() {

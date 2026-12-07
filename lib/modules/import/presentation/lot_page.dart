@@ -12,6 +12,7 @@ import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 import '../routes.dart';
 import 'deposit_sheets.dart';
+import 'lot_form_page.dart';
 import 'widgets/nk_fields.dart';
 
 /// Chi tiết lô nhập khẩu — màn đẩy (artifact nk-lot, duyệt 07/12/2026): Còn
@@ -59,6 +60,43 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
     }
   }
 
+  /// ⋯ của lô chưa về kho (artifact nk-lot-more, phần NK-2): Sửa chi tiết
+  /// lô · Xóa lô (`kho.settings`) — Xóa lô mở form để hỏi lại như web.
+  Future<void> _more(NkLot lot, NkPerms perms) async {
+    final pick = await showOmniSheet<String>(
+      context: context,
+      builder: (sheet) => OmniSheetBody(
+        header: OmniSheetHeader(title: 'Lô ${lot.code}'),
+        children: [
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-more-edit'),
+                icon: LucideIcons.pencil,
+                title: 'Sửa chi tiết lô',
+                onTap: () => Navigator.of(sheet).pop('edit'),
+              ),
+              if (perms.settings)
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-more-delete'),
+                  icon: LucideIcons.trash2,
+                  title: 'Xóa lô',
+                  destructive: true,
+                  onTap: () => Navigator.of(sheet).pop('edit'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (pick != 'edit' || !mounted) return;
+    final res = await GoRouter.of(context).pushNamed<Object?>(
+      ImportRoutes.lotEdit,
+      pathParameters: {'lotId': lot.id},
+    );
+    if (res == nkLotDeleted && mounted) Navigator.of(context).maybePop();
+  }
+
   void _openKhoLot(NkLot lot) => GoRouter.of(
     context,
   ).pushNamed(InventoryRoutes.khoLot, pathParameters: {'lotId': lot.id});
@@ -103,6 +141,21 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           ?lot.supplierName,
           if (lot.units > 0) '${NkFormat.number(lot.units)} cây',
         ].join(' · '),
+        actions: [
+          if (perms.lotWrite && lot.stage != NkStage.received)
+            IconButton(
+              key: const ValueKey('nk-lot-more'),
+              tooltip: 'Thêm thao tác',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              onPressed: () => _more(lot, perms),
+              icon: Icon(
+                LucideIcons.ellipsis,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -343,7 +396,14 @@ class _Body extends ConsumerWidget {
                 NkFormat.number(l.units),
                 if (l.preCount > 0) 'đặt trước ${l.preCount}',
               ].join(' · '),
-              onTap: openKhoLot,
+              // Lô chưa về kho: Hàng của lô (sửa cây, dán Excel — NK-2); đã về:
+              // cây trong lô Kho.
+              onTap: l.stage == NkStage.received
+                  ? openKhoLot
+                  : () => GoRouter.of(context).pushNamed(
+                      ImportRoutes.lotItems,
+                      pathParameters: {'lotId': lot.id},
+                    ),
             ),
             OmniGroupRow(
               key: const ValueKey('nk-lot-history'),

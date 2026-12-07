@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
+import '../../inventory/domain/kho_lot_models.dart';
 import '../domain/nk_history.dart';
+import '../domain/nk_lot_grid.dart';
 import '../domain/nk_models.dart';
 import '../domain/nk_pay.dart';
 
@@ -56,16 +58,61 @@ class NkApi {
     return NkLot.fromJson(res.object);
   }
 
-  /// Lô mới (`POST /kho/lots`, `kho.write`): mã + nhà cung cấp; cây thêm sau.
-  Future<NkLot> createLot({
-    required String code,
-    required String supplierId,
-    String? eta,
-  }) => _write('POST', '/kho/lots', {
-    'code': code,
-    'supplier_id': supplierId,
-    'eta': ?eta,
-  });
+  /// Lô mới đủ ô (`POST /kho/lots`, `kho.write`, middleware `idempotency`) —
+  /// thân dựng bởi `nkLotBody`. Trả lô Kho đủ cây.
+  Future<KhoLot> createLotFull(Map<String, Object?> body) => _keys.run(
+    IdempotencyKeys.signature('POST', '/kho/lots', body),
+    (headers) async {
+      final res = await _api.send(
+        'POST',
+        '/kho/lots',
+        body: body,
+        headers: headers,
+      );
+      return KhoLot.fromJson(res.object);
+    },
+  );
+
+  /// Sửa lô (`PUT /kho/lots/{id}`, `kho.write`, `idempotency`): đầu lô và /
+  /// hoặc `items` + `news` (lô đã về kho → 422 `items`).
+  Future<KhoLot> updateLot(String id, Map<String, Object?> body) {
+    final path = '/kho/lots/${_e(id)}';
+    return _keys.run(IdempotencyKeys.signature('PUT', path, body), (
+      headers,
+    ) async {
+      final res = await _api.send('PUT', path, body: body, headers: headers);
+      return KhoLot.fromJson(res.object);
+    });
+  }
+
+  /// Xoá lô (`DELETE /kho/lots/{id}`, `kho.settings`, `idempotency`). Còn lý
+  /// do chặn → 422 `errors.id` là danh sách lý do.
+  Future<void> deleteLot(String id) {
+    final path = '/kho/lots/${_e(id)}';
+    return _keys.run(IdempotencyKeys.signature('DELETE', path), (
+      headers,
+    ) async {
+      await _api.send('DELETE', path, headers: headers);
+    });
+  }
+
+  /// Danh mục hàng (`GET /kho/catalog`, `kho.read`) — "Điền theo danh mục".
+  Future<List<NkCatalogRef>> catalog() async {
+    final res = await _api.get('/kho/catalog');
+    int? n(Object? v) => v is num ? v.round() : null;
+    return [
+      for (final c in res.list)
+        (
+          kindId: c.str('kind_id'),
+          brand: c.str('brand'),
+          model: c.str('model'),
+          size: c['size']?.toString(),
+          pedal: c['pedal']?.toString(),
+          ws: n(c['ws']),
+          rt: n(c['rt']),
+        ),
+    ];
+  }
 
   /// Ghi cược vỏ (`POST /nk/lots/{id}/deposits`, `nk.write` + `kho.cost`).
   Future<NkLot> addDeposit(

@@ -23,4 +23,22 @@ abstract final class ImportRoutes {
   /// Lịch sử lô (artifact nk-history) — con của Chi tiết lô.
   static const history = 'import.lot.history';
   static const historyPath = 'history';
+
+  /// Lô hàng của Nhập khẩu (artifact nk-lots · nk-filter): cùng màn danh sách
+  /// với Lô hàng của Kho (`KhoLotsView`), chạm lô mở Chi tiết lô.
+  static const lots = 'import.lots';
+  static const lotsPath = '/import/lots';
+
+  /// Lô hàng mới / Sửa chi tiết lô (artifact nk-lot-new · nk-lot-del): route
+  /// RIÊNG ở gốc (không lồng dưới [lotsPath]) — đẩy lên trên khung tab.
+  static const lotNew = 'import.lot.new';
+  static const lotNewPath = '/import/lots/new';
+
+  static const lotEdit = 'import.lot.edit';
+  static const lotEditPath = '/import/lots/:lotId/edit';
+
+  /// Hàng của lô (artifact nk-lot-items): sửa cây + hàng mới, lưu
+  /// `PUT /kho/lots/{id}` với `items` + `news`.
+  static const lotItems = 'import.lot.items';
+  static const lotItemsPath = '/import/lots/:lotId/items';
 }

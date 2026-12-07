@@ -438,34 +438,47 @@ void main() {
     });
   });
 
-  group('Lô hàng mới', () {
-    testWidgets('mã + nhà cung cấp (ẩn NCC ngừng) → tạo, mở chi tiết', (
-      t,
-    ) async {
-      final api = await pumpNk(t);
-      await t.tap(find.byKey(const ValueKey('nk-track-new')));
-      await t.pumpAndSettle();
-      final save = find.byKey(const ValueKey('nk-new-save'));
-      expect(t.widget<FilledButton>(save).onPressed, isNull);
-      await t.tap(find.byKey(const ValueKey('nk-new-code')));
-      await t.pumpAndSettle();
-      await t.enterText(
-        find.byKey(const ValueKey('nk-new-code-input')),
-        ' EP 68 ',
-      );
-      await t.pump();
-      await t.tap(find.text('Xong'));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('nk-new-supplier')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('nk-new-supplier-s2')), findsNothing);
-      await t.tap(find.byKey(const ValueKey('nk-new-supplier-s1')));
-      await t.pumpAndSettle();
-      await t.tap(save);
-      await t.pumpAndSettle();
-      expect(api.created.single, ('EP 68', 's1', null));
-      expect(find.text('Lô EP 68'), findsOneWidget);
-    });
+  group('Lô hàng mới (NK-2: form đủ ô)', () {
+    testWidgets(
+      'mã + NCC (ẩn NCC ngừng, điền sẵn tỉ lệ/điều kiện) → tạo, mở lô',
+      (t) async {
+        final api = await pumpNk(t);
+        await t.tap(find.byKey(const ValueKey('nk-track-new')));
+        await t.pumpAndSettle();
+        final save = find.byKey(const ValueKey('nk-lot-save'));
+        expect(t.widget<FilledButton>(save).onPressed, isNull);
+        await t.tap(find.byKey(const ValueKey('nk-lot-code')));
+        await t.pumpAndSettle();
+        await t.enterText(
+          find.byKey(const ValueKey('nk-lot-code-input')),
+          ' EP 68 ',
+        );
+        await t.pump();
+        await t.tap(find.text('Xong'));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const ValueKey('nk-lot-supplier')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const ValueKey('nk-lot-supplier-s2')), findsNothing);
+        await t.tap(find.byKey(const ValueKey('nk-lot-supplier-s1')));
+        await t.pumpAndSettle();
+        expect(find.text('210,00 đ/¥'), findsOneWidget);
+        expect(find.text('FOB · giao lên tàu ở cảng Nhật'), findsOneWidget);
+        expect(find.text('Osaka'), findsOneWidget);
+        await t.tap(save);
+        await t.pumpAndSettle();
+        final body = api.created.single;
+        expect(body['code'], 'EP 68');
+        expect(body['supplier_id'], 's1');
+        expect(body['rate'], 210);
+        expect(body['inco'], 'FOB');
+        expect(body['inco_place'], 'Osaka');
+        expect(body['ordered_at'], '2026-11-30');
+        expect(body['items'], isEmpty);
+        expect(body.containsKey('presale_mode'), isFalse);
+        expect(body.containsKey('vat_into_cost'), isFalse);
+        expect(find.text('Lô EP 68'), findsOneWidget);
+      },
+    );
 
     testWidgets('thiếu kho.write: không có nút +', (t) async {
       await pumpNk(t, perms: const NkPerms(read: true, write: true));
@@ -528,7 +541,7 @@ void main() {
       expect(app.all.any((i) => i.isWeb), isFalse);
       expect(app.more, isEmpty, reason: '3 mục vừa thanh, không "Thêm"');
       final byKey = {for (final i in app.items) i.key: i};
-      expect(byKey['nk_lots']?.entry.routeName, 'kho.lots');
+      expect(byKey['nk_lots']?.entry.routeName, 'import.lots');
       expect(byKey['nk_suppliers']?.entry.routeName, 'kho.suppliers');
     });
 

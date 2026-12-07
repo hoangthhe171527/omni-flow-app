@@ -1,0 +1,762 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../core/error/app_exception.dart';
+import '../../../design/components/components.dart';
+import '../../../design/tokens/tokens.dart';
+import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/domain/kho_moi_models.dart';
+import '../../inventory/inventory.dart' show showInvOptions, showMoneyKeypad;
+import '../application/nk_actions.dart';
+import '../application/nk_providers.dart';
+import '../domain/nk_format.dart';
+import '../domain/nk_lot_form.dart';
+import '../domain/nk_lot_grid.dart';
+import 'lot_items_page.dart';
+import 'widgets/nk_fields.dart';
+
+/// Kết quả của form khi lô bị xoá (màn mở form rời khỏi lô đó).
+const nkLotDeleted = 'deleted';
+
+/// Lô hàng mới / Sửa chi tiết lô — màn đẩy (artifact nk-lot-new · nk-lot-del,
+/// duyệt 07/12/2026; web `LotFormDialog`). Đủ ô như web: mã (≤ 60), NCC (chỉ
+/// NCC đang giao dịch; chọn NCC điền sẵn tỉ lệ, điều kiện, địa điểm), số
+/// invoice, giá trên invoice ¥ (`nk.dot4` + `kho.cost`), ngày đặt / giao hàng /
+/// dự kiến về kho, tỉ lệ tạm tính, điều kiện giao (7), địa điểm giao,
+/// container, seal, VAT NK không khấu trừ, mở bán trước; "Hàng của lô" mở màn
+/// cây. Lô đã về kho: danh sách hàng chỉ xem. Lưu: `POST|PUT /kho/lots` có
+/// `Idempotency-Key`; 422 dưới đúng ô; serial máy chủ báo trùng tô đỏ.
+/// Xoá lô (`kho.settings`): hỏi lại; 422 → "Chưa xóa được lô này" + lý do.
+///
+/// Trả [KhoLot] vừa lưu, hoặc [nkLotDeleted].
+class NkLotFormPage extends ConsumerStatefulWidget {
+  const NkLotFormPage({super.key, this.lotId});
+
+  /// null = lô mới.
+  final String? lotId;
+
+  @override
+  ConsumerState<NkLotFormPage> createState() => _NkLotFormPageState();
+}
+
+class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
+  bool _ready = false;
+  KhoLot? _lot;
+  late NkLotDraft _d;
+  late String _origSig;
+  bool _busy = false;
+  bool _done = false;
+  Map<String, String> _errors = const {};
+  String? _formError;
+
+  /// Serial máy chủ báo trùng khi lưu — ô tô đỏ tới khi sửa.
+  Set<String> _taken = const {};
+
+  bool get _isNew => widget.lotId == null;
+  bool get _received => _lot?.arrived ?? false;
+
+  String _sig(NkLotDraft d) => jsonEncode(
+    nkLotBody(
+      d,
+      withItems: true,
+      withInvoiceYen: true,
+      unitKind: '',
+      qtyKind: '',
+    ),
+  );
+
+  bool get _dirty => _ready && _sig(_d) != _origSig;
+
+  void _init(KhoLot? lot) {
+    _ready = true;
+    _lot = lot;
+    _d = lot == null
+        ? NkLotDraft.fresh(ref.read(nkTodayProvider))
+        : NkLotDraft.of(lot);
+    _origSig = _sig(_d);
+  }
+
+  void _set(NkLotDraft d, [String? clearError]) => setState(() {
+    _d = d;
+    if (clearError != null && _errors.containsKey(clearError)) {
+      _errors = {..._errors}..remove(clearError);
+    }
+  });
+
+  Future<String?> _prompt(
+    String title,
+    String value,
+    int max, {
+    String? hint,
+    String? key,
+    bool optional = true,
+  }) async {
+    final v = await showOmniPrompt(
+      context: context,
+      title: title,
+      confirmLabel: 'Xong',
+      hintText: hint,
+      initialValue: value,
+      maxLength: max,
+      optional: optional,
+      fieldKey: key == null ? null : ValueKey(key),
+    );
+    return v?.trim();
+  }
+
+  Future<void> _pickSupplier(List<KhoSupplier> all) async {
+    final shown = [
+      for (final s in all)
+        if (!s.off || s.id == _lot?.supplierId) s,
+    ];
+    if (shown.isEmpty) {
+      showOmniToast(context, 'Chưa có nhà cung cấp. Thêm ở Nhà cung cấp.');
+      return;
+    }
+    final picked = await showOmniSheet<KhoSupplier>(
+      context: context,
+      expand: shown.length > 8,
+      builder: (sheet) => OmniSheetBody(
+        header: const OmniSheetHeader(title: 'Nhà cung cấp'),
+        children: [
+          OmniGroupSection(
+            children: [
+              for (final s in shown)
+                OmniGroupRow(
+                  key: ValueKey('nk-lot-supplier-${s.id}'),
+                  title: s.name,
+                  selected: s.id == _d.supplierId,
+                  chevron: false,
+                  onTap: () => Navigator.of(sheet).pop(s),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) {
+      _set(_d.withSupplier(picked, isNew: _isNew), 'supplier_id');
+    }
+  }
+
+  Future<void> _pickDate(
+    String field,
+    String title,
+    String? value,
+    void Function(String? v) apply,
+  ) async {
+    if (value != null) {
+      final pick = await showInvOptions<String>(
+        context: context,
+        title: title,
+        options: const [('change', 'Đổi ngày'), ('clear', 'Bỏ ngày')],
+      );
+      if (!mounted || pick == null) return;
+      if (pick.value == 'clear') {
+        apply(null);
+        return;
+      }
+    }
+    final now = NkFormat.parse(ref.read(nkTodayProvider)) ?? DateTime.now();
+    final d = await pickOmniDate(
+      context: context,
+      initialDate: NkFormat.parse(value) ?? now,
+      firstDate: DateTime(now.year - 3),
+      lastDate: DateTime(now.year + 2, 12, 31),
+      helpText: title,
+    );
+    if (d != null && mounted) apply(NkFormat.ymd(d));
+  }
+
+  Future<void> _pickRate() async {
+    final v = await _prompt(
+      'Tỉ lệ tạm tính (₫/¥)',
+      _d.rate == null ? '' : NkFormat.rate(_d.rate!),
+      12,
+      hint: '210,00',
+      key: 'nk-lot-rate-input',
+    );
+    if (v == null || !mounted) return;
+    if (v.isEmpty) {
+      _set(_d.copyWith(rate: () => null), 'rate');
+      return;
+    }
+    final n = double.tryParse(v.replaceAll('.', '').replaceAll(',', '.'));
+    if (n == null || n <= 0) {
+      setState(() => _errors = {..._errors, 'rate': 'Nhập tỉ lệ lớn hơn 0.'});
+      return;
+    }
+    _set(_d.copyWith(rate: () => n), 'rate');
+  }
+
+  Future<void> _pickInco() async {
+    final v = await showInvOptions<String>(
+      context: context,
+      title: 'Điều kiện giao hàng',
+      allLabel: 'Chưa chọn',
+      options: [for (final e in nkIncoterms.entries) (e.key, e.value)],
+      selected: _d.inco,
+    );
+    if (v != null && mounted) _set(_d.copyWith(inco: () => v.value), 'inco');
+  }
+
+  Future<void> _pickPresale() async {
+    final v = await showInvOptions<String>(
+      context: context,
+      title: 'Mở bán trước',
+      options: [for (final e in nkPresaleModes.entries) (e.key, e.value)],
+      selected: _d.presaleMode,
+    );
+    if (v?.value != null && mounted) {
+      _set(_d.copyWith(presaleMode: v!.value), 'presale_mode');
+    }
+  }
+
+  Future<void> _pickInvoiceYen() async {
+    final v = await showMoneyKeypad(
+      context: context,
+      title: 'Giá trên invoice (¥)',
+      initial: _d.invoiceYen,
+      unit: ' ¥',
+    );
+    if (v != null && mounted) {
+      _set(_d.copyWith(invoiceYen: () => v > 0 ? v : null), 'invoice_yen');
+    }
+  }
+
+  Future<void> _openItems() async {
+    final next = await Navigator.of(context).push<NkLotDraft>(
+      omniPageRoute(
+        context: context,
+        builder: (_) =>
+            NkLotItemsPage.draft(draft: _d, code: _d.code, taken: _taken),
+      ),
+    );
+    if (next != null && mounted) _set(next);
+  }
+
+  Future<void> _save(NkPerms perms, NkKinds kinds) async {
+    final withItems = !_received && perms.editItems;
+    final err = nkValidateLot(_d, withItems: withItems);
+    if (err != null) {
+      setState(() {
+        _formError = err;
+        if (_d.code.trim().isEmpty) {
+          _errors = {..._errors, 'code': err};
+        }
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _formError = null;
+      _errors = const {};
+      _taken = const {};
+    });
+    final body = nkLotBody(
+      _d,
+      origPresale: _lot?.presaleMode,
+      withItems: withItems,
+      withInvoiceYen: perms.invoiceYen,
+      unitKind: kinds.unitDefault,
+      qtyKind: kinds.qtyDefault,
+    );
+    try {
+      final actions = ref.read(nkActionsProvider);
+      final saved = _isNew
+          ? await actions.createLot(body)
+          : await actions.updateLot(widget.lotId!, body);
+      if (!mounted) return;
+      setState(() => _done = true);
+      showOmniToast(context, 'Đã lưu lô ${saved.code}');
+      Navigator.of(context).pop(saved);
+    } on Object catch (e) {
+      if (!mounted) return;
+      final errs = nkFieldErrors(e);
+      setState(() {
+        _busy = false;
+        _errors = errs;
+        _taken = nkServerDupKeys(_d, errs);
+        _formError = errs.isEmpty
+            ? nkErrorText(e)
+            : (errs['items'] ?? errs['news'] ?? errs.values.first);
+      });
+    }
+  }
+
+  Future<void> _delete() async {
+    final lot = _lot!;
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Xóa lô ${lot.code}?',
+      message:
+          'Lô chưa nhận hàng nên xóa không ảnh hưởng tồn kho. Không khôi '
+          'phục được.',
+      confirmLabel: 'Xóa lô',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _busy = true;
+      _formError = null;
+    });
+    try {
+      await ref.read(nkActionsProvider).deleteLot(lot.id);
+      if (!mounted) return;
+      setState(() => _done = true);
+      showOmniToast(context, 'Đã xóa lô ${lot.code}');
+      Navigator.of(context).pop(nkLotDeleted);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final reasons = e is ValidationException
+          ? nkDeleteReasons(e.errors)
+          : const <String>[];
+      if (reasons.isEmpty) {
+        setState(() => _formError = nkErrorText(e));
+        return;
+      }
+      await showOmniGlassDialog<void>(
+        context: context,
+        builder: (dialog) => OmniGlassAlert(
+          key: const ValueKey('nk-lot-del-blocked'),
+          title: 'Chưa xóa được lô này',
+          message: [for (final r in reasons) '• $r'].join('\n'),
+          actions: [
+            OmniAlertAction(
+              key: const ValueKey('nk-lot-del-ok'),
+              label: 'Đã hiểu',
+              strong: true,
+              onPressed: () => Navigator.of(dialog).pop(),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> _confirmLeave() async {
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Rời trang?',
+      message: 'Các thay đổi chưa lưu sẽ mất.',
+      confirmLabel: 'Rời trang',
+      destructive: true,
+    );
+    if (ok && mounted) {
+      setState(() => _done = true);
+      Navigator.of(context).pop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perms = ref.watch(nkPermsProvider);
+    final title = _isNew ? 'Lô hàng mới' : 'Sửa chi tiết lô';
+    if (!perms.lotWrite) {
+      return Scaffold(
+        appBar: OmniAppBar(title: title),
+        body: OmniEmptyState(
+          icon: LucideIcons.lock,
+          tone: OmniEmptyTone.neutral,
+          title: 'Bạn chưa có quyền tạo, sửa lô',
+          message: 'Cần quyền “Lập phiếu nhập kho” (kho.write).',
+          actionLabel: 'Quay lại',
+          onAction: () => Navigator.of(context).maybePop(),
+        ),
+      );
+    }
+    if (!_ready) {
+      if (_isNew) {
+        _init(null);
+      } else {
+        final async = ref.watch(nkKhoLotProvider(widget.lotId!));
+        final lot = async.valueOrNull;
+        if (lot != null) {
+          _init(lot);
+        } else {
+          return Scaffold(
+            appBar: OmniAppBar(title: title),
+            body: async.hasError
+                ? OmniEmptyState(
+                    icon: LucideIcons.circleAlert,
+                    tone: OmniEmptyTone.neutral,
+                    title: 'Không tải được lô',
+                    message: 'Máy chủ đang bận hoặc mất kết nối.',
+                    actionLabel: 'Thử lại',
+                    onAction: () =>
+                        ref.invalidate(nkKhoLotProvider(widget.lotId!)),
+                  )
+                : const OmniSkeletonList(count: 8, height: 52),
+          );
+        }
+      }
+    }
+    final kinds = nkKindsOf(
+      ref.watch(nkKhoMetaProvider).valueOrNull ?? const KhoMeta(),
+    );
+    final stage = _lot?.stage.label ?? KhoLotStage.ordered.label;
+    return PopScope(
+      canPop: _done || !_dirty || _busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
+        appBar: OmniAppBar(
+          title: _isNew ? title : 'Lô ${_lot!.code}',
+          subtitle: _isNew ? 'Chặng: $stage' : '$title · Chặng: $stage',
+          close: true,
+        ),
+        body: _form(context, perms, kinds),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, NkPerms perms, NkKinds kinds) {
+    final suppliers = ref.watch(nkSuppliersProvider).valueOrNull ?? const [];
+    final supplierName =
+        suppliers.where((s) => s.id == _d.supplierId).firstOrNull?.name ??
+        _lot?.supplierName;
+    final ro = _busy;
+    final today = ref.watch(nkTodayProvider);
+    String dayText(String? v) => v == null
+        ? ''
+        : v == today
+        ? 'Hôm nay, ${NkFormat.dayMonth(v)}'
+        : NkFormat.date(v);
+    Widget? add(bool empty) => empty && !ro ? const NkAddText() : null;
+    final kept = _d.keptItems.length;
+    final newsN = _d.keptNews.length;
+    final dups = nkDuplicateSerialRowsCount(_d, _taken);
+    final dock = OmniBottomDock(
+      key: const ValueKey('nk-lot-form-dock'),
+      action: FilledButton(
+        key: const ValueKey('nk-lot-save'),
+        onPressed: _d.ready && !_busy && (_isNew || _dirty)
+            ? () => _save(perms, kinds)
+            : null,
+        child: Text(_busy ? 'Đang lưu…' : 'Lưu lô hàng'),
+      ),
+    );
+    return OmniDockLayer(
+      dock: dock,
+      body: ListView(
+        key: const ValueKey('nk-lot-form'),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          OmniDockLayer.listBottom(context),
+        ),
+        children: [
+          if (_formError case final e?) ...[
+            OmniBanner(
+              key: const ValueKey('nk-lot-form-error'),
+              tone: OmniBannerTone.danger,
+              title: 'Chưa lưu được',
+              message: e,
+            ),
+            const SizedBox(height: OmniSpacing.md),
+          ],
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-code'),
+                title: 'Mã lô',
+                value: _d.code.isEmpty ? null : _d.code,
+                trailing: add(_d.code.isEmpty),
+                error: _errors['code'],
+                onTap: ro
+                    ? null
+                    : () async {
+                        final v = await _prompt(
+                          'Mã lô',
+                          _d.code,
+                          60,
+                          hint: 'NK43842',
+                          key: 'nk-lot-code-input',
+                          optional: false,
+                        );
+                        if (v != null && mounted) {
+                          _set(_d.copyWith(code: v), 'code');
+                        }
+                      },
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-supplier'),
+                title: 'Nhà cung cấp',
+                value: supplierName,
+                trailing: add(_d.supplierId == null),
+                error: _errors['supplier_id'],
+                onTap: ro ? null : () => _pickSupplier(suppliers),
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-invoice'),
+                title: 'Số invoice',
+                value: _d.invoice.isEmpty ? null : _d.invoice,
+                trailing: add(_d.invoice.isEmpty),
+                error: _errors['invoice'],
+                onTap: ro
+                    ? null
+                    : () async {
+                        final v = await _prompt(
+                          'Số invoice',
+                          _d.invoice,
+                          60,
+                          key: 'nk-lot-invoice-input',
+                        );
+                        if (v != null && mounted) {
+                          _set(_d.copyWith(invoice: v), 'invoice');
+                        }
+                      },
+              ),
+              if (perms.invoiceYen)
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-invoice-yen'),
+                  title: 'Giá trên invoice (¥)',
+                  value: _d.invoiceYen == null
+                      ? null
+                      : NkFormat.yen(_d.invoiceYen!),
+                  trailing: add(_d.invoiceYen == null),
+                  error: _errors['invoice_yen'],
+                  onTap: ro ? null : _pickInvoiceYen,
+                ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            children: [
+              for (final (field, label, value, apply) in [
+                (
+                  'ordered_at',
+                  'Ngày đặt',
+                  _d.orderedAt,
+                  (String? v) =>
+                      _set(_d.copyWith(orderedAt: () => v), 'ordered_at'),
+                ),
+                (
+                  'delivered_at',
+                  'Ngày giao hàng',
+                  _d.deliveredAt,
+                  (String? v) =>
+                      _set(_d.copyWith(deliveredAt: () => v), 'delivered_at'),
+                ),
+                (
+                  'eta',
+                  'Dự kiến về kho',
+                  _d.eta,
+                  (String? v) => _set(_d.copyWith(eta: () => v), 'eta'),
+                ),
+              ])
+                OmniGroupRow(
+                  key: ValueKey('nk-lot-$field'),
+                  title: label,
+                  value: value == null ? null : dayText(value),
+                  trailing: add(value == null),
+                  error: _errors[field],
+                  onTap: ro
+                      ? null
+                      : () => _pickDate(field, label, value, apply),
+                ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            footer: nkIncoHint(_d.inco),
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-rate'),
+                title: 'Tỉ lệ tạm tính',
+                value: _d.rate == null
+                    ? null
+                    : '${NkFormat.rate(_d.rate!)} đ/¥',
+                trailing: add(_d.rate == null),
+                error: _errors['rate'],
+                onTap: ro ? null : _pickRate,
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-inco'),
+                title: 'Điều kiện giao hàng',
+                value: nkIncoterms[_d.inco] ?? 'Chưa chọn',
+                error: _errors['inco'],
+                onTap: ro ? null : _pickInco,
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-place'),
+                title: 'Địa điểm giao',
+                value: _d.incoPlace.isEmpty ? null : _d.incoPlace,
+                trailing: add(_d.incoPlace.isEmpty),
+                error: _errors['inco_place'],
+                onTap: ro
+                    ? null
+                    : () async {
+                        final v = await _prompt(
+                          'Địa điểm giao',
+                          _d.incoPlace,
+                          120,
+                          hint: 'VD: Cát Lái, Osaka',
+                          key: 'nk-lot-place-input',
+                        );
+                        if (v != null && mounted) {
+                          _set(_d.copyWith(incoPlace: v), 'inco_place');
+                        }
+                      },
+              ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            children: [
+              for (final (field, label, value, hint) in [
+                ('container', 'Số container', _d.container, 'VD: TGHU1234567'),
+                ('seal', 'Số seal', _d.seal, null),
+              ])
+                OmniGroupRow(
+                  key: ValueKey('nk-lot-$field'),
+                  title: label,
+                  value: value.isEmpty ? null : value,
+                  trailing: add(value.isEmpty),
+                  error: _errors[field],
+                  onTap: ro
+                      ? null
+                      : () async {
+                          final v = await _prompt(
+                            label,
+                            value,
+                            40,
+                            hint: hint,
+                            key: 'nk-lot-$field-input',
+                          );
+                          if (v == null || !mounted) return;
+                          _set(
+                            field == 'container'
+                                ? _d.copyWith(container: v)
+                                : _d.copyWith(seal: v),
+                            field,
+                          );
+                        },
+                ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            footer: 'Tắt: khấu trừ, không vào giá vốn (theo công ty)',
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('nk-lot-vat'),
+                title: 'VAT nhập khẩu · Không được khấu trừ',
+                error: _errors['vat_into_cost'],
+                chevron: false,
+                trailing: Switch.adaptive(
+                  key: const ValueKey('nk-lot-vat-switch'),
+                  value: _d.vatOn,
+                  onChanged: ro
+                      ? null
+                      : (v) => _set(
+                          _d.copyWith(vatOn: v, vatDirty: true),
+                          'vat_into_cost',
+                        ),
+                ),
+              ),
+              if (!_received)
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-presale'),
+                  title: 'Mở bán trước',
+                  value: nkPresaleModes[_d.presaleMode],
+                  error: _errors['presale_mode'],
+                  onTap: ro ? null : _pickPresale,
+                ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.gap),
+          _itemsSection(perms, kept, newsN, dups),
+          if (!_isNew && !_received && perms.settings) ...[
+            const SizedBox(height: OmniSpacing.sm),
+            Center(
+              child: TextButton(
+                key: const ValueKey('nk-lot-delete'),
+                onPressed: _busy ? null : _delete,
+                style: TextButton.styleFrom(
+                  foregroundColor: OmniColors.dangerTextOf(context),
+                ),
+                child: const Text('Xóa lô'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _itemsSection(NkPerms perms, int kept, int newsN, int dups) {
+    final sum = [
+      '$kept cây',
+      if (perms.cost && _d.sumYen > 0) NkFormat.yen(_d.sumYen),
+    ].join(' · ');
+    if (_received) {
+      return OmniGroupSection(
+        title: 'Hàng của lô',
+        footer: 'Lô đã về kho: không sửa danh sách hàng được nữa.',
+        children: [
+          OmniGroupRow(
+            title: 'Hàng cũ · theo từng cây',
+            value: '$kept cây',
+            chevron: false,
+          ),
+          OmniGroupRow(
+            title: 'Hàng mới đi chung lô',
+            value: '$newsN model',
+            chevron: false,
+          ),
+        ],
+      );
+    }
+    final editable = perms.editItems && !_busy;
+    return OmniGroupSection(
+      key: const ValueKey('nk-lot-items-section'),
+      title: 'Hàng của lô',
+      trailingTitle: Text(
+        sum,
+        style: OmniType.caption.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+          fontFeatures: OmniType.tabular,
+        ),
+      ),
+      footer: perms.editItems
+          ? null
+          : 'Cần thêm quyền “Xem giá Yên, giá vốn” để sửa danh sách hàng: '
+                'máy chủ ghi lại giá Yên của mọi cây khi lưu.',
+      children: [
+        OmniGroupRow(
+          key: const ValueKey('nk-lot-items'),
+          title: 'Hàng cũ · theo từng cây',
+          value: '$kept cây',
+          error: dups > 0
+              ? '$dups serial trùng'
+              : (_errors.keys.any((k) => k.startsWith('items'))
+                    ? (_errors['items'] ?? 'Có cây cần sửa')
+                    : null),
+          onTap: editable ? _openItems : null,
+          chevron: editable,
+        ),
+        OmniGroupRow(
+          key: const ValueKey('nk-lot-news'),
+          title: 'Hàng mới đi chung lô',
+          value: '$newsN model',
+          error: _errors.keys.any((k) => k.startsWith('news'))
+              ? (_errors['news'] ?? 'Có dòng hàng mới cần sửa')
+              : null,
+          onTap: editable ? _openItems : null,
+          chevron: editable,
+        ),
+      ],
+    );
+  }
+}
+
+/// Số dòng serial trùng (trong lưới hoặc máy chủ báo).
+int nkDuplicateSerialRowsCount(NkLotDraft d, Set<String> taken) =>
+    nkDuplicateSerialRows(d.items, taken).length;
