@@ -14,12 +14,14 @@ import '../domain/kho_moi_models.dart';
 import '../domain/kho_report_models.dart';
 import '../domain/kho_stock.dart';
 import '../domain/kho_suppliers.dart';
+import '../domain/kho_transfer.dart';
 import 'inventory_providers.dart';
 
 export '../data/kho_moi_api.dart' show KhoMoiApi, khoMoiApiProvider;
 export '../domain/kho_adjust_models.dart';
 export '../domain/kho_files.dart';
 export '../domain/kho_stock.dart';
+export '../domain/kho_transfer.dart';
 
 /// Khoá của Kho mới (web `api-capabilities.ts` `kho`).
 abstract final class KhoMoiKeys {
@@ -256,6 +258,27 @@ class KhoStockActions {
     return code;
   }
 
+  /// Phiếu chuyển kho đủ (KHO-5, kho-move-new): cây + hàng mới. Thân
+  /// [khoTransferBody].
+  Future<KhoTransferResult> transferDoc(Map<String, Object?> body) async {
+    final r = await _api.transfer(body);
+    _bump();
+    return r;
+  }
+
+  /// Một trang cây theo phân đoạn (chọn cây của phiếu chuyển / điều chỉnh).
+  Future<List<KhoUnit>> unitsOf({
+    required String tab,
+    String? q,
+    String? warehouseId,
+    int perPage = 50,
+  }) async => (await _api.units(
+    tab: tab,
+    q: q,
+    warehouseId: warehouseId,
+    perPage: perPage,
+  )).items;
+
   /// Sửa nhanh Màu / Size / Pedal / Giá sỉ / Giá lẻ (`PUT /kho/units/{id}`,
   /// `kho.adjust`) — [changes] chỉ gồm trường đổi.
   Future<KhoUnit> quickEdit(String id, Map<String, Object?> changes) async {
@@ -316,30 +339,6 @@ Future<void> transferKhoUnits(
   String toWarehouseId,
 ) => ref.read(khoMoiApiProvider).transferUnits(unitIds, toWarehouseId);
 
-/// Điều chỉnh xuất cây khỏi kho (`POST /kho/adjustments`); trả `status`
-/// của phiếu (`posted` | `pending`). [accountId]: tài khoản nhận tiền thanh lý.
-/// Đợt 4: [date], [buyer], [files].
-Future<String> adjustKhoUnits(
-  WidgetRef ref,
-  List<String> unitIds,
-  String reason, {
-  int? amount,
-  String? accountId,
-  String? date,
-  String? buyer,
-  List<KhoFile> files = const [],
-}) => ref
-    .read(khoMoiApiProvider)
-    .adjustUnits(
-      unitIds,
-      reason,
-      amount: amount,
-      accountId: accountId,
-      date: date,
-      buyer: buyer,
-      files: files,
-    );
-
 /// Tài khoản nhận tiền thanh lý (`GET /kho/money-accounts`). Thiếu quyền /
 /// API cũ / mất mạng → rỗng: phiếu vẫn ghi, không kèm tài khoản (API nhận
 /// thiếu, Sổ quỹ để "Chưa chọn").
@@ -350,6 +349,17 @@ Future<List<MoneyAccount>> khoMoneyAccounts(WidgetRef ref) async {
     return const [];
   }
 }
+
+/// Tài khoản tiền (id → tên) cho dòng "Tài khoản nhận" của phiếu điều chỉnh.
+final khoMoneyAccountsProvider = FutureProvider.autoDispose<List<MoneyAccount>>(
+  (ref) async {
+    try {
+      return await ref.watch(khoMoiApiProvider).moneyAccounts();
+    } catch (_) {
+      return const [];
+    }
+  },
+);
 
 /// Sửa thông tin cây (`PUT /kho/units/{id}`, treo D #50) rồi báo Kho đọc
 /// lại. [changes] chỉ gồm trường đổi.
@@ -488,8 +498,11 @@ final khoCountProvider = FutureProvider.autoDispose.family<KhoCount, String>((
 /// Lượt ghi của màn Kiểm kê (Kho mới) — màn chỉ gọi qua đây, không gọi thẳng
 /// API (`core_layer_test`).
 class KhoCountActions {
-  const KhoCountActions(this._api);
+  const KhoCountActions(this._api, [this._ref]);
   final KhoMoiApi _api;
+  final Ref? _ref;
+
+  void _bump() => _ref?.read(inventoryRevisionProvider.notifier).state++;
 
   Future<KhoCount> open({String? warehouseId}) =>
       _api.openCount(warehouseId: warehouseId);
@@ -500,15 +513,73 @@ class KhoCountActions {
   Future<KhoCount> mark(String countId, String unitId, KhoCountMark m) =>
       _api.updateCount(countId, marks: {unitId: m});
 
+  /// "Đánh dấu tất cả là Có": một lượt PUT cho mọi cây [unitIds].
+  Future<KhoCount> markAll(String countId, List<String> unitIds) =>
+      _api.updateCount(
+        countId,
+        marks: {for (final id in unitIds) id: KhoCountMark.seen},
+      );
+
   Future<KhoCount> setCounted(String countId, String itemId, int? n) =>
       _api.updateCount(countId, counted: {itemId: n});
 
-  Future<KhoCount> complete(String countId) => _api.completeCount(countId);
+  /// "Lưu số đếm": mọi số đếm hàng mới đã đổi trong một lượt.
+  Future<KhoCount> saveCounted(String countId, Map<String, int?> counted) =>
+      _api.updateCount(countId, counted: counted);
+
+  Future<KhoCount> fixSerial(String countId, String unitId, String serial) =>
+      _api.fixCountSerial(countId, unitId, serial);
+
+  Future<KhoCount> complete(String countId) async {
+    final c = await _api.completeCount(countId);
+    _bump();
+    return c;
+  }
+
+  Future<void> discard(String countId) async {
+    await _api.deleteCount(countId);
+    _bump();
+  }
 }
 
 final khoCountActionsProvider = Provider<KhoCountActions>(
-  (ref) => KhoCountActions(ref.watch(khoMoiApiProvider)),
+  (ref) => KhoCountActions(ref.watch(khoMoiApiProvider), ref),
 );
+
+/// Tìm cây để chọn vào phiếu (KHO-5): [tab] `all` (còn trong kho — phiếu
+/// chuyển, web `moves-page.tsx:170`) hoặc `available` (Còn bán — phiếu điều
+/// chỉnh), [warehouseId] kho của phiếu điều chỉnh. Một trang 50 cây.
+typedef KhoUnitPickQuery = ({String tab, String q, String? warehouseId});
+
+final khoUnitPickProvider = FutureProvider.autoDispose
+    .family<List<KhoUnit>, KhoUnitPickQuery>((ref, q) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoMoiPermsProvider).read) return const [];
+      return (await ref
+              .watch(khoMoiApiProvider)
+              .units(
+                tab: q.tab,
+                q: q.q,
+                warehouseId: q.warehouseId,
+                perPage: 50,
+              ))
+          .items;
+    });
+
+/// Lọc của danh sách Chuyển kho: khoảng ngày + ô tìm.
+typedef KhoMovesQuery = ({String? from, String? to, String q});
+
+final khoMovesProvider = FutureProvider.autoDispose
+    .family<({List<KhoMoveDoc> items, int total}), KhoMovesQuery>((
+      ref,
+      q,
+    ) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoMoiPermsProvider).read) {
+        return (items: const <KhoMoveDoc>[], total: 0);
+      }
+      return ref.watch(khoMoiApiProvider).moves(from: q.from, to: q.to, q: q.q);
+    });
 
 /// Đọc cây còn bán của Kho mới cho tấm "Chọn đàn" của Đơn hàng (màn không gọi
 /// thẳng API).
@@ -701,12 +772,31 @@ final khoOutProvider = FutureProvider.autoDispose.family<KhoOut, KhoOutQuery>((
 /// Khoá năng lực của Đợt 3a: thiếu thì app không có màn Điều chỉnh.
 const khoDot3aCapability = 'kho.dot3a';
 
-/// Phiếu điều chỉnh: `true` = chỉ Chờ duyệt, `false` = tất cả.
+/// Lọc danh sách phiếu điều chỉnh: [status] `pending` · `posted` · null,
+/// [reason] lý do (lọc ở máy chủ, API #278).
+typedef KhoAdjustQuery = ({String? status, String? reason});
+
+/// Phiếu điều chỉnh theo [KhoAdjustQuery].
 final khoAdjustListProvider = FutureProvider.autoDispose
-    .family<List<KhoAdjustDoc>, bool>((ref, pending) async {
+    .family<({List<KhoAdjustDoc> items, int total}), KhoAdjustQuery>((
+      ref,
+      q,
+    ) async {
       watchInventoryUnits(ref);
-      if (!ref.watch(khoMoiPermsProvider).read) return const [];
-      return ref.watch(khoMoiApiProvider).adjustments(pending: pending);
+      if (!ref.watch(khoMoiPermsProvider).read) {
+        return (items: const <KhoAdjustDoc>[], total: 0);
+      }
+      return ref
+          .watch(khoMoiApiProvider)
+          .adjustments(status: q.status, reason: q.reason);
+    });
+
+/// Khối tổng theo lý do (phiếu đã ghi), lọc theo lý do nếu có.
+final khoAdjustSummaryProvider = FutureProvider.autoDispose
+    .family<KhoAdjustSummary, String?>((ref, reason) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoMoiPermsProvider).read) return const KhoAdjustSummary();
+      return ref.watch(khoMoiApiProvider).adjustSummary(reason: reason);
     });
 
 final khoAdjustDocProvider = FutureProvider.autoDispose
@@ -722,7 +812,11 @@ final khoAdjustPendingCountProvider = Provider.autoDispose<int>((ref) {
   if (!s.apiSupports(khoDot3aCapability)) return 0;
   final meta = ref.watch(khoMetaProvider).valueOrNull;
   if (meta?.canApproveAdjust != true) return 0;
-  return ref.watch(khoAdjustListProvider(true)).valueOrNull?.length ?? 0;
+  return ref
+          .watch(khoAdjustListProvider((status: 'pending', reason: null)))
+          .valueOrNull
+          ?.total ??
+      0;
 });
 
 /// Lượt ghi của màn Điều chỉnh; ghi xong báo Kho đọc lại (danh sách, cây).
@@ -740,6 +834,30 @@ class KhoAdjustActions {
 
   Future<void> reject(String id, {String? reason}) async {
     await _api.rejectAdjustment(id, reason: reason);
+    _bump();
+  }
+
+  /// Lập phiếu (thân [khoAdjustBody]); trả phiếu (Đã ghi / Chờ duyệt).
+  Future<KhoAdjustDoc> create(Map<String, Object?> body) async {
+    final d = await _api.createAdjustment(body);
+    _bump();
+    return d;
+  }
+
+  /// Huỷ phiếu Đã ghi; `true` = chỉ gửi yêu cầu huỷ (thiếu `kho.close`).
+  Future<bool> cancel(String id) async {
+    final requested = await _api.cancelAdjustment(id);
+    _bump();
+    return requested;
+  }
+
+  Future<void> approveCancel(String id) async {
+    await _api.approveCancelRequest(id);
+    _bump();
+  }
+
+  Future<void> rejectCancel(String id, {String? reason}) async {
+    await _api.rejectCancelRequest(id, reason: reason);
     _bump();
   }
 

@@ -131,9 +131,8 @@ const appItemSpecs = <String, AppItemSpec>{
     shellOnly: true,
   ),
   // Kho (artifact kho-menu 07/12/2026): đủ mục / nhóm như web
-  // (`app_rail.dart`); mục chưa có màn app (Chuyển kho, Khách trả, VAT, Danh
-  // sách kho, NXT, Thẻ kho, Luồng hàng — KHO-5..7) chưa có khoá → không vẽ,
-  // bật dần.
+  // (`app_rail.dart`); mục chưa có màn app (Khách trả, VAT, Danh sách kho,
+  // NXT, Thẻ kho, Luồng hàng — KHO-6..7) chưa có khoá → không vẽ, bật dần.
   'inventory_lots': _khoLots,
   'inventory_stock': _khoStock,
   'inventory_reservations': _khoCounts,
@@ -142,6 +141,15 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_stock': _khoStock,
   'kho_lots': _khoLots,
   'kho_counts': _khoCounts,
+  // Chuyển kho (KHO-5, web `/kho/moves`): nhóm Tồn kho. Đọc `kho.read`; lập
+  // phiếu cần `kho.write` + hai kho đang dùng (màn tự gác).
+  'kho_moves': AppItemSpec(
+    'kho.moves',
+    label: 'Chuyển kho',
+    icon: LucideIcons.arrowLeftRight,
+    selectedIcon: LucideIcons.arrowLeftRight,
+    capabilities: [_kho],
+  ),
   'kho_out': _khoOut,
   'kho_suppliers': _khoSuppliers,
   // Hàng mới (KHO-1): tách khỏi phân đoạn của Tồn kho như web `/kho/new-goods`.
@@ -319,6 +327,7 @@ const tabLabels = <String, String>{
   'kho.suppliers': 'NCC',
   'import.suppliers': 'NCC',
   'kho.adjust': 'Chỉnh kho',
+  'kho.moves': 'Chuyển',
   'kho.catalog': 'Danh mục',
   'kho.purchases': 'Mua hàng',
   'orders.preorders': 'Đặt trước',

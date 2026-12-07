@@ -68,8 +68,14 @@ abstract final class InventoryRoutes {
   static const khoCounts = 'kho.counts';
   static const khoCountsPath = '/kho/counts';
 
+  /// Một phiếu kiểm kê (KHO-5) — con của [khoCountsPath], mở tương đối nên
+  /// thanh tab giữ mục Kiểm kê.
   static const khoCount = 'kho.count';
-  static const khoCountPath = '/kho/counts/:countId';
+  static const khoCountPath = ':countId';
+
+  /// Chuyển kho (KHO-5, web `/kho/moves`): danh sách phiếu CK + lập phiếu.
+  static const khoMoves = 'kho.moves';
+  static const khoMovesPath = '/kho/moves';
 
   // Lô hàng (Nhập khẩu trên app — câu 25): thay Hàng sắp về.
   static const khoLots = 'kho.lots';
@@ -97,8 +103,9 @@ abstract final class InventoryRoutes {
   static const khoAdjust = 'kho.adjust';
   static const khoAdjustPath = '/kho/adjustments';
 
+  /// Một phiếu điều chỉnh — con của [khoAdjustPath] (KHO-5: giữ tab).
   static const khoAdjustDoc = 'kho.adjust.doc';
-  static const khoAdjustDocPath = '/kho/adjustments/:docId';
+  static const khoAdjustDocPath = ':docId';
 
   /// Nhà cung cấp (`/kho/suppliers`) — thay sổ cũ `/inventory/suppliers`.
   static const khoSuppliers = 'kho.suppliers';

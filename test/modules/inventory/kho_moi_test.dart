@@ -14,7 +14,6 @@ import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/domain/kho_moi_adapters.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
-import 'package:omni_app/modules/inventory/presentation/kho_counts_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_new_goods_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_stock_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -337,58 +336,7 @@ void main() {
     });
   });
 
-  group('Màn kiểm kê (Kho mới)', () {
-    Future<void> pump(WidgetTester t) async {
-      t.view.physicalSize = const Size(390, 1400);
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.reset);
-      await t.pumpWidget(
-        ProviderScope(
-          overrides: [
-            khoMoiApiProvider.overrideWithValue(api),
-            khoMoiPermsProvider.overrideWithValue(
-              const KhoMoiPerms(read: true, adjust: true),
-            ),
-          ],
-          child: const MaterialApp(home: KhoCountPage(countId: 'kk4')),
-        ),
-      );
-      await t.pumpAndSettle();
-    }
-
-    testWidgets('khối Đã thấy, phân đoạn, nút Thấy, đếm số, hoàn tất', (
-      t,
-    ) async {
-      await pump(t);
-      expect(find.text('KK-0004 · Kho chính'), findsOneWidget);
-      expect(find.text('theo sổ 3 cây'), findsOneWidget);
-      expect(find.text('Chưa kiểm'), findsWidgets);
-      expect(
-        find.textContaining('thiếu 1', findRichText: true),
-        findsOneWidget,
-      );
-      await t.tap(find.byKey(const ValueKey('kho-count-mark-u3')));
-      await t.pumpAndSettle();
-      expect(server.last('PUT', '/kho/counts/kk4'), {
-        'lines': [
-          {'unit_id': 'u3', 'r': 'ok'},
-        ],
-      });
-      await t.enterText(find.byKey(const ValueKey('kho-count-scan')), 'X9');
-      await t.testTextInput.receiveAction(TextInputAction.search);
-      await t.pumpAndSettle();
-      expect(server.last('POST', '/kho/counts/kk4/scan'), {'serial': 'X9'});
-      expect(find.text('Không có cây mang serial X9'), findsOneWidget);
-      // Chờ thông báo tự ẩn (nó nằm đè khay đáy).
-      await t.pump(const Duration(seconds: 8));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('kho-count-complete')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Hoàn tất'));
-      await t.pumpAndSettle();
-      expect(server.last('POST', '/kho/counts/kk4/complete'), isNotNull);
-    });
-  });
+  // Màn kiểm kê: xem `kho_counts_test.dart` (KHO-5).
 }
 
 final _units = <Map<String, dynamic>>[

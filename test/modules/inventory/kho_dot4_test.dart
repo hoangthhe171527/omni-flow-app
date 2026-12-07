@@ -22,8 +22,8 @@ import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
 /// Kho / Nhập khẩu Đợt 4 trên app (duyệt 04/12/2026, artifact app-0412):
-/// Sheet Thanh lý, chi tiết phiếu (người mua, tệp, sửa phiếu
-/// Đã ghi), lọc NCC ở Tồn kho, lọc Lô / Loại ở Hàng đã giao, chứng từ lô.
+/// form điều chỉnh (thanh lý), chi tiết phiếu (người mua, tệp, sửa phiếu
+/// Đã ghi trong một sheet — KHO-5), lọc NCC ở Tồn kho, lọc Lô / Loại ở Hàng đã giao, chứng từ lô.
 /// Thiếu khả năng `kho.dot4` / `nk.dot4` → ẩn phần mới.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
@@ -73,29 +73,32 @@ void main() {
     return api;
   }
 
-  group('Sheet Thanh lý', () {
+  // KHO-5: thanh lý một cây đi qua form phiếu điều chỉnh đủ (artifact
+  // kho-adjust-new) — ngày phiếu, người mua, tệp khi API có `kho.dot4`.
+  group('Form điều chỉnh · Thanh lý (Đợt 4)', () {
     _Api api({Object? postReply}) => _Api({
       'GET /kho/meta': (_) => _meta(approve: true),
       'GET /kho/units/u2': (_) => _unit,
+      'GET /kho/items': (_) => const <Object>[],
       'GET /kho/reports/card': (_) => {'rows': [], 'closing_qty': 1},
       'GET /kho/money-accounts': (_) => [
         {'id': 'tm', 'name': 'Tiền mặt quầy'},
       ],
       'POST /kho/adjustments': (_) =>
-          postReply ?? {'id': 'd9', 'status': 'posted'},
+          postReply ?? {'id': 'd9', 'code': 'DC-0043', 'status': 'posted'},
     });
 
-    Future<void> openSheet(WidgetTester t) async {
+    Future<void> openForm(WidgetTester t) async {
       await t.tap(find.byKey(const ValueKey('kho-unit-more')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('kho-unit-adjust')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Thanh lý'));
+      await t.tap(find.byKey(const ValueKey('kho-adj-reason-liquidated')));
       await t.pumpAndSettle();
     }
 
     Future<void> fill(WidgetTester t) async {
-      await t.tap(find.byKey(const ValueKey('kho-liq-amount')));
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-amount')));
       await t.pumpAndSettle();
       for (final d in '15000000'.split('')) {
         await t.tap(find.byKey(ValueKey('inv-key-$d')));
@@ -109,22 +112,20 @@ void main() {
       t,
     ) async {
       final server = await pump(t, const KhoUnitPage(unitId: 'u2'), api());
-      await openSheet(t);
-      expect(find.text('YAMAHA U1H · 3156821'), findsOneWidget);
+      await openForm(t);
       expect(find.text('Hôm nay, 04/12'), findsOneWidget);
-      final save = find.byKey(const ValueKey('kho-liq-save'));
-      expect(t.widget<FilledButton>(save).onPressed, isNull);
       await fill(t);
       // Một tài khoản: chọn sẵn.
       expect(find.text('Tiền mặt quầy'), findsOneWidget);
-      expect(find.text('Thanh lý · 15.000.000đ'), findsOneWidget);
       await t.enterText(
-        find.byKey(const ValueKey('kho-liq-buyer-input')),
+        find.byKey(const ValueKey('kho-adj-new-buyer')),
         'Anh Phong',
       );
-      await t.tap(find.byKey(const ValueKey('kho-liq-camera')));
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-camera')));
       await t.pumpAndSettle();
       expect(find.text('bien-ban.jpg'), findsOneWidget);
+      final save = find.byKey(const ValueKey('kho-adj-new-save'));
+      await t.ensureVisible(save);
       await t.tap(save);
       await t.tap(save, warnIfMissed: false);
       await t.pumpAndSettle();
@@ -133,8 +134,10 @@ void main() {
       expect(post.$2, {
         'reason': 'liquidated',
         'unit_ids': ['u2'],
+        'items': <Object>[],
         'amount': 15000000,
         'account_id': 'tm',
+        'note': null,
         'date': '2026-12-04',
         'buyer': 'Anh Phong',
         'files': [
@@ -148,12 +151,10 @@ void main() {
           },
         ],
       });
-      expect(find.text('Đã thanh lý YAMAHA U1H.'), findsOneWidget);
+      expect(find.text('Đã ghi · DC-0043'), findsOneWidget);
     });
 
-    testWidgets('422 kỳ khoá sổ: câu của server trong sheet, sheet ở lại', (
-      t,
-    ) async {
+    testWidgets('422 kỳ khoá sổ: câu của server dưới ô Ngày phiếu', (t) async {
       await pump(
         t,
         const KhoUnitPage(unitId: 'u2'),
@@ -166,27 +167,29 @@ void main() {
           }),
         ),
       );
-      await openSheet(t);
+      await openForm(t);
       await fill(t);
-      await t.tap(find.byKey(const ValueKey('kho-liq-save')));
+      await t.tap(find.byKey(const ValueKey('kho-adj-new-save')));
       await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('kho-liq-error')), findsOneWidget);
-      expect(find.text('Tháng 12/2026 đã khoá sổ.'), findsOneWidget);
-      expect(find.byKey(const ValueKey('kho-liq-save')), findsOneWidget);
+      final date = t.widget<OmniGroupRow>(
+        find.byKey(const ValueKey('kho-adj-new-date')),
+      );
+      expect(date.error, 'Tháng 12/2026 đã khoá sổ.');
+      expect(find.byKey(const ValueKey('kho-adj-new-save')), findsOneWidget);
     });
 
-    testWidgets('thiếu kho.dot4: thanh lý như cũ (bàn phím rồi hỏi lại)', (
-      t,
-    ) async {
+    testWidgets('thiếu kho.dot4: không Ngày phiếu, Người mua, tệp', (t) async {
       await pump(
         t,
         const KhoUnitPage(unitId: 'u2'),
         api(),
         caps: const {'kho'},
       );
-      await openSheet(t);
-      expect(find.byKey(const ValueKey('kho-liq-amount')), findsNothing);
-      expect(find.text('Tiền thanh lý'), findsOneWidget);
+      await openForm(t);
+      expect(find.byKey(const ValueKey('kho-adj-new-date')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-adj-new-buyer')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-adj-new-files')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-adj-new-amount')), findsOneWidget);
     });
   });
 
@@ -210,7 +213,7 @@ void main() {
         find.byKey(const ValueKey('kho-adjust-buyer-input')),
         'Chị Hoa',
       );
-      await t.tap(find.text('Lưu'));
+      await t.tap(find.byKey(const ValueKey('kho-adjust-edit-save')));
       await t.pumpAndSettle();
       expect(server.writes.single.$1, 'PUT /kho/adjustments/d1');
       expect(server.writes.single.$2, {'buyer': 'Chị Hoa'});
@@ -235,7 +238,7 @@ void main() {
         find.byKey(const ValueKey('kho-adjust-note-input')),
         'Khách lấy tại kho',
       );
-      await t.tap(find.text('Lưu'));
+      await t.tap(find.byKey(const ValueKey('kho-adjust-edit-save')));
       await t.pumpAndSettle();
       expect(find.text('Tháng 11/2026 đã khoá sổ.'), findsOneWidget);
     });

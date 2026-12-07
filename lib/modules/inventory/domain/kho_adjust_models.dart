@@ -22,6 +22,15 @@ enum KhoAdjustStatus {
   };
 }
 
+/// Bốn lý do điều chỉnh theo thứ tự web (`AdjustRequest` `reason`; nhãn
+/// `kho.json` › adjust.reason).
+const khoAdjustReasons = <(String, String)>[
+  ('damaged', 'Hỏng'),
+  ('lost', 'Mất'),
+  ('liquidated', 'Thanh lý'),
+  ('internal', 'Dùng nội bộ'),
+];
+
 /// Lý do điều chỉnh (chữ như web `kho.json` › adjust.reason).
 String khoAdjustReasonLabel(String? reason) => switch (reason) {
   'damaged' => 'Hỏng',
@@ -41,6 +50,8 @@ class KhoAdjustLine {
     this.cost,
     this.unitId,
     this.kindId = '',
+    this.itemId,
+    this.warehouseId,
   });
 
   final String name;
@@ -53,6 +64,12 @@ class KhoAdjustLine {
   /// Giá vốn dòng (một cây, hoặc đơn giá hàng mới); null = thiếu `kho.cost`.
   final double? cost;
   final String? unitId;
+
+  /// Mã hàng mới (`qty_lines[].item_id`); cây để trống.
+  final String? itemId;
+
+  /// Kho của dòng hàng mới (`qty_lines[].warehouse_id`).
+  final String? warehouseId;
 
   double? get total => cost == null ? null : cost! * qty;
 }
@@ -76,12 +93,17 @@ class KhoAdjustDoc {
     this.accountId,
     this.files = const [],
     this.warehouseId,
+    this.byName,
+    this.cancelReason,
+    this.cancelRejectReason,
+    this.cancelRejected = false,
   });
 
   factory KhoAdjustDoc.fromJson(Map<String, dynamic> j) {
     final meta = j.child('meta');
     final requested = meta.child('requested');
     final rejected = meta.child('rejected');
+    final cancelRejected = meta.child('cancel_rejected');
     return KhoAdjustDoc(
       id: j.strOr('id', ''),
       code: j.strOr('code', ''),
@@ -102,6 +124,8 @@ class KhoAdjustDoc {
             name: l.strOr('name', ''),
             qty: l.intOr('qty', 1),
             cost: l.dbl('cost'),
+            itemId: l.str('item_id'),
+            warehouseId: l.str('warehouse_id'),
           ),
       ],
       amount: meta.dbl('amount') ?? 0,
@@ -112,7 +136,15 @@ class KhoAdjustDoc {
       buyer: meta.str('buyer'),
       accountId: meta.str('account_id'),
       files: khoFilesOf(meta['files']),
-      warehouseId: j.str('warehouse_id'),
+      warehouseId:
+          j.str('warehouse_id') ??
+          [
+            for (final l in j.mapList('qty_lines')) ?l.str('warehouse_id'),
+          ].firstOrNull,
+      byName: j.str('by_name'),
+      cancelReason: meta.child('cancel_request').str('reason'),
+      cancelRejected: meta['cancel_rejected'] is Map,
+      cancelRejectReason: cancelRejected.child('rejected').str('reason'),
     );
   }
 
@@ -145,8 +177,26 @@ class KhoAdjustDoc {
   /// Tệp đính kèm (ảnh, biên bản — `meta.files`).
   final List<KhoFile> files;
 
-  /// Kho của phiếu (`warehouse_id`); in tên kho khi công ty có nhiều kho.
+  /// Kho của phiếu (`warehouse_id`, phiếu DC không có — lấy kho của dòng
+  /// hàng mới); in tên kho khi công ty có nhiều kho.
   final String? warehouseId;
+
+  /// Tên người lập (`by_name` của danh sách chứng từ).
+  final String? byName;
+
+  /// Lý do của yêu cầu huỷ đang chờ (`meta.cancel_request.reason`).
+  final String? cancelReason;
+
+  /// Yêu cầu huỷ trước đã bị bác (`meta.cancel_rejected`).
+  final bool cancelRejected;
+  final String? cancelRejectReason;
+
+  /// Đang chờ duyệt huỷ: đã ghi + có yêu cầu huỷ (web `adjust-page.tsx:300`;
+  /// API không có trạng thái riêng).
+  bool get cancelPending => status != KhoAdjustStatus.cancelled && cancelAsked;
+
+  /// Nhãn trạng thái hiện ra: "Chờ duyệt huỷ" đè "Đã ghi".
+  String get statusLabel => cancelPending ? 'Chờ duyệt huỷ' : status.label;
 
   bool get liquidated => reason == 'liquidated';
 
@@ -163,3 +213,92 @@ class KhoAdjustDoc {
     return lines.fold<double>(0, (s, l) => s + l.total!);
   }
 }
+
+/// Tổng phiếu điều chỉnh đã ghi theo lý do (`GET /kho/docs/summary?type=DC
+/// &status=posted` → `by_reason`); [cost] vắng khi thiếu `kho.cost`.
+typedef KhoAdjustReasonTotal = ({int docs, int pieces, int amount, int? cost});
+
+@immutable
+class KhoAdjustSummary {
+  const KhoAdjustSummary({this.byReason = const {}});
+
+  factory KhoAdjustSummary.fromJson(Map<String, dynamic> j) {
+    final by = j.child('by_reason');
+    return KhoAdjustSummary(
+      byReason: {
+        for (final (key, _) in khoAdjustReasons)
+          if (by[key] is Map)
+            key: (
+              docs: by.child(key).intOr('docs'),
+              // Số món = cây + chiếc hàng mới (web `adjust-page.tsx:222`).
+              pieces: by.child(key).intOr('units') + by.child(key).intOr('qty'),
+              amount: (by.child(key).dbl('amount') ?? 0).round(),
+              cost: by.child(key).dbl('cost')?.round(),
+            ),
+      },
+    );
+  }
+
+  final Map<String, KhoAdjustReasonTotal> byReason;
+
+  int get pieces => byReason.values.fold(0, (a, r) => a + r.pieces);
+
+  /// Tổng vốn rời kho; null khi thiếu `kho.cost`.
+  int? get cost {
+    if (byReason.values.any((r) => r.cost == null)) return null;
+    return byReason.values.fold<int>(0, (a, r) => a + r.cost!);
+  }
+
+  int piecesOf(String reason) => byReason[reason]?.pieces ?? 0;
+}
+
+/// Một cây trên phiếu điều chỉnh đang lập (chọn từ Tồn kho, trang cây, hoặc
+/// kết quả kiểm kê).
+typedef KhoAdjustPickUnit = ({String id, String name, String serial});
+
+/// Một dòng hàng mới trên phiếu đang lập.
+typedef KhoAdjustPickItem = ({String id, String name, int qty, int left});
+
+/// Thân `POST /kho/adjustments` (`AdjustmentRequest`, web `AdjustDialog`):
+/// tiền + tài khoản chỉ khi thanh lý có thu về; người mua chỉ thanh lý;
+/// ngày, người mua, tệp chỉ khi API có `kho.dot4`.
+Map<String, Object?> khoAdjustBody({
+  required String reason,
+  required List<KhoAdjustPickUnit> units,
+  List<KhoAdjustPickItem> items = const [],
+  String? warehouseId,
+  int amount = 0,
+  String? accountId,
+  String? note,
+  bool dot4 = false,
+  String? date,
+  String? buyer,
+  List<KhoFile> files = const [],
+}) {
+  final liquidated = reason == 'liquidated';
+  final n = note?.trim() ?? '';
+  final who = buyer?.trim() ?? '';
+  return {
+    'reason': reason,
+    'unit_ids': [for (final u in units) u.id],
+    'items': [
+      for (final i in items)
+        if (i.qty > 0)
+          {'item_id': i.id, 'warehouse_id': warehouseId, 'qty': i.qty},
+    ],
+    if (liquidated) 'amount': amount,
+    if (liquidated && amount > 0) 'account_id': ?accountId,
+    'note': n.isEmpty ? null : n,
+    if (dot4) ...{
+      'date': ?date,
+      if (liquidated && who.isNotEmpty) 'buyer': who,
+      if (files.isNotEmpty) 'files': [for (final f in files) f.toJson()],
+    },
+  };
+}
+
+/// Số món của phiếu đang lập: cây + số chiếc hàng mới (web `AdjustDialog`).
+int khoAdjustPieces(
+  List<KhoAdjustPickUnit> units,
+  List<KhoAdjustPickItem> items,
+) => units.length + items.fold(0, (a, i) => a + (i.qty > 0 ? i.qty : 0));

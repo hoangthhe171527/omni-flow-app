@@ -1883,6 +1883,8 @@ void registerImportDemo(DemoRoutes r) {
         'cost': true,
         'write': true,
         'adjust': true,
+        // KHO-5: vai demo duyệt được phiếu điều chỉnh.
+        'adjust.approve': true,
         'close': true,
         'settings': true,
       },

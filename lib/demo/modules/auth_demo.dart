@@ -15,6 +15,8 @@ const _permissions = <String>[
   // Tồn kho (KHO-1): Sửa nhanh (`PUT /kho/units/{id}`), Bán / Đặt trước từ
   // cây (`inventory.reserve` + `orders.write`).
   'kho.adjust',
+  // Duyệt phiếu điều chỉnh (KHO-5, `kho.adjust.approve`).
+  'kho.adjust.approve',
   'inventory.reserve',
   // Nhắn tin nội bộ (CN-3).
   'chat.use',
@@ -264,6 +266,8 @@ void registerAuthDemo(DemoRoutes r) {
           'apps.manifest',
           'kho',
           'kho.dot3a',
+          // Ngày phiếu, người mua, tệp của phiếu điều chỉnh (KHO-5).
+          'kho.dot4',
           // Nhập tồn từ Excel (KHO-4).
           'kho.nhap-ton',
         ],
