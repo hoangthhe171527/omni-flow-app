@@ -5,6 +5,7 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/demo/demo_app.dart';
 import 'package:omni_app/demo/demo_backend.dart';
 import 'package:omni_app/modules/import/data/nk_api.dart';
+import 'package:omni_app/modules/import/domain/nk_customs.dart';
 import 'package:omni_app/modules/import/domain/nk_forwarders.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
@@ -231,6 +232,44 @@ void main() {
     expect(
       (await nk.forwardersPage()).rows.any((f) => f.id == made.id),
       isFalse,
+    );
+  });
+
+  test('NK-7: màn Hải quan có tờ khai; lưu + đưa vào chi phí lô', () async {
+    final lots = await nk.listLots();
+    final cleared = lots.where((l) => nkCustomsStatusOf(l) == 'cleared');
+    expect(cleared.map((l) => l.id), containsAll(['nk-63', 'nk-61', 'nk-58']));
+    final lot = await nk.lot('nk-63b');
+    expect(lot.customs?.no, '105893117402');
+    expect(lot.customs?.costAdded, isFalse);
+    final saved = await nk.saveCustoms(
+      lot.id,
+      NkCustomsDraft.of(lot.customs).body(addToCosts: true),
+    );
+    expect(saved.lot.customs?.costAdded, isTrue);
+    final srcs = saved.lot.costs.map((c) => c.src).nonNulls;
+    expect(srcs, containsAll(['customs:duty', 'customs:vat', 'customs:fee']));
+    // Khoản thuế NK có sẵn cùng số: không thêm lại, API báo một câu.
+    expect(
+      saved.notes,
+      contains('Lô đã có khoản Thuế nhập khẩu, không thêm lại.'),
+    );
+  });
+
+  test('NK-7: lô đã chốt, tờ khai đã vào chi phí: sửa thuế → 422', () async {
+    final lot = await nk.lot('nk-58');
+    expect(lot.closed, isTrue);
+    final body = NkCustomsDraft.of(lot.customs).body(addToCosts: false)
+      ..['duty'] = 13000000;
+    await expectLater(
+      nk.saveCustoms(lot.id, body),
+      throwsA(
+        isA<ValidationException>().having(
+          (e) => e.errors.keys,
+          'errors',
+          contains('duty'),
+        ),
+      ),
     );
   });
 }

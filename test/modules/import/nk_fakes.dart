@@ -8,6 +8,7 @@ import 'package:omni_app/modules/import/application/nk_providers.dart';
 import 'package:omni_app/core/module/module_route.dart';
 import 'package:omni_app/modules/import/data/nk_api.dart';
 import 'package:omni_app/modules/import/domain/nk_costs.dart';
+import 'package:omni_app/modules/import/domain/nk_customs.dart';
 import 'package:omni_app/modules/import/domain/nk_forwarders.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
 import 'package:omni_app/modules/import/import_module.dart';
@@ -15,6 +16,8 @@ import 'package:omni_app/modules/import/domain/nk_history.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/domain/nk_pay.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_grid.dart';
+import 'package:omni_app/modules/import/presentation/customs_form_page.dart';
+import 'package:omni_app/modules/import/presentation/customs_page.dart';
 import 'package:omni_app/modules/import/presentation/lot_form_page.dart';
 import 'package:omni_app/modules/import/presentation/lot_items_page.dart';
 import 'package:omni_app/modules/import/presentation/lots_page.dart';
@@ -450,7 +453,30 @@ class FakeNkApi extends NkApi {
   Future<KhoLot> reopen(String id, String? note) async {
     _maybeFail();
     reopens.add((id, note));
+    if (byId[id] case final l?) byId[id] = copyLot(l, closed: false);
     return _kho(id);
+  }
+
+  // ---------------- NK-7: tờ khai hải quan ----------------
+  final customsSaves = <(String, Map<String, Object?>)>[];
+
+  /// Câu báo API trả kèm lần lưu tờ khai.
+  List<String> customsNotes = const [];
+
+  @override
+  Future<NkCustomsSaved> saveCustoms(
+    String lotId,
+    Map<String, Object?> body,
+  ) async {
+    _maybeFail();
+    customsSaves.add((lotId, body));
+    final l = byId[lotId]!;
+    final c = NkCustoms.fromJson({
+      ...body,
+      'cost_added':
+          body['add_to_costs'] == true || (l.customs?.costAdded ?? false),
+    });
+    return (lot: byId[lotId] = copyLot(l, customs: c), notes: customsNotes);
   }
 
   @override
@@ -526,6 +552,8 @@ const fakePreOrder = NkPreOrder(
 
 NkLot copyLot(
   NkLot l, {
+  NkCustoms? customs,
+  bool? closed,
   NkStage? stage,
   String? seal,
   String? note,
@@ -555,11 +583,13 @@ NkLot copyLot(
   dueYen: l.dueYen,
   rate: l.rate,
   supplierId: l.supplierId,
-  closed: l.closed,
+  closed: closed ?? l.closed,
   goodsYen: l.goodsYen,
   paidYen: l.paidYen,
   deposits: deposits ?? l.deposits,
   customsStatus: l.customsStatus,
+  customs: customs ?? l.customs,
+  itemsYen: l.itemsYen,
   costs: costs ?? l.costs,
   note: note ?? l.note,
   shipLog: l.shipLog,
@@ -1038,6 +1068,20 @@ Future<FakeNkApi> pumpNk(
         name: ImportRoutes.lots,
         builder: (_, s) => const NkLotsPage(),
         routes: [go(ImportModule.lotTree(ImportRoutes.lotsBranch))],
+      ),
+      // Hải quan (NK-7) + Tờ khai của lô ngay dưới.
+      GoRoute(
+        path: ImportRoutes.customsPath,
+        name: ImportRoutes.customs,
+        builder: (_, s) => const NkCustomsPage(),
+        routes: [
+          GoRoute(
+            path: ImportRoutes.customsFormPath,
+            name: ImportRoutes.customsForm,
+            builder: (_, s) =>
+                NkCustomsFormPage(lotId: s.pathParameters['lotId']!),
+          ),
+        ],
       ),
       GoRoute(
         path: '/kho/:lotId',

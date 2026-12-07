@@ -112,6 +112,12 @@ class NkActions {
   Future<NkLot> markProc(String id, String key, bool done) =>
       _bump(_api.markProc(id, key, done));
 
+  // ---------------- tờ khai hải quan (NK-7) ----------------
+
+  /// Lưu tờ khai; đưa vào chi phí thì khoản của lô đổi: lô Kho cùng đọc lại.
+  Future<NkCustomsSaved> saveCustoms(String lotId, Map<String, Object?> body) =>
+      _bumpAll(_api.saveCustoms(lotId, body));
+
   // ---------------- cược vỏ ----------------
 
   Future<NkLot> addDeposit(

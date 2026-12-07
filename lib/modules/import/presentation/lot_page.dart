@@ -8,12 +8,14 @@ import '../../../design/tokens/tokens.dart';
 import '../../inventory/inventory.dart' show InventoryRoutes;
 import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
+import '../domain/nk_customs.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 import '../routes.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../domain/nk_lot_form.dart' show nkPresaleModes;
 import 'deposit_sheets.dart';
+import 'customs_page.dart' show nkCustomsTone;
 import 'lot_form_page.dart';
 import 'lot_ops_sheets.dart';
 import 'widgets/nk_fields.dart';
@@ -416,21 +418,18 @@ class _Body extends ConsumerWidget {
                       ].join(' · '),
                 onTap: () => nkPushSub<void>(context, ImportRoutes.payPath),
               ),
+              // Chạm mở Tờ khai hải quan của lô (artifact nk-customs-form,
+              // NK-7).
               OmniGroupRow(
                 key: const ValueKey('nk-lot-customs'),
                 title: 'Tờ khai hải quan',
-                chevron: false,
+                subtitle: l.customs?.no,
                 trailing: OmniStatusLabel(
-                  label: switch (l.customsStatus) {
-                    'cleared' => 'Đã thông quan',
-                    'declared' => 'Đã khai',
-                    _ => 'Chưa khai',
-                  },
-                  tone: switch (l.customsStatus) {
-                    'cleared' => OmniTone.success,
-                    _ => OmniTone.neutral,
-                  },
+                  label: nkCustomsStatuses[nkCustomsStatusOf(l)]!,
+                  tone: nkCustomsTone(nkCustomsStatusOf(l)),
                 ),
+                onTap: () =>
+                    nkPushSub<void>(context, ImportRoutes.lotCustomsPath),
               ),
               if (fwd != null)
                 // Chạm mở bảng kê của đại lý (artifact nk-fwd-detail, NK-6).

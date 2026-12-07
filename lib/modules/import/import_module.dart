@@ -10,6 +10,8 @@ import 'domain/nk_lot_ops.dart';
 import 'domain/nk_models.dart';
 import 'presentation/cost_split_page.dart';
 import 'presentation/costs_page.dart';
+import 'presentation/customs_form_page.dart';
+import 'presentation/customs_page.dart';
 import 'presentation/forwarder_page.dart';
 import 'presentation/forwarders_page.dart';
 import 'presentation/history_page.dart';
@@ -31,7 +33,8 @@ import 'routes.dart';
 /// mới / Sửa lô + Hàng của lô (NK-2); Nhập kho, Tệp đính kèm, Bản in, ⋯ của
 /// lô, đặt trước, mở bán trước, chốt giá vốn (NK-3); Nhà cung cấp (NK-4,
 /// dùng chung màn Kho); Chi phí nhập hàng + chia khoản nhiều lô (NK-5, cũng
-/// là mục `kho_costs` của Kho); Đại lý hải quan + báo giá + bảng kê (NK-6).
+/// là mục `kho_costs` của Kho); Đại lý hải quan + báo giá + bảng kê (NK-6);
+/// Hải quan + tờ khai (NK-7).
 /// Mục web chưa có màn
 /// app thì ẩn (`appItemSpecs`), các PR sau bật.
 class ImportModule extends OmniModule {
@@ -169,6 +172,24 @@ class ImportModule extends OmniModule {
         ),
       ],
     ),
+    // Hải quan (artifact nk-customs · nk-customs-form, NK-7): Tờ khai của lô
+    // mở dưới nhánh này (giữ tab). Đọc `nk.read` + `kho.read` (tiền cần
+    // `kho.cost`); lưu do màn tự gác theo `nk.write` + `kho.cost`.
+    ModuleRoute(
+      path: ImportRoutes.customsPath,
+      name: ImportRoutes.customs,
+      access: _read,
+      builder: (_, _) => const NkCustomsPage(),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.customsFormPath,
+          name: ImportRoutes.customsForm,
+          access: _read,
+          builder: (_, state) =>
+              NkCustomsFormPage(lotId: state.pathParameters['lotId'] ?? ''),
+        ),
+      ],
+    ),
     ModuleRoute(
       path: ImportRoutes.trackPath,
       name: ImportRoutes.track,
@@ -179,8 +200,8 @@ class ImportModule extends OmniModule {
     ),
   ];
 
-  /// Cây Chi tiết lô (`:lotId` › Thanh toán › Sửa khoản, Lịch sử, Nhập kho,
-  /// Tệp đính kèm, Bản in). [prefix] khác rỗng: bản dưới Lô hàng, tên route
+  /// Cây Chi tiết lô (`:lotId` › Thanh toán › Sửa khoản, Tờ khai, Lịch sử,
+  /// Nhập kho, Tệp đính kèm, Bản in). [prefix] khác rỗng: bản dưới Lô hàng, tên route
   /// `import.lots.<…>` (đường dẫn con giống hệt).
   @visibleForTesting
   static ModuleRoute lotTree([String prefix = '']) {
@@ -210,6 +231,13 @@ class ImportModule extends OmniModule {
               ),
             ),
           ],
+        ),
+        // Tờ khai hải quan của lô (NK-7): lưu cần `nk.write` + `kho.cost`.
+        ModuleRoute(
+          path: ImportRoutes.lotCustomsPath,
+          name: n(ImportRoutes.lotCustoms),
+          access: _read,
+          builder: (_, state) => NkCustomsFormPage(lotId: id(state)),
         ),
         ModuleRoute(
           path: ImportRoutes.historyPath,
