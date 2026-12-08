@@ -14,6 +14,7 @@ import '../application/ep_refurb_providers.dart';
 import '../domain/ep_refurb.dart';
 import '../routes.dart';
 import 'widgets/ep_sheets.dart';
+import 'widgets/no_workflow_page.dart';
 
 /// Màn "Đàn điện" (artifact viec-dien · viec-dien-chon · viec-loc-cot, duyệt
 /// 07/12/2026; đồng bộ web `/work/electric`): dải KPI tháng + "Chi tiết" ·
@@ -109,7 +110,21 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Mở thẳng route khi gói ngành không có quy trình checklist (biết trước
+    // qua `workflows`, hoặc API 404 RFC 9457): như màn Đàn cơ.
+    if (!Vocab.catalogs.hasFlow(IndustryFlow.checklist)) {
+      return NoWorkflowPage(
+        title: epScreenTitle,
+        stateKey: const ValueKey('ep-no-workflow'),
+      );
+    }
     final open = ref.watch(epListProvider(false));
+    if (isNoWorkflowError(open.error)) {
+      return NoWorkflowPage(
+        title: epScreenTitle,
+        stateKey: const ValueKey('ep-no-workflow'),
+      );
+    }
     final list = _done ? ref.watch(epListProvider(true)) : open;
     final openRows = open.valueOrNull?.rows ?? const <EpRow>[];
     final counts = open.valueOrNull?.counts;

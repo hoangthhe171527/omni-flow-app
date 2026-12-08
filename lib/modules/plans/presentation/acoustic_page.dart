@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/error/app_exception.dart';
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../application/plans_providers.dart';
 import 'plan_board_page.dart';
+import 'widgets/no_workflow_page.dart';
 
 /// Mục menu "Đàn cơ" (`ap_refurb`, web `/work/acoustic` `SystemBoardPage`):
 /// lấy id kế hoạch hệ thống (`GET /tasks/ap/project`) rồi mở nguyên bảng việc
@@ -18,28 +19,27 @@ class AcousticBoardPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final title = Vocab.boardName;
+    final noWorkflow = NoWorkflowPage(
+      title: title,
+      stateKey: const ValueKey('acoustic-no-workflow'),
+      message: 'Gói ngành của công ty không dùng bảng việc này.',
+    );
+    // Gói khai `workflows` mà không có bảng việc: không gọi API.
+    if (!Vocab.catalogs.hasFlow(IndustryFlow.board)) return noWorkflow;
     final id = ref.watch(acousticPlanIdProvider);
     final planId = id.valueOrNull;
     if (planId != null && planId.isNotEmpty) {
       return PlanBoardPage(planId: planId, root: true);
     }
-    if (id.error case NotFoundException(routeMissing: false)) {
-      return const Scaffold(
-        appBar: OmniAppBar(title: 'Đàn cơ'),
-        body: OmniEmptyState(
-          key: ValueKey('acoustic-no-workflow'),
-          title: 'Gói ngành không có quy trình này',
-          message: 'Gói ngành của công ty không dùng bảng việc này.',
-        ),
-      );
-    }
+    if (isNoWorkflowError(id.error)) return noWorkflow;
     return Scaffold(
-      appBar: const OmniAppBar(title: 'Đàn cơ'),
+      appBar: OmniAppBar(title: title),
       body: OmniAsyncView(
         value: id,
         onRetry: () => ref.invalidate(acousticPlanIdProvider),
-        data: (_) => const OmniEmptyState(
-          title: 'Chưa mở được bảng Đàn cơ',
+        data: (_) => OmniEmptyState(
+          title: 'Chưa mở được bảng $title',
           message: 'Kéo xuống hoặc thử lại sau.',
         ),
       ),

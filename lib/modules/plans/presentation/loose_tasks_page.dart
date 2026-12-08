@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -17,6 +18,7 @@ import '../domain/plan.dart';
 import '../domain/work_services.dart' show workDm;
 import '../routes.dart';
 import 'widgets/ep_sheets.dart' show epPushSub;
+import 'widgets/no_workflow_page.dart';
 import 'widgets/work_pickers.dart';
 
 /// Màn "Việc lẻ" (artifact viec-le, duyệt 07/12/2026; web `/work/loose`
@@ -52,7 +54,21 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Gói ngành không có quy trình Việc lẻ (biết trước qua `workflows`, hoặc
+    // API 404 RFC 9457): như màn Đàn cơ.
+    if (!Vocab.catalogs.hasFlow(IndustryFlow.loose)) {
+      return const NoWorkflowPage(
+        title: 'Việc lẻ',
+        stateKey: ValueKey('loose-no-workflow'),
+      );
+    }
     final idAsync = ref.watch(loosePlanIdProvider);
+    if (isNoWorkflowError(idAsync.error)) {
+      return const NoWorkflowPage(
+        title: 'Việc lẻ',
+        stateKey: ValueKey('loose-no-workflow'),
+      );
+    }
     final planId = idAsync.valueOrNull;
     if (planId == null || planId.isEmpty) {
       return Scaffold(

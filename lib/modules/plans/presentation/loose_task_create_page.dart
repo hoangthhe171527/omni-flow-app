@@ -15,6 +15,7 @@ import '../application/plans_providers.dart';
 import '../application/work_services_providers.dart';
 import '../domain/loose_tasks.dart';
 import '../domain/work_services.dart' show workWeekday;
+import 'widgets/no_workflow_page.dart';
 import 'widgets/work_pickers.dart';
 
 /// "Việc lẻ mới" (artifact viec-le-tao; web `LooseTaskDialog`): Việc cần làm
@@ -205,6 +206,13 @@ class _LooseTaskCreatePageState extends ConsumerState<LooseTaskCreatePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!Vocab.catalogs.hasFlow(IndustryFlow.loose) ||
+        isNoWorkflowError(ref.watch(loosePlanIdProvider).error)) {
+      return const NoWorkflowPage(
+        title: 'Việc lẻ',
+        stateKey: ValueKey('loose-no-workflow'),
+      );
+    }
     final planId = ref.watch(loosePlanIdProvider).valueOrNull ?? '';
     final plan = planId.isEmpty
         ? null
