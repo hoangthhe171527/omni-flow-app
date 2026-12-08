@@ -773,10 +773,15 @@ class OmniSheetBody extends StatelessWidget {
     this.header,
     this.footer,
     this.semanticsLabel,
+    this.fill = false,
   });
 
   final Widget? header;
   final List<Widget> children;
+
+  /// Lấp hết chiều cao khay (nút cuối ghim đáy) — cho trang con trong cùng
+  /// khay `expand` (vd Thuộc tính của loại hàng): đổi trang không nhảy cỡ.
+  final bool fill;
 
   /// Nút cuối sheet (nút kính) — nằm ngoài vùng cuộn.
   final Widget? footer;
@@ -807,11 +812,12 @@ class OmniSheetBody extends StatelessWidget {
       ...this.children,
     ];
     final body = Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ?header,
         Flexible(
+          fit: fill ? FlexFit.tight : FlexFit.loose,
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             // Đáy 22: viên kính bo 30 — chừa 14 thì hàng cuối (chip, nhóm)

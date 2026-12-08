@@ -921,7 +921,8 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
                 title: 'Màu nhãn',
                 error: _errors['tone'],
                 chevron: false,
-                trailing: Flexible(
+                trailing: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 190),
                   child: KhoKindPill(name: name, tone: shown),
                 ),
               ),

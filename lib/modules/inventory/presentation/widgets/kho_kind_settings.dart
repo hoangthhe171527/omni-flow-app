@@ -129,7 +129,7 @@ class KhoKindToneRow extends StatelessWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
       child: Wrap(
         children: [
           swatch(null),
@@ -198,6 +198,7 @@ class KhoKindAttrsPane extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return OmniSheetBody(
+      fill: true,
       header: OmniSheetHeader(
         title: 'Thuộc tính',
         subtitle: kindName,
@@ -467,6 +468,7 @@ class _KhoKindAttrPaneState extends State<KhoKindAttrPane> {
     };
     final identityOn = !widget.identityLocked && _on.contains(KhoAttrOn.item);
     return OmniSheetBody(
+      fill: true,
       header: OmniSheetHeader(
         title: _label.text.trim().isEmpty
             ? (_d?.label ?? 'Thuộc tính mới')
