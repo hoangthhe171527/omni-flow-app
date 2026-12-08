@@ -59,7 +59,7 @@ class _NkForwardersPageState extends ConsumerState<NkForwardersPage> {
                   key: ValueKey('nk-fwd-loose-${l.id}'),
                   title: [l.code, ?l.supplierName].join(' · '),
                   subtitle: [
-                    l.stage.label,
+                    l.stageLabel,
                     if (l.eta != null) 'ETA ${NkFormat.dayMonth(l.eta!)}',
                   ].join(' · '),
                   onTap: () => Navigator.of(sheet).pop(l.id),

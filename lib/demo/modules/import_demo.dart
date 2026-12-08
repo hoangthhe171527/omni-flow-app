@@ -1,4 +1,5 @@
 import '../demo_backend.dart';
+import '../../modules/inventory/domain/kho_suppliers.dart' show khoOriginJp;
 import 'kho_demo.dart' show khoDemoMultiWarehouse, khoDemoWarehouses;
 import 'work_documents_demo.dart' show workDocumentsDemo;
 
@@ -1615,6 +1616,16 @@ DemoResponse? _applyCost(Map<String, dynamic> c, Map<String, dynamic> body) {
   return null;
 }
 
+const _incoRows = {
+  'FOB': [
+    {'name': 'Cước biển quốc tế', 'yen': false, 'cat': 'sea'},
+    {'name': 'Bảo hiểm hàng hóa', 'yen': false, 'cat': 'other'},
+  ],
+  'CFR': [
+    {'name': 'Bảo hiểm hàng hóa', 'yen': false, 'cat': 'other'},
+  ],
+};
+
 /// Mẫu dòng Thanh toán lô (API `ImportRules::payTemplate`).
 const _payTemplate = {
   'rows': [
@@ -1633,15 +1644,10 @@ const _payTemplate = {
     {'name': 'Chi phí Hải quan', 'yen': false, 'cat': 'customs_fee'},
     {'name': 'Chi phí dỡ hàng', 'yen': false, 'cat': 'other'},
   ],
-  'inco_rows': {
-    'FOB': [
-      {'name': 'Cước biển quốc tế', 'yen': false, 'cat': 'sea'},
-      {'name': 'Bảo hiểm hàng hóa', 'yen': false, 'cat': 'other'},
-    ],
-    'CFR': [
-      {'name': 'Bảo hiểm hàng hóa', 'yen': false, 'cat': 'other'},
-    ],
-  },
+  'inco_rows': _incoRows,
+  // API PR #294: bản bỏ chữ "Nhật" cho lô `origin_jp == false` — mẫu demo
+  // không có chữ "Nhật" nên giống hệt `inco_rows` (như API).
+  'inco_rows_neutral': _incoRows,
   'insert_before': 'Thuế nhập khẩu',
 };
 
@@ -1675,7 +1681,19 @@ void registerImportDemo(DemoRoutes r) {
   );
   r.get('/kho/lots/{id}', (req) {
     final lot = _find(req);
-    return lot == null ? notFound() : ok(_present(lot));
+    if (lot == null) return notFound();
+    // API PR #294: chi tiết lô có `origin_jp` (quốc gia NCC, không có thì
+    // ngoại tệ của lô).
+    final sup = _suppliers
+        .where((s) => s['id'] == lot['supplier_id'])
+        .firstOrNull;
+    return ok({
+      ..._present(lot),
+      'origin_jp': khoOriginJp(
+        country: sup?['country'] as String?,
+        currency: lot['fx_currency'] as String?,
+      ),
+    });
   });
   r.post('/kho/lots', (req) {
     final body = req.json;

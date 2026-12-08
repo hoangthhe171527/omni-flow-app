@@ -213,12 +213,15 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
     _set(_d.copyWith(rate: () => n), 'rate');
   }
 
-  Future<void> _pickInco() async {
+  Future<void> _pickInco(KhoSupplier? supplier) async {
     final v = await showInvOptions<String>(
       context: context,
       title: 'Điều kiện giao hàng',
       allLabel: 'Chưa chọn',
-      options: [for (final e in nkIncoterms.entries) (e.key, e.value)],
+      options: [
+        for (final e in nkIncoterms.keys)
+          (e, nkIncoLabel(e, supplier: supplier, currency: _d.fxCurrency)!),
+      ],
       selected: _d.inco,
     );
     if (v != null && mounted) _set(_d.copyWith(inco: () => v.value), 'inco');
@@ -723,9 +726,15 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
               OmniGroupRow(
                 key: const ValueKey('nk-lot-inco'),
                 title: 'Điều kiện giao hàng',
-                value: nkIncoterms[_d.inco] ?? 'Chưa chọn',
+                value:
+                    nkIncoLabel(
+                      _d.inco,
+                      supplier: supplier,
+                      currency: _d.fxCurrency,
+                    ) ??
+                    'Chưa chọn',
                 error: _errors['inco'],
-                onTap: ro ? null : _pickInco,
+                onTap: ro ? null : () => _pickInco(supplier),
               ),
               OmniGroupRow(
                 key: const ValueKey('nk-lot-place'),

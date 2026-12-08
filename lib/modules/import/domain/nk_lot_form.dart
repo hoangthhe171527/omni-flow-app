@@ -1,7 +1,8 @@
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../inventory/domain/kho_lot_models.dart';
-import '../../inventory/domain/kho_suppliers.dart' show khoIncoterms;
+import '../../inventory/domain/kho_suppliers.dart'
+    show khoIncoLabel, khoIncoterms, khoOriginJp;
 import 'nk_lot_grid.dart';
 
 /// Form Lô hàng mới / Sửa chi tiết lô — phần thuần (web `LotFormDialog`,
@@ -10,6 +11,15 @@ import 'nk_lot_grid.dart';
 /// Bảy điều kiện giao API nhận (`in:EXW,…,DDP`) + nhãn web
 /// `lots.form.incoOpt` — dùng chung với form NCC của Kho.
 const nkIncoterms = khoIncoterms;
+
+/// Nhãn điều kiện giao của form lô: lô không nhập từ Nhật (quốc gia NCC
+/// [supplier] khác Nhật, hoặc NCC không ghi quốc gia và [currency] khác JPY —
+/// luật API `origin_jp`) bỏ chữ "cảng Nhật"; còn lại như [nkIncoterms].
+String? nkIncoLabel(String? code, {KhoSupplier? supplier, String? currency}) =>
+    khoIncoLabel(
+      code,
+      originJp: khoOriginJp(country: supplier?.country, currency: currency),
+    );
 
 /// Nhóm người mua tự trả cước biển → kiểm tờ khai cộng cước + bảo hiểm.
 const _incoAddFreight = {'EXW', 'FCA', 'FOB', 'CFR'};

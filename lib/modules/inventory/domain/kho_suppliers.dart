@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
 import '../../../core/utils/fx_money.dart';
 
 import '../../../core/utils/json.dart';
+import '../../../core/utils/text_search.dart';
 import 'kho_lot_models.dart';
 
 /// Điều kiện giao hàng (web `INCOS` + `kho.json` `lots.form.incoOpt`; API
@@ -16,6 +18,58 @@ const khoIncoterms = <String, String>{
   'DAP': 'DAP · giao tại nơi đến, chưa thông quan',
   'DDP': 'DDP · giao tại nơi đến, đã nộp thuế',
 };
+
+/// Nhãn điều kiện giao theo nguồn gốc lô: [originJp] false (NCC ghi quốc gia
+/// khác Nhật…) → bỏ chữ "Nhật" ("FOB · giao lên tàu ở cảng xuất"); true / null
+/// → đúng [khoIncoterms] như cũ. Mã lạ → null.
+String? khoIncoLabel(String? code, {bool? originJp}) {
+  final label = khoIncoterms[code];
+  if (label == null || originJp != false) return label;
+  return khoNeutralOrigin(label);
+}
+
+/// Cụm gắn Nhật → chữ trung tính (API `ImportRules::ORIGIN_NEUTRAL`, PR #294).
+const _originNeutral = <String, String>{
+  'Đã xuất cảng Nhật': 'Đã xuất cảng',
+  'Xuất cảng Nhật': 'Xuất cảng',
+  'tại cảng Nhật': 'tại cảng xuất',
+  'ở cảng Nhật': 'ở cảng xuất',
+  'nội địa Nhật': 'nội địa nước xuất',
+};
+
+/// Như PHP `strtr`: cụm dài nhất thắng, chữ đã thay không thay lại.
+final _originNeutralRe = RegExp(
+  (_originNeutral.keys.toList()..sort((a, b) => b.length - a.length))
+      .map(RegExp.escape)
+      .join('|'),
+);
+
+/// Bỏ chữ "Nhật" khỏi nhãn (API `ImportRules::neutralOrigin`). Chữ không có
+/// cụm gắn Nhật giữ nguyên.
+String khoNeutralOrigin(String text) =>
+    text.replaceAllMapped(_originNeutralRe, (m) => _originNeutral[m[0]]!);
+
+/// Quốc gia NCC coi là Nhật (API `ImportRules::JAPAN_KEYS`, so không dấu,
+/// không khoảng trắng, chữ thường).
+const _japanKeys = {
+  'nhat',
+  'nhatban',
+  'japan',
+  'jp',
+  'jpn',
+  'nippon',
+  'nihon',
+  '日本',
+};
+
+/// Lô / NCC nhập từ Nhật (API `ImportRules::japanOrigin`): quốc gia NCC ghi
+/// Nhật; NCC không ghi quốc gia thì theo ngoại tệ (thiếu / JPY = Nhật).
+bool khoOriginJp({String? country, String? currency}) {
+  final key = foldDiacritics((country ?? '').trim()).replaceAll(' ', '');
+  if (key.isNotEmpty) return _japanKeys.contains(key);
+  final c = (currency ?? '').trim().toUpperCase();
+  return c.isEmpty || c == FxMoney.legacy;
+}
 
 /// Loại NCC (web `suppliers.typeName`).
 const khoSupplierTypes = <String, String>{
@@ -228,6 +282,10 @@ class KhoAcctDraft {
   final String swift;
 }
 
+/// Quốc gia gợi ý / mặc định của NCC mới: gói `piano` "Nhật Bản" (như cũ),
+/// gói khác rỗng.
+String get khoSupplierDefaultCountry => Vocab.isPiano ? 'Nhật Bản' : '';
+
 /// Bản nháp form NCC — đủ ô web `SupplierDialog`; [body] dựng thân
 /// `POST|PUT /kho/suppliers` như web (ô trống → null, tài khoản thiếu số bị
 /// bỏ — web `bankAccountsBody`).
@@ -251,9 +309,10 @@ class KhoSupplierDraft {
     this.accts = const [KhoAcctDraft()],
   });
 
-  /// NCC mới: Nhập khẩu, JPY, Nhật Bản, một tài khoản công ty trống (web).
+  /// NCC mới: Nhập khẩu, JPY, một tài khoản công ty trống (web). Quốc gia
+  /// theo gói: `piano` "Nhật Bản" (như cũ), gói khác để trống.
   factory KhoSupplierDraft.fresh() =>
-      const KhoSupplierDraft(country: 'Nhật Bản');
+      KhoSupplierDraft(country: khoSupplierDefaultCountry);
 
   factory KhoSupplierDraft.of(KhoSupplier s) => KhoSupplierDraft(
     code: s.code,
