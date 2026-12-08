@@ -109,7 +109,12 @@ void main() {
         expect(KpiFormat.money(v), oldNkVnd(v));
         expect(KhoAdjustSlip.vnd(v), oldSlipVnd(v));
         expect(OrderSlip.vnd(v), oldSlipVnd(v));
-        expect(HrFormat.money(v), oldHrMoney(v));
+        // Lệch có chủ ý (dọn cuối 08/12): bản cũ in "−0 đ" khi số làm tròn về 0 từ phía âm; nay "0 đ".
+        if (v < 0 && v.round() == 0) {
+          expect(HrFormat.money(v), '0 đ');
+        } else {
+          expect(HrFormat.money(v), oldHrMoney(v));
+        }
         expect(InvUi.vnd(v), oldInvVnd(v));
         expect(KhoUi.vnd(v), oldInvVnd(v));
         expect(OrderUi.vnd(v), oldOrderUiVnd(v));
@@ -169,14 +174,15 @@ void main() {
       });
     }
 
-    test('quá 19 chữ số: cả bản cũ lẫn bản gom đều ném FormatException', () {
-      const v = TextEditingValue(text: '99999999999999999999');
-      expect(() => oldKhoThousands(v), throwsFormatException);
-      expect(() => oldHrThousands(v), throwsFormatException);
-      expect(
-        () => f.formatEditUpdate(TextEditingValue.empty, v),
-        throwsFormatException,
-      );
-    });
+    test(
+      'quá 19 chữ số: bản cũ ném FormatException (lỗi); bản gom giữ giá trị trước, không ném',
+      () {
+        const v = TextEditingValue(text: '99999999999999999999');
+        expect(() => oldKhoThousands(v), throwsFormatException);
+        expect(() => oldHrThousands(v), throwsFormatException);
+        const before = TextEditingValue(text: '12.500');
+        expect(f.formatEditUpdate(before, v), before);
+      },
+    );
   });
 }
