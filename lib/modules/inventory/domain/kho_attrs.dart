@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/search/omni_fold.dart';
+
 /// Thuộc tính hàng theo loại (Đa ngành Đợt 3c — hợp đồng
 /// `omni-flow-docs/api/da-nganh/05-THUOC-TINH.md`). Mỗi loại hàng khai bộ
 /// thuộc tính (`kinds[].attrs`); cây, mã hàng, hàng theo số lượng trả giá trị
@@ -139,6 +141,123 @@ final class KhoAttrDef {
 
   /// Nhãn kèm đơn vị: "Rộng (cm)".
   String get fullLabel => unit == null ? label : '$label ($unit)';
+
+  /// Kiểu được phép của khoá này (§1): `color` / `size` / `pedal` chỉ
+  /// chữ hoặc lựa chọn, `keys` chỉ số; khoá mới mọi kiểu.
+  List<KhoAttrType> get allowedTypes => switch (key) {
+    'keys' => const [KhoAttrType.number],
+    'color' ||
+    'size' ||
+    'pedal' => const [KhoAttrType.text, KhoAttrType.select],
+    _ => KhoAttrType.values,
+  };
+
+  KhoAttrDef copyWith({
+    String? label,
+    KhoAttrType? type,
+    List<String>? options,
+    String? Function()? unit,
+    bool? filterable,
+    bool? sortable,
+    bool? identity,
+    Set<String>? on,
+  }) => KhoAttrDef(
+    key: key,
+    label: label ?? this.label,
+    type: type ?? this.type,
+    options: options ?? this.options,
+    unit: unit == null ? this.unit : unit(),
+    filterable: filterable ?? this.filterable,
+    sortable: sortable ?? this.sortable,
+    identity: identity ?? this.identity,
+    on: on ?? this.on,
+    defaultValue: defaultValue,
+  );
+
+  /// Một mục của `attrs[]` khi ghi (`PUT /kho/kinds/{id}`, §1): đủ mọi
+  /// trường đã đọc — `options` chỉ ở `select`, `unit` / `default` chỉ khi
+  /// có — để lượt ghi không làm rơi trường nào. `on` theo thứ tự cây · mã
+  /// hàng · hàng mới.
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'label': label,
+    'type': type.name,
+    if (type == KhoAttrType.select) 'options': options,
+    'unit': ?unit,
+    'filterable': filterable,
+    'sortable': sortable,
+    'identity': identity,
+    'on': [
+      for (final e in const [KhoAttrOn.unit, KhoAttrOn.catalog, KhoAttrOn.item])
+        if (on.contains(e)) e,
+    ],
+    'default': ?defaultValue,
+  };
+}
+
+/// Trường gốc của bản ghi — khoá thuộc tính mới không được trùng (§1).
+const _reservedKeys = {
+  'id',
+  'kind_id',
+  'brand',
+  'model',
+  'name',
+  'serial',
+  'ws',
+  'rt',
+  'floor',
+  'note',
+  'desc',
+  'photo',
+  'qty',
+  'cost',
+  'status',
+  'attrs',
+};
+
+/// Khoá cho thuộc tính mới đặt tên [label]: bỏ dấu, chữ thường, ký tự khác
+/// chữ / số thành `_`, bắt đầu bằng chữ, ≤ 32 (`^[a-z][a-z0-9_]{0,31}$`);
+/// trùng [taken] / trường gốc / thuộc tính cũ thì thêm số `_2`, `_3`….
+String khoAttrNewKey(String label, Iterable<String> taken) {
+  var base = omniFold(
+    label,
+  ).replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_+|_+$'), '');
+  if (base.isEmpty || !RegExp(r'^[a-z]').hasMatch(base)) base = 'tt_$base';
+  base = base.replaceAll(RegExp(r'_+$'), '');
+  if (base.length > 28) base = base.substring(0, 28);
+  final used = {...taken, ..._reservedKeys, ..._packLabel.keys};
+  if (!used.contains(base)) return base;
+  for (var n = 2; ; n++) {
+    final k = '${base}_$n';
+    if (!used.contains(k)) return k;
+  }
+}
+
+/// Chữ của kiểu: "Chữ" · "Số" · "Lựa chọn".
+String khoAttrTypeLabel(KhoAttrType t) => switch (t) {
+  KhoAttrType.text => 'Chữ',
+  KhoAttrType.number => 'Số',
+  KhoAttrType.select => 'Lựa chọn',
+};
+
+/// Dòng phụ của một thuộc tính trong khay Thuộc tính (artifact da-nganh-ui
+/// A): "Chữ · lọc, sắp · cây, hàng mới · khoá hàng".
+String khoAttrSummary(KhoAttrDef d, {required String unitWord}) {
+  final flags = [if (d.filterable) 'lọc', if (d.sortable) 'sắp'];
+  final on = [
+    if (d.on.contains(KhoAttrOn.unit)) unitWord,
+    if (d.on.contains(KhoAttrOn.catalog)) 'mã hàng',
+    if (d.on.contains(KhoAttrOn.item)) 'hàng mới',
+  ];
+  return [
+    khoAttrTypeLabel(d.type),
+    ?d.unit,
+    if (flags.isNotEmpty) flags.join(', '),
+    if (khoAttrText(d.defaultValue) case final v when v.isNotEmpty)
+      'mặc định $v',
+    if (on.isNotEmpty) on.join(', '),
+    if (d.identity) 'khoá hàng',
+  ].join(' · ');
 }
 
 /// DỰ PHÒNG — bộ thuộc tính gói `piano` (`industry_packs.php` →

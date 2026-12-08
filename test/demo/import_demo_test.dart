@@ -72,7 +72,7 @@ void main() {
     expect(ep64.byCat['sea'], 18500000);
     expect(ep64.byCat['service'], 5000000);
 
-    final months = await nk.fxMonths();
+    final months = (await nk.fxMonths()).months;
     expect(months.first.month, '2026-11');
     expect(months.last.change, isNull);
     final pays = await nk.fxPayments();

@@ -492,15 +492,30 @@ class NkApi {
   }
 
   /// Tỉ giá bình quân theo tháng (`GET /nk/reports/fx`, mới nhất trước).
-  Future<List<NkFxMonth>> fxMonths() async {
-    final res = await _api.get('/nk/reports/fx');
-    return res.list.map(NkFxMonth.fromJson).toList();
+  /// Đa ngành Đợt 4: [currency] = `?currency=` (null = ngoại tệ của gói);
+  /// `currencies` (mã đang có) đọc ở `meta.currencies` hoặc gốc phản hồi khi
+  /// API trả.
+  Future<NkFxMonthsPage> fxMonths({String? currency}) async {
+    final res = await _api.get(
+      '/nk/reports/fx',
+      query: currency == null ? null : {'currency': currency},
+    );
+    final meta = res.raw['meta'];
+    return (
+      months: res.list.map(NkFxMonth.fromJson).toList(),
+      currencies: nkFxCodes(
+        res.raw['currencies'] ?? (meta is Map ? meta['currencies'] : null),
+      ),
+    );
   }
 
   /// Từng lần trả tiền yên + thẻ (`GET /nk/reports/fx/payments`, khả năng
-  /// `nk.dot4`; ≤ 200 dòng).
-  Future<NkFxPayments> fxPayments() async {
-    final res = await _api.get('/nk/reports/fx/payments');
+  /// `nk.dot4`; ≤ 200 dòng). [currency] như [fxMonths].
+  Future<NkFxPayments> fxPayments({String? currency}) async {
+    final res = await _api.get(
+      '/nk/reports/fx/payments',
+      query: currency == null ? null : {'currency': currency},
+    );
     return NkFxPayments.fromJson(res.object);
   }
 

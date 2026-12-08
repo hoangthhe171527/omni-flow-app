@@ -12,7 +12,9 @@ import '../domain/nk_reports.dart';
 import '../routes.dart';
 import 'widgets/nk_nav.dart';
 
-/// Tỉ giá yên (artifact nk-fx · nk-fx-pays, duyệt 07/12/2026; web
+/// Tỉ giá yên (artifact nk-fx · nk-fx-pays, duyệt 07/12/2026; đa ngành
+/// da-nganh-ui C, 08/12/2026: hàng viên chọn ngoại tệ khi công ty có từ hai
+/// mã, tiêu đề "Tỉ giá"; một mã giữ y như trước; web
 /// `fx-page.tsx`, API `GET /nk/reports/fx` + `/nk/reports/fx/payments`,
 /// `nk.read` + `kho.cost`). Chỉ đọc.
 ///
@@ -32,20 +34,47 @@ class NkFxPage extends ConsumerStatefulWidget {
 class _NkFxPageState extends ConsumerState<NkFxPage> {
   int _seg = 0;
 
+  /// Ngoại tệ đang xem (`?currency=`); null = ngoại tệ của gói.
+  String? _cur;
+
+  /// Mã đã thấy trong các lần đọc (suy hàng viên khi API chưa trả
+  /// `currencies`).
+  final _seen = <String>{};
+
+  /// Mã cho hàng viên (artifact da-nganh-ui C): chỉ hiện khi ≥ 2.
+  List<String> _choices(NkFxView? v) {
+    if (v != null) {
+      _seen.addAll([
+        for (final m in v.months) m.currency,
+        if (v.pays case final p?) ...[
+          p.currency,
+          for (final x in p.payments) x.currency,
+        ],
+      ]);
+    }
+    return nkFxCurrencyChoices(v?.currencies, _seen);
+  }
+
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(nkPermsProvider);
-    final view = ref.watch(nkFxViewProvider);
+    final view = ref.watch(nkFxViewProvider(_cur));
     final subPage = !ShellTabRoutes.reachable(context, ImportRoutes.fx);
     // Đa ngành Đợt 4: báo cáo một ngoại tệ (của gói ngành khi không chọn;
     // piano ¥ như cũ) — chữ theo mã API trả.
     final v0 = view.valueOrNull;
     final fxCur =
-        v0?.months.firstOrNull?.currency ?? v0?.pays?.currency ?? 'JPY';
+        v0?.months.firstOrNull?.currency ?? v0?.pays?.currency ?? _cur ?? 'JPY';
     final legacy = FxMoney.isLegacy(fxCur);
+    final choices = _choices(v0);
+    final many = choices.length >= 2;
     return Scaffold(
       appBar: OmniAppBar(
-        title: legacy ? 'Tỉ giá yên' : 'Tỉ giá $fxCur',
+        title: many
+            ? 'Tỉ giá'
+            : legacy
+            ? 'Tỉ giá yên'
+            : 'Tỉ giá $fxCur',
         showAccount: !subPage,
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(ImportRoutes.trackPath)
@@ -68,9 +97,9 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
               )
             : OmniAsyncView<NkFxView>(
                 value: view,
-                onRetry: () => ref.invalidate(nkFxViewProvider),
+                onRetry: () => ref.invalidate(nkFxViewProvider(_cur)),
                 loading: const OmniSkeletonList(count: 6, height: 72),
-                isEmpty: (v) => v.months.isEmpty,
+                isEmpty: (v) => v.months.isEmpty && _choices(v).length < 2,
                 empty: legacy
                     ? const OmniEmptyState(
                         icon: LucideIcons.japaneseYen,
@@ -86,17 +115,65 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
                             'Tỉ giá lấy từ các khoản trả tiền hàng có cả số '
                             '$fxCur và số đồng ở Chi phí nhập hàng.',
                       ),
-                data: (v) => _body(context, v),
+                data: (v) => _body(context, v, fxCur, choices),
               ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, NkFxView v) {
+  /// Hàng viên chọn ngoại tệ — không bao giờ cộng lẫn hai mã.
+  Widget _pills(List<String> choices, String fxCur) => Padding(
+    padding: const EdgeInsets.only(bottom: OmniGroupSection.gap),
+    child: OmniPillFilter(
+      key: const ValueKey('nk-fx-currency'),
+      semanticsLabel: 'Ngoại tệ',
+      padding: EdgeInsets.zero,
+      items: [
+        for (final c in choices)
+          OmniPillFilterItem(c, key: ValueKey('nk-fx-currency-$c')),
+      ],
+      index: choices.indexOf(fxCur).clamp(0, choices.length - 1),
+      onChanged: (i) => setState(() {
+        _cur = choices[i];
+        _seg = 0;
+      }),
+    ),
+  );
+
+  Widget _body(
+    BuildContext context,
+    NkFxView v,
+    String fxCur,
+    List<String> choices,
+  ) {
     final pays = v.pays;
     final seg = pays == null ? 0 : _seg;
+    final pills = choices.length >= 2 ? _pills(choices, fxCur) : null;
+    if (v.months.isEmpty) {
+      return ListView(
+        key: const ValueKey('nk-fx-list'),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          4,
+          16,
+          OmniFabLayer.listBottom(context, hasFab: false),
+        ),
+        children: [
+          ?pills,
+          OmniEmptyState(
+            compact: true,
+            icon: FxMoney.isLegacy(fxCur)
+                ? LucideIcons.japaneseYen
+                : LucideIcons.banknote,
+            title: FxMoney.isLegacy(fxCur)
+                ? 'Chưa có lần trả tiền yên nào'
+                : 'Chưa có lần trả tiền $fxCur nào',
+          ),
+        ],
+      );
+    }
     return RefreshIndicator(
-      onRefresh: () => ref.refresh(nkFxViewProvider.future),
+      onRefresh: () => ref.refresh(nkFxViewProvider(_cur).future),
       child: ListView(
         key: const ValueKey('nk-fx-list'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -107,6 +184,7 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
           OmniFabLayer.listBottom(context, hasFab: false),
         ),
         children: [
+          ?pills,
           if (pays != null) _hero(v.months, pays) else _heroMonths(v.months),
           const SizedBox(height: OmniGroupSection.gap),
           if (pays != null) ...[

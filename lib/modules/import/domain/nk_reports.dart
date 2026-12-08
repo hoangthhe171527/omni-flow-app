@@ -224,6 +224,7 @@ class NkFxPayments {
     this.last,
     this.payments = const [],
     this.currency = FxMoney.legacy,
+    this.currencies,
   });
 
   factory NkFxPayments.fromJson(Map<String, dynamic> j) {
@@ -235,8 +236,13 @@ class NkFxPayments {
       last: last.isEmpty ? null : NkFxPayment.fromJson(last),
       payments: j.mapList('payments').map(NkFxPayment.fromJson).toList(),
       currency: FxMoney.code(s['fx_currency']),
+      currencies: nkFxCodes(j['currencies'] ?? s['currencies']),
     );
   }
+
+  /// Mã ngoại tệ công ty đang có (`currencies`, API thêm sau Đợt 4); null =
+  /// API chưa trả.
+  final List<String>? currencies;
 
   final int count;
   final double? average;
@@ -253,7 +259,42 @@ typedef NkFxView = ({
   List<NkFxMonth> months,
   NkFxPayments? pays,
   Map<String, String> accounts,
+
+  /// Mã ngoại tệ có báo cáo (`currencies` của API); null = API chưa trả →
+  /// màn tự suy từ các dòng đã đọc.
+  List<String>? currencies,
 });
+
+/// Một trang `GET /nk/reports/fx`: các tháng + `currencies` (nếu API trả,
+/// ở `meta.currencies` hoặc gốc phản hồi).
+typedef NkFxMonthsPage = ({List<NkFxMonth> months, List<String>? currencies});
+
+/// `currencies` của API → mã ISO hợp lệ, viết hoa, không lặp, giữ thứ tự;
+/// không phải mảng → null.
+List<String>? nkFxCodes(Object? raw) {
+  if (raw is! List) return null;
+  final out = <String>[];
+  for (final e in raw) {
+    final c = FxMoney.iso(e);
+    if (c != null && c != FxMoney.vndCode && !out.contains(c)) out.add(c);
+  }
+  return out;
+}
+
+/// Mã cho hàng viên chọn ngoại tệ của báo cáo Tỉ giá (artifact da-nganh-ui
+/// C): [api] khi API trả; không thì suy từ các mã đã thấy ([seen]) — JPY
+/// trước, mã khác theo ABC. Hàng viên chỉ hiện khi có từ hai mã.
+List<String> nkFxCurrencyChoices(List<String>? api, Iterable<String> seen) {
+  if (api != null) return api;
+  final set = {for (final c in seen) FxMoney.code(c)}.toList()
+    ..sort((a, b) {
+      if (a == b) return 0;
+      if (FxMoney.isLegacy(a)) return -1;
+      if (FxMoney.isLegacy(b)) return 1;
+      return a.compareTo(b);
+    });
+  return set;
+}
 
 /// Trần dòng từng lần trả của API (`fxPayments(limit: 200)`).
 const nkFxPaymentsLimit = 200;
