@@ -84,7 +84,7 @@ List<NkHistoryRow> nkLotHistory(NkLot lot, List<NkAuditEntry> audit) {
         NkHistoryRow(
           key: 'stage$i',
           at: e.at,
-          text: 'Chuyển chặng: ${e.stage.label}',
+          text: 'Chuyển chặng: ${e.stage.labelFor(lot.originJp)}',
         ),
     if (lot.receivedAt case final d?)
       NkHistoryRow(key: 'received', at: d, text: 'Nhập kho lô ${lot.code}'),

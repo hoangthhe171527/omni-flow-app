@@ -80,28 +80,42 @@ class NkPayTemplate {
   const NkPayTemplate({
     this.rows = const [],
     this.incoRows = const {},
+    this.incoRowsNeutral,
     this.insertBefore = 'Thuế nhập khẩu',
   });
 
   factory NkPayTemplate.fromJson(Map<String, dynamic> j) {
-    final inco = j.child('inco_rows');
+    Map<String, List<NkTplRow>> byInco(Map<String, dynamic> inco) => {
+      for (final e in inco.entries)
+        if (e.value is List)
+          e.key.toUpperCase(): [
+            for (final r in (e.value as List).whereType<Map>())
+              NkTplRow.fromJson(Map<String, dynamic>.from(r)),
+          ],
+    };
     return NkPayTemplate(
       rows: j.mapList('rows').map(NkTplRow.fromJson).toList(),
-      incoRows: {
-        for (final e in inco.entries)
-          if (e.value is List)
-            e.key.toUpperCase(): [
-              for (final r in (e.value as List).whereType<Map>())
-                NkTplRow.fromJson(Map<String, dynamic>.from(r)),
-            ],
-      },
+      incoRows: byInco(j.child('inco_rows')),
+      incoRowsNeutral: j['inco_rows_neutral'] is Map
+          ? byInco(j.child('inco_rows_neutral'))
+          : null,
       insertBefore: j.strOr('insert_before', 'Thuế nhập khẩu'),
     );
   }
 
   final List<NkTplRow> rows;
   final Map<String, List<NkTplRow>> incoRows;
+
+  /// Như [incoRows] nhưng tên bỏ chữ "Nhật" ("Phí nội địa nước xuất…") — cho
+  /// lô `origin_jp == false` (API PR #294). null = API cũ không gửi.
+  final Map<String, List<NkTplRow>>? incoRowsNeutral;
+
   final String insertBefore;
+
+  /// Dòng theo điều kiện giao của lô: lô không nhập từ Nhật ([originJp]
+  /// false) dùng [incoRowsNeutral] (thiếu thì [incoRows]); còn lại như cũ.
+  Map<String, List<NkTplRow>> incoRowsFor(bool? originJp) =>
+      originJp == false ? incoRowsNeutral ?? incoRows : incoRows;
 }
 
 /// Một dòng của Thanh toán lô: khoản đã lưu ([cost]) hoặc dòng mẫu chưa nhập
@@ -162,7 +176,7 @@ List<NkPayRow> buildPayRows(NkLot lot, NkPayTemplate? tpl) {
         (name: r.name, yen: r.yen, cat: r.cat, inco: null),
   ];
   final inco = (lot.inco ?? '').trim().toUpperCase();
-  for (final r in tpl?.incoRows[inco] ?? const <NkTplRow>[]) {
+  for (final r in tpl?.incoRowsFor(lot.originJp)[inco] ?? const <NkTplRow>[]) {
     final have = base.indexWhere((b) => _ci(b.name) == _ci(r.name));
     if (have >= 0) {
       final b = base[have];

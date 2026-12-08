@@ -352,7 +352,7 @@ class _Body extends ConsumerWidget {
             OmniGroupRow(
               key: const ValueKey('nk-lot-stage'),
               title: 'Chặng',
-              value: l.stage.label,
+              value: l.stageLabel,
               onTap: w && !received ? edit.stage : null,
               chevron: w && !received,
             ),
@@ -579,7 +579,7 @@ class _Body extends ConsumerWidget {
         key: const ValueKey('nk-lot-hero'),
         label: 'Chặng',
         trailingLabel: date == null ? null : NkFormat.date(date),
-        amount: l.stage.label,
+        amount: l.stageLabel,
         stats: [procStat],
       );
     }
@@ -714,7 +714,7 @@ class _Edit {
                 if (s != NkStage.received)
                   OmniGroupRow(
                     key: ValueKey('nk-lot-stage-${s.key}'),
-                    title: s.label,
+                    title: s.labelFor(lot.originJp),
                     selected: s == lot.stage,
                     chevron: false,
                     onTap: () => Navigator.of(sheet).pop(s),

@@ -430,7 +430,7 @@ class _ProgressRow extends StatelessWidget {
             ),
       semanticsLabel: [
         l.code,
-        l.stage.label,
+        l.stageLabel,
         '${l.proc.done} trên ${l.proc.total} việc đã xong',
         ...lines,
       ].join(', '),

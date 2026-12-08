@@ -261,12 +261,20 @@ class _KhoSupplierFormPageState extends ConsumerState<KhoSupplierFormPage> {
     _clear('currency');
   }
 
+  /// NCC nhập từ Nhật theo ô Quốc gia / Tiền mua hàng đang nhập (luật API
+  /// `origin_jp`): khác Nhật thì nhãn điều kiện giao bỏ chữ "cảng Nhật".
+  bool get _originJp =>
+      khoOriginJp(country: _country.text, currency: _currency);
+
   Future<void> _pickInco() async {
     final v = await showInvOptions<String>(
       context: context,
       title: 'Điều kiện giao hàng',
       allLabel: 'Chưa chọn',
-      options: [for (final e in khoIncoterms.entries) (e.key, e.value)],
+      options: [
+        for (final e in khoIncoterms.keys)
+          (e, khoIncoLabel(e, originJp: _originJp)!),
+      ],
       selected: _inco,
     );
     if (v == null || !mounted) return;
@@ -515,7 +523,9 @@ class _KhoSupplierFormPageState extends ConsumerState<KhoSupplierFormPage> {
                     'Quốc gia',
                     _country,
                     max: KhoSupplierLimits.country,
-                    hint: 'Nhật Bản',
+                    hint: khoSupplierDefaultCountry.isEmpty
+                        ? null
+                        : khoSupplierDefaultCountry,
                     caps: TextCapitalization.words,
                   ),
                 ],
@@ -539,7 +549,8 @@ class _KhoSupplierFormPageState extends ConsumerState<KhoSupplierFormPage> {
                   OmniGroupRow(
                     key: const ValueKey('kho-sup-inco'),
                     title: 'Điều kiện giao',
-                    value: khoIncoterms[_inco] ?? 'Chưa chọn',
+                    value:
+                        khoIncoLabel(_inco, originJp: _originJp) ?? 'Chưa chọn',
                     error: _errors['inco0'],
                     onTap: _busy ? null : _pickInco,
                   ),

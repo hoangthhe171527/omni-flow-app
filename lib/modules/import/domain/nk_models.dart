@@ -2,6 +2,7 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_files.dart';
+import '../../inventory/domain/kho_suppliers.dart' show khoNeutralOrigin;
 import 'nk_customs.dart';
 
 export 'nk_forwarders.dart' show NkForwarder, NkServiceFee;
@@ -47,6 +48,11 @@ enum NkStage {
 
   /// Nhãn đầy đủ (khay lô) — giống web `stage`; chặng có `long` dùng `long`.
   String get label => Vocab.catalogs.stageLong(key) ?? _label;
+
+  /// [label] theo nguồn gốc lô (API `origin_jp`, PR #294): `false` → bỏ chữ
+  /// "Nhật" ("Đã xuất cảng"); `true` / thiếu (API cũ) → [label] như cũ.
+  String labelFor(bool? originJp) =>
+      originJp == false ? khoNeutralOrigin(label) : label;
 
   static NkStage of(String? key) => NkStage.values.firstWhere(
     (s) => s.key == key,
@@ -157,6 +163,7 @@ class NkLot {
     this.preCount = 0,
     this.fxCurrency = FxMoney.legacy,
     this.fxExponent = 0,
+    this.originJp,
   });
 
   factory NkLot.fromJson(Map<String, dynamic> j) {
@@ -237,6 +244,7 @@ class NkLot {
       preCount: totals.intOr('pre'),
       fxCurrency: cur,
       fxExponent: exp,
+      originJp: j['origin_jp'] is bool ? j['origin_jp'] as bool : null,
     );
   }
 
@@ -328,6 +336,13 @@ class NkLot {
 
   /// Số chữ số lẻ của đơn vị nhỏ (`totals.fx_exponent`, thiếu thì theo mã).
   final int fxExponent;
+
+  /// Lô nhập từ Nhật (`origin_jp` của `GET /kho/lots/{id}`, PR #294: quốc gia
+  /// NCC, không có thì JPY). null = API cũ / danh sách → chữ như cũ.
+  final bool? originJp;
+
+  /// Nhãn đầy đủ của chặng hiện tại theo nguồn gốc lô ([NkStage.labelFor]).
+  String get stageLabel => stage.labelFor(originJp);
 
   /// Số khoản chi của lô / số khoản chưa trả (Dự kiến, Chưa trả).
   int get costCount => costs.length;

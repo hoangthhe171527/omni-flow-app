@@ -385,7 +385,7 @@ class NkLotRow extends StatelessWidget {
       label: [
         'Lô ${l.code}',
         sub,
-        l.stage.label,
+        l.stageLabel,
         if (received && l.receivedAt != null)
           'về kho ${NkFormat.date(l.receivedAt!)}',
         if (!received && l.eta != null) 'dự kiến về ${NkFormat.date(l.eta!)}',
