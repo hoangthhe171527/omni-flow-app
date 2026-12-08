@@ -54,7 +54,8 @@ abstract final class Formatters {
     if (amount == null) return '—';
     if (trueMinus) {
       final abs = number(amount.abs());
-      return amount < 0 ? '−$abs$suffix' : '$abs$suffix';
+      // Theo số đã làm tròn: -0,4 → "0 đ", không "−0 đ".
+      return amount.round() < 0 ? '−$abs$suffix' : '$abs$suffix';
     }
     return '${number(amount)}$suffix';
   }
