@@ -4,6 +4,7 @@ import '../demo_backend.dart';
 import '../demo_seed.dart';
 import 'ep_demo.dart';
 import 'kho_demo.dart' show demoKhoUnitSummary;
+import 'work_documents_demo.dart' show workDocumentsDemo;
 
 /// Dữ liệu mẫu: công việc, dự án (kế hoạch), đội nhóm, thành viên, nhãn việc.
 ///
@@ -3063,6 +3064,10 @@ class _WorkDemo {
       if (group == null) {
         return _invalid('group_key', 'Thiếu nhóm danh mục.');
       }
+      // Tab tài liệu (VIEC-7) sống ở `work_documents_demo`.
+      if (group == 'CRM_DOCUMENT_CATEGORY') {
+        return workDocumentsDemo.listOptions(req);
+      }
       if (group != 'TASK_LABEL') return ok(const <Object>[]);
       final activeOnly = _bool(req.q('active_only'));
       return ok([
@@ -3073,6 +3078,9 @@ class _WorkDemo {
 
     r.post('/system-options', (req) {
       final body = req.json;
+      if (_s(body['group_key']) == 'CRM_DOCUMENT_CATEGORY') {
+        return workDocumentsDemo.createOption(req);
+      }
       if (_s(body['group_key']) != 'TASK_LABEL') {
         return _invalid('group_key', 'Bản demo chỉ có danh mục nhãn việc.');
       }
@@ -3099,6 +3107,9 @@ class _WorkDemo {
     });
 
     r.put('/system-options/{id}', (req) {
+      if (workDocumentsDemo.ownsOption(req.params['id'])) {
+        return workDocumentsDemo.updateOption(req);
+      }
       Map<String, dynamic>? row;
       for (final l in _labels) {
         if (l['id'] == req.params['id']) row = l;

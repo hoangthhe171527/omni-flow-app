@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,6 +11,10 @@ import 'active_tenant.dart';
 import 'api_exception_mapper.dart';
 import 'api_path.dart';
 import 'dio_provider.dart';
+
+/// Một tệp để tải lên: [path] trên máy (Android / iOS) hoặc [bytes] đã đọc
+/// (bản web, ảnh vừa chụp). Có [bytes] thì dùng [bytes].
+typedef UploadSource = ({String name, String? path, Uint8List? bytes});
 
 /// The single seam between the app and the HTTP API.
 ///
@@ -106,6 +113,77 @@ class ApiClient {
         onSendProgress: onSendProgress,
       ),
     );
+  }
+
+  /// POST multipart MỘT tệp lấy từ đường dẫn trên máy HOẶC từ byte đã đọc
+  /// ([UploadSource.bytes] — bản web, ảnh vừa chụp). Lỗi đọc tệp thành
+  /// [NetworkException] như [upload].
+  Future<ApiEnvelope> uploadSource(
+    String path, {
+    required String field,
+    required UploadSource file,
+    Map<String, dynamic> fields = const {},
+  }) async {
+    Future<FormData> buildForm() async => FormData.fromMap({
+      ...fields,
+      field: file.bytes != null
+          ? MultipartFile.fromBytes(file.bytes!, filename: file.name)
+          : await MultipartFile.fromFile(file.path ?? '', filename: file.name),
+    });
+
+    final FormData form;
+    try {
+      form = await buildForm();
+    } on Object catch (_) {
+      throw const NetworkException(
+        'Không đọc được tệp đã chọn. Vui lòng chọn lại.',
+        code: 'file_unreadable',
+      );
+    }
+
+    return _send(
+      () => _dio.post<Map<String, dynamic>>(
+        _url(path),
+        data: form,
+        options: Options(extra: {'formDataFactory': buildForm}),
+      ),
+    );
+  }
+
+  /// GET trả byte thô (tải tệp có xác thực, vd `/business-documents/{id}/
+  /// download`). Lỗi JSON của API (404 "Tệp … không còn") vẫn thành
+  /// [AppException] có lời của API.
+  Future<Uint8List> getBytes(String path) async {
+    try {
+      final res = await _dio.get<List<int>>(
+        _url(path),
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = res.data ?? const <int>[];
+      return data is Uint8List ? data : Uint8List.fromList(data);
+    } on DioException catch (error) {
+      final body = error.response?.data;
+      if (body is List<int>) {
+        try {
+          final decoded = jsonDecode(utf8.decode(body));
+          if (decoded is Map) {
+            throw mapDioException(
+              error.copyWith(
+                response: Response<dynamic>(
+                  requestOptions: error.requestOptions,
+                  statusCode: error.response?.statusCode,
+                  headers: error.response?.headers,
+                  data: decoded.cast<String, dynamic>(),
+                ),
+              ),
+            );
+          }
+        } on FormatException {
+          // Thân không phải JSON: rơi xuống lỗi chung.
+        }
+      }
+      throw mapDioException(error);
+    }
   }
 
   /// POST multipart nhiều tệp cùng các trường chữ, giữ ĐÚNG tên khoá đã cho
