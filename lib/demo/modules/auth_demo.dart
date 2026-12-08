@@ -137,6 +137,19 @@ List<String> get _demoPermissions => _demoWorker
 
 bool get _demoShell => Uri.base.queryParameters['shell'] == '1';
 
+/// Giữ hàng đơn chưa cọc (08-GOP-Y §1.2) theo `?giu=`: `khong` = Không giới
+/// hạn, số = chặn N ngày, thiếu = công ty chưa đặt (7 ngày, không chặn).
+Map<String, Object?> get _demoSalesPolicy {
+  final v = Uri.base.queryParameters['giu'];
+  if (v == 'khong') {
+    return {'unpaid_hold_days': null, 'unpaid_hold_capped': false};
+  }
+  final n = int.tryParse(v ?? '');
+  return n != null && n > 0
+      ? {'unpaid_hold_days': n, 'unpaid_hold_capped': true}
+      : {'unpaid_hold_days': 7, 'unpaid_hold_capped': false};
+}
+
 const _capabilities = <String>[
   'tasks.pin',
   'tasks.lock',
@@ -158,6 +171,7 @@ const _capabilities = <String>[
   'projects.member_names',
   'tasks.copy_options',
   'tasks.points',
+  'sales.unpaid_hold_policy',
   'kpi.team',
   'kpi.core',
   'hr.attendance',
@@ -236,6 +250,7 @@ void registerAuthDemo(DemoRoutes r) {
         {'id': 'role-admin', 'slug': 'admin', 'name': 'Quản trị'},
       ],
       'permissions': _demoPermissions,
+      'sales_policy': _demoSalesPolicy,
       'features': {
         'dashboard': true,
         'inbox': true,

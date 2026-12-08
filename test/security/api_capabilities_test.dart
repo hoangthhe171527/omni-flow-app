@@ -40,6 +40,28 @@ void main() {
     expect(s.apiSupports(ApiCapability.taskLock), isFalse);
   });
 
+  test('đọc data.sales_policy (08-GOP-Y §1.2); thiếu = 7 ngày', () async {
+    final capped = await load(
+      '{"tenant":{"id":"t1","name":"X"},"permissions":[],'
+      '"sales_policy":{"unpaid_hold_days":14,"unpaid_hold_capped":true}}',
+    );
+    expect(capped.salesPolicy.unpaidHoldDays, 14);
+    expect(capped.salesPolicy.unpaidHoldCapped, isTrue);
+
+    final unlimited = await load(
+      '{"tenant":{"id":"t1","name":"X"},"permissions":[],'
+      '"sales_policy":{"unpaid_hold_days":null,"unpaid_hold_capped":false}}',
+    );
+    expect(unlimited.salesPolicy.unlimited, isTrue);
+    expect(unlimited.copyWith().salesPolicy.unlimited, isTrue);
+
+    final old = await load(
+      '{"tenant":{"id":"t1","name":"X"},"permissions":[]}',
+    );
+    expect(old.salesPolicy.unpaidHoldDays, 7);
+    expect(old.salesPolicy.unpaidHoldCapped, isFalse);
+  });
+
   test('API cũ (không có khoá) → mọi khả năng tắt', () async {
     final s = await load('{"tenant":{"id":"t1","name":"X"},"permissions":[]}');
 

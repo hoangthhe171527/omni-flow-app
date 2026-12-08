@@ -264,10 +264,8 @@ void main() {
   }
 
   Future<void> saveWithHold(WidgetTester t) async {
+    // Chưa cọc: "Giữ đến" đã điền sẵn hôm nay + 7, gửi luôn.
     await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-    await t.pumpAndSettle();
-    // Chưa cọc: chọn "Giữ đến" rồi mới gửi.
-    await t.tap(find.text('Xong').last);
     await t.pumpAndSettle();
   }
 

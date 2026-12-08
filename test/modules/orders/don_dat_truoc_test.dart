@@ -13,6 +13,7 @@ import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/presentation/preorders_page.dart';
+import 'package:omni_app/security/session/sales_policy.dart';
 
 import '../inventory/fake_inventory_api.dart';
 
@@ -69,6 +70,31 @@ void main() {
       },
     );
 
+    testWidgets('đơn không có hạn giữ (Không giới hạn): không nhãn quá hạn', (
+      t,
+    ) async {
+      await pump(t, {
+        'totals': {'orders': 1, 'lots': 1, 'remaining': 39500000},
+        'lots': [
+          {
+            'lot_id': 'l62',
+            'lot_code': 'EP 62',
+            'eta': '2026-12-25',
+            'stage': 'at_port',
+            'units_waiting': 1,
+            'orders': [
+              // `hold_state` sót lại mà không có `hold_until`: không nhắc.
+              _order('7', 'Chị Lan', value: 39500000, holdState: 'overdue'),
+            ],
+          },
+        ],
+        'presale': [],
+      });
+      expect(find.text('Chị Lan'), findsOneWidget);
+      expect(find.text('Quá hạn giữ'), findsNothing);
+      expect(find.text('Sắp hết hạn'), findsNothing);
+    });
+
     testWidgets('không đơn chờ hàng: trạng thái trống', (t) async {
       await pump(t, {
         'totals': {'orders': 0},
@@ -92,7 +118,10 @@ void main() {
       place: UnitPlace.inStock,
     );
 
-    Future<FakeInventoryApi> pump(WidgetTester t) async {
+    Future<FakeInventoryApi> pump(
+      WidgetTester t, {
+      SalesPolicy policy = const SalesPolicy(),
+    }) async {
       t.view.physicalSize = const Size(390, 1800);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -114,6 +143,7 @@ void main() {
               const InventoryPerms(read: true, reserve: true, sell: true),
             ),
             inventoryTodayProvider.overrideWithValue(today),
+            salesPolicyProvider.overrideWithValue(policy),
           ],
           child: MaterialApp(
             home: Scaffold(
@@ -134,25 +164,66 @@ void main() {
       return api;
     }
 
-    testWidgets('chưa cọc: bấm tạo mở chọn "Giữ đến", gửi hold_until', (
-      t,
-    ) async {
+    testWidgets('công ty chưa đặt: điền sẵn hôm nay + 7, không chặn, gửi '
+        'hold_until', (t) async {
       final api = await pump(t);
       await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
       await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('inv-sell-hold-until')), findsOneWidget);
+      final row = find.byKey(const ValueKey('inv-sell-hold-until'));
+      expect(row, findsOneWidget);
+      expect(
+        find.descendant(of: row, matching: find.text('09/12/2026')),
+        findsOneWidget,
+      );
+      expect(find.text('GIỮ VÀ GIAO'), findsOneWidget);
+      // Không chặn → không có dòng "giữ tối đa".
+      expect(find.textContaining('giữ tối đa'), findsNothing);
       expect(find.text('38.500.000đ'), findsOneWidget);
 
       await t.tap(find.byKey(const ValueKey('inv-sell-save')));
       await t.pumpAndSettle();
-      // Chưa chọn ngày: không gửi, mở ngay ô chọn ngày.
-      expect(api.sells, isEmpty);
-      expect(find.text('Giữ đến'), findsWidgets);
-      await t.tap(find.text('Xong').last);
-      await t.pumpAndSettle();
-
       expect(api.sells.single['hold_until'], '2026-12-09');
       expect(api.sells.single['prices'], {'s1': 38500000});
+    });
+
+    testWidgets('chế độ 14 ngày: điền hôm nay + 14, nhắc giữ tối đa', (
+      t,
+    ) async {
+      final api = await pump(
+        t,
+        policy: const SalesPolicy(unpaidHoldDays: 14, unpaidHoldCapped: true),
+      );
+      await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
+      await t.pumpAndSettle();
+      final row = find.byKey(const ValueKey('inv-sell-hold-until'));
+      expect(
+        find.descendant(of: row, matching: find.text('16/12/2026')),
+        findsOneWidget,
+      );
+      expect(find.text('Chưa cọc: giữ tối đa 14 ngày.'), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
+      await t.pumpAndSettle();
+      expect(api.sells.single['hold_until'], '2026-12-16');
+    });
+
+    testWidgets('Không giới hạn: ẩn "Giữ đến", nhóm "Giao", không gửi hạn', (
+      t,
+    ) async {
+      final api = await pump(
+        t,
+        policy: const SalesPolicy(unpaidHoldDays: null),
+      );
+      await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('inv-sell-hold-until')), findsNothing);
+      expect(find.text('GIỮ VÀ GIAO'), findsNothing);
+      expect(find.text('GIAO'), findsOneWidget);
+      expect(find.byKey(const ValueKey('inv-sell-deliver-on')), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
+      await t.pumpAndSettle();
+      expect(api.sells.single.containsKey('hold_until'), isFalse);
     });
 
     testWidgets('khách Đại lý: điền giá sỉ, có cọc thì không đòi Giữ đến', (

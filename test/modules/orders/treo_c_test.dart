@@ -15,6 +15,7 @@ import 'package:omni_app/modules/orders/domain/preorders.dart';
 import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
 import 'package:omni_app/modules/orders/presentation/preorders_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
+import 'package:omni_app/security/session/sales_policy.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
 import '../inventory/fake_inventory_api.dart';
@@ -86,7 +87,11 @@ void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
   group('chi tiết đơn', () {
-    Future<_Api> pump(WidgetTester t, OrderUnits d) async {
+    Future<_Api> pump(
+      WidgetTester t,
+      OrderUnits d, {
+      SalesPolicy policy = const SalesPolicy(),
+    }) async {
       t.view.physicalSize = const Size(390, 1600);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
@@ -101,6 +106,7 @@ void main() {
               const InventoryPerms(read: true, reserve: true),
             ),
             inventoryTodayProvider.overrideWithValue(_today),
+            salesPolicyProvider.overrideWithValue(policy),
             accessProvider.overrideWithValue(
               AccessPolicy(const {'orders.write', 'orders.read.all'}),
             ),
@@ -141,6 +147,28 @@ void main() {
       expect(find.text('Quá hạn giữ'), findsOneWidget);
       expect(find.text('30/11/2026'), findsOneWidget);
       expect(find.byKey(const ValueKey('order-customer-phone')), findsNothing);
+    });
+
+    testWidgets('chế độ 3 ngày: lịch đổi hạn dừng ở hôm nay + 3', (t) async {
+      final api = await pump(
+        t,
+        _order(holdUntil: DateTime(2026, 12, 9)),
+        policy: const SalesPolicy(unpaidHoldDays: 3, unpaidHoldCapped: true),
+      );
+      await t.tap(find.byKey(const ValueKey('order-hold-until')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Xong').last);
+      await t.pumpAndSettle();
+      // 09/12 vượt trần (02/12 + 3) → lịch mở ở 05/12.
+      expect(api.updates.single, {'hold_until': DateTime(2026, 12, 5)});
+    });
+
+    testWidgets('Không giới hạn: đơn chưa cọc chưa có hạn → không dòng', (
+      t,
+    ) async {
+      await pump(t, _order(), policy: const SalesPolicy(unpaidHoldDays: null));
+      expect(find.byKey(const ValueKey('order-hold-until')), findsNothing);
+      expect(find.text('Quá hạn giữ'), findsNothing);
     });
 
     testWidgets('đơn có cọc, không hạn giữ: không dòng Giữ đến', (t) async {
@@ -322,10 +350,8 @@ void main() {
       );
       await t.pumpAndSettle();
 
+      // Chưa cọc: "Giữ đến" điền sẵn hôm nay + 7 (cài đặt mặc định).
       await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-      await t.pumpAndSettle();
-      // Chưa cọc: mở chọn "Giữ đến" trước khi gửi.
-      await t.tap(find.text('Xong').last);
       await t.pumpAndSettle();
 
       final sent = inv.sells.single;

@@ -1,4 +1,5 @@
 import '../permissions/access_policy.dart';
+import 'sales_policy.dart';
 
 enum SessionStatus {
   /// Still reading storage — the router must not redirect yet.
@@ -70,6 +71,7 @@ class Session {
     this.apiCapabilities = const {},
     this.isPlatformAdmin = false,
     this.mustChangePassword = false,
+    this.salesPolicy = const SalesPolicy(),
   });
 
   const Session.restoring() : this(status: SessionStatus.restoring);
@@ -106,6 +108,10 @@ class Session {
   /// app chặn bằng hộp đổi mật khẩu tới khi đổi xong.
   final bool mustChangePassword;
 
+  /// Giữ hàng của đơn chưa cọc (`/auth/context` → `sales_policy`). API cũ
+  /// không gửi = mặc định 7 ngày, không chặn.
+  final SalesPolicy salesPolicy;
+
   /// API đang chạy có khả năng [name] không. Thiếu = không.
   bool apiSupports(String name) => apiCapabilities.contains(name);
 
@@ -134,6 +140,7 @@ class Session {
     Set<String>? apiCapabilities,
     bool? isPlatformAdmin,
     bool? mustChangePassword,
+    SalesPolicy? salesPolicy,
   }) {
     return Session(
       status: status ?? this.status,
@@ -146,6 +153,7 @@ class Session {
       apiCapabilities: apiCapabilities ?? this.apiCapabilities,
       isPlatformAdmin: isPlatformAdmin ?? this.isPlatformAdmin,
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+      salesPolicy: salesPolicy ?? this.salesPolicy,
     );
   }
 }

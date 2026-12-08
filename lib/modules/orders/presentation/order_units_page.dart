@@ -10,6 +10,7 @@ import '../../../core/nav/shell_bar_inset.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../../security/session/sales_policy.dart';
 import '../../../security/session/session_controller.dart';
 import '../../plans/plans.dart';
 import '../../tasks/application/tasks_providers.dart';
@@ -324,7 +325,12 @@ class OrderUnitsPage extends ConsumerWidget {
               ),
           // Giữ đến (Đợt 5 câu 37): đơn còn mở có hạn giữ, hoặc chưa cọc mà
           // giữ hàng. Chạm để đổi ngày; quá hạn → nhãn đỏ.
-          if (d.status.open && (d.holdUntil != null || d.holdRequired))
+          // Công ty "Không giới hạn" (08-GOP-Y §1.2): đơn chưa cọc không cần
+          // hạn — chỉ hiện dòng khi đơn đã có hạn.
+          if (d.status.open &&
+              (d.holdUntil != null ||
+                  (d.holdRequired &&
+                      !ref.watch(salesPolicyProvider).unlimited)))
             _holdRow(ref, d, actions),
           OmniGroupRow(
             key: const ValueKey('order-owner'),
@@ -611,14 +617,20 @@ class _OrderActions {
   /// được hạn (API 422) nên không có lựa chọn bỏ trống.
   Future<void> pickHoldUntil() async {
     final today = ref.read(inventoryTodayProvider);
+    final policy = ref.read(salesPolicyProvider);
     final cur = d.holdUntil;
+    // Chế độ N ngày: lịch dừng ở hôm nay + N (máy chủ chặn ngày xa hơn).
     final picked = await pickOmniDate(
       context: context,
-      initialDate: cur == null || cur.isBefore(today)
-          ? today.add(const Duration(days: 7))
-          : cur,
+      initialDate: policy.clampHold(
+        cur == null || cur.isBefore(today)
+            ? policy.defaultHoldUntil(today) ??
+                  today.add(const Duration(days: SalesPolicy.defaultHoldDays))
+            : cur,
+        today,
+      ),
       firstDate: today,
-      lastDate: today.add(const Duration(days: 365)),
+      lastDate: policy.holdLastDate(today),
       helpText: 'Giữ đến',
     );
     if (picked == null || !context.mounted) return;

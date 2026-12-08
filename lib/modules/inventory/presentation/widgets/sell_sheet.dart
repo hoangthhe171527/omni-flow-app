@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
+import '../../../../security/session/sales_policy.dart';
 import '../../application/inventory_providers.dart';
 import '../../application/kho_moi_providers.dart';
 import '../../domain/inventory_format.dart';
@@ -223,6 +224,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   int get _lotCount => _lotQty.values.fold(0, (a, b) => a + b);
 
   // ---- Đợt 5 (câu 37): đơn mới chưa cọc bắt buộc "Giữ đến" ----
+  /// Điền sẵn hôm nay + N theo cài đặt công ty (08-GOP-Y §1.2); Không giới
+  /// hạn thì null và không bao giờ gửi.
   DateTime? _holdUntil;
 
   // ---- KHO-2: Hóa đơn VAT của đơn mới (web TC-2) ----
@@ -258,6 +261,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       );
       _deposit = (first.deposit ?? 0).round();
     }
+    _holdUntil = _policy.defaultHoldUntil(_today);
     _initial = jsonEncode(_draft());
   }
 
@@ -501,6 +505,9 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
   DateTime get _today => ref.read(inventoryTodayProvider);
 
+  /// Giữ hàng đơn chưa cọc của công ty (`/auth/context` → `sales_policy`).
+  SalesPolicy get _policy => ref.read(salesPolicyProvider);
+
   List<(SellKind, String)> _kinds(List<OpenOrder> open) {
     final perms = ref.watch(inventoryPermsProvider);
     return [
@@ -605,11 +612,18 @@ class _SellSheetState extends ConsumerState<SellSheet> {
   }
 
   Future<void> _pickHoldUntil() async {
+    final policy = _policy;
+    // Chế độ N ngày: lịch dừng ở hôm nay + N (máy chủ chặn ngày xa hơn).
     final d = await pickOmniDate(
       context: context,
-      initialDate: _holdUntil ?? _today.add(const Duration(days: 7)),
+      initialDate: policy.clampHold(
+        _holdUntil ??
+            policy.defaultHoldUntil(_today) ??
+            _today.add(const Duration(days: SalesPolicy.defaultHoldDays)),
+        _today,
+      ),
       firstDate: _today,
-      lastDate: _today.add(const Duration(days: 365)),
+      lastDate: policy.holdLastDate(_today),
       helpText: 'Giữ đến',
     );
     if (d != null && mounted) setState(() => _holdUntil = d);
@@ -819,7 +833,9 @@ class _SellSheetState extends ConsumerState<SellSheet> {
     final badDeposit = khoFull && _deposit > grand;
     // Đợt 5 (câu 37): đơn mới chưa cọc giữ hàng tới ngày bắt buộc chọn; có
     // cọc thì giữ tới khi giao (không gửi).
-    final needHold = khoFull && _deposit <= 0 && hasGoods;
+    // Công ty chọn "Không giới hạn": không hỏi hạn, nhóm chỉ còn "Giao".
+    final policy = ref.watch(salesPolicyProvider);
+    final needHold = khoFull && _deposit <= 0 && hasGoods && !policy.unlimited;
     final missingHold = needHold && _holdUntil == null;
     // Kho Đợt 3a KH-11 (như web `retailUnits`): khách đại lý không mua cây
     // Dành bán lẻ — khoá ngay khi chọn khách, không đợi 422 của server.
@@ -1070,6 +1086,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
         OmniGroupSection(
           key: const ValueKey('inv-sell-deliver-group'),
           title: needHold ? 'Giữ và giao' : 'Giao',
+          footer: needHold ? policy.capHint : null,
           children: [
             if (needHold)
               OmniGroupRow(
