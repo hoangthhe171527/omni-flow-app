@@ -15,6 +15,7 @@ import '../routes.dart';
 import 'kho_stock_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
+import 'widgets/kho_kind_settings.dart';
 import 'widgets/kho_moi_ui.dart';
 
 /// Nhãn loại trong danh sách chọn: loại con thụt bằng gạch ngắn.
@@ -714,11 +715,57 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
   bool _deleting = false;
   Map<String, String> _errors = const {};
 
+  // Gói ngành Đợt 2a + 3c (artifact da-nganh-ui A): màu nhãn, chọn sẵn khi
+  // nhập lô, bộ thuộc tính. Chỉ gửi khi đổi — loại không đụng tới giữ đúng
+  // thân cũ.
+  late int? _tone = _k?.tone;
+  late bool _importDefault = _k?.importDefault ?? false;
+
+  /// Bộ khai riêng đang sửa; null = kế thừa (loại cha / gói).
+  late List<KhoAttrDef>? _own = _k?.attrsSource == 'own' ? _k?.attrs : null;
+  bool _attrsDirty = false;
+
+  /// 0 = Sửa loại · 1 = Thuộc tính · 2 = Một thuộc tính (trong cùng khay).
+  int _pane = 0;
+
+  /// Thuộc tính đang mở ở trang 2; null = thêm mới.
+  int? _attrIndex;
+
   @override
   void initState() {
     super.initState();
     _name.addListener(_changed);
   }
+
+  /// Bộ kế thừa khi loại không khai riêng: loại cha đang chọn → bộ của nó;
+  /// loại gốc → bộ của gói (chính loại này khi API báo `pack`, không thì loại
+  /// gốc khác đang theo gói; gói piano chưa có API mới → bộ dự phòng).
+  List<KhoAttrDef> _inherited(List<KhoKind> kinds) {
+    if (_parent case final p?) {
+      return kinds.where((x) => x.id == p).firstOrNull?.attrs ?? const [];
+    }
+    final k = _k;
+    if (k != null && k.attrsSource == 'pack' && k.parentId == null) {
+      return k.attrs ?? const [];
+    }
+    final pack = kinds
+        .where((x) => x.attrsSource == 'pack' && x.parentId == null)
+        .firstOrNull;
+    return pack?.attrs ?? (Vocab.isPiano ? khoLegacyAttrs : const []);
+  }
+
+  String get _inheritText => _parent == null
+      ? 'Theo gói ngành ${Vocab.current.pack}.'
+      : 'Theo loại cha ${khoKindsOf(ref).where((x) => x.id == _parent).firstOrNull?.name ?? ''}.';
+
+  void _setOwn(List<KhoAttrDef>? v) => setState(() {
+    _own = v;
+    _attrsDirty = true;
+    _errors = {
+      for (final e in _errors.entries)
+        if (!e.key.startsWith('attrs')) e.key: e.value,
+    };
+  });
 
   @override
   void dispose() {
@@ -746,6 +793,11 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
         if (!_qty) 'refurb_tpl': _tpl,
         'warranty_months': khoParseInt(_warranty.text),
         'aged_days': _qty ? null : khoParseInt(_aged.text),
+        if (_tone != _k?.tone) 'tone': _tone,
+        if (!_qty && _importDefault != (_k?.importDefault ?? false))
+          'import_default': _importDefault,
+        if (_attrsDirty)
+          'attrs': _own == null ? null : [for (final d in _own!) d.toJson()],
       });
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
@@ -765,8 +817,12 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
         'refurb_tpl',
         'warranty_months',
         'aged_days',
+        'tone',
+        'import_default',
       };
-      final rest = f.entries.where((x) => !known.contains(x.key));
+      final rest = f.entries.where(
+        (x) => !known.contains(x.key) && !x.key.startsWith('attrs'),
+      );
       if (f.isEmpty || rest.isNotEmpty) {
         InvUi.toast(context, rest.firstOrNull?.value ?? e.message);
       }
@@ -831,6 +887,141 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
     if (r?.value != null && mounted) setState(() => _tpl = r!.value!);
   }
 
+  /// Nhóm cài đặt mới (artifact da-nganh-ui A): chỉ khi API có trường mới
+  /// (`import_default` / `attrs_source`), không thì khay y như trước.
+  Widget? _kindSettings(List<KhoKind> kinds, {required bool busy}) {
+    final hasFx = kinds.any((x) => x.importDefault != null);
+    final hasAttrs = kinds.any((x) => x.attrsSource != null);
+    if (!hasFx && !hasAttrs) return null;
+    final k = _k;
+    final name = _name.text.trim().isEmpty ? 'Loại mới' : _name.text.trim();
+    final self = KhoKind(id: k?.id ?? '', name: _name.text.trim());
+    final shown =
+        _tone ??
+        khoKindTone(self, [
+          for (final x in kinds)
+            if (x.id != k?.id) x,
+          self,
+        ]);
+    final other = kinds
+        .where((x) => x.id != k?.id && x.importDefault == true)
+        .firstOrNull;
+    final attrs = _own ?? _inherited(kinds);
+    return OmniGroupSection(
+      key: const ValueKey('kho-kind-settings'),
+      dividerIndent: 14,
+      children: [
+        if (hasFx)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('kho-kind-tone'),
+                title: 'Màu nhãn',
+                error: _errors['tone'],
+                chevron: false,
+                trailing: Flexible(
+                  child: KhoKindPill(name: name, tone: shown),
+                ),
+              ),
+              KhoKindToneRow(
+                key: const ValueKey('kho-kind-tones'),
+                tone: _tone,
+                onChanged: busy ? null : (t) => setState(() => _tone = t),
+              ),
+            ],
+          ),
+        if (hasFx && !_qty)
+          OmniGroupRow(
+            key: const ValueKey('kho-kind-import-default'),
+            title: 'Chọn sẵn khi nhập lô',
+            subtitle: _importDefault && other != null
+                ? 'Thay cho ${other.name}'
+                : null,
+            error: _errors['import_default'],
+            chevron: false,
+            trailing: Switch.adaptive(
+              key: const ValueKey('kho-kind-import-default-switch'),
+              value: _importDefault,
+              onChanged: busy
+                  ? null
+                  : (v) => setState(() => _importDefault = v),
+            ),
+          ),
+        if (hasAttrs)
+          OmniGroupRow(
+            key: const ValueKey('kho-kind-attrs'),
+            title: 'Thuộc tính',
+            value:
+                '${attrs.length} · ${_own != null
+                    ? 'khai riêng'
+                    : _parent != null
+                    ? 'theo loại cha'
+                    : 'theo gói'}',
+            error: _attrsError,
+            onTap: busy ? null : () => setState(() => _pane = 1),
+          ),
+      ],
+    );
+  }
+
+  /// Lỗi 422 đầu tiên của `attrs` / `attrs.<i>.<trường>`.
+  String? get _attrsError => _errors.entries
+      .where((e) => e.key.startsWith('attrs'))
+      .firstOrNull
+      ?.value;
+
+  Widget _attrsPane(List<KhoKind> kinds, bool identityLocked) {
+    final own = _own;
+    final name = _name.text.trim().isEmpty ? 'Loại mới' : _name.text.trim();
+    if (_pane == 2) {
+      final i = _attrIndex;
+      final def = own == null || i == null || i >= own.length ? null : own[i];
+      return KhoKindAttrPane(
+        key: ValueKey('kho-attr-pane-${def?.key ?? 'new'}'),
+        kindName: name,
+        def: def,
+        takenKeys: [for (final d in own ?? const <KhoAttrDef>[]) d.key],
+        identityLocked: identityLocked,
+        onBack: () => setState(() => _pane = 1),
+        onDone: (d) {
+          final l = [...?own];
+          if (def == null) {
+            l.add(d);
+          } else {
+            l[i!] = d;
+          }
+          _setOwn(l);
+          setState(() => _pane = 1);
+        },
+        onDelete: def == null || (identityLocked && def.identity)
+            ? null
+            : () {
+                _setOwn([...own!]..removeAt(i!));
+                setState(() => _pane = 1);
+              },
+      );
+    }
+    return KhoKindAttrsPane(
+      kindName: name,
+      attrs: own ?? _inherited(kinds),
+      own: own != null,
+      inheritText: _inheritText,
+      error: _attrsError,
+      onBack: () => setState(() => _pane = 0),
+      onOwn: () => _setOwn([..._inherited(kinds)]),
+      onOpen: (i) => setState(() {
+        _attrIndex = i;
+        _pane = 2;
+      }),
+      onAdd: () => setState(() {
+        _attrIndex = null;
+        _pane = 2;
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final k = _k;
@@ -840,6 +1031,8 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
         : ref.watch(khoKindUsageProvider(k.id)).valueOrNull;
     final busy = _saving || _deleting;
     final parentName = kinds.where((x) => x.id == _parent).firstOrNull?.name;
+    if (_pane > 0) return _attrsPane(kinds, (usage?.items ?? 0) > 0);
+    final settings = _kindSettings(kinds, busy: busy);
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: k == null ? 'Thêm loại hàng' : 'Sửa loại hàng',
@@ -892,6 +1085,10 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
             ),
           ],
         ),
+        if (settings != null) ...[
+          const SizedBox(height: OmniGroupSection.sheetGap),
+          settings,
+        ],
         const SizedBox(height: OmniGroupSection.sheetGap),
         OmniGroupSection(
           dividerIndent: 14,

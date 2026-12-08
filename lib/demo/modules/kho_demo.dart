@@ -1196,6 +1196,8 @@ final _kindsFull = <Map<String, dynamic>>[
     'aged_days': 90,
     'warranty_months': null,
     'parent_id': null,
+    'tone': 1,
+    'import_default': false,
   },
   {
     'id': 'k-up',
@@ -1205,6 +1207,8 @@ final _kindsFull = <Map<String, dynamic>>[
     'aged_days': 180,
     'warranty_months': 12,
     'parent_id': 'k-pc',
+    'tone': null,
+    'import_default': true,
   },
   {
     'id': 'k-grand',
@@ -1214,6 +1218,8 @@ final _kindsFull = <Map<String, dynamic>>[
     'aged_days': null,
     'warranty_months': null,
     'parent_id': 'k-pc',
+    'tone': null,
+    'import_default': false,
   },
   {
     'id': 'k-ep',
@@ -1223,6 +1229,8 @@ final _kindsFull = <Map<String, dynamic>>[
     'aged_days': 90,
     'warranty_months': 6,
     'parent_id': null,
+    'tone': null,
+    'import_default': false,
   },
   {
     'id': 'k-new',
@@ -1232,6 +1240,8 @@ final _kindsFull = <Map<String, dynamic>>[
     'aged_days': null,
     'warranty_months': 12,
     'parent_id': null,
+    'tone': null,
+    'import_default': false,
   },
   {
     'id': 'k-acc',
@@ -1241,6 +1251,8 @@ final _kindsFull = <Map<String, dynamic>>[
     'aged_days': null,
     'warranty_months': null,
     'parent_id': null,
+    'tone': null,
+    'import_default': false,
   },
 ];
 
@@ -1334,6 +1346,78 @@ final _catalog = <Map<String, dynamic>>[
 var _catSeq = 5;
 var _kindSeq = 0;
 
+/// Bộ thuộc tính gói piano (`industry_packs.php` → `kind_attrs.piano`, Đợt 3c).
+const _packAttrs = <Map<String, dynamic>>[
+  {
+    'key': 'color',
+    'label': 'Màu sắc',
+    'type': 'text',
+    'filterable': true,
+    'sortable': true,
+    'identity': true,
+    'on': ['unit', 'item'],
+  },
+  {
+    'key': 'size',
+    'label': 'Size',
+    'type': 'text',
+    'filterable': true,
+    'sortable': true,
+    'identity': false,
+    'on': ['unit', 'catalog'],
+  },
+  {
+    'key': 'pedal',
+    'label': 'Số pedal',
+    'type': 'text',
+    'filterable': true,
+    'sortable': true,
+    'identity': false,
+    'on': ['unit', 'catalog'],
+    'default': '3',
+  },
+  {
+    'key': 'keys',
+    'label': 'Số phím',
+    'type': 'number',
+    'filterable': false,
+    'sortable': false,
+    'identity': false,
+    'on': ['catalog'],
+  },
+];
+
+/// Loại hàng như API trả (§1 `05-THUOC-TINH.md`): bộ hiệu lực `attrs` (riêng
+/// → loại cha gần nhất có bộ riêng → gói) + `attrs_source`. Bộ riêng lưu ở
+/// `own_attrs` (không trả).
+Map<String, dynamic> _kindOut(Map<String, dynamic> k) {
+  List<dynamic>? attrs;
+  String source = 'pack';
+  if (k['own_attrs'] is List) {
+    attrs = k['own_attrs'] as List;
+    source = 'own';
+  } else {
+    var p = k['parent_id'];
+    final seen = <Object?>{};
+    while (p != null && seen.add(p)) {
+      final parent = _kindsFull.where((x) => x['id'] == p).firstOrNull;
+      if (parent == null) break;
+      source = 'parent';
+      if (parent['own_attrs'] is List) {
+        attrs = parent['own_attrs'] as List;
+        break;
+      }
+      p = parent['parent_id'];
+    }
+  }
+  return {
+    for (final e in k.entries)
+      if (e.key != 'own_attrs') e.key: e.value,
+    'attrs': attrs ?? _packAttrs,
+    'attrs_source': source,
+  };
+}
+
 Map<String, int> _modelStock() {
   final out = <String, int>{};
   for (final u in _units) {
@@ -1391,7 +1475,7 @@ Map<String, dynamic> _catalogAttrs(Map<String, dynamic> b) {
 /// Danh mục hàng (KHO-3): đăng ký TRƯỚC demo Nhập khẩu để `GET /kho/catalog`
 /// đọc bảng có thể sửa ở đây.
 void registerKhoCatalogDemo(DemoRoutes r) {
-  r.get('/kho/kinds', (_) => ok(_kindsFull));
+  r.get('/kho/kinds', (_) => ok([for (final k in _kindsFull) _kindOut(k)]));
   r.get('/kho/kinds/{id}/usage', (req) {
     final id = req.params['id'];
     final children = _kindsFull.where((k) => k['parent_id'] == id).length;
@@ -1435,19 +1519,43 @@ void registerKhoCatalogDemo(DemoRoutes r) {
     };
   }
 
+  /// Đợt 2a / 3c: `tone`, `import_default` (một loại mỗi công ty, chỉ loại
+  /// theo cây), `attrs` (mảng = khai riêng, null = kế thừa) — chỉ khi gửi.
+  void kindExtras(Map<String, dynamic> k, Map<String, dynamic> b) {
+    if (b.containsKey('tone')) k['tone'] = b['tone'];
+    if (b.containsKey('attrs')) k['own_attrs'] = b['attrs'];
+    if (k['tracking'] == 'qty') {
+      k['import_default'] = false;
+    } else if (b['import_default'] == true) {
+      for (final x in _kindsFull) {
+        x['import_default'] = false;
+      }
+      k['import_default'] = true;
+    } else if (b['import_default'] == false) {
+      k['import_default'] = false;
+    }
+  }
+
   r.post('/kho/kinds', (req) {
     if (kindInvalid(req.json, null) case final e?) return e;
     _kindSeq++;
-    final k = {'id': 'k-demo-$_kindSeq', ...kindAttrs(req.json)};
+    final k = <String, dynamic>{
+      'id': 'k-demo-$_kindSeq',
+      'tone': null,
+      'import_default': false,
+      ...kindAttrs(req.json),
+    };
     _kindsFull.add(k);
-    return created(k);
+    kindExtras(k, req.json);
+    return created(_kindOut(k));
   });
   r.put('/kho/kinds/{id}', (req) {
     final k = _kindsFull.where((x) => x['id'] == req.params['id']).firstOrNull;
     if (k == null) return notFound();
     if (kindInvalid(req.json, k['id'] as String) case final e?) return e;
     k.addAll(kindAttrs(req.json));
-    return ok(k);
+    kindExtras(k, req.json);
+    return ok(_kindOut(k));
   });
   r.delete('/kho/kinds/{id}', (req) {
     final id = req.params['id'];
