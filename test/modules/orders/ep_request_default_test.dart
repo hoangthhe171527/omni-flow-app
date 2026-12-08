@@ -36,7 +36,7 @@ OrderUnits _order({String? def, OrderStatus status = OrderStatus.processing}) =>
       code: 'DH-7',
       customerName: 'Phạm Minh Đức',
       status: status,
-      epSummary: const OrderEpSummary(dung: 1, none: 1),
+      epSummary: const OrderEpSummary(counts: {'dung': 1}, none: 1),
       epRequestDefault: def,
       units: const [],
       pending: const [

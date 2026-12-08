@@ -165,7 +165,7 @@ void main() {
         value: 30000000,
         paid: 5000000,
         status: OrderStatus.processing,
-        epSummary: const OrderEpSummary(dung: 2, none: 1),
+        epSummary: const OrderEpSummary(counts: {'dung': 2}, none: 1),
         payments: [
           OrderPayment.fromJson(const {
             'id': 'p1',
