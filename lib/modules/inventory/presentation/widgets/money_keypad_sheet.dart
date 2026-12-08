@@ -12,6 +12,10 @@ Future<int?> showMoneyKeypad({
   num? initial,
   String unit = 'đ',
   int decimals = 0,
+  String? caption,
+  String? notice,
+  String confirmLabel = 'Xong',
+  bool requirePositive = false,
 }) => showOmniMoneyKeypad(
   context: context,
   title: title,
@@ -19,4 +23,8 @@ Future<int?> showMoneyKeypad({
   initial: initial,
   unit: unit,
   decimals: decimals,
+  caption: caption,
+  notice: notice,
+  confirmLabel: confirmLabel,
+  requirePositive: requirePositive,
 );

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../tokens/tokens.dart';
+import 'omni_feedback.dart';
 import 'omni_group.dart';
 import 'omni_inputs.dart';
 
@@ -14,6 +15,10 @@ import 'omni_inputs.dart';
 /// [decimals] > 0 (ngoại tệ có đơn vị nhỏ, vd USD 2 — đa ngành Đợt 4): số gõ
 /// và số trả là ĐƠN VỊ NHỎ (gõ `1234` hiện `12,34`), như máy tính tiền.
 /// Mặc định 0: y như trước.
+///
+/// Tuỳ chọn (đổi ngoại tệ của lô, artifact da-nganh-ui B): [caption] dòng nhỏ
+/// dưới số; [notice] một dòng nhắc (banner vàng) trên nút; [confirmLabel]
+/// chữ nút thay "Xong"; [requirePositive] khoá nút khi số còn 0.
 Future<int?> showOmniMoneyKeypad({
   required BuildContext context,
   required String title,
@@ -21,6 +26,10 @@ Future<int?> showOmniMoneyKeypad({
   num? initial,
   String unit = 'đ',
   int decimals = 0,
+  String? caption,
+  String? notice,
+  String confirmLabel = 'Xong',
+  bool requirePositive = false,
 }) {
   return showOmniSheet<int>(
     context: context,
@@ -30,6 +39,10 @@ Future<int?> showOmniMoneyKeypad({
       initial: initial == null || initial <= 0 ? '' : '${initial.round()}',
       unit: unit,
       decimals: decimals,
+      caption: caption,
+      notice: notice,
+      confirmLabel: confirmLabel,
+      requirePositive: requirePositive,
     ),
   );
 }
@@ -41,6 +54,10 @@ class _MoneyKeypad extends StatefulWidget {
     required this.initial,
     required this.unit,
     this.decimals = 0,
+    this.caption,
+    this.notice,
+    this.confirmLabel = 'Xong',
+    this.requirePositive = false,
   });
 
   final String title;
@@ -48,6 +65,10 @@ class _MoneyKeypad extends StatefulWidget {
   final String initial;
   final String unit;
   final int decimals;
+  final String? caption;
+  final String? notice;
+  final String confirmLabel;
+  final bool requirePositive;
 
   @override
   State<_MoneyKeypad> createState() => _MoneyKeypadState();
@@ -103,22 +124,42 @@ class _MoneyKeypadState extends State<_MoneyKeypad> {
       header: OmniSheetHeader(title: widget.title, subtitle: widget.subtitle),
       footer: FilledButton(
         key: const ValueKey('inv-keypad-done'),
-        onPressed: () => Navigator.of(context).pop(n),
-        child: const Text('Xong'),
+        onPressed: widget.requirePositive && n <= 0
+            ? null
+            : () => Navigator.of(context).pop(n),
+        child: Text(widget.confirmLabel),
       ),
       children: [
         Semantics(
           liveRegion: true,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              '${_amount(n, widget.decimals)} ${widget.unit}',
-              key: const ValueKey('inv-keypad-amount'),
-              textAlign: TextAlign.center,
-              style: OmniType.moneyHero.copyWith(
-                color: scheme.onSurface,
-                fontFeatures: OmniType.tabular,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  widget.unit.isEmpty
+                      ? _amount(n, widget.decimals)
+                      : '${_amount(n, widget.decimals)} ${widget.unit}',
+                  key: const ValueKey('inv-keypad-amount'),
+                  textAlign: TextAlign.center,
+                  style: OmniType.moneyHero.copyWith(
+                    color: scheme.onSurface,
+                    fontFeatures: OmniType.tabular,
+                  ),
+                ),
+                if (widget.caption case final c?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      c,
+                      textAlign: TextAlign.center,
+                      style: OmniType.bodySm.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -165,6 +206,12 @@ class _MoneyKeypadState extends State<_MoneyKeypad> {
               ),
           ],
         ),
+        if (widget.notice case final note?)
+          OmniBanner(
+            key: const ValueKey('inv-keypad-notice'),
+            tone: OmniBannerTone.warning,
+            message: note,
+          ),
       ],
     );
   }

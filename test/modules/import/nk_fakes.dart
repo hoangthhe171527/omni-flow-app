@@ -1209,6 +1209,18 @@ final fakeKhoLots = <String, KhoLot>{
   ),
 };
 
+/// NCC của form lô mặc định (gói piano: chỉ ¥).
+const fakeNkSuppliers = [
+  KhoSupplier(
+    id: 's1',
+    name: 'Tokyo Gakki',
+    rate0: 210,
+    inco0: 'FOB',
+    iplace0: 'Osaka',
+  ),
+  KhoSupplier(id: 's2', name: 'Ngừng', off: true),
+];
+
 /// Router của lần [pumpNk] gần nhất (test đọc vị trí đang đứng).
 late GoRouter lastRouter;
 
@@ -1223,6 +1235,7 @@ Future<FakeNkApi> pumpNk(
   List<MoneyAccount> accounts = FakeKhoMoiApi.twoAccounts,
   void Function(FakeNkApi api)? setup,
   List<Override> overrides = const [],
+  List<KhoSupplier> suppliers = fakeNkSuppliers,
 }) async {
   t.view.physicalSize = const Size(390, 2400);
   t.view.devicePixelRatio = 1;
@@ -1351,18 +1364,7 @@ Future<FakeNkApi> pumpNk(
         khoMoiApiProvider.overrideWithValue(
           FakeKhoMoiApi(accounts: accounts, lots: api.khoLots),
         ),
-        nkSuppliersProvider.overrideWith(
-          (ref) async => const [
-            KhoSupplier(
-              id: 's1',
-              name: 'Tokyo Gakki',
-              rate0: 210,
-              inco0: 'FOB',
-              iplace0: 'Osaka',
-            ),
-            KhoSupplier(id: 's2', name: 'Ngừng', off: true),
-          ],
-        ),
+        nkSuppliersProvider.overrideWith((ref) async => suppliers),
         khoSuppliersProvider.overrideWith(
           (ref) async => const [
             KhoSupplier(id: 's1', name: 'Tokyo Gakki'),

@@ -163,6 +163,10 @@ class NkLotDraft {
     final supCur = FxMoney.lotCode(s.currency);
     final cur = supCur ?? fxCurrency;
     final useRate0 = cur == FxMoney.legacy || supCur == cur;
+    // Đổi sang ngoại tệ khác theo NCC: tỉ lệ cũ (₫ / mã cũ) vô nghĩa — lấy
+    // `rate0` của NCC, không có thì để trống cho người dùng nhập (artifact
+    // da-nganh-ui B; API 422 `errors.rate` khi lô ngoại tệ thiếu tỉ lệ).
+    final keepRate = cur == fxCurrency ? rate : null;
     return NkLotDraft(
       code: code,
       supplierId: s.id,
@@ -171,7 +175,7 @@ class NkLotDraft {
       orderedAt: orderedAt,
       deliveredAt: deliveredAt,
       eta: eta,
-      rate: useRate0 ? (s.rate0 ?? rate) : rate,
+      rate: useRate0 ? (s.rate0 ?? keepRate) : keepRate,
       inco: nkIncoterms.containsKey(s.inco0) ? s.inco0 : inco,
       incoPlace: s.iplace0 ?? incoPlace,
       container: container,

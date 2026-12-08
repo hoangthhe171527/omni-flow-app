@@ -239,13 +239,25 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
   /// Ngoại tệ của lô (đa ngành Đợt 4): đổi được khi lô mới, hoặc lô chưa về,
   /// chưa chốt, chưa có khoản chi (API `fx_currency_locked`). Đổi mã thì số
   /// ngoại tệ đã nhập giữ nguyên chữ số — kiểm lại giá và tỉ lệ.
-  bool get _fxEditable =>
-      _isNew ||
-      (_lot != null &&
-          !_lot!.arrived &&
-          !_lot!.closed &&
-          (_lot!.costs ?? const []).isEmpty);
+  bool get _fxEditable => _isNew || _fxLockReason == null;
 
+  /// Một dòng lý do khi lô đã khoá ngoại tệ (artifact da-nganh-ui B).
+  String? get _fxLockReason {
+    final l = _lot;
+    if (l == null) return null;
+    final c = l.fxCurrency;
+    if (l.arrived) return 'Lô đã về kho nên giữ ngoại tệ $c.';
+    if (l.closed) return 'Lô đã chốt giá vốn nên giữ ngoại tệ $c.';
+    if ((l.costs ?? const []).isNotEmpty) {
+      return 'Lô đã có khoản trả nên giữ ngoại tệ $c.';
+    }
+    return null;
+  }
+
+  /// Đổi ngoại tệ (artifact da-nganh-ui B, câu chốt 4): chọn mã khác mở ngay
+  /// khay nhập TỈ LỆ MỚI (bắt buộc — số đã lưu đổi nghĩa theo đơn vị mới, API
+  /// 422 `errors.rate` khi thiếu); giá đã nhập giữ nguyên chữ số, một dòng
+  /// nhắc kiểm lại. Huỷ khay thì giữ mã cũ.
   Future<void> _pickCurrency() async {
     final v = await showInvOptions<String>(
       context: context,
@@ -255,7 +267,35 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
     );
     final c = v?.value;
     if (c == null || c == _d.fxCurrency || !mounted) return;
-    _set(_d.copyWith(fxCurrency: c), 'fx_currency');
+    final priced =
+        _d.invoiceYen ??
+        _d.items.map((i) => i.yen).nonNulls.firstOrNull ??
+        _d.news.map((n) => n.yen).nonNulls.firstOrNull;
+    final code = _d.code.trim();
+    final n = await showMoneyKeypad(
+      context: context,
+      title: 'Đổi sang $c',
+      subtitle: [
+        if (code.isNotEmpty) 'Lô $code',
+        if (!_isNew) 'chưa có khoản trả',
+      ].join(' · '),
+      unit: '',
+      decimals: 2,
+      caption: 'Tỉ lệ tạm tính mới · ${NkFormat.perFx(c)}',
+      notice: priced == null
+          ? null
+          : 'Giá đã nhập giữ nguyên số: ${FxMoney.digits(priced, c)} sẽ là '
+                '$c. Kiểm lại giá từng ${Vocab.unit}.',
+      confirmLabel: 'Đổi sang $c',
+      requirePositive: true,
+    );
+    if (n == null || n <= 0 || !mounted) return;
+    setState(() {
+      _d = _d.copyWith(fxCurrency: c, rate: () => n / 100);
+      _errors = {..._errors}
+        ..remove('fx_currency')
+        ..remove('rate');
+    });
   }
 
   Future<void> _pickInvoiceYen() async {
@@ -474,6 +514,24 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
         ? 'Hôm nay, ${NkFormat.dayMonth(v)}'
         : NkFormat.date(v);
     Widget? add(bool empty) => empty && !ro ? const NkAddText() : null;
+    // Ngoại tệ (artifact da-nganh-ui B, câu chốt 3): hiện khi công ty có
+    // ngoại tệ khác JPY — NCC nhập khẩu hoặc chính lô này.
+    final supplier = suppliers.where((s) => s.id == _d.supplierId).firstOrNull;
+    final supCur = FxMoney.lotCode(supplier?.currency);
+    final showFx =
+        !FxMoney.isLegacy(_d.fxCurrency) ||
+        !FxMoney.isLegacy(_lot?.fxCurrency) ||
+        _errors['fx_currency'] != null ||
+        suppliers.any(
+          (x) => switch (FxMoney.lotCode(x.currency)) {
+            final c? => !FxMoney.isLegacy(c),
+            null => false,
+          },
+        );
+    final fxLock = !_fxEditable;
+    final fxValue = supCur == _d.fxCurrency
+        ? '${_d.fxCurrency} · theo NCC'
+        : _d.fxCurrency;
     final kept = _d.keptItems.length;
     final newsN = _d.keptNews.length;
     final dups = nkDuplicateSerialRowsCount(_d, _taken);
@@ -612,19 +670,45 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
           ),
           const SizedBox(height: OmniGroupSection.gap),
           OmniGroupSection(
-            footer: nkIncoHint(_d.inco),
+            footer: [
+              if (showFx && fxLock) ?_fxLockReason,
+              ?nkIncoHint(_d.inco),
+            ].join('\n').emptyNull,
             children: [
-              // Lô ¥ (gói piano, dữ liệu cũ) không hiện dòng này: màn y như
-              // trước; lô mới theo ngoại tệ của NCC.
-              if (!FxMoney.isLegacy(_d.fxCurrency) ||
-                  _errors['fx_currency'] != null)
+              // Gói piano (chỉ ¥: mọi NCC và lô là JPY) không hiện dòng này —
+              // màn y như trước; công ty có NCC / lô ngoại tệ khác thì hiện.
+              if (showFx)
                 OmniGroupRow(
                   key: const ValueKey('nk-lot-fx-currency'),
                   title: 'Ngoại tệ',
-                  value: _d.fxCurrency,
+                  value: fxLock ? null : fxValue,
                   error: _errors['fx_currency'],
-                  chevron: _fxEditable && !ro,
-                  onTap: ro || !_fxEditable ? null : _pickCurrency,
+                  chevron: !fxLock && !ro,
+                  trailing: fxLock
+                      ? Row(
+                          key: const ValueKey('nk-lot-fx-locked'),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              LucideIcons.lock,
+                              size: 14,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              _d.fxCurrency,
+                              style: OmniType.body.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        )
+                      : null,
+                  onTap: ro || fxLock ? null : _pickCurrency,
                 ),
               OmniGroupRow(
                 key: const ValueKey('nk-lot-rate'),
@@ -819,3 +903,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
 /// Số dòng serial trùng (trong lưới hoặc máy chủ báo).
 int nkDuplicateSerialRowsCount(NkLotDraft d, Set<String> taken) =>
     nkDuplicateSerialRows(d.items, taken).length;
+
+extension on String {
+  String? get emptyNull => isEmpty ? null : this;
+}
