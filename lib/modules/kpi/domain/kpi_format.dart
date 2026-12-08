@@ -13,7 +13,7 @@ abstract final class KpiFormat {
   static const minus = '−';
 
   /// `6500000` → `6.500.000đ`.
-  static String money(num amount) => '${_number.format(amount.round())}đ';
+  static String money(num amount) => Formatters.money(amount);
 
   /// `+300.000đ` / `−300.000đ`.
   static String signedMoney(num amount) =>

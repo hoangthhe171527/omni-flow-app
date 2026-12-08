@@ -11,7 +11,7 @@ import '../../domain/kho_moi_models.dart';
 abstract final class KhoUi {
   /// Tiền đủ số như mọi màn app (`Formatters.vnd`, KHO-2 thống nhất):
   /// `38.500.000đ`.
-  static String vnd(num? n) => Formatters.vnd(n?.round());
+  static String vnd(num? n) => Formatters.money(n);
 
   static String units(int n) => '${InventoryFormat.number(n)} ${Vocab.unit}';
 

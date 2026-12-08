@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/search/omni_fold.dart';
+import '../../../../core/utils/thousands_input_formatter.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/kho_moi_providers.dart';
@@ -895,7 +896,7 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
                   maxLength: max,
                   keyboardType: _money(k) ? TextInputType.number : null,
                   inputFormatters: _money(k)
-                      ? [_ThousandsFormatter()]
+                      ? [const ThousandsInputFormatter()]
                       : const <TextInputFormatter>[],
                   textAlign: _money(k) ? TextAlign.right : TextAlign.start,
                   decoration: omniBareDecoration(
@@ -906,23 +907,6 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
           ],
         ),
       ],
-    );
-  }
-}
-
-/// `38500000` → `38.500.000` khi gõ.
-class _ThousandsFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final digits = InventoryFormat.digits(newValue.text);
-    if (digits.isEmpty) return const TextEditingValue();
-    final text = InventoryFormat.number(int.parse(digits));
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 }

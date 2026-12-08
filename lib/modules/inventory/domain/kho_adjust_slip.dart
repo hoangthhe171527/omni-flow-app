@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/print/company_profile.dart';
+import '../../../core/utils/formatters.dart';
 import 'inventory_format.dart';
 import 'kho_adjust_models.dart';
 
@@ -173,5 +174,5 @@ class KhoAdjustSlip {
   /// `12.500.000` (trong bảng); [vnd] thêm " ₫".
   static String number(num n) => InventoryFormat.number(n.round());
 
-  static String vnd(num n) => '${number(n)} ₫';
+  static String vnd(num n) => Formatters.money(n, suffix: ' ₫');
 }

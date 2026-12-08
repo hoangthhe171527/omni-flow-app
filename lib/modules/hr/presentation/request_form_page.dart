@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/thousands_input_formatter.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/hr_actions.dart';
@@ -145,7 +145,7 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
                   key: const ValueKey('hr-amount'),
                   controller: _amount,
                   keyboardType: TextInputType.number,
-                  inputFormatters: [_ThousandsFormatter()],
+                  inputFormatters: [const ThousandsInputFormatter()],
                   style: OmniType.listTitle.copyWith(
                     fontFeatures: OmniType.tabular,
                   ),
@@ -487,22 +487,5 @@ class _RequestFormPageState extends ConsumerState<RequestFormPage> {
             : e.message;
       });
     }
-  }
-}
-
-/// `1000000` → `1.000.000` khi gõ.
-class _ThousandsFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) return const TextEditingValue();
-    final text = HrFormat.number(int.parse(digits));
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
   }
 }

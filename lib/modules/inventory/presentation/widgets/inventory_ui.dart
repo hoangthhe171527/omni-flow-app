@@ -18,7 +18,7 @@ abstract final class InvUi {
       : 'Không lưu được. Thử lại sau.';
 
   /// Tiền đồng luôn đủ số (`12.500.000đ`).
-  static String vnd(num? n) => Formatters.vnd(n?.round());
+  static String vnd(num? n) => Formatters.money(n);
 }
 
 /// Chữ phụ màu chuẩn của dòng.

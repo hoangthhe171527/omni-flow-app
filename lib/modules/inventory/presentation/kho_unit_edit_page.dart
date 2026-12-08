@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
+import '../../../core/utils/thousands_input_formatter.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
@@ -295,7 +295,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         minLines: 1,
         maxLength: key == 'cost_note' ? 500 : null,
         keyboardType: money ? TextInputType.number : keyboard,
-        inputFormatters: money ? [_ThousandsFormatter()] : null,
+        inputFormatters: money ? [const ThousandsInputFormatter()] : null,
         textInputAction: maxLines > 1
             ? TextInputAction.newline
             : TextInputAction.next,
@@ -561,23 +561,6 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// `38500000` → `38.500.000` khi gõ.
-class _ThousandsFormatter extends TextInputFormatter {
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final digits = newValue.text.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.isEmpty) return const TextEditingValue();
-    final text = InventoryFormat.number(int.parse(digits));
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 }

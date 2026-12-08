@@ -18,10 +18,8 @@ abstract final class HrFormat {
   ];
 
   /// `19566000` → `19.566.000 đ`. Số âm giữ dấu trừ thật (−).
-  static String money(num amount) {
-    final abs = _money.format(amount.abs().round());
-    return amount < 0 ? '−$abs đ' : '$abs đ';
-  }
+  static String money(num amount) =>
+      Formatters.money(amount, suffix: ' đ', trueMinus: true);
 
   /// `19566000` → `19.566.000` (khi "đ" vẽ riêng, nhỏ và nhạt).
   static String number(num amount) => _money.format(amount.round());

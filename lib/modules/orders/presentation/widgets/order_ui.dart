@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
-import '../../../inventory/inventory.dart';
 import '../../domain/order_list.dart';
 
 /// Mẩu chữ + nhãn dùng chung của Đơn hàng (artifact Bán hàng Đợt 2 › App).
 abstract final class OrderUi {
   /// Tiền đủ số, ký hiệu "₫" sau số (câu 20): `38.500.000 ₫`.
-  static String vnd(num? n) =>
-      n == null ? '—' : '${InventoryFormat.number(n.round())} ₫';
+  static String vnd(num? n) => Formatters.money(n, suffix: ' ₫');
 
   /// `05/12`.
   static String dm(DateTime d) =>
