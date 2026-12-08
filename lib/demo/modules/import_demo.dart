@@ -873,6 +873,21 @@ final _suppliers = <Map<String, dynamic>>[
     'accts': <Object>[],
     'off': false,
   },
+  // Đa ngành Đợt 4 (artifact da-nganh-ui B, C): một NCC mua bằng USD — form
+  // lô hiện dòng Ngoại tệ, báo cáo Tỉ giá có hàng viên JPY / USD.
+  {
+    'id': 'sp-guangzhou',
+    'code': 'NCC006',
+    'name': 'NCC Quảng Châu',
+    'type': 'import',
+    'currency': 'USD',
+    'country': 'Trung Quốc',
+    'rate0': 25350.0,
+    'inco0': 'FOB',
+    'iplace0': 'Quảng Châu',
+    'accts': <Object>[],
+    'off': false,
+  },
   {
     'id': 'sp-old',
     'code': 'NCC004',
@@ -1880,8 +1895,23 @@ void registerImportDemo(DemoRoutes r) {
     }),
   );
   // Báo cáo Nhập khẩu (NK-9) — tính từ lô demo như `KhoImportReports`.
-  r.get('/nk/reports/fx/payments', (_) => ok(_fxPayments()));
-  r.get('/nk/reports/fx', (_) => ok(_fxMonths()));
+  r.get('/nk/reports/fx/payments', (req) {
+    final usd = req.q('currency') == 'USD';
+    return ok({
+      ...(usd ? _fxPaymentsUsd() : _fxPayments()),
+      'currencies': const ['JPY', 'USD'],
+    });
+  });
+  r.get(
+    '/nk/reports/fx',
+    (req) => DemoResponse(200, {
+      'success': true,
+      'data': req.q('currency') == 'USD' ? _fxMonthsUsd : _fxMonths(),
+      'meta': {
+        'currencies': const ['JPY', 'USD'],
+      },
+    }),
+  );
   r.get('/nk/reports/shipping', (_) => ok(_shippingReport()));
   r.get('/nk/reports/suppliers', (req) {
     final y = req.q('year');
@@ -3063,6 +3093,53 @@ Map<String, dynamic> _fxPayments() {
       'last': rows.firstOrNull,
     },
     'payments': rows.take(200).toList(),
+  };
+}
+
+/// Tỉ giá USD demo (`?currency=USD`): hai tháng, số đơn vị nhỏ (cent).
+const _fxMonthsUsd = <Map<String, dynamic>>[
+  {
+    'month': '2026-12',
+    'count': 2,
+    'jpy': 2460000,
+    'fx': 2460000,
+    'fx_currency': 'USD',
+    'vnd': 625146000,
+    'rate': 25412.5,
+    'change': 0.3,
+  },
+  {
+    'month': '2026-11',
+    'count': 3,
+    'jpy': 3690000,
+    'fx': 3690000,
+    'fx_currency': 'USD',
+    'vnd': 934893000,
+    'rate': 25336.0,
+    'change': null,
+  },
+];
+
+Map<String, dynamic> _fxPaymentsUsd() {
+  const last = {
+    'date': '2026-12-02',
+    'lot_id': 'nk-65',
+    'lot_code': 'NK2612-03',
+    'jpy': 1230000,
+    'fx': 1230000,
+    'fx_currency': 'USD',
+    'vnd': 312573750,
+    'rate': 25412.5,
+    'account_id': 'ma-vcb',
+  };
+  return {
+    'summary': {
+      'count': 5,
+      'average': 25380.2,
+      'fx_currency': 'USD',
+      'last': last,
+    },
+    'payments': const [last],
   };
 }
 

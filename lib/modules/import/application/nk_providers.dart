@@ -325,8 +325,13 @@ final nkShippingProvider = FutureProvider.autoDispose<NkShipping>((ref) async {
 });
 
 /// Tỉ giá yên (NK-9): theo tháng; API có `nk.dot4` thì thêm từng lần trả +
-/// tên nguồn tiền (lỗi đọc tài khoản → không tên, như web).
-final nkFxViewProvider = FutureProvider.autoDispose<NkFxView>((ref) async {
+/// tên nguồn tiền (lỗi đọc tài khoản → không tên, như web). Đa ngành Đợt 4:
+/// theo ngoại tệ [currency] (`?currency=`; null = ngoại tệ của gói, piano ¥
+/// như trước) + danh sách mã `currencies` khi API trả.
+final nkFxViewProvider = FutureProvider.autoDispose.family<NkFxView, String?>((
+  ref,
+  currency,
+) async {
   ref.watch(nkRevisionProvider);
   final perms = ref.watch(nkPermsProvider);
   if (!perms.reports) {
@@ -334,15 +339,16 @@ final nkFxViewProvider = FutureProvider.autoDispose<NkFxView>((ref) async {
       months: const <NkFxMonth>[],
       pays: null,
       accounts: const <String, String>{},
+      currencies: null,
     );
   }
   final api = ref.watch(nkApiProvider);
   // Hai lệnh đọc cùng lúc; lỗi bên nào cũng báo (không bỏ lỗi trôi).
   final got = await Future.wait<Object>([
-    api.fxMonths(),
-    if (perms.fx) api.fxPayments(),
+    api.fxMonths(currency: currency),
+    if (perms.fx) api.fxPayments(currency: currency),
   ]);
-  final months = got.first as List<NkFxMonth>;
+  final page = got.first as NkFxMonthsPage;
   final pays = got.length > 1 ? got[1] as NkFxPayments : null;
   var accounts = const <String, String>{};
   if (perms.fx) {
@@ -353,7 +359,12 @@ final nkFxViewProvider = FutureProvider.autoDispose<NkFxView>((ref) async {
       accounts = const {};
     }
   }
-  return (months: months, pays: pays, accounts: accounts);
+  return (
+    months: page.months,
+    pays: pays,
+    accounts: accounts,
+    currencies: page.currencies ?? pays?.currencies,
+  );
 });
 
 /// Phân tích nhà cung cấp (NK-9) theo năm (null = mọi lô).

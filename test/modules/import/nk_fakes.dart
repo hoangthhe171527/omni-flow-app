@@ -204,16 +204,27 @@ class FakeNkApi extends NkApi {
     return shippingData;
   }
 
+  /// `currencies` của API (null = API chưa trả); lần đọc theo mã ghi ở
+  /// [fxReads].
+  List<String>? fxCurrenciesData;
+  final fxReads = <String?>[];
+
+  /// Dữ liệu theo mã khi đọc `?currency=` khác mặc định.
+  final fxByCurrency = <String, (List<NkFxMonth>, NkFxPayments)>{};
+
   @override
-  Future<List<NkFxMonth>> fxMonths() async {
+  Future<NkFxMonthsPage> fxMonths({String? currency}) async {
     _reportFail();
-    return fxMonthsData;
+    fxReads.add(currency);
+    final by = currency == null ? null : fxByCurrency[currency];
+    return (months: by?.$1 ?? fxMonthsData, currencies: fxCurrenciesData);
   }
 
   @override
-  Future<NkFxPayments> fxPayments() async {
+  Future<NkFxPayments> fxPayments({String? currency}) async {
     fxPaymentReads++;
-    return fxPaymentsData;
+    final by = currency == null ? null : fxByCurrency[currency];
+    return by?.$2 ?? fxPaymentsData;
   }
 
   @override

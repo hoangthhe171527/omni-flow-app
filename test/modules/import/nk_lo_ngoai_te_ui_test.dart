@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/import/routes.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
 
 import 'nk_fakes.dart';
 
