@@ -83,6 +83,11 @@ class KhoKindToneRow extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: OmniKindTones.of(t),
+                // Viền mảnh để ranh giới ô đạt ≥ 3:1 (WCAG 1.4.11) cả khi màu
+                // nhãn tối gần nền thẻ (vd #475569 trên thẻ tối chỉ ~2,2:1).
+                border: Border.all(
+                  color: scheme.onSurface.withValues(alpha: 0.5),
+                ),
               ),
               child: on
                   ? const Icon(
