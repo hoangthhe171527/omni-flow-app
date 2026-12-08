@@ -212,7 +212,13 @@ mixin _KhoImportFlow on ConsumerState<KhoStockImportPage> {
     );
     if (col == null || !mounted) return;
     final kept = _rows.where((r) => !khoBlankRow(r)).toList();
-    final r = khoPasteCells(kept, table, kept.length, col);
+    final r = khoPasteCells(
+      kept,
+      table,
+      kept.length,
+      col,
+      keys: _template.gridKeys,
+    );
     _setRows(r.rows, fileName: _fileName ?? 'Dán từ Excel');
     InvUi.toast(context, 'Đã dán ${table.length} dòng');
   }

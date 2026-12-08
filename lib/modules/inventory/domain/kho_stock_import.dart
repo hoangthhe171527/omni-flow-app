@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/json.dart';
+import 'kho_moi_models.dart';
 
 /// Nhập tồn kho từ Excel (KH-23, KHO-4) — phần thuần, chép web
 /// `domain/stock-import.ts` + `stock-import-grid.ts`: khớp tiêu đề tệp với
@@ -61,6 +62,49 @@ class KhoImportTemplate {
 
   String labelOf(String key) =>
       columns.where((c) => c.key == key).firstOrNull?.label ?? key;
+
+  /// Thêm cột thuộc tính MỚI (Đợt 3c, `05-THUOC-TINH.md` §6) của cây / hàng
+  /// theo số lượng ở các loại [kinds], sau cột Số pedal: khoá
+  /// `attr:<khoá>`, nhãn = `label` của thuộc tính, tên khác = khoá. Thuộc
+  /// tính đã có cột mẫu (Màu sắc, Size, Số pedal) giữ cột cũ. Gói piano / API
+  /// cũ → không thêm gì.
+  KhoImportTemplate withAttrs(List<KhoKind> kinds) {
+    if (columns.isEmpty || kinds.isEmpty) return this;
+    final sets = [for (final k in kinds) k.attrs];
+    final have = {for (final c in columns) c.key};
+    final seen = <String>{};
+    final extra = [
+      for (final d in [
+        ...khoAttrsUnion(sets, KhoAttrOn.unit),
+        ...khoAttrsUnion(sets, KhoAttrOn.item),
+      ])
+        if (!have.contains(d.key) && d.key != 'keys' && seen.add(d.key))
+          KhoImportColumn(
+            key: '$khoImportAttrPrefix${d.key}',
+            label: d.fullLabel,
+            aliases: [d.label, d.key],
+          ),
+    ];
+    if (extra.isEmpty) return this;
+    final at = columns.indexWhere((c) => c.key == 'pedal');
+    final i = at < 0 ? columns.length : at + 1;
+    return KhoImportTemplate(
+      columns: [...columns.take(i), ...extra, ...columns.skip(i)],
+      maxRows: maxRows,
+      fileName: fileName,
+    );
+  }
+
+  /// Cột của lưới: [khoStockGridKeys], cột thuộc tính mới sau Số pedal.
+  List<String> get gridKeys {
+    final attrs = [
+      for (final c in columns)
+        if (c.key.startsWith(khoImportAttrPrefix)) c.key,
+    ];
+    if (attrs.isEmpty) return khoStockGridKeys;
+    final i = khoStockGridKeys.indexOf('pedal') + 1;
+    return [...khoStockGridKeys.take(i), ...attrs, ...khoStockGridKeys.skip(i)];
+  }
 
   /// Bảng tệp mẫu: tiêu đề (cột bắt buộc có `*`) + hai dòng ví dụ của máy chủ
   /// (`KhoImportController::EXAMPLE`), theo thứ tự cột.
@@ -246,6 +290,39 @@ List<KhoImportRow> khoRowsFromTable(
   return out;
 }
 
+/// Tiền tố khoá cột thuộc tính mới trong dòng của app (`attr:<khoá>`); gửi
+/// đi thành `rows[].attrs` ([khoImportWireRow]).
+const khoImportAttrPrefix = 'attr:';
+
+/// Dòng gửi API (`/kho/imports/preview`, `/kho/imports`): ô `attr:<khoá>`
+/// gom vào `attrs` (bỏ ô trống); dòng không có cột thuộc tính giữ nguyên.
+KhoImportRow khoImportWireRow(KhoImportRow row) {
+  if (!row.keys.any((k) => k.startsWith(khoImportAttrPrefix))) return row;
+  final attrs = <String, Object?>{};
+  final out = <String, Object?>{};
+  for (final MapEntry(:key, :value) in row.entries) {
+    if (!key.startsWith(khoImportAttrPrefix)) {
+      out[key] = value;
+    } else if (!_blankCell(value)) {
+      attrs[key.substring(khoImportAttrPrefix.length)] = value;
+    }
+  }
+  if (attrs.isNotEmpty) out['attrs'] = attrs;
+  return out;
+}
+
+/// Thân xem trước / nhập: [khoImportWireRow] cho từng dòng của `rows`.
+Map<String, Object?> khoImportWireBody(Map<String, Object?> body) {
+  final rows = body['rows'];
+  if (rows is! List) return body;
+  return {
+    ...body,
+    'rows': [
+      for (final r in rows) r is Map<String, Object?> ? khoImportWireRow(r) : r,
+    ],
+  };
+}
+
 /// Cột của lưới theo thứ tự thiết kế (dán theo ô đi theo thứ tự này).
 const khoStockGridKeys = [
   'kind',
@@ -312,13 +389,16 @@ KhoColumnMatch? khoPastedHeader(
 }
 
 /// Dán theo ô (không tiêu đề): bắt đầu ở dòng [row], cột [col] (chỉ số
-/// trong [khoStockGridKeys]); tràn xuống thêm dòng mới; cột vượt quá bỏ qua.
+/// trong [keys] — mặc định [khoStockGridKeys]; có cột thuộc tính thì
+/// [KhoImportTemplate.gridKeys]); tràn xuống thêm dòng mới; cột vượt quá bỏ
+/// qua.
 ({List<KhoImportRow> rows, int added}) khoPasteCells(
   List<KhoImportRow> rows,
   List<List<Object?>> table,
   int row,
-  int col,
-) {
+  int col, {
+  List<String> keys = khoStockGridKeys,
+}) {
   final out = [...rows];
   var line = khoNextLine(rows);
   var added = 0;
@@ -331,8 +411,8 @@ KhoColumnMatch? khoPastedHeader(
     var next = out[at];
     for (var c = 0; c < table[r].length; c++) {
       final i = col + c;
-      if (i >= khoStockGridKeys.length) break;
-      next = khoSetCell(next, khoStockGridKeys[i], table[r][c]);
+      if (i >= keys.length) break;
+      next = khoSetCell(next, keys[i], table[r][c]);
     }
     out[at] = next;
   }

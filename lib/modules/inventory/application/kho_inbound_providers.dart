@@ -123,8 +123,14 @@ final khoDomesticSuppliersProvider =
       ];
     });
 
+/// Mẫu nhập tồn của máy chủ + cột thuộc tính mới của loại hàng (Đợt 3c,
+/// [KhoImportTemplate.withAttrs]); loại chưa tải → mẫu như cũ.
 final khoImportTemplateProvider = FutureProvider.autoDispose<KhoImportTemplate>(
-  (ref) => ref.watch(khoMoiApiProvider).importTemplate(),
+  (ref) async {
+    final kinds = ref.watch(khoMetaProvider).valueOrNull?.kinds ?? const [];
+    final t = await ref.watch(khoMoiApiProvider).importTemplate();
+    return t.withAttrs(kinds);
+  },
 );
 
 final khoImportHistoryProvider = FutureProvider.autoDispose<List<KhoImport>>((

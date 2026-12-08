@@ -32,7 +32,8 @@ void main() {
 
   group('KhoStockQuery (tham số như web / API)', () {
     test('đủ lọc + sắp xếp → tham số GET /kho/units', () {
-      const q = KhoStockQuery(
+      // Không `const`: KhoValueField so bằng theo khoá (Đợt 3c).
+      final q = KhoStockQuery(
         tab: KhoStockTab.retail,
         q: '  U1H ',
         kindId: 'k-up',

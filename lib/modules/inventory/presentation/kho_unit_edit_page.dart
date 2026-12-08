@@ -59,9 +59,9 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
   late final _brand = TextEditingController(text: _u.brand);
   late final _model = TextEditingController(text: _u.model);
   late final _serial = TextEditingController(text: _u.serial);
-  late final _color = TextEditingController(text: _u.color ?? '');
-  late final _size = TextEditingController(text: _u.size ?? '');
-  late final _pedal = TextEditingController(text: _u.pedal ?? '');
+
+  /// Ô thuộc tính (Đợt 3c), theo khoá; tạo khi loại cần tới.
+  final _attrC = <String, TextEditingController>{};
   late final _rt = TextEditingController(text: _money(_u.rt));
   late final _ws = TextEditingController(text: _money(_u.ws));
   late final _yen = TextEditingController(text: _money(_u.yen));
@@ -103,9 +103,6 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     _brand,
     _model,
     _serial,
-    _color,
-    _size,
-    _pedal,
     _rt,
     _ws,
     _yen,
@@ -126,11 +123,33 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
 
   @override
   void dispose() {
-    for (final c in _all) {
+    for (final c in [..._all, ..._attrC.values]) {
       c.dispose();
     }
     super.dispose();
   }
+
+  /// Ô của thuộc tính [key], chữ ban đầu = giá trị của cây.
+  TextEditingController _attr(String key) => _attrC.putIfAbsent(
+    key,
+    () =>
+        TextEditingController(text: khoAttrText(_u.attr(key)))
+          ..addListener(_changed),
+  );
+
+  /// Thuộc tính cây của loại đang chọn (piano / API cũ: màu, cao, pedal).
+  List<KhoAttrDef> get _defs =>
+      (ref.read(khoMetaProvider).valueOrNull ?? const KhoMeta()).attrsOf(
+        _kindId,
+        KhoAttrOn.unit,
+      );
+
+  /// Giá trị trường gốc của cây (so như trước Đợt 3c).
+  String? _root(String key) => switch (key) {
+    'color' => _u.color,
+    'size' => _u.size,
+    _ => _u.pedal,
+  };
 
   void _changed() {
     if (mounted) setState(() {});
@@ -164,9 +183,17 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
       text('model', _model, _u.model);
       text('serial', _serial, _u.serial);
     }
-    text('color', _color, _u.color);
-    text('size', _size, _u.size);
-    text('pedal', _pedal, _u.pedal);
+    // Thuộc tính cũ ghi ở trường gốc như trước; thuộc tính mới qua `attrs`.
+    final defs = _defs;
+    for (final d in defs) {
+      if (khoAttrIsRoot(KhoAttrOn.unit, d.key)) {
+        text(d.key, _attr(d.key), _root(d.key));
+      }
+    }
+    final attrs = khoAttrPatch(defs, KhoAttrOn.unit, {
+      for (final d in defs) d.key: _attr(d.key).text,
+    }, _u.attr);
+    if (attrs.isNotEmpty) m['attrs'] = attrs;
     if (_received case final d? when d != _receivedOf(_u)) {
       m['received_at'] = InventoryFormat.isoDay(d);
     }
@@ -234,7 +261,9 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         _saving = false;
         _errors = fields;
       });
-      final rest = fields.entries.where((f) => !_known.contains(f.key));
+      final rest = fields.entries.where(
+        (f) => !_known.contains(f.key) && !f.key.startsWith('attrs.'),
+      );
       if (fields.isEmpty || rest.isNotEmpty) {
         InvUi.toast(context, rest.firstOrNull?.value ?? e.message);
       }
@@ -322,6 +351,53 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Nhãn riêng của màn cho thuộc tính cũ (gói piano).
+  static const _attrLabels = {
+    'color': 'Màu',
+    'size': 'Cao (cm)',
+    'pedal': 'Số pedal',
+  };
+
+  /// Ô một thuộc tính (Đợt 3c): thuộc tính cũ giữ khoá lỗi, nhãn, bàn phím
+  /// cũ; thuộc tính mới khoá lỗi `attrs.<khoá>`; `select` = dòng chọn.
+  Widget _attrField(KhoAttrDef d, bool busy) {
+    final root = khoAttrIsRoot(KhoAttrOn.unit, d.key);
+    final key = root ? d.key : 'attrs.${d.key}';
+    final label = khoAttrLabel(d, _attrLabels);
+    final c = _attr(d.key);
+    if (d.isSelect) {
+      return OmniGroupRow(
+        key: ValueKey('kho-edit-$key'),
+        title: label,
+        value: c.text.isEmpty ? '—' : c.text,
+        error: _errors[key],
+        onTap: busy
+            ? null
+            : () async {
+                final r = await showInvOptions<String>(
+                  context: context,
+                  title: label,
+                  options: [for (final o in d.options) (o, o)],
+                  selected: c.text.isEmpty ? null : c.text,
+                  allLabel: 'Để trống',
+                );
+                if (r == null || !mounted) return;
+                c.text = r.value ?? '';
+                setState(() => _errors = {..._errors}..remove(key));
+              },
+      );
+    }
+    // Cao, pedal của gói piano: bàn phím số như trước.
+    final number =
+        d.isNumber || (d.key != 'color' && root && label == _attrLabels[d.key]);
+    return _field(
+      key,
+      label,
+      c,
+      keyboard: number ? TextInputType.number : null,
     );
   }
 
@@ -444,9 +520,8 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
           _field('brand', 'Hãng', _brand, locked: lock),
           _field('model', 'Model', _model, locked: lock),
           _field('serial', 'Serial', _serial, locked: lock),
-          _field('color', 'Màu', _color),
-          _field('size', 'Cao (cm)', _size, keyboard: TextInputType.number),
-          _field('pedal', 'Số pedal', _pedal, keyboard: TextInputType.number),
+          for (final d in meta.attrsOf(_kindId, KhoAttrOn.unit))
+            _attrField(d, busy),
         ],
       ),
       OmniGroupSection(

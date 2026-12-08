@@ -1,0 +1,312 @@
+import 'package:flutter/foundation.dart';
+
+/// Thuộc tính hàng theo loại (Đa ngành Đợt 3c — hợp đồng
+/// `omni-flow-docs/api/da-nganh/05-THUOC-TINH.md`). Mỗi loại hàng khai bộ
+/// thuộc tính (`kinds[].attrs`); cây, mã hàng, hàng theo số lượng trả giá trị
+/// ở `attrs`. Thuộc tính CŨ (`color` · `size` · `pedal` · `keys`) vẫn nằm ở
+/// trường gốc của bản ghi — nguồn sự thật duy nhất — nên app ghi chúng ở
+/// trường gốc như trước; thuộc tính MỚI ghi qua `attrs`.
+///
+/// API trước Đợt 3c không trả `attrs` → app dùng [khoLegacyAttrs] (đúng các
+/// trường đang có), giao diện gói piano giữ nguyên từng ô, nhãn, thứ tự.
+
+/// Kiểu giá trị của một thuộc tính (`type`).
+enum KhoAttrType {
+  text,
+  number,
+  select;
+
+  static KhoAttrType? parse(Object? raw) => switch (raw) {
+    'text' => text,
+    'number' => number,
+    'select' => select,
+    _ => null,
+  };
+}
+
+/// Thực thể dùng thuộc tính (`on[]`).
+abstract final class KhoAttrOn {
+  /// Cây (`kho_units`).
+  static const unit = 'unit';
+
+  /// Mã hàng (`kho_catalog`).
+  static const catalog = 'catalog';
+
+  /// Hàng theo số lượng (`kho_items`).
+  static const item = 'item';
+}
+
+/// Khoá thuộc tính hợp lệ (`^[a-z][a-z0-9_]{0,31}$`).
+final _keyRe = RegExp(r'^[a-z][a-z0-9_]{0,31}$');
+
+/// Một định nghĩa thuộc tính của loại hàng (`kinds[].attrs[]`).
+@immutable
+final class KhoAttrDef {
+  const KhoAttrDef({
+    required this.key,
+    required this.label,
+    this.type = KhoAttrType.text,
+    this.options = const [],
+    this.unit,
+    this.filterable = false,
+    this.sortable = false,
+    this.identity = false,
+    this.on = const {},
+    this.defaultValue,
+  });
+
+  /// Một mục của `attrs[]`; khoá sai mẫu / kiểu lạ / không phải object →
+  /// null (bỏ mục đó, không hỏng cả loại).
+  static KhoAttrDef? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final key = raw['key'];
+    if (key is! String || !_keyRe.hasMatch(key)) return null;
+    final type = KhoAttrType.parse(raw['type'] ?? 'text');
+    if (type == null) return null;
+    final label = raw['label'] is String ? (raw['label'] as String).trim() : '';
+    final on = raw['on'];
+    final options = raw['options'];
+    final unit = raw['unit'];
+    final dflt = raw['default'];
+    return KhoAttrDef(
+      key: key,
+      label: label.isEmpty ? (_packLabel[key] ?? key) : label,
+      type: type,
+      options: [
+        if (type == KhoAttrType.select && options is List)
+          for (final o in options)
+            if (o is String && o.trim().isNotEmpty)
+              o.trim()
+            else if (o is num && o.isFinite)
+              khoAttrText(o),
+      ],
+      unit: unit is String && unit.trim().isNotEmpty ? unit.trim() : null,
+      filterable: raw['filterable'] == true,
+      sortable: raw['sortable'] == true,
+      identity: raw['identity'] == true,
+      on: {
+        if (on is List)
+          for (final e in on)
+            if (e is String) e,
+      },
+      defaultValue: switch (dflt) {
+        final String s when s.trim().isNotEmpty => s.trim(),
+        final num n when n.isFinite => n,
+        _ => null,
+      },
+    );
+  }
+
+  /// `kinds[].attrs`: mảng → các định nghĩa hợp lệ (trùng khoá lấy mục
+  /// đầu); không phải mảng (API trước Đợt 3c, null) → null = dùng dự phòng.
+  static List<KhoAttrDef>? parseList(Object? raw) {
+    if (raw is! List) return null;
+    final seen = <String>{};
+    return List.unmodifiable([
+      for (final e in raw)
+        if (tryParse(e) case final d? when seen.add(d.key)) d,
+    ]);
+  }
+
+  final String key;
+  final String label;
+  final KhoAttrType type;
+
+  /// Lựa chọn (chỉ `select`).
+  final List<String> options;
+
+  /// Đơn vị hiển thị (vd `cm`).
+  final String? unit;
+  final bool filterable;
+  final bool sortable;
+
+  /// Nằm trong khoá của hàng theo số lượng (§4).
+  final bool identity;
+
+  /// [KhoAttrOn.unit] · [KhoAttrOn.catalog] · [KhoAttrOn.item].
+  final Set<String> on;
+
+  /// Giá trị khi tạo mà không gửi (piano: pedal "3").
+  final Object? defaultValue;
+
+  /// Thuộc tính cũ (`color` · `size` · `pedal` · `keys`).
+  bool get isLegacy => _packLabel.containsKey(key);
+
+  bool get isNumber => type == KhoAttrType.number;
+
+  /// `select` có lựa chọn — ô chọn thay ô gõ.
+  bool get isSelect => type == KhoAttrType.select && options.isNotEmpty;
+
+  /// Nhãn kèm đơn vị: "Rộng (cm)".
+  String get fullLabel => unit == null ? label : '$label ($unit)';
+}
+
+/// DỰ PHÒNG — bộ thuộc tính gói `piano` (`industry_packs.php` →
+/// `kind_attrs.piano`), đúng các trường đang có. Chỉ dùng khi loại hàng
+/// không có `attrs` (API trước Đợt 3c) hoặc chưa tải được loại hàng.
+const khoLegacyAttrs = <KhoAttrDef>[
+  KhoAttrDef(
+    key: 'color',
+    label: 'Màu sắc',
+    filterable: true,
+    sortable: true,
+    identity: true,
+    on: {KhoAttrOn.unit, KhoAttrOn.item},
+  ),
+  KhoAttrDef(
+    key: 'size',
+    label: 'Size',
+    filterable: true,
+    sortable: true,
+    on: {KhoAttrOn.unit, KhoAttrOn.catalog},
+  ),
+  KhoAttrDef(
+    key: 'pedal',
+    label: 'Số pedal',
+    filterable: true,
+    sortable: true,
+    on: {KhoAttrOn.unit, KhoAttrOn.catalog},
+    defaultValue: '3',
+  ),
+  KhoAttrDef(
+    key: 'keys',
+    label: 'Số phím',
+    type: KhoAttrType.number,
+    on: {KhoAttrOn.catalog},
+  ),
+];
+
+/// Nhãn gói piano của thuộc tính cũ — để nhận ra loại dùng đúng bộ mặc định
+/// (thì app giữ nhãn riêng của từng màn, xem [khoAttrLabel]).
+const _packLabel = {
+  'color': 'Màu sắc',
+  'size': 'Size',
+  'pedal': 'Số pedal',
+  'keys': 'Số phím',
+};
+
+/// Trường gốc của từng thực thể, theo thứ tự ô của app (§0). Thuộc tính cũ
+/// ngoài bộ này (vd `color` của mã hàng) lưu ở `attrs` như thuộc tính mới.
+const khoAttrRootKeys = <String, List<String>>{
+  KhoAttrOn.unit: ['color', 'size', 'pedal'],
+  KhoAttrOn.catalog: ['size', 'keys', 'pedal'],
+  KhoAttrOn.item: ['color'],
+};
+
+/// [key] là trường gốc của [entity] (ghi ở gốc, không qua `attrs`).
+bool khoAttrIsRoot(String entity, String key) =>
+    khoAttrRootKeys[entity]?.contains(key) ?? false;
+
+/// Thuộc tính của [entity] trong bộ [defs] (null → [khoLegacyAttrs]): trường
+/// gốc đứng trước theo thứ tự ô cũ của app, rồi thuộc tính khác theo thứ tự
+/// khai — gói piano ra đúng các ô đang có.
+List<KhoAttrDef> khoAttrsFor(List<KhoAttrDef>? defs, String entity) {
+  final on = [
+    for (final d in defs ?? khoLegacyAttrs)
+      if (d.on.contains(entity)) d,
+  ];
+  final roots = khoAttrRootKeys[entity] ?? const <String>[];
+  return [
+    for (final k in roots) ...on.where((d) => d.key == k),
+    for (final d in on)
+      if (!roots.contains(d.key)) d,
+  ];
+}
+
+/// Gộp thuộc tính [entity] của nhiều bộ (mỗi loại một bộ; null = dự phòng)
+/// lọc theo [test], trùng khoá lấy mục đầu; trường gốc đứng trước.
+List<KhoAttrDef> khoAttrsUnion(
+  Iterable<List<KhoAttrDef>?> sets,
+  String entity, [
+  bool Function(KhoAttrDef d)? test,
+]) {
+  final seen = <String>{};
+  final all = [
+    for (final s in sets)
+      for (final d in khoAttrsFor(s, entity))
+        if ((test == null || test(d)) && seen.add(d.key)) d,
+  ];
+  return khoAttrsFor(all, entity);
+}
+
+/// Nhãn hiện của [d] trên một màn: loại dùng đúng nhãn gói piano (hoặc dự
+/// phòng) của thuộc tính cũ → nhãn riêng của màn trong [legacy] (vd "Cao
+/// (cm)", "Pedal"); khác đi → nhãn công ty khai, kèm đơn vị.
+String khoAttrLabel(KhoAttrDef d, [Map<String, String> legacy = const {}]) {
+  final own = legacy[d.key];
+  if (own != null && d.label == _packLabel[d.key]) return own;
+  return d.fullLabel;
+}
+
+/// `attrs` của một bản ghi: chỉ giữ chuỗi khác rỗng và số hữu hạn (giá trị
+/// lạ — mảng, object, bool — bỏ); không phải object → rỗng.
+Map<String, Object> khoAttrValues(Object? raw) {
+  if (raw is! Map) return const {};
+  return Map.unmodifiable({
+    for (final MapEntry(:key, :value) in raw.entries)
+      if (key is String)
+        if (value is String && value.trim().isNotEmpty)
+          key: value
+        else if (value is num && value.isFinite)
+          key: value,
+  });
+}
+
+/// Giá trị của [key]: trường gốc (nếu có và khác rỗng) rồi `attrs`.
+Object? khoAttrOf(
+  String key,
+  Map<String, Object> attrs, [
+  Map<String, Object?> roots = const {},
+]) {
+  final r = roots[key];
+  if (r is String && r.trim().isNotEmpty) return r;
+  if (r is num) return r;
+  return attrs[key];
+}
+
+/// Chữ của một giá trị: số nguyên không phần thập phân ("210"), số lẻ giữ
+/// nguyên ("175.5"); null → "".
+String khoAttrText(Object? v) => switch (v) {
+  null => '',
+  final num n when n.isFinite && n == n.roundToDouble() => '${n.round()}',
+  final num n => '$n',
+  _ => '$v'.trim(),
+};
+
+/// Ô nhập → giá trị gửi API: trống → null; số đọc được → số (phẩy thập
+/// phân thành chấm); số không đọc được giữ chuỗi để máy chủ báo 422 dưới ô.
+Object? khoAttrInput(KhoAttrDef d, String raw) {
+  final t = raw.trim();
+  if (t.isEmpty) return null;
+  if (!d.isNumber) return t;
+  final n = num.tryParse(t.replaceAll(',', '.'));
+  if (n == null || !n.isFinite) return t;
+  return n == n.roundToDouble() ? n.round() : n;
+}
+
+/// Thuộc tính mới đã đổi (vá từng khoá, null = xoá): so ô [input] (khoá →
+/// chữ đang gõ) với giá trị cũ [was]; bỏ qua trường gốc của [entity].
+Map<String, Object?> khoAttrPatch(
+  List<KhoAttrDef> defs,
+  String entity,
+  Map<String, String> input,
+  Object? Function(String key) was,
+) => {
+  for (final d in defs)
+    if (!khoAttrIsRoot(entity, d.key) && input.containsKey(d.key))
+      if (khoAttrInput(d, input[d.key]!) case final v
+          when khoAttrText(v) != khoAttrText(was(d.key)))
+        d.key: v,
+};
+
+/// Dòng thông số "Đen · 121 · 3 pedal": giá trị các thuộc tính theo thứ tự,
+/// bỏ ô trống; [format] đổi cách viết một giá trị (mặc định kèm đơn vị).
+String khoAttrSpec(
+  List<KhoAttrDef> defs,
+  Object? Function(String key) valueOf, {
+  String Function(KhoAttrDef d, String text)? format,
+}) => [
+  for (final d in defs)
+    if (khoAttrText(valueOf(d.key)) case final t when t.isNotEmpty)
+      format?.call(d, t) ?? (d.unit == null ? t : '$t ${d.unit}'),
+].join(' · ');

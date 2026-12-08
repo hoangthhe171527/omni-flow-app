@@ -60,7 +60,7 @@ void main() {
     );
     expect(colors.map((v) => v.value), contains('Đen'));
     final black = await kho.stockUnits(
-      const KhoStockQuery(
+      KhoStockQuery(
         tab: KhoStockTab.all,
         values: {
           KhoValueField.color: ['Đen'],

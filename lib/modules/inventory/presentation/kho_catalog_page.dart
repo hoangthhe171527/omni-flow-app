@@ -82,7 +82,7 @@ class _KhoCatalogPageState extends ConsumerState<KhoCatalogPage> {
         fileName: file,
         bytes: buildXlsx(
           khoCatalogSheet,
-          khoCatalogExcelRows(list, (id) => names[id]),
+          khoCatalogExcelRows(list, (id) => names[id], kinds: kinds),
         ),
       );
       if (done && mounted) {

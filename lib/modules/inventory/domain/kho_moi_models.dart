@@ -2,7 +2,10 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
+import 'kho_attrs.dart';
 import 'kho_files.dart';
+
+export 'kho_attrs.dart';
 
 /// Kho mới trên app (rà soát Kho/NK/Bán hàng 01/12/2026, câu 1): đọc `/kho/*`
 /// như web khi công ty bật cờ `kho_moi`. Hợp đồng: web
@@ -24,6 +27,8 @@ class KhoKind {
     this.agedDays,
     this.tone,
     this.importDefault,
+    this.attrs,
+    this.attrsSource,
   });
 
   factory KhoKind.fromJson(Map<String, dynamic> j) => KhoKind(
@@ -38,6 +43,8 @@ class KhoKind {
     importDefault: j['import_default'] is bool
         ? j['import_default'] as bool
         : null,
+    attrs: KhoAttrDef.parseList(j['attrs']),
+    attrsSource: j.str('attrs_source'),
   );
 
   /// `tone` hợp lệ là số nguyên 1..6; khác đi (null, sai kiểu, ngoài khoảng)
@@ -72,6 +79,16 @@ class KhoKind {
   /// Loại theo cây chọn sẵn cho dòng cây của lô nhập (tối đa một loại mỗi
   /// công ty). null = API trước Đợt 2 không gửi trường này.
   final bool? importDefault;
+
+  /// Bộ thuộc tính hiệu lực (Đợt 3c, `05-THUOC-TINH.md` §1); null = API
+  /// trước Đợt 3c → dùng [khoLegacyAttrs].
+  final List<KhoAttrDef>? attrs;
+
+  /// `own` · `parent` · `pack` (loại khai riêng hay kế thừa); null = API cũ.
+  final String? attrsSource;
+
+  /// Thuộc tính của [entity] ([KhoAttrOn]) theo thứ tự ô của app.
+  List<KhoAttrDef> attrsOn(String entity) => khoAttrsFor(attrs, entity);
 }
 
 /// Số màu loại hàng (web `--kind-1..6`).
@@ -184,8 +201,14 @@ class KhoMeta {
   /// Lập điều chỉnh chỉ là đề xuất (chờ quản trị duyệt).
   bool get adjustNeedsApproval => canApproveAdjust == false;
 
-  String? kindName(String? id) =>
-      kinds.where((k) => k.id == id).firstOrNull?.name;
+  String? kindName(String? id) => kind(id)?.name;
+
+  KhoKind? kind(String? id) => kinds.where((k) => k.id == id).firstOrNull;
+
+  /// Thuộc tính [entity] của loại [kindId]; loại chưa tải / không thấy → dự
+  /// phòng [khoLegacyAttrs].
+  List<KhoAttrDef> attrsOf(String? kindId, String entity) =>
+      khoAttrsFor(kind(kindId)?.attrs, entity);
 
   String? warehouseName(String? id) =>
       warehouses.where((w) => w.id == id).firstOrNull?.name;
@@ -276,6 +299,7 @@ class KhoUnit {
     this.costFull,
     this.materialsCost,
     this.looseCost,
+    this.attrs = const {},
   });
 
   factory KhoUnit.fromJson(Map<String, dynamic> j) => KhoUnit(
@@ -327,6 +351,7 @@ class KhoUnit {
         ? j.child('materials').dbl('total')
         : null,
     looseCost: j.dbl('loose_cost'),
+    attrs: khoAttrValues(j['attrs']),
   );
 
   final String id;
@@ -401,6 +426,15 @@ class KhoUnit {
 
   /// Việc lẻ đã xong gắn cây (`loose_cost`, chi tiết + `kho.cost`).
   final double? looseCost;
+
+  /// Giá trị thuộc tính (Đợt 3c): thuộc tính cũ phản chiếu trường gốc, thuộc
+  /// tính mới chỉ có ở đây. Rỗng khi API cũ.
+  final Map<String, Object> attrs;
+
+  /// Giá trị thuộc tính [key]: trường gốc (`color` · `size` · `pedal`) rồi
+  /// [attrs].
+  Object? attr(String key) =>
+      khoAttrOf(key, attrs, {'color': color, 'size': size, 'pedal': pedal});
 
   /// Tân trang xong (web `isRefurbDone`): mã không tân trang, hoặc việc mới
   /// nhất xong và không có vấn đề (Đàn điện theo cờ duyệt).
@@ -805,6 +839,7 @@ class KhoItem {
     this.incomingLots = const [],
     this.photo,
     this.note,
+    this.attrs = const {},
   });
 
   factory KhoItem.fromJson(Map<String, dynamic> j) => KhoItem(
@@ -836,6 +871,7 @@ class KhoItem {
     incomingLots: j.strList('incoming_lots'),
     photo: j.str('photo'),
     note: j.str('note'),
+    attrs: khoAttrValues(j['attrs']),
   );
 
   final String id;
@@ -874,6 +910,13 @@ class KhoItem {
   /// Ảnh (url từ `POST /kho/files`).
   final String? photo;
   final String? note;
+
+  /// Giá trị thuộc tính (Đợt 3c; `color` phản chiếu trường gốc). Rỗng khi
+  /// API cũ.
+  final Map<String, Object> attrs;
+
+  /// Giá trị thuộc tính [key]: trường gốc `color` rồi [attrs].
+  Object? attr(String key) => khoAttrOf(key, attrs, {'color': color});
 
   /// Tên dòng: model (artifact "Ghế piano BC-1", "YAMAHA P-145").
   String get name => model.isNotEmpty ? model : code;

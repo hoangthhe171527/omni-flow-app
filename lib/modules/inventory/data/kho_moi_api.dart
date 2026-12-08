@@ -1179,15 +1179,20 @@ class KhoMoiApi {
       );
 
   /// Xem trước (`POST /kho/imports/preview`): phân loại từng dòng, không ghi.
+  /// Ô thuộc tính mới (`attr:<khoá>`) gửi thành `rows[].attrs` (Đợt 3c).
   Future<KhoImportPreview> importPreview(Map<String, Object?> body) async =>
       KhoImportPreview.fromJson(
-        (await _api.post('/kho/imports/preview', body: body)).object,
+        (await _api.post(
+          '/kho/imports/preview',
+          body: khoImportWireBody(body),
+        )).object,
       );
 
   /// Nhập (`POST /kho/imports`, `idempotency`): thân xem trước +
   /// `client_batch_id` (một mã cho một bộ đầu vào) + `file_name`.
-  Future<KhoImportResult> importCommit(Map<String, Object?> body) {
+  Future<KhoImportResult> importCommit(Map<String, Object?> raw) {
     const path = '/kho/imports';
+    final body = khoImportWireBody(raw);
     return _keys.run(IdempotencyKeys.signature('POST', path, body), (
       headers,
     ) async {

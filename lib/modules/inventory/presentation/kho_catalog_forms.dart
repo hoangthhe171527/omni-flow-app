@@ -70,9 +70,9 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
   late final _rt = TextEditingController(text: khoMoneyText(_e?.rt));
   late final _ws = TextEditingController(text: khoMoneyText(_e?.ws));
   late final _floor = TextEditingController(text: khoMoneyText(_e?.floor));
-  late final _size = TextEditingController(text: _e?.size ?? '');
-  late final _keys = TextEditingController(text: _e?.keys?.toString() ?? '');
-  late final _pedal = TextEditingController(text: _e?.pedal ?? '');
+
+  /// Ô thuộc tính (Đợt 3c), theo khoá; tạo khi loại cần tới.
+  final _attrC = <String, TextEditingController>{};
   late final _desc = TextEditingController(text: _e?.desc ?? '');
   late final _note = TextEditingController(text: _e?.note ?? '');
   late String? _kindId = _e?.kindId;
@@ -89,9 +89,6 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
     _rt,
     _ws,
     _floor,
-    _size,
-    _keys,
-    _pedal,
     _desc,
     _note,
   ];
@@ -106,7 +103,7 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
 
   @override
   void dispose() {
-    for (final c in _all) {
+    for (final c in [..._all, ..._attrC.values]) {
       c.dispose();
     }
     super.dispose();
@@ -115,6 +112,32 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
   void _changed() {
     if (mounted) setState(() {});
   }
+
+  /// Ô của thuộc tính [key], chữ ban đầu = giá trị của mã.
+  TextEditingController _attr(String key) => _attrC.putIfAbsent(
+    key,
+    () =>
+        TextEditingController(text: khoAttrText(_e?.attr(key)))
+          ..addListener(_changed),
+  );
+
+  /// Thuộc tính mã hàng của loại [kindId] (piano / API cũ: cao, số phím, số
+  /// pedal).
+  List<KhoAttrDef> _defs(String? kindId) => khoAttrsFor(
+    _kinds.where((k) => k.id == kindId).firstOrNull?.attrs,
+    KhoAttrOn.catalog,
+  );
+
+  /// Loại hàng lần dựng gần nhất (đọc trong lúc lưu, không `watch`).
+  List<KhoKind> _kinds = const [];
+
+  /// Thuộc tính mới (không phải trường gốc) đã đổi so với mã đang sửa.
+  Map<String, Object?> _attrsPatch(List<KhoAttrDef> defs) => khoAttrPatch(
+    defs,
+    KhoAttrOn.catalog,
+    {for (final d in defs) d.key: _attr(d.key).text},
+    (k) => _e?.attr(k),
+  );
 
   /// Loại mặc định của mã mới: loại đang lọc nếu theo cây, không thì loại
   /// theo cây đầu tiên (web `CodeForm`).
@@ -130,27 +153,44 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
     return v.isEmpty ? null : v;
   }
 
-  Map<String, Object?> _body(String? kindId) => {
-    'kind_id': kindId,
-    'brand': _text(_brand),
-    'model': _model.text.trim(),
-    'name': _text(_name),
-    'rt': khoParseInt(_rt.text),
-    'ws': khoParseInt(_ws.text),
-    'floor': khoParseInt(_floor.text),
-    'size': _text(_size),
-    'keys': khoParseInt(_keys.text),
-    'pedal': _text(_pedal),
-    'refurb_tpl': _tpl,
-    'desc': _text(_desc),
-    'note': _text(_note),
-    'photo': _photo,
-  };
+  /// Thân `POST` / `PUT`: thuộc tính cũ của loại ở trường gốc như trước
+  /// (`size` · `keys` · `pedal`); thuộc tính mới gửi đủ ở `attrs` (Đợt 3c,
+  /// chỉ khi loại có).
+  Map<String, Object?> _body(String? kindId) {
+    final defs = _defs(kindId);
+    final extra = [
+      for (final d in defs)
+        if (!khoAttrIsRoot(KhoAttrOn.catalog, d.key)) d,
+    ];
+    return {
+      'kind_id': kindId,
+      'brand': _text(_brand),
+      'model': _model.text.trim(),
+      'name': _text(_name),
+      'rt': khoParseInt(_rt.text),
+      'ws': khoParseInt(_ws.text),
+      'floor': khoParseInt(_floor.text),
+      for (final d in defs)
+        if (khoAttrIsRoot(KhoAttrOn.catalog, d.key))
+          d.key: d.key == 'keys'
+              ? khoParseInt(_attr(d.key).text)
+              : _text(_attr(d.key)),
+      if (extra.isNotEmpty)
+        'attrs': {
+          for (final d in extra) d.key: khoAttrInput(d, _attr(d.key).text),
+        },
+      'refurb_tpl': _tpl,
+      'desc': _text(_desc),
+      'note': _text(_note),
+      'photo': _photo,
+    };
+  }
 
   bool _dirty(String? kindId) {
     final e = _e;
     if (e == null) return true;
-    final b = _body(kindId);
+    final b = _body(kindId)..remove('attrs');
+    if (_attrsPatch(_defs(kindId)).isNotEmpty) return true;
     final was = <String, Object?>{
       'kind_id': e.kindId,
       'brand': e.brand.isEmpty ? null : e.brand,
@@ -208,7 +248,9 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
         _saving = false;
         _errors = f;
       });
-      final rest = f.entries.where((x) => !_known.contains(x.key));
+      final rest = f.entries.where(
+        (x) => !_known.contains(x.key) && !x.key.startsWith('attrs.'),
+      );
       if (f.isEmpty || rest.isNotEmpty) {
         InvUi.toast(context, rest.firstOrNull?.value ?? e.message);
       }
@@ -269,6 +311,40 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
     if (r != null && mounted) setState(() => _tpl = r.value);
   }
 
+  /// Nhãn, độ dài của ô cũ (gói piano).
+  static const _specLabels = {
+    'size': 'Cao (cm)',
+    'keys': 'Số phím',
+    'pedal': 'Số pedal',
+  };
+  static const _specMax = {'size': 20, 'keys': 3, 'pedal': 10};
+
+  /// Thuộc tính `select` (Đợt 3c): dòng chọn trong các lựa chọn của loại.
+  Widget _selectRow(KhoAttrDef d, bool on) {
+    final key = 'attrs.${d.key}';
+    final c = _attr(d.key);
+    return OmniGroupRow(
+      key: ValueKey('kho-code-$key'),
+      title: d.label,
+      value: c.text.isEmpty ? 'Chọn' : c.text,
+      error: _errors[key],
+      onTap: on
+          ? () async {
+              final r = await showInvOptions<String>(
+                context: context,
+                title: d.label,
+                options: [for (final o in d.options) (o, o)],
+                selected: c.text.isEmpty ? null : c.text,
+                allLabel: 'Để trống',
+              );
+              if (r == null || !mounted) return;
+              c.text = r.value ?? '';
+              setState(() => _errors = {..._errors}..remove(key));
+            }
+          : null,
+    );
+  }
+
   /// "Xem N cây": Tồn kho tìm sẵn theo mã hàng (web `/kho/stock?q=`).
   void _viewUnits() {
     final e = _e;
@@ -284,7 +360,7 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
   @override
   Widget build(BuildContext context) {
     final canEdit = ref.watch(khoSettingsPermProvider);
-    final kinds = khoKindsOf(ref);
+    final kinds = _kinds = khoKindsOf(ref);
     final kindId = _kindOf(kinds);
     final kindName = kinds.where((k) => k.id == kindId).firstOrNull?.name;
     final busy = _saving || _deleting;
@@ -298,6 +374,8 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
       TextEditingController c, {
       bool money = false,
       bool digits = false,
+      bool decimal = false,
+      String? suffix,
       int? max,
       int lines = 1,
       String? placeholder,
@@ -309,6 +387,8 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
       error: _errors[key],
       money: money,
       digits: digits,
+      decimal: decimal,
+      suffix: suffix,
       maxLength: max,
       maxLines: lines,
       placeholder: placeholder,
@@ -320,6 +400,30 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
         }
       },
     );
+
+    // Thông số = thuộc tính mã hàng của loại (Đợt 3c); piano: cao, số
+    // phím, số pedal như trước.
+    final specs = <Widget>[
+      for (final d in _defs(kindId))
+        switch (khoAttrIsRoot(KhoAttrOn.catalog, d.key)) {
+          true => field(
+            d.key,
+            khoAttrLabel(d, _specLabels),
+            _attr(d.key),
+            digits: d.key == 'keys',
+            max: _specMax[d.key],
+          ),
+          false when d.isSelect => _selectRow(d, on),
+          false => field(
+            'attrs.${d.key}',
+            d.label,
+            _attr(d.key),
+            decimal: d.isNumber,
+            suffix: d.unit,
+            max: d.isNumber ? null : 120,
+          ),
+        },
+    ];
 
     final dock = canEdit
         ? OmniBottomDock(
@@ -372,16 +476,13 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
           field('floor', 'Giá sàn (₫)', _floor, money: true),
         ],
       ),
-      OmniGroupSection(
-        key: const ValueKey('kho-code-group-spec'),
-        title: 'Thông số',
-        dividerIndent: 14,
-        children: [
-          field('size', 'Cao (cm)', _size, max: 20),
-          field('keys', 'Số phím', _keys, digits: true, max: 3),
-          field('pedal', 'Số pedal', _pedal, max: 10),
-        ],
-      ),
+      if (specs.isNotEmpty)
+        OmniGroupSection(
+          key: const ValueKey('kho-code-group-spec'),
+          title: 'Thông số',
+          dividerIndent: 14,
+          children: specs,
+        ),
       OmniGroupSection(
         key: const ValueKey('kho-code-group-tpl'),
         title: Vocab.refurbCap,

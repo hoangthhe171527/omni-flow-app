@@ -190,6 +190,7 @@ class KhoCatalogEntry {
     this.desc,
     this.note,
     this.photo,
+    this.attrs = const {},
   });
 
   factory KhoCatalogEntry.fromJson(Map<String, dynamic> j) => KhoCatalogEntry(
@@ -208,6 +209,7 @@ class KhoCatalogEntry {
     desc: j.str('desc'),
     note: j.str('note'),
     photo: j.str('photo'),
+    attrs: khoAttrValues(j['attrs']),
   );
 
   final String id;
@@ -227,6 +229,14 @@ class KhoCatalogEntry {
   final String? desc;
   final String? note;
   final String? photo;
+
+  /// Giá trị thuộc tính (Đợt 3c; `size` · `keys` · `pedal` phản chiếu trường
+  /// gốc). Rỗng khi API cũ.
+  final Map<String, Object> attrs;
+
+  /// Giá trị thuộc tính [key]: trường gốc rồi [attrs].
+  Object? attr(String key) =>
+      khoAttrOf(key, attrs, {'size': size, 'keys': keys, 'pedal': pedal});
 
   /// Tên hiện: tên hàng, không có thì hãng + mã.
   String get label {
@@ -600,28 +610,51 @@ List<List<Object?>> khoCatalogTemplateTable() => [
   [for (final c in KhoCatalogCol.values) _sample[c] ?? ''],
 ];
 
-/// Hàng Excel của mọi mã (Xuất Excel).
+/// Thuộc tính mã hàng MỚI (không phải cột cũ Cao · Số phím · Số pedal) của
+/// các loại [kinds] — thêm cột Excel theo nhãn (Đợt 3c). API cũ / gói piano
+/// → rỗng (đúng các cột cũ).
+List<KhoAttrDef> khoCatalogExtraAttrs(List<KhoKind> kinds) => [
+  for (final d in khoAttrsUnion([
+    for (final k in kinds) k.attrs,
+  ], KhoAttrOn.catalog))
+    if (!khoAttrIsRoot(KhoAttrOn.catalog, d.key)) d,
+];
+
+/// Hàng Excel của mọi mã (Xuất Excel); [kinds] (Đợt 3c) thêm cột thuộc tính
+/// mới sau Số pedal.
 List<Map<String, Object?>> khoCatalogExcelRows(
   List<KhoCatalogEntry> list,
+  String? Function(String id) kindName, {
+  List<KhoKind> kinds = const [],
+}) {
+  final extra = khoCatalogExtraAttrs(kinds);
+  return [for (final c in list) _catalogRow(c, kindName, extra)];
+}
+
+Map<String, Object?> _catalogRow(
+  KhoCatalogEntry c,
   String? Function(String id) kindName,
-) => [
-  for (final c in list)
-    {
-      KhoCatalogCol.kind.label: kindName(c.kindId) ?? '',
-      KhoCatalogCol.brand.label: c.brand,
-      KhoCatalogCol.model.label: c.model,
-      KhoCatalogCol.name.label: c.name,
-      KhoCatalogCol.rt.label: c.rt ?? '',
-      KhoCatalogCol.ws.label: c.ws ?? '',
-      KhoCatalogCol.floor.label: c.floor ?? '',
-      KhoCatalogCol.size.label: c.size ?? '',
-      KhoCatalogCol.keys.label: c.keys ?? '',
-      KhoCatalogCol.pedal.label: c.pedal ?? '',
-      KhoCatalogCol.tpl.label: khoRefurbTpls[c.refurbTpl] ?? '',
-      KhoCatalogCol.desc.label: c.desc ?? '',
-      KhoCatalogCol.note.label: c.note ?? '',
+  List<KhoAttrDef> extra,
+) => {
+  KhoCatalogCol.kind.label: kindName(c.kindId) ?? '',
+  KhoCatalogCol.brand.label: c.brand,
+  KhoCatalogCol.model.label: c.model,
+  KhoCatalogCol.name.label: c.name,
+  KhoCatalogCol.rt.label: c.rt ?? '',
+  KhoCatalogCol.ws.label: c.ws ?? '',
+  KhoCatalogCol.floor.label: c.floor ?? '',
+  KhoCatalogCol.size.label: c.size ?? '',
+  KhoCatalogCol.keys.label: c.keys ?? '',
+  KhoCatalogCol.pedal.label: c.pedal ?? '',
+  for (final d in extra)
+    d.label: switch (c.attr(d.key)) {
+      final num n => n,
+      final v => khoAttrText(v),
     },
-];
+  KhoCatalogCol.tpl.label: khoRefurbTpls[c.refurbTpl] ?? '',
+  KhoCatalogCol.desc.label: c.desc ?? '',
+  KhoCatalogCol.note.label: c.note ?? '',
+};
 
 /// Chữ thường, bỏ dấu, bỏ phần trong ngoặc và ký tự thừa (web `norm`).
 String khoCatalogNorm(Object? v) => omniFold('${v ?? ''}')
@@ -705,30 +738,46 @@ KhoCatalogImport khoParseCatalogSheet(
         for (final a in [c.label, ...c.aliases]) khoCatalogNorm(a),
       },
   };
+  // Cột thuộc tính mới (Đợt 3c): khớp nhãn hoặc khoá của thuộc tính.
+  final extra = khoCatalogExtraAttrs(kinds);
+  final attrWant = <String, String>{
+    for (final d in extra) ...{
+      khoCatalogNorm(d.label): d.key,
+      khoCatalogNorm(d.key): d.key,
+    },
+  }..remove('');
   var headerAt = -1;
   var colOf = <KhoCatalogCol, int>{};
+  var attrCol = <String, int>{};
   for (var r = 0; r < rows.length && r < 10; r++) {
     final found = <KhoCatalogCol, int>{};
+    final attrs = <String, int>{};
     final row = rows[r];
     for (var i = 0; i < row.length; i++) {
       final n = khoCatalogNorm(row[i]);
       if (n.isEmpty) continue;
+      var hit = false;
       for (final c in KhoCatalogCol.values) {
         if (want[c]!.contains(n) && !found.containsKey(c)) {
           found[c] = i;
+          hit = true;
           break;
         }
       }
+      if (hit) continue;
+      if (attrWant[n] case final k?) attrs.putIfAbsent(k, () => i);
     }
     if (found.containsKey(KhoCatalogCol.model)) {
       headerAt = r;
       colOf = found;
+      attrCol = attrs;
       break;
     }
   }
   if (headerAt < 0) return (rows: const [], headerFound: false);
 
   final kindByName = {for (final k in kinds) khoCatalogNorm(k.name): k.id};
+  final kindById = {for (final k in kinds) k.id: k};
   final tplByName = <String, String>{
     for (final MapEntry(:key, :value) in khoRefurbTpls.entries) ...{
       khoCatalogNorm(key): key,
@@ -791,6 +840,12 @@ KhoCatalogImport khoParseCatalogSheet(
       continue;
     }
     seen[key] = line;
+    // Thuộc tính mới có cột trong tệp và loại của dòng có khai.
+    final attrs = <String, Object?>{
+      for (final d in khoAttrsFor(kindById[kindId]?.attrs, KhoAttrOn.catalog))
+        if (attrCol[d.key] case final i?)
+          d.key: khoAttrInput(d, str(i < row.length ? row[i] : null)),
+    };
     // Chỉ ghi cột có trong tệp — cập nhật không xoá trường của cột vắng.
     final body = <String, Object?>{
       'kind_id': kindId,
@@ -816,6 +871,7 @@ KhoCatalogImport khoParseCatalogSheet(
         if (colOf.containsKey(c)) k: str(get(c)).isEmpty ? null : str(get(c)),
       if (colOf.containsKey(KhoCatalogCol.tpl))
         'refurb_tpl': tplByName[khoCatalogNorm(get(KhoCatalogCol.tpl))],
+      if (attrs.isNotEmpty) 'attrs': attrs,
     };
     out.add(
       KhoCatalogImportRow(
