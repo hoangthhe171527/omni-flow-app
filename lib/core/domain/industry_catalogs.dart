@@ -25,6 +25,36 @@ final class IndustryStageLabel {
   int get hashCode => Object.hash(label, short, long);
 }
 
+/// Một mục yêu cầu xử lý trên dòng đơn (`industry.catalogs.work_requests[]`,
+/// Đợt 3a — `omni-flow-docs/api/da-nganh/03-YEU-CAU-XU-LY.md`).
+@immutable
+final class IndustryWorkRequest {
+  const IndustryWorkRequest({required this.key, this.label, this.kind});
+
+  /// Mã lưu trên dòng đơn (`work_request.value`, `ep_request`).
+  final String key;
+
+  /// Nhãn hiển thị; `null` khi API gửi rỗng / sai kiểu (module tự lấy dự
+  /// phòng).
+  final String? label;
+
+  /// Quy trình nhận yêu cầu (`ep_refurb`, …); có thể `null`.
+  final String? kind;
+
+  @override
+  bool operator ==(Object other) =>
+      other is IndustryWorkRequest &&
+      other.key == key &&
+      other.label == label &&
+      other.kind == kind;
+
+  @override
+  int get hashCode => Object.hash(key, label, kind);
+
+  @override
+  String toString() => 'IndustryWorkRequest($key, $label, $kind)';
+}
+
 /// Danh mục của Gói ngành (Đợt 2 — `omni-flow-docs/api/da-nganh/02-DANH-MUC.md`).
 ///
 /// API trả kèm `GET /api/v1/apps` → `industry.catalogs`:
@@ -34,9 +64,17 @@ final class IndustryStageLabel {
 /// phòng; ở đây chỉ tra nhãn theo mã. Thiếu danh mục / thiếu mã / nhãn rỗng /
 /// sai kiểu → `null`, module dùng hằng số đang có (API cũ chạy y như trước).
 /// Mã lạ được giữ nhưng không ai đọc tới.
+///
+/// Đợt 3a thêm `work_requests: [{key, label, kind}]` → [workRequests]: khác
+/// hai danh mục trên, ở đây danh mục quyết định cả **mã** (thứ tự mảng = thứ
+/// tự hiển thị). Mảng rỗng là hợp lệ (gói `chung` chưa đặt được yêu cầu).
 @immutable
 final class IndustryCatalogs {
-  const IndustryCatalogs._(this._stages, this._serviceKinds);
+  const IndustryCatalogs._(
+    this._stages,
+    this._serviceKinds, [
+    this.workRequests,
+  ]);
 
   /// Không có danh mục nào (API cũ): mọi tra cứu trả `null`.
   static const empty = IndustryCatalogs._({}, {});
@@ -63,15 +101,24 @@ final class IndustryCatalogs {
       final label = _text(e.value['label']);
       if (label != null) kinds.putIfAbsent(e.key, () => label);
     }
-    if (stages.isEmpty && kinds.isEmpty) return empty;
+    final requests = _workRequests(json['work_requests']);
+    if (stages.isEmpty && kinds.isEmpty && requests == null) return empty;
     return IndustryCatalogs._(
       Map.unmodifiable(stages),
       Map.unmodifiable(kinds),
+      requests,
     );
   }
 
   final Map<String, IndustryStageLabel> _stages;
   final Map<String, String> _serviceKinds;
+
+  /// Yêu cầu xử lý trên dòng đơn, theo thứ tự của API (Đợt 3a).
+  ///
+  /// `null` = API không gửi hoặc gửi hỏng (không phải mảng; mảng có phần tử mà
+  /// không phần tử nào đọc được) → module dùng hằng số dự phòng của mình.
+  /// `[]` = gói không có yêu cầu nào (ẩn ô chọn).
+  final List<IndustryWorkRequest>? workRequests;
 
   /// Có danh mục chặng lô từ API.
   bool get hasImportStages => _stages.isNotEmpty;
@@ -94,6 +141,25 @@ final class IndustryCatalogs {
   /// Nhãn loại phiếu dịch vụ (`service_kinds[].label`).
   String? serviceKindLabel(String key) => _serviceKinds[key];
 
+  /// `work_requests` → danh sách (bỏ phần tử hỏng, mã trùng giữ mục đầu).
+  /// Không phải mảng, hoặc mảng khác rỗng mà không phần tử nào hợp lệ →
+  /// `null` (coi như vắng).
+  static List<IndustryWorkRequest>? _workRequests(Object? list) {
+    if (list is! List) return null;
+    final seen = <String>{};
+    final out = <IndustryWorkRequest>[
+      for (final e in _entries(list))
+        if (seen.add(e.key))
+          IndustryWorkRequest(
+            key: e.key,
+            label: _text(e.value['label']),
+            kind: _text(e.value['kind']),
+          ),
+    ];
+    if (out.isEmpty && list.isNotEmpty) return null;
+    return List.unmodifiable(out);
+  }
+
   /// Phần tử Map có `key` là chuỗi khác rỗng, theo thứ tự mảng.
   static Iterable<MapEntry<String, Map<Object?, Object?>>> _entries(
     Object? list,
@@ -114,7 +180,8 @@ final class IndustryCatalogs {
   bool operator ==(Object other) =>
       other is IndustryCatalogs &&
       mapEquals(other._stages, _stages) &&
-      mapEquals(other._serviceKinds, _serviceKinds);
+      mapEquals(other._serviceKinds, _serviceKinds) &&
+      listEquals(other.workRequests, workRequests);
 
   @override
   int get hashCode => Object.hash(
@@ -124,8 +191,10 @@ final class IndustryCatalogs {
     Object.hashAllUnordered([
       for (final e in _serviceKinds.entries) Object.hash(e.key, e.value),
     ]),
+    workRequests == null ? null : Object.hashAll(workRequests!),
   );
 
   @override
-  String toString() => 'IndustryCatalogs($_stages, $_serviceKinds)';
+  String toString() =>
+      'IndustryCatalogs($_stages, $_serviceKinds, $workRequests)';
 }

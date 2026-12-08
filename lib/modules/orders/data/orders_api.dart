@@ -60,8 +60,8 @@ class OrdersApi {
         {'in_shop': final num n} => n.toInt(),
         _ => null,
       },
-      epSummary: summary is Map ? OrderEpSummary.parse(summary['ep']) : null,
-      epRequestDefault: parseOrderEpRequest(o['ep_request_default']),
+      epSummary: OrderEpSummary.fromSummary(summary),
+      epRequestDefault: readOrderWorkRequestDefault(o),
       deliverOn: _ymd(o['deliver_on']),
       deliveredOn: _ymd(o['delivered_on']),
       ownerName: o.str('owner_name'),
@@ -85,15 +85,24 @@ class OrdersApi {
     );
   }
 
-  /// Đổi yêu cầu Đàn điện mặc định cả đơn (`PATCH /orders/{id}/ep-request`
-  /// {ep_request: dung|k2|kall|null}, API Đợt 3b DD-22): cây đàn điện không
-  /// đặt riêng đổi theo, việc Đàn điện đang mở của chúng cũng đổi. 422 khi
-  /// đơn đã huỷ; 403 khi không được sửa đơn.
+  /// Đổi yêu cầu mặc định cả đơn (`PATCH /orders/{id}/ep-request`, API Đợt 3b
+  /// DD-22): cây không đặt riêng đổi theo, việc Đàn điện đang mở của chúng
+  /// cũng đổi. 422 khi đơn đã huỷ / mã ngoài danh mục; 403 khi không được sửa
+  /// đơn.
   Future<void> setEpRequestDefault(String orderId, String? request) =>
       _api.patch(
         '/orders/${_e(orderId)}/ep-request',
-        body: {'ep_request': request},
+        body: orderWorkRequestDefaultBody(request),
       );
+
+  /// Thân lượt đổi yêu cầu mặc định (Đợt 3a `03-YEU-CAU-XU-LY.md` §3.1):
+  /// `work_request {value} | null` (mới) kèm `ep_request` CÙNG giá trị (API cũ
+  /// chỉ hiểu trường này; API mới nhận cả hai khi trùng). Bỏ `ep_request` ở
+  /// bước "contract" (§7).
+  static Map<String, Object?> orderWorkRequestDefaultBody(String? request) => {
+    'work_request': request == null ? null : {'value': request},
+    'ep_request': request,
+  };
 
   /// Tách đơn (`POST /orders/{id}/split`, treo D #44–#45): [lines] từ
   /// [OrderSplitPlan.body]; [holdUntil] = hạn giữ của đơn mới (chưa cọc mà

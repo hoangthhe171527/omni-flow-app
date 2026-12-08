@@ -305,9 +305,10 @@ class OrderUnitsPage extends ConsumerWidget {
           // "Yêu cầu với đàn điện" (Đợt 3b DD-22, thiết kế D:667) cạnh ngày
           // hẹn giao; đơn không có đàn điện thì ẩn. Người ghi được đơn (đơn
           // chưa huỷ, như web #202) chạm để đặt mặc định cả đơn; dòng phụ là
-          // tóm tắt theo cây.
+          // tóm tắt theo cây. Lựa chọn theo danh mục yêu cầu xử lý của gói
+          // (Đợt 3a); gói không có yêu cầu nào (`chung`) → chỉ đọc.
           if (d.epSummary case final ep? when ep.total > 0)
-            if (actions != null && !d.cancelled)
+            if (actions != null && !d.cancelled && orderWorkRequests.isNotEmpty)
               OmniGroupRow(
                 key: const ValueKey('order-ep-request'),
                 title: 'Yêu cầu đàn điện',
@@ -631,14 +632,15 @@ class _OrderActions {
   /// dựng lại mỗi lần vẽ nên giữ ở mức lớp).
   static final _epSaving = <String>{};
 
-  /// Ô "Yêu cầu đàn điện cả đơn" (DD-22, như web #202): chọn một trong ba
-  /// hoặc "Chưa chọn"; cây không đặt riêng đổi theo. Lỗi hiện câu của server.
+  /// Ô "Yêu cầu đàn điện cả đơn" (DD-22, như web #202): chọn một mục của
+  /// [orderWorkRequests] (gói `piano`: ba yêu cầu như cũ) hoặc "Chưa chọn";
+  /// cây không đặt riêng đổi theo. Lỗi hiện câu của server.
   Future<void> pickEpDefault() async {
     if (_epSaving.contains(orderId)) return;
     final r = await showInvOptions<String>(
       context: context,
       title: 'Yêu cầu đàn điện cả đơn',
-      options: orderEpRequests,
+      options: orderWorkRequests,
       selected: d.epRequestDefault,
       allLabel: 'Chưa chọn',
     );

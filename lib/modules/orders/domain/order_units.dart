@@ -115,57 +115,113 @@ class OrderUnitEpFault {
   String get text => note.isEmpty ? label : '$label: $note';
 }
 
-/// "Yêu cầu với đàn điện" của đơn (`summary.ep`, DD-22).
-/// Ba yêu cầu Đàn điện (`dung` | `k2` | `kall`, như API `OrderCost::EP_REQUESTS`)
-/// và nhãn — ô "mặc định cả đơn" ở chi tiết đơn (DD-22).
-const orderEpRequests = <(String, String)>[
+/// DỰ PHÒNG — ba yêu cầu Đàn điện của gói `piano` (`dung` | `k2` | `kall`) và
+/// nhãn, đúng chữ app viết trước Đợt 3a. Chỉ dùng khi API chưa gửi
+/// `industry.catalogs.work_requests` (API cũ) hoặc gửi hỏng; có danh mục thì
+/// dùng [orderWorkRequests].
+const orderEpRequestsFallback = <(String, String)>[
   ('dung', 'Dựng đàn'),
   ('k2', 'Đóng kiện 2 đầu'),
   ('kall', 'Đóng kiện toàn bộ'),
 ];
 
-/// `ep_request_default` của đơn → khoá hợp lệ hoặc null (chưa đặt / lạ).
+/// Lựa chọn "yêu cầu xử lý" trên đơn (mã, nhãn) theo thứ tự hiển thị — ô "mặc
+/// định cả đơn" ở chi tiết đơn (DD-22, Đợt 3a `03-YEU-CAU-XU-LY.md` §6).
+///
+/// Lấy từ `industry.catalogs.work_requests` của gói ngành công ty đang chọn
+/// ([Vocab.catalogs]); vắng / hỏng → [orderEpRequestsFallback]. Danh mục rỗng
+/// (gói `chung`) → `[]`: màn ẩn ô chọn.
+List<(String, String)> get orderWorkRequests {
+  final catalog = Vocab.catalogs.workRequests;
+  if (catalog == null) return orderEpRequestsFallback;
+  return [for (final r in catalog) (r.key, r.label ?? _fallbackLabel(r.key))];
+}
+
+/// Nhãn dự phòng của một mã: chữ cũ của gói `piano`, không có thì chính mã.
+String _fallbackLabel(String key) =>
+    orderEpRequestsFallback.where((r) => r.$1 == key).firstOrNull?.$2 ?? key;
+
+/// Mã yêu cầu (`ep_request_default`, `work_request.value`) → mã hợp lệ theo
+/// [orderWorkRequests], hoặc null (chưa đặt / lạ).
 String? parseOrderEpRequest(Object? raw) =>
-    orderEpRequests.any((r) => r.$1 == raw) ? raw as String : null;
+    raw is String && orderWorkRequests.any((r) => r.$1 == raw) ? raw : null;
+
+/// Đọc yêu cầu mặc định của đơn: ưu tiên `work_request_default {kind, value}`
+/// (API Đợt 3a), dự phòng `ep_request_default` (API cũ). Kết quả qua
+/// [parseOrderEpRequest].
+String? readOrderWorkRequestDefault(Map<String, dynamic> order) =>
+    parseOrderEpRequest(switch (order['work_request_default']) {
+      {'value': final String v} when v.isNotEmpty => v,
+      _ => order['ep_request_default'],
+    });
 
 /// Nhãn của một yêu cầu; null → "Chưa chọn".
-String orderEpRequestLabel(String? key) =>
-    orderEpRequests.where((r) => r.$1 == key).firstOrNull?.$2 ?? 'Chưa chọn';
+String orderEpRequestLabel(String? key) => key == null
+    ? 'Chưa chọn'
+    : orderWorkRequests.where((r) => r.$1 == key).firstOrNull?.$2 ??
+          'Chưa chọn';
 
+/// "Yêu cầu với đàn điện" của đơn: số cây theo mã yêu cầu
+/// (`summary.work_request ?? summary.ep`, DD-22 / Đợt 3a) + `none`.
 class OrderEpSummary {
-  const OrderEpSummary({
-    this.dung = 0,
-    this.k2 = 0,
-    this.kall = 0,
-    this.none = 0,
-  });
+  const OrderEpSummary({this.counts = const {}, this.none = 0});
 
+  /// Đọc một khối tóm tắt (`{mã: số, …, none: số}`); không phải Map → null.
   static OrderEpSummary? parse(Object? raw) {
     if (raw is! Map) return null;
-    final j = raw.cast<String, dynamic>();
+    final counts = <String, int>{};
+    for (final MapEntry(:key, :value) in raw.entries) {
+      if (key is! String || key == 'none' || value is! num) continue;
+      counts[key] = value.toInt();
+    }
+    final none = raw['none'];
     return OrderEpSummary(
-      dung: j.intOr('dung'),
-      k2: j.intOr('k2'),
-      kall: j.intOr('kall'),
-      none: j.intOr('none'),
+      counts: Map.unmodifiable(counts),
+      none: none is num ? none.toInt() : 0,
     );
   }
 
-  final int dung;
-  final int k2;
-  final int kall;
+  /// `summary` của `GET /orders/{id}/units`: ưu tiên `work_request` (API Đợt
+  /// 3a), dự phòng `ep` (API cũ).
+  static OrderEpSummary? fromSummary(Object? summary) {
+    if (summary is! Map) return null;
+    return parse(summary['work_request']) ?? parse(summary['ep']);
+  }
+
+  /// Số cây theo mã (mã ngoài danh mục — công ty đổi gói — vẫn được đếm).
+  final Map<String, int> counts;
   final int none;
 
-  int get total => dung + k2 + kall + none;
+  int get total => counts.values.fold(0, (a, b) => a + b) + none;
 
   /// "2 dựng đàn · 1 chưa chọn" (thiết kế D:667); rỗng khi đơn không có đàn
-  /// điện.
-  String get text => [
-    if (dung > 0) '$dung dựng đàn',
-    if (k2 > 0) '$k2 đóng kiện 2 đầu',
-    if (kall > 0) '$kall đóng kiện toàn bộ',
-    if (none > 0) '$none chưa chọn',
-  ].join(' · ');
+  /// điện. Thứ tự theo [orderWorkRequests], mã ngoài danh mục xếp sau.
+  String get text {
+    final options = orderWorkRequests;
+    final keys = [
+      for (final (k, _) in options)
+        if (counts.containsKey(k)) k,
+      for (final k in counts.keys)
+        if (!options.any((o) => o.$1 == k)) k,
+    ];
+    String label(String k) => _lowerFirst(
+      options.where((o) => o.$1 == k).firstOrNull?.$2 ?? _fallbackLabel(k),
+    );
+    return [
+      for (final k in keys)
+        if ((counts[k] ?? 0) > 0) '${counts[k]} ${label(k)}',
+      if (none > 0) '$none chưa chọn',
+    ].join(' · ');
+  }
+
+  /// "Dựng đàn" → "dựng đàn"; giữ nguyên chữ viết tắt ("TV …").
+  static String _lowerFirst(String s) {
+    if (s.isEmpty) return s;
+    final first = String.fromCharCode(s.runes.first);
+    final rest = s.substring(first.length);
+    if (rest.isNotEmpty && rest[0] != rest[0].toLowerCase()) return s;
+    return first.toLowerCase() + rest;
+  }
 }
 
 class OrderUnit {
@@ -318,12 +374,14 @@ class OrderUnits {
   /// `summary.in_shop` của `GET /orders/{id}/units`; null khi API không gửi.
   final int? inShopSummary;
 
-  /// "Yêu cầu với đàn điện" (`summary.ep`, Đợt 3b DD-22): số cây đàn điện theo
-  /// yêu cầu hiệu lực, kể cả dòng lô chưa về. null = API cũ.
+  /// "Yêu cầu với đàn điện" (`summary.work_request ?? summary.ep`, Đợt 3b
+  /// DD-22 / Đợt 3a): số cây theo yêu cầu hiệu lực, kể cả dòng lô chưa về.
+  /// null = API cũ.
   final OrderEpSummary? epSummary;
 
-  /// Yêu cầu Đàn điện mặc định cả đơn (`ep_request_default`, DD-22): cây
-  /// không đặt riêng đi theo. null = chưa chọn.
+  /// Yêu cầu mặc định cả đơn (`work_request_default.value ??
+  /// ep_request_default`, DD-22 / Đợt 3a): cây không đặt riêng đi theo.
+  /// null = chưa chọn.
   final String? epRequestDefault;
 
   /// Số cây còn ở xưởng (chưa tân trang xong): sheet Giao hàng cảnh báo
