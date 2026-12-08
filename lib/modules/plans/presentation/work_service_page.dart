@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -479,7 +480,7 @@ class _WorkServicePageState extends ConsumerState<WorkServicePage> {
           dividerIndent: 14,
           children: [
             OmniGroupField(
-              label: 'Đàn của khách',
+              label: '${Vocab.goodsCap} của khách',
               child: text(
                 _instrument,
                 key: 'instrument',

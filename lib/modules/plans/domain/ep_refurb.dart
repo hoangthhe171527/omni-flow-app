@@ -55,24 +55,15 @@ final class EpRequest {
 
 /// Quy trình checklist của gói đang chọn là của gói `piano` (khoá
 /// `ep_refurb`) hoặc API chưa gửi quy trình: giữ nguyên chữ "đàn điện" cũ.
-bool get epPianoChecklist {
-  final wf = Vocab.catalogs.workflowOf(IndustryFlow.checklist);
-  return wf == null || wf.key == 'ep_refurb' || wf.name == null;
-}
+bool get epPianoChecklist => Vocab.pianoChecklist;
 
 /// Tên màn checklist: piano "Đàn điện" (như trước); gói khác = tên quy trình
 /// (`workflows[flow=checklist].name`, chung: "Xử lý hàng").
-String get epScreenTitle => epPianoChecklist
-    ? 'Đàn điện'
-    : Vocab.catalogs.workflowOf(IndustryFlow.checklist)!.name!;
+String get epScreenTitle => Vocab.checklistName;
 
 /// Tiêu đề màn tạo việc: piano "Tạo việc đàn điện"; gói khác "Tạo việc xử
 /// lý hàng".
-String get epCreateTitle {
-  if (epPianoChecklist) return 'Tạo việc đàn điện';
-  final name = epScreenTitle;
-  return 'Tạo việc ${name.substring(0, 1).toLowerCase()}${name.substring(1)}';
-}
+String get epCreateTitle => 'Tạo việc ${Vocab.checklistNoun}';
 
 /// Bốn tình trạng thợ chọn — đúng giá trị `mark` API nhận
 /// (`EpRefurb::MARKS`, omni-flow-api `Domain/Support/EpRefurb.php:33-41`).
@@ -580,7 +571,7 @@ enum EpCol { unit, lot, customer, request, due, status }
 
 extension EpColLabel on EpCol {
   String get label => switch (this) {
-    EpCol.unit => '${Vocab.unitCap} đàn',
+    EpCol.unit => Vocab.unitNounCap,
     EpCol.lot => 'Lô',
     EpCol.customer => 'Khách hàng',
     EpCol.request => 'Yêu cầu',
@@ -814,7 +805,10 @@ class EpCreateResult {
 
   /// Câu phụ của toast (chữ web `ep.createDlg.*`).
   String get extra => [
-    if (notElectric > 0) '$notElectric ${Vocab.unit} đàn cơ bị bỏ qua.',
+    if (notElectric > 0)
+      Vocab.pianoChecklist
+          ? '$notElectric ${Vocab.unit} đàn cơ bị bỏ qua.'
+          : '$notElectric ${Vocab.unit} ${Vocab.notChecklist} bị bỏ qua.',
     if (noRefurb > 0)
       '$noRefurb ${Vocab.unit} không cần ${Vocab.refurb} bị bỏ qua.',
     if (notInStock > 0) '$notInStock ${Vocab.unit} đã giao bị bỏ qua.',

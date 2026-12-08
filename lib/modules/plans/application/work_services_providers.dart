@@ -169,7 +169,7 @@ class WorkServicesActions {
       try {
         await _tasks.setSubject(id, unitId);
       } on Object {
-        failed.add('${Vocab.unit} đàn');
+        failed.add(Vocab.unitNoun);
       }
     }
     if (points != null && id.isNotEmpty) {

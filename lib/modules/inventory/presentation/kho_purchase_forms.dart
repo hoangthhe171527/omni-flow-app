@@ -711,7 +711,9 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
     return Scaffold(
       appBar: OmniAppBar(
         title: title,
-        subtitle: o == null ? null : 'Thu đàn cũ đổi mới · đơn ${o.code}',
+        subtitle: o == null
+            ? null
+            : 'Thu ${Vocab.goods} cũ đổi mới · đơn ${o.code}',
         close: true,
         showAccount: false,
       ),

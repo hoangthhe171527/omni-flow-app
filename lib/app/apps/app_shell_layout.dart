@@ -107,6 +107,10 @@ const _khoSuppliers = AppItemSpec(
 
 String _allocationLabel() => 'Phân bổ chi phí ${Vocab.refurb}';
 
+/// Tên hai mục quy trình theo gói: piano "Đàn cơ" / "Đàn điện" (như cũ).
+String _boardLabel() => Vocab.boardName;
+String _checklistLabel() => Vocab.checklistName;
+
 /// Khoá bản khai báo → màn của app. Khoá không có ở đây (Báo giá, Tài liệu,
 /// Lịch nhắc…) là màn app chưa có: bỏ qua, không vẽ. Tên route chép chuỗi để
 /// tầng app không phải import route của từng module.
@@ -352,7 +356,7 @@ const appItemSpecs = <String, AppItemSpec>{
   // Đàn cơ: bảng việc của kế hoạch hệ thống (`GET /tasks/ap/project`).
   'ap_refurb': AppItemSpec(
     'plans.acoustic',
-    label: 'Đàn cơ',
+    labelOf: _boardLabel,
     icon: LucideIcons.piano,
     selectedIcon: LucideIcons.piano,
   ),
@@ -369,7 +373,7 @@ const appItemSpecs = <String, AppItemSpec>{
   // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.
   'ep_refurb': AppItemSpec(
     'plans.electric',
-    label: 'Đàn điện',
+    labelOf: _checklistLabel,
     icon: LucideIcons.keyboard,
     selectedIcon: LucideIcons.keyboard,
   ),
@@ -530,9 +534,29 @@ const tabLabels = <String, String>{
 
 const maxTabLabelLength = 9;
 
-/// Nhãn của một mục trên thanh tab / thanh bên.
-String tabLabelOf(ModuleNavEntry entry) =>
-    tabLabels[entry.routeName] ?? entry.label;
+/// Nhãn của một mục trên thanh tab / thanh bên. Hai mục quy trình ("Đàn cơ",
+/// "Đàn điện") của gói khác `piano` mang nhãn ngắn của mẫu xử lý trỏ tới quy
+/// trình đó (`templates[].short`, chung: "Xử lý"), không có thì nhãn mục.
+String tabLabelOf(ModuleNavEntry entry) => switch (entry.routeName) {
+  'plans.acoustic' when !Vocab.pianoBoard => _flowTabLabel(
+    IndustryFlow.board,
+    entry.label,
+  ),
+  'plans.electric' when !Vocab.pianoChecklist => _flowTabLabel(
+    IndustryFlow.checklist,
+    entry.label,
+  ),
+  final route => tabLabels[route] ?? entry.label,
+};
+
+String _flowTabLabel(String flow, String label) {
+  final key = Vocab.catalogs.workflowOf(flow)?.key;
+  final short = Vocab.catalogs.templates
+      ?.where((t) => key != null && t.workflow == key)
+      .firstOrNull
+      ?.short;
+  return short != null && short.length <= maxTabLabelLength ? short : label;
+}
 
 /// Mục `group: settings` của bản khai báo mà app vẫn vẽ trong menu ứng dụng
 /// (web xếp vào nhóm, không phải dòng cài đặt cuối menu): Danh sách kho nằm ở

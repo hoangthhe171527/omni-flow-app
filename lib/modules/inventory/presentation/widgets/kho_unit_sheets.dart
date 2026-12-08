@@ -208,14 +208,7 @@ List<(String, String)> get khoRefurbRequests {
 
 /// "tân trang đàn điện" (piano, API cũ) / tên quy trình checklist viết
 /// thường đầu ("xử lý hàng") — câu báo sau khi đưa cây vào quy trình.
-String _refurbListName() {
-  final wf = Vocab.catalogs.workflowOf(IndustryFlow.checklist);
-  final name = wf?.name;
-  if (wf == null || wf.key == 'ep_refurb' || name == null) {
-    return '${Vocab.refurb} đàn điện';
-  }
-  return '${name.substring(0, 1).toLowerCase()}${name.substring(1)}';
-}
+String _refurbListName() => Vocab.checklistWork;
 
 /// Sheet "Đưa vào tân trang" (artifact kho-unit-refurb, web `unit-refurb.tsx`):
 /// ba yêu cầu chọn một chạm, nêu sẵn lý do không đưa được; ghi `POST
@@ -321,7 +314,7 @@ class _RefurbSheetState extends ConsumerState<_RefurbSheet> {
               icon: LucideIcons.ban,
               title: 'Không đưa được khi',
               subtitle:
-                  'đã ${Vocab.refurb} xong · đã giao · không phải đàn điện · mẫu '
+                  'đã ${Vocab.refurb} xong · đã giao · ${Vocab.notChecklist} · mẫu '
                   'Không ${Vocab.refurb} · đã có việc',
               error: _error,
               chevron: false,
@@ -624,7 +617,7 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
       Navigator.of(context).pop(e.taskId);
       showOmniToast(
         null,
-        'Đã tạo việc nhưng chưa lưu được ${Vocab.unit} đàn. Mở việc để sửa lại.',
+        'Đã tạo việc nhưng chưa lưu được ${Vocab.unitNoun}. Mở việc để sửa lại.',
         messenger: messenger,
       );
     } catch (e) {
@@ -675,7 +668,7 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
               ),
             ),
             OmniGroupRow(
-              title: '${Vocab.unitCap} đàn',
+              title: Vocab.unitNounCap,
               value: [u.name, if (u.serial.isNotEmpty) u.serial].join(' · '),
               chevron: false,
             ),

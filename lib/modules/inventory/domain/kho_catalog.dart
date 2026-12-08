@@ -157,9 +157,9 @@ class KhoKindUsage {
 
   /// Câu web `catalog.kindUsage` / `catalog.kindUnused`.
   String get text => used
-      ? 'Đang dùng ở $catalog mã hàng, $units ${Vocab.unit} đàn, $items model hàng mới, '
+      ? 'Đang dùng ở $catalog mã hàng, $units ${Vocab.unitNoun}, $items model hàng mới, '
             '$lots lô. Đổi tên thì các mục này đổi theo; đơn hàng cũ giữ tên cũ.'
-      : 'Chưa có mã hàng, ${Vocab.unit} đàn hay lô nào dùng loại này.';
+      : 'Chưa có mã hàng, ${Vocab.unitNoun} hay lô nào dùng loại này.';
 }
 
 // ---------------------------------------------------------------- mã hàng

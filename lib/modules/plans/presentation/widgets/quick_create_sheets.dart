@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/platform/omni_motion_scope.dart';
@@ -416,7 +417,7 @@ class _QuickCreatePlanFormState extends ConsumerState<QuickCreatePlanForm> {
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.done,
                 style: OmniType.bodyStrong.copyWith(color: scheme.onSurface),
-                decoration: _bareDecoration(context, 'Đàn cơ'),
+                decoration: _bareDecoration(context, Vocab.boardName),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => _save(),
               ),

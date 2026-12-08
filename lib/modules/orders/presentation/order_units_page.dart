@@ -274,7 +274,7 @@ class OrderUnitsPage extends ConsumerWidget {
             if (canTradeIn)
               OmniGroupRow.add(
                 key: const ValueKey('order-tradein'),
-                title: 'Thu đàn cũ đổi mới',
+                title: 'Thu ${Vocab.goods} cũ đổi mới',
                 icon: LucideIcons.repeat,
                 onTap: tradeIn,
               ),
@@ -311,7 +311,7 @@ class OrderUnitsPage extends ConsumerWidget {
             if (actions != null && !d.cancelled && orderWorkRequests.isNotEmpty)
               OmniGroupRow(
                 key: const ValueKey('order-ep-request'),
-                title: 'Yêu cầu đàn điện',
+                title: 'Yêu cầu ${Vocab.checklistNoun}',
                 subtitle: ep.text,
                 value: orderEpRequestLabel(d.epRequestDefault),
                 onTap: actions.pickEpDefault,
@@ -319,7 +319,7 @@ class OrderUnitsPage extends ConsumerWidget {
             else
               OmniGroupRow(
                 key: const ValueKey('order-ep-request'),
-                title: 'Yêu cầu với đàn điện',
+                title: 'Yêu cầu với ${Vocab.checklistNoun}',
                 value: ep.text,
               ),
           // Giữ đến (Đợt 5 câu 37): đơn còn mở có hạn giữ, hoặc chưa cọc mà
@@ -639,7 +639,7 @@ class _OrderActions {
     if (_epSaving.contains(orderId)) return;
     final r = await showInvOptions<String>(
       context: context,
-      title: 'Yêu cầu đàn điện cả đơn',
+      title: 'Yêu cầu ${Vocab.checklistNoun} cả đơn',
       options: orderWorkRequests,
       selected: d.epRequestDefault,
       allLabel: 'Chưa chọn',

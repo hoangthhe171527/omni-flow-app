@@ -252,7 +252,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
       title: 'Khách báo lỗi',
       subtitle: [row.name, ?row.serial].join(' · '),
       lead:
-          'Ghi vào KPI đội đàn điện tháng này, trừ thưởng theo cấu hình của đội.',
+          'Ghi vào KPI đội ${Vocab.checklistNoun} tháng này, trừ thưởng theo cấu hình của đội.',
       warning: true,
       fieldLabel: 'Lỗi khách báo',
       hint: 'Ví dụ: loa rè sau một tuần',

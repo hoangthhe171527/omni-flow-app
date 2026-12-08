@@ -461,7 +461,7 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
             icon: LucideIcons.receipt,
             tone: OmniEmptyTone.neutral,
             title:
-                'Chưa có ${Vocab.unit} đàn nào. ${Vocab.unitCap} vào đây khi lô được nhập kho.',
+                'Chưa có ${Vocab.unitNoun} nào. ${Vocab.unitCap} vào đây khi lô được nhập kho.',
           ),
       ];
     }

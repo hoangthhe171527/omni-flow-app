@@ -105,7 +105,7 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
             // ngồi duyệt menu.
             OmniTopBarAction(
               icon: LucideIcons.search,
-              tooltip: 'Tìm ${Vocab.unit} đàn',
+              tooltip: 'Tìm ${Vocab.unitNoun}',
               onPressed: () => context.pushNamed(TaskRoutes.search),
             ),
           OmniTopBarAction(

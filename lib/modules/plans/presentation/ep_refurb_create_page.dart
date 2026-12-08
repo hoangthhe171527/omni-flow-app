@@ -44,7 +44,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
       context,
       title: 'Quét serial ${Vocab.unit}',
       manualTitle: 'Nhập serial',
-      manualHint: 'Serial ${Vocab.unit} đàn',
+      manualHint: 'Serial ${Vocab.unitNoun}',
     );
     if (code == null || code.trim().isEmpty || !mounted) return;
     final s = code.trim();

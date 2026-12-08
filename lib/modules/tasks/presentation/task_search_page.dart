@@ -50,11 +50,11 @@ class _TaskSearchPageState extends ConsumerState<TaskSearchPage> {
       // Màn con kính (viomni-apple-uiux.html "Tìm cây đàn"): nút quay lại,
       // tiêu đề giữa; ô tìm trong viên kính ngay dưới.
       appBar: OmniAppBar(
-        title: 'Tìm ${Vocab.unit} đàn',
+        title: 'Tìm ${Vocab.unitNoun}',
         fallbackBack: () => context.go('/tasks'),
         bottom: OmniSearchBottom(
           fieldKey: const Key('task-search-flat'),
-          hint: 'Tên ${Vocab.unit} đàn, số máy, tên khách',
+          hint: 'Tên ${Vocab.unitNoun}, số máy, tên khách',
           debounce: kTaskSearchDebounce,
           autofocus: true,
           onChanged: (value) {
@@ -70,9 +70,9 @@ class _TaskSearchPageState extends ConsumerState<TaskSearchPage> {
       body: query.isEmpty
           ? OmniEmptyState(
               icon: LucideIcons.search,
-              title: 'Tìm một ${Vocab.unit} đàn',
+              title: 'Tìm một ${Vocab.unitNoun}',
               // Một câu gợi ý, không câu giải thích (05-noi-dung · Trống).
-              message: 'Gõ số máy, tên ${Vocab.unit} đàn hoặc tên khách.',
+              message: 'Gõ số máy, tên ${Vocab.unitNoun} hoặc tên khách.',
             )
           : OmniAsyncView(
               value: results,

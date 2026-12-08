@@ -290,7 +290,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
           OmniTotalStat(
             key: const ValueKey('kho-in-units'),
             value: s == null ? '—' : KhoUi.units(s.units),
-            label: 'Đàn từng ${Vocab.unit}',
+            label: '${Vocab.goodsCap} từng ${Vocab.unit}',
           ),
           OmniTotalStat(
             key: const ValueKey('kho-in-items'),

@@ -511,7 +511,7 @@ class _KhoMoveNewPageState extends ConsumerState<KhoMoveNewPage> {
       final row = OmniGroupRow(
         key: ValueKey('kho-move-unit-${u.id}'),
         leading: OmniCheckMark(checked: picked && !there),
-        title: u.name.isEmpty ? '${Vocab.unitCap} đàn' : u.name,
+        title: u.name.isEmpty ? Vocab.unitNounCap : u.name,
         subtitle: [
           if (u.serial.isNotEmpty) u.serial,
           there ? 'đã ở kho này' : (meta.warehouseName(u.warehouseId) ?? ''),

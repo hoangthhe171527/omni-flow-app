@@ -293,7 +293,7 @@ class _LooseTaskCreatePageState extends ConsumerState<LooseTaskCreatePage> {
             if (canSeeStock || _unit != null)
               OmniGroupRow(
                 key: const ValueKey('loose-new-unit'),
-                title: '${Vocab.unitCap} đàn',
+                title: Vocab.unitNounCap,
                 value: _unit?.label ?? '— Không gắn với ${Vocab.unit} nào —',
                 error: _errors['unit_id'],
                 onTap: _busy || !canSeeStock ? null : _pickUnit,

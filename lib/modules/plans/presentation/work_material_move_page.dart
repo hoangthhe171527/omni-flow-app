@@ -567,7 +567,9 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
               child: text(
                 _name,
                 key: 'name',
-                hint: 'Ví dụ: Dây đàn số 14',
+                hint: Vocab.isPiano
+                    ? 'Ví dụ: Dây đàn số 14'
+                    : 'Ví dụ: Băng keo đóng gói',
                 maxLength: 120,
               ),
             ),
@@ -692,7 +694,7 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
             OmniGroupRow(
               key: const ValueKey('mat-f-unit'),
               icon: LucideIcons.piano,
-              title: '${Vocab.unitCap} đàn trong kho',
+              title: '${Vocab.unitNounCap} trong kho',
               value: _unitPick?.label ?? 'Chọn',
               error: _errors['unit_id'],
               onTap: _busy ? null : _pickUnit,
