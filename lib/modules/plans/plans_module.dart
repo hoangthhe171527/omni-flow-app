@@ -9,6 +9,7 @@ import 'domain/board_views.dart';
 import 'domain/work_documents.dart';
 import 'presentation/acoustic_page.dart';
 import 'presentation/archived_tasks_page.dart';
+import 'presentation/bonus_tiers_page.dart';
 import 'presentation/deliveries_page.dart';
 import 'presentation/delivery_carriers_page.dart';
 import 'presentation/delivery_trip_page.dart';
@@ -25,11 +26,16 @@ import 'presentation/plan_board_page.dart';
 import 'presentation/plan_fields_page.dart';
 import 'presentation/teams_page.dart';
 import 'presentation/timeline_page.dart';
+import 'presentation/work_allocation_page.dart';
 import 'presentation/work_documents_page.dart';
 import 'presentation/work_material_move_page.dart';
 import 'presentation/work_materials_page.dart';
+import 'presentation/work_productivity_page.dart';
+import 'presentation/work_reports_page.dart';
 import 'presentation/work_service_page.dart';
 import 'presentation/work_services_page.dart';
+import 'presentation/work_settings_page.dart';
+import 'presentation/work_team_page.dart';
 import 'routes.dart';
 
 /// Tầng trên của cây công việc: Team → Dự án → Nhóm việc → Công việc.
@@ -63,6 +69,14 @@ class PlansModule extends OmniModule {
     'work.services.manage',
     'work.deliveries',
     'work.deliveries.manage',
+    // Báo cáo + Cài đặt công việc (VIEC-8).
+    'hr.payroll.read',
+    'hr.payroll.manage',
+    'hr.payroll.lock',
+    'organization.org_units.read',
+    'organization.org_units.create',
+    'organization.org_units.update',
+    'tenant.tenants.update',
   ];
 
   @override
@@ -250,6 +264,52 @@ class PlansModule extends OmniModule {
           name: PlanRoutes.driveTrash,
           access: const AccessRequirement.all(['drive.read']),
           builder: (_, _) => const DriveTrashPage(),
+        ),
+      ],
+    ),
+    // Nhóm Báo cáo + Cài đặt công việc (VIEC-8). Quyền theo route API:
+    // Tiến độ `tasks.read`; Năng suất `kho.read`; Phân bổ `kho.cost` (+ xem
+    // kỳ lương — màn tự nói "cần quyền" như web); Cài đặt công việc như web
+    // `/work/settings` (đọc nhóm HOẶC sửa mốc).
+    ModuleRoute(
+      path: '/work/reports',
+      name: PlanRoutes.workReports,
+      access: const AccessRequirement.any(TaskPermissions.anyRead),
+      builder: (_, _) => const WorkReportsPage(),
+    ),
+    ModuleRoute(
+      path: '/work/productivity',
+      name: PlanRoutes.productivity,
+      access: const AccessRequirement.all(['kho.read']),
+      builder: (_, _) => const WorkProductivityPage(),
+    ),
+    ModuleRoute(
+      path: '/work/allocation',
+      name: PlanRoutes.allocation,
+      access: const AccessRequirement.all(['kho.cost']),
+      builder: (_, _) => const WorkAllocationPage(),
+    ),
+    ModuleRoute(
+      path: '/work/settings',
+      name: PlanRoutes.workSettings,
+      access: const AccessRequirement.any([
+        'organization.org_units.read',
+        'tenant.tenants.update',
+      ]),
+      builder: (_, _) => const WorkSettingsPage(),
+      children: [
+        ModuleRoute(
+          path: PlanRoutes.workTeamPath,
+          name: PlanRoutes.workTeam,
+          access: const AccessRequirement.all(['organization.org_units.read']),
+          builder: (_, state) =>
+              WorkTeamPage(teamId: state.uri.queryParameters['id'] ?? ''),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.bonusTiersPath,
+          name: PlanRoutes.bonusTiers,
+          access: const AccessRequirement.all(['system_options.read']),
+          builder: (_, _) => const BonusTiersPage(),
         ),
       ],
     ),

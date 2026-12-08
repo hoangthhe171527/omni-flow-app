@@ -10,11 +10,16 @@ class OmniGridStat {
     required this.label,
     required this.value,
     this.tone = OmniTone.neutral,
+    this.hint,
     this.key,
   });
 
   /// Nhãn đúng chữ web — được xuống 2 dòng, không bao giờ cắt.
   final String label;
+
+  /// Dòng phụ nhỏ dưới số (web `StatCard.hint`, vd "Trung bình 11,5 ngày mỗi
+  /// cây" của Năng suất xưởng) — được xuống 2 dòng.
+  final String? hint;
 
   /// Số hoặc tiền đủ số (`12.500.000đ`): một dòng, chật thì thu nhỏ chữ chứ
   /// không cắt.
@@ -83,7 +88,7 @@ class _Tile extends StatelessWidget {
     return Semantics(
       key: stat.key,
       container: true,
-      label: '${stat.label}: ${stat.value}',
+      label: ['${stat.label}: ${stat.value}', ?stat.hint].join(', '),
       excludeSemantics: true,
       child: OmniCard(
         padding: const EdgeInsets.symmetric(
@@ -114,6 +119,16 @@ class _Tile extends StatelessWidget {
                 ),
               ),
             ),
+            if (stat.hint case final hint?) ...[
+              const SizedBox(height: OmniSpacing.xxs),
+              Text(
+                hint,
+                maxLines: 2,
+                style: OmniType.caption.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),

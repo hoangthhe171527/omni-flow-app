@@ -5,6 +5,7 @@ import '../demo_seed.dart';
 import 'ep_demo.dart';
 import 'kho_demo.dart' show demoKhoUnitSummary;
 import 'work_documents_demo.dart' show workDocumentsDemo;
+import 'work_reports_demo.dart' show workDemoBonusTiersVnd;
 
 /// Dữ liệu mẫu: công việc, dự án (kế hoạch), đội nhóm, thành viên, nhãn việc.
 ///
@@ -1885,7 +1886,11 @@ class _WorkDemo {
       delivered = 24 + (month.month % 3) * 4;
     }
 
-    const tiers = {'25': 1500000, '35': 3000000, '50': 5000000};
+    // D3: bảng ĐỒNG (`tiers_vnd`, `*_bonus_vnd`) như API đợt W; trường cũ
+    // (triệu khi tròn triệu, đồng khi lẻ — `BonusTiers::legacyAmount`) giữ
+    // cho bản app cũ.
+    final tiers = workDemoBonusTiersVnd();
+    int legacy(int vnd) => vnd % 1000000 == 0 ? vnd ~/ 1000000 : vnd;
     var reached = 0;
     Map<String, dynamic>? next;
     for (final e in tiers.entries) {
@@ -1895,7 +1900,8 @@ class _WorkDemo {
       } else {
         next ??= {
           'count': count,
-          'bonus': e.value,
+          'bonus': legacy(e.value),
+          'bonus_vnd': e.value,
           'remaining': count - delivered,
         };
       }
@@ -1906,9 +1912,11 @@ class _WorkDemo {
       'from': _ymd(month),
       'until': _ymd(lastDay),
       'delivered': delivered,
-      'reached_bonus': reached,
+      'reached_bonus': legacy(reached),
+      'reached_bonus_vnd': reached,
       'next_tier': next,
-      'tiers': tiers,
+      'tiers': {for (final e in tiers.entries) e.key: legacy(e.value)},
+      'tiers_vnd': tiers,
       'days_left': month == current ? lastDay.day - today.day : 0,
       'counting_sections': counting,
       'rework': counting.isEmpty || month.isAfter(current) ? 0 : 1,
@@ -2850,6 +2858,13 @@ class _WorkDemo {
       'parent_id': t['parent_id'],
       'member_ids': t['member_ids'],
       'status': 'active',
+      // Cờ của nhóm làm việc nằm trong `metadata` như `OrgUnitDTO` (VIEC-8).
+      'metadata': {
+        'leader_user_id': t['leader_user_id'],
+        'use_sales': t['use_sales'] == true,
+        'use_inbox': t['use_inbox'] == true,
+        'leader_scope': t['leader_scope'] != false,
+      },
     };
     r.get('/org-units', (req) {
       return paged(req, [
@@ -2891,13 +2906,40 @@ class _WorkDemo {
     });
     r.put('/org-units/{id}', (req) {
       final id = req.params['id'];
-      final name = _s(req.json['name']);
-      if (name == null) return _invalid('name', 'Tên không được trống.');
+      final body = req.json;
+      final name = _s(body['name']);
+      if (body.containsKey('name') && name == null) {
+        return _invalid('name', 'Tên không được trống.');
+      }
       final team = _team(id);
       if (team != null) {
-        team['name'] = name;
+        // `UpdateOrgUnitRequest`: chỉ khoá gửi lên; metadata gộp nông; trưởng
+        // nhóm phải còn là thành viên sau lượt sửa (VIEC-8).
+        final members = body['member_ids'] is List
+            ? [for (final raw in _strs(body['member_ids'])) ?_userId(raw)]
+            : _strs(team['member_ids']);
+        final meta = body['metadata'] is Map
+            ? Map<String, dynamic>.from(body['metadata'] as Map)
+            : const <String, dynamic>{};
+        final leader = meta.containsKey('leader_user_id')
+            ? _s(meta['leader_user_id'])
+            : _s(team['leader_user_id']);
+        if (leader != null && !members.contains(leader)) {
+          return _invalid(
+            'metadata.leader_user_id',
+            'Trưởng nhóm phải là thành viên của nhóm.',
+          );
+        }
+        if (name != null) team['name'] = name;
+        team['member_ids'] = members;
+        team['leader_user_id'] = leader;
+        for (final k in ['use_sales', 'use_inbox', 'leader_scope']) {
+          if (meta[k] is bool) team[k] = meta[k];
+        }
+        team['updated_at'] = _now();
         return ok(unitOfTeam(team));
       }
+      if (name == null) return _invalid('name', 'Tên không được trống.');
       final dept = _depts.where((d) => d['id'] == id).firstOrNull;
       if (dept == null) return notFound('Không tìm thấy đơn vị.');
       dept['name'] = name;

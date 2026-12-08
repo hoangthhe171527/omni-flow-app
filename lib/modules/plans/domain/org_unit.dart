@@ -15,15 +15,29 @@ class OrgUnit {
     required this.type,
     this.parentId,
     this.memberIds = const [],
+    this.leaderUserId,
+    this.useSales = false,
+    this.useInbox = false,
+    this.leaderScope = true,
   });
 
-  factory OrgUnit.fromJson(Map<String, dynamic> json) => OrgUnit(
-    id: json.strOr('id', ''),
-    name: json.strOr('name', 'Chưa đặt tên'),
-    type: json.strOr('type', ''),
-    parentId: json.str('parent_id'),
-    memberIds: json.strList('member_ids'),
-  );
+  /// Cờ của nhóm nằm trong `metadata` (web `readWorkTeamMeta`):
+  /// `leader_scope` mặc định BẬT (chỉ `false` mới tắt), hai cờ kia mặc định
+  /// tắt.
+  factory OrgUnit.fromJson(Map<String, dynamic> json) {
+    final meta = json.child('metadata');
+    return OrgUnit(
+      id: json.strOr('id', ''),
+      name: json.strOr('name', 'Chưa đặt tên'),
+      type: json.strOr('type', ''),
+      parentId: json.str('parent_id'),
+      memberIds: json.strList('member_ids'),
+      leaderUserId: meta.str('leader_user_id'),
+      useSales: meta['use_sales'] == true,
+      useInbox: meta['use_inbox'] == true,
+      leaderScope: meta['leader_scope'] != false,
+    );
+  }
 
   static const department = 'department';
   static const team = 'team';
@@ -33,6 +47,18 @@ class OrgUnit {
   final String type;
   final String? parentId;
   final List<String> memberIds;
+
+  /// Trưởng nhóm (phải là thành viên — API 422 `metadata.leader_user_id`).
+  final String? leaderUserId;
+
+  /// Nhóm dùng cho Kinh doanh (KPI, Doanh số).
+  final bool useSales;
+
+  /// Chia lần lượt hội thoại Inbox mới cho thành viên.
+  final bool useInbox;
+
+  /// Trưởng nhóm xem dữ liệu của nhóm.
+  final bool leaderScope;
 
   bool get isDepartment => type == department;
   bool get isTeam => type == team;

@@ -68,6 +68,10 @@ const tabIcons = <String, IconData>{
   'plans.deliveries': OmniFillIcons.van,
   'plans.materials': OmniFillIcons.boxArrowDown,
   'plans.documents': OmniFillIcons.folderOpen,
+  'plans.workReports': OmniFillIcons.chartLine,
+  'plans.productivity': OmniFillIcons.gauge,
+  'plans.allocation': OmniFillIcons.scales,
+  'plans.workSettings': OmniFillIcons.gearSix,
   // Tài chính
   'finance.expenses': OmniFillIcons.wallet,
   'finance.summary': OmniFillIcons.chartPieSlice,
@@ -143,6 +147,10 @@ const tabIconsLine = <String, IconData>{
   'plans.deliveries': OmniLineIcons.van,
   'plans.materials': OmniLineIcons.boxArrowDown,
   'plans.documents': OmniLineIcons.folderOpen,
+  'plans.workReports': OmniLineIcons.chartLine,
+  'plans.productivity': OmniLineIcons.gauge,
+  'plans.allocation': OmniLineIcons.scales,
+  'plans.workSettings': OmniLineIcons.gearSix,
   // Tài chính
   'finance.expenses': OmniLineIcons.wallet,
   'finance.summary': OmniLineIcons.chartPieSlice,
@@ -187,6 +195,11 @@ IconData tabIconLineOf(ModuleNavEntry entry) =>
 /// phosphoricons.com, lấy mã từ `phosphor_icons_fill.dart` của gói đó.
 abstract final class OmniFillIcons {
   static const _font = 'PhosphorFill';
+  // Công việc › Báo cáo + Cài đặt (VIEC-8): Tiến độ, Năng suất xưởng, Phân
+  // bổ chi phí tân trang (Cài đặt công việc dùng [gearSix]).
+  static const chartLine = IconData(0xe154, fontFamily: _font);
+  static const gauge = IconData(0xe628, fontFamily: _font);
+  static const scales = IconData(0xe750, fontFamily: _font);
 
   // Ô ứng dụng màn Ứng dụng (lưới iOS).
   static const desktop = IconData(0xe560, fontFamily: _font);
@@ -292,6 +305,11 @@ abstract final class OmniFillIcons {
 /// chọn bằng bản đặc.
 abstract final class OmniLineIcons {
   static const _font = 'PhosphorRegular';
+  // Công việc › Báo cáo + Cài đặt (VIEC-8).
+  static const chartLine = IconData(0xe154, fontFamily: _font);
+  static const gauge = IconData(0xe628, fontFamily: _font);
+  static const scales = IconData(0xe750, fontFamily: _font);
+  static const gearSix = IconData(0xe272, fontFamily: _font);
   static const fileMagnifyingGlass = IconData(0xe238, fontFamily: _font);
 
   // Nhập kho · Mua trong nước (KHO-4).

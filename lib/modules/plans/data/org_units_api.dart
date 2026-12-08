@@ -71,6 +71,19 @@ class OrgUnitsApi {
     return OrgUnit.fromJson(response.object);
   }
 
+  /// Sửa nhóm làm việc (`PUT /org-units/{id}`, `UpdateOrgUnitRequest`): chỉ
+  /// khoá đổi — `name`, `member_ids` (cả danh sách), `metadata`
+  /// (`leader_user_id` | `use_sales` | `use_inbox` | `leader_scope`, API gộp
+  /// nông vào metadata cũ). Trưởng nhóm không còn là thành viên → 422
+  /// `metadata.leader_user_id`.
+  Future<OrgUnit> update(String id, Map<String, Object?> body) async {
+    final response = await _client.put(
+      '/org-units/${pathSegment(id)}',
+      body: body,
+    );
+    return OrgUnit.fromJson(response.object);
+  }
+
   /// Xoá phòng ban. Còn team / đơn vị con → 409 RFC 9457, câu tiếng Việt
   /// của API trong `message` (`organization.delete_has_teams`).
   Future<void> delete(String id) async {
