@@ -59,4 +59,18 @@ abstract final class PlanRoutes {
   static const materialOut = 'plans.materialOut';
   static const materialInPath = 'nhap';
   static const materialOutPath = 'xuat';
+
+  /// Tài liệu + Tệp (VIEC-7, web `/crm/documents` + `/drive`): một mục menu
+  /// `/work/documents`, hai phân đoạn (`?tab=tep` mở thẳng Tệp). Màn con:
+  /// Xem trực tiếp (`xem?id=&tab=<mã tab>`), Lịch sử (`lich-su`, `?id=` của
+  /// một tệp), Quản lý tab (`tab`), Thùng rác tệp (`rac`).
+  static const documents = 'plans.documents';
+  static const docView = 'plans.docView';
+  static const docHistory = 'plans.docHistory';
+  static const docTabs = 'plans.docTabs';
+  static const driveTrash = 'plans.driveTrash';
+  static const docViewPath = 'xem';
+  static const docHistoryPath = 'lich-su';
+  static const docTabsPath = 'tab';
+  static const driveTrashPath = 'rac';
 }

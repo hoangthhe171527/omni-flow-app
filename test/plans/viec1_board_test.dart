@@ -765,12 +765,11 @@ void main() {
 
   test('menu Công việc: Đàn cơ mở bảng hệ thống, nhóm như web', () {
     expect(appItemSpecs['ap_refurb']?.routeName, 'plans.acoustic');
-    // Mục chưa có màn app: chưa khai, tự ẩn (Việc lẻ, Phiếu dịch vụ bật ở
-    // VIEC-4, Vật tư xưởng ở VIEC-5 — ghim ở `viec4_work_services_test.dart`,
-    // `viec5_work_materials_test.dart`).
-    for (final k in ['documents']) {
-      expect(appItemSpecs.containsKey(k), isFalse, reason: k);
-    }
+    // Việc lẻ, Phiếu dịch vụ bật ở VIEC-4, Vật tư xưởng ở VIEC-5, Tài liệu ở
+    // VIEC-7 — ghim ở `viec4_work_services_test.dart`,
+    // `viec5_work_materials_test.dart`, `viec7_work_documents_test.dart`. Tệp
+    // (`drive`) là phân đoạn của Tài liệu, không bao giờ thành dòng riêng.
+    expect(appItemSpecs.containsKey('drive'), isFalse);
     ShellItem item(String key) => ShellItem(
       key: key,
       entry: ModuleNavEntry(

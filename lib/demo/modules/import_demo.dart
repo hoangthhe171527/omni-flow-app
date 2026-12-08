@@ -1,5 +1,6 @@
 import '../demo_backend.dart';
 import 'kho_demo.dart' show khoDemoMultiWarehouse, khoDemoWarehouses;
+import 'work_documents_demo.dart' show workDocumentsDemo;
 
 /// Máy chủ demo của **Nhập khẩu** (`GET /kho/lots`, `/nk/*`): dữ liệu khớp
 /// artifact NK-2b (VVbw) — EP 63B trễ hẹn ở cảng, EP 64 trên tàu WAN HAI 316…
@@ -1891,6 +1892,10 @@ void registerImportDemo(DemoRoutes r) {
     return ok(_supplierReport(year));
   });
   r.get('/audit/logs', (req) {
+    // Lịch sử tài liệu (VIEC-7).
+    if (req.q('target_type') == 'business_document') {
+      return ok(workDocumentsDemo.audit(req.q('target_id')));
+    }
     if (req.q('target_type') == 'kho_supplier') {
       return ok(_supplierAudit[req.q('target_id')] ?? const <Object>[]);
     }

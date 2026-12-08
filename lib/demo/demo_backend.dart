@@ -200,6 +200,17 @@ class DemoApiAdapter implements HttpClientAdapter {
       ),
     );
 
+    // Thân nhị phân (tải tệp — `/business-documents/{id}/download`): trả
+    // nguyên byte, không bọc JSON.
+    if (response.json case final Uint8List raw) {
+      return ResponseBody.fromBytes(
+        raw,
+        response.status,
+        headers: {
+          Headers.contentTypeHeader: ['application/octet-stream'],
+        },
+      );
+    }
     final bytes = response.json == null
         ? Uint8List(0)
         : Uint8List.fromList(utf8.encode(jsonEncode(response.json)));

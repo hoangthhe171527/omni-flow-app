@@ -6,11 +6,16 @@ import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import '../tasks/domain/task_permissions.dart';
 import 'domain/board_views.dart';
+import 'domain/work_documents.dart';
 import 'presentation/acoustic_page.dart';
 import 'presentation/archived_tasks_page.dart';
 import 'presentation/deliveries_page.dart';
 import 'presentation/delivery_carriers_page.dart';
 import 'presentation/delivery_trip_page.dart';
+import 'presentation/document_history_page.dart';
+import 'presentation/document_tabs_page.dart';
+import 'presentation/document_viewer_page.dart';
+import 'presentation/drive_trash_page.dart';
 import 'presentation/ep_refurb_create_page.dart';
 import 'presentation/ep_refurb_detail_page.dart';
 import 'presentation/ep_refurb_page.dart';
@@ -20,6 +25,7 @@ import 'presentation/plan_board_page.dart';
 import 'presentation/plan_fields_page.dart';
 import 'presentation/teams_page.dart';
 import 'presentation/timeline_page.dart';
+import 'presentation/work_documents_page.dart';
 import 'presentation/work_material_move_page.dart';
 import 'presentation/work_materials_page.dart';
 import 'presentation/work_service_page.dart';
@@ -198,6 +204,52 @@ class PlansModule extends OmniModule {
             isIn: false,
             materialId: state.uri.queryParameters['id'],
           ),
+        ),
+      ],
+    ),
+    // Tài liệu + Tệp (VIEC-7): vào khi đọc được tài liệu (bất kỳ
+    // `crm.customers.read*`) HOẶC Tệp (`drive.read`); màn tự ẩn phần thiếu
+    // quyền. Màn con đẩy trong nhánh tab nên tab giữ mục "Tài liệu".
+    ModuleRoute(
+      path: '/work/documents',
+      name: PlanRoutes.documents,
+      access: const AccessRequirement.any([
+        ...docReadPermissions,
+        'drive.read',
+      ]),
+      builder: (_, state) => WorkDocumentsPage(
+        initialDrive: state.uri.queryParameters['tab'] == 'tep',
+      ),
+      children: [
+        ModuleRoute(
+          path: PlanRoutes.docViewPath,
+          name: PlanRoutes.docView,
+          access: const AccessRequirement.any(docReadPermissions),
+          builder: (_, state) => DocumentViewerPage(
+            docId: state.uri.queryParameters['id'] ?? '',
+            category: state.uri.queryParameters['tab'] ?? '',
+          ),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.docHistoryPath,
+          name: PlanRoutes.docHistory,
+          access: const AccessRequirement.any(auditReadPermissions),
+          builder: (_, state) => DocumentHistoryPage(
+            docId: state.uri.queryParameters['id'],
+            docName: state.uri.queryParameters['name'],
+          ),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.docTabsPath,
+          name: PlanRoutes.docTabs,
+          access: const AccessRequirement.all(['system_options.read']),
+          builder: (_, _) => const DocumentTabsPage(),
+        ),
+        ModuleRoute(
+          path: PlanRoutes.driveTrashPath,
+          name: PlanRoutes.driveTrash,
+          access: const AccessRequirement.all(['drive.read']),
+          builder: (_, _) => const DriveTrashPage(),
         ),
       ],
     ),
