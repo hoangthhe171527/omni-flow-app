@@ -58,38 +58,104 @@ enum KhoStockChannel {
 /// Kiểu giá trị của cột sắp xếp — quyết định chữ chiều sắp.
 enum KhoSortKind { text, number, date }
 
-/// Cột sắp được phía server (`KhoUnits::SORTS`, 17 khoá). [needsCost]: chỉ
-/// người có `kho.cost` (API 403 nếu thiếu).
-enum KhoStockSort {
-  name('name', 'Hàng'),
-  brand('brand', 'Hãng'),
-  model('model', 'Model'),
-  serial('serial', 'Serial'),
-  color('color', 'Màu sắc'),
-  size('size', 'Size'),
-  pedal('pedal', 'Pedal'),
-  lot('lot', 'Lô / nguồn'),
-  source('source', 'Nguồn hàng'),
-  received('received', 'Ngày nhập', kind: KhoSortKind.date),
-  days('days', 'Ngày tồn', kind: KhoSortKind.number),
-  yen('yen', 'Giá Yên', kind: KhoSortKind.number, needsCost: true),
-  invYen(
-    'invYen',
-    'Giá Invoice (JPY)',
-    kind: KhoSortKind.number,
-    needsCost: true,
-  ),
-  cost('cost', 'Giá vốn (₫)', kind: KhoSortKind.number, needsCost: true),
-  ws('ws', 'Giá sỉ (₫)', kind: KhoSortKind.number),
-  rt('rt', 'Giá lẻ (₫)', kind: KhoSortKind.number),
-  note('note', 'Ghi chú');
-
-  const KhoStockSort(
+/// Cột sắp được phía server (`KhoUnits::SORTS`, 17 khoá) + thuộc tính của
+/// loại hàng (Đợt 3c, `sort=attr:<khoá>`). [needsCost]: chỉ người có
+/// `kho.cost` (API 403 nếu thiếu). Bằng nhau theo [wire].
+@immutable
+final class KhoStockSort {
+  const KhoStockSort._(
     this.wire,
     this.label, {
     this.kind = KhoSortKind.text,
     this.needsCost = false,
   });
+
+  /// Sắp theo thuộc tính [d] (`sortable`): thuộc tính cũ của cây giữ khoá cũ
+  /// (`color`… ≡ `attr:color`) và nhãn cũ; thuộc tính mới `attr:<khoá>`.
+  factory KhoStockSort.attr(KhoAttrDef d) {
+    if (_legacySorts[d.key] case final s?
+        when khoAttrIsRoot(KhoAttrOn.unit, d.key)) {
+      return KhoStockSort._(s.wire, khoAttrLabel(d, {d.key: s.label}));
+    }
+    return KhoStockSort._(
+      'attr:${d.key}',
+      khoAttrLabel(d),
+      kind: d.isNumber ? KhoSortKind.number : KhoSortKind.text,
+    );
+  }
+
+  static const name = KhoStockSort._('name', 'Hàng');
+  static const brand = KhoStockSort._('brand', 'Hãng');
+  static const model = KhoStockSort._('model', 'Model');
+  static const serial = KhoStockSort._('serial', 'Serial');
+  static const color = KhoStockSort._('color', 'Màu sắc');
+  static const size = KhoStockSort._('size', 'Size');
+  static const pedal = KhoStockSort._('pedal', 'Pedal');
+  static const lot = KhoStockSort._('lot', 'Lô / nguồn');
+  static const source = KhoStockSort._('source', 'Nguồn hàng');
+  static const received = KhoStockSort._(
+    'received',
+    'Ngày nhập',
+    kind: KhoSortKind.date,
+  );
+  static const days = KhoStockSort._(
+    'days',
+    'Ngày tồn',
+    kind: KhoSortKind.number,
+  );
+  static const yen = KhoStockSort._(
+    'yen',
+    'Giá Yên',
+    kind: KhoSortKind.number,
+    needsCost: true,
+  );
+  static const invYen = KhoStockSort._(
+    'invYen',
+    'Giá Invoice (JPY)',
+    kind: KhoSortKind.number,
+    needsCost: true,
+  );
+  static const cost = KhoStockSort._(
+    'cost',
+    'Giá vốn (₫)',
+    kind: KhoSortKind.number,
+    needsCost: true,
+  );
+  static const ws = KhoStockSort._(
+    'ws',
+    'Giá sỉ (₫)',
+    kind: KhoSortKind.number,
+  );
+  static const rt = KhoStockSort._(
+    'rt',
+    'Giá lẻ (₫)',
+    kind: KhoSortKind.number,
+  );
+  static const note = KhoStockSort._('note', 'Ghi chú');
+
+  /// Bộ cột cố định (dự phòng khi API chưa có `attrs`): Màu sắc · Size ·
+  /// Pedal đứng sau Serial.
+  static const values = [
+    name,
+    brand,
+    model,
+    serial,
+    color,
+    size,
+    pedal,
+    lot,
+    source,
+    received,
+    days,
+    yen,
+    invYen,
+    cost,
+    ws,
+    rt,
+    note,
+  ];
+
+  static const _legacySorts = {'color': color, 'size': size, 'pedal': pedal};
 
   final String wire;
   final String label;
@@ -105,18 +171,135 @@ enum KhoStockSort {
     KhoSortKind.number => desc ? 'Lớn đến nhỏ' : 'Nhỏ đến lớn',
     KhoSortKind.date => desc ? 'Mới đến cũ' : 'Cũ đến mới',
   };
+
+  @override
+  bool operator ==(Object other) => other is KhoStockSort && other.wire == wire;
+
+  @override
+  int get hashCode => wire.hashCode;
+
+  @override
+  String toString() => 'KhoStockSort($wire)';
 }
 
 /// Cột lọc được theo giá trị (`GET /kho/units/values?field=`, web
-/// `VALUE_FIELDS` — chỉ Màu / Size / Pedal).
-enum KhoValueField {
-  color('color', 'Màu sắc'),
-  size('size', 'Size'),
-  pedal('pedal', 'Pedal');
+/// `VALUE_FIELDS`): thuộc tính `filterable` của loại hàng (Đợt 3c). Thuộc
+/// tính cũ của cây giữ tham số cũ (`?color=`, `field=color`) và nhãn cũ;
+/// thuộc tính mới gửi `?attr_<khoá>=` / `field=attr:<khoá>`. Bằng nhau theo
+/// [wire].
+@immutable
+final class KhoValueField {
+  const KhoValueField._(this.key, this.label, {this.root = true});
 
-  const KhoValueField(this.wire, this.label);
-  final String wire;
+  factory KhoValueField.attr(KhoAttrDef d) {
+    if (_legacy[d.key] case final f?
+        when khoAttrIsRoot(KhoAttrOn.unit, d.key)) {
+      return KhoValueField._(d.key, khoAttrLabel(d, {d.key: f.label}));
+    }
+    return KhoValueField._(d.key, khoAttrLabel(d), root: false);
+  }
+
+  static const color = KhoValueField._('color', 'Màu sắc');
+  static const size = KhoValueField._('size', 'Size');
+  static const pedal = KhoValueField._('pedal', 'Pedal');
+
+  /// Dự phòng khi API chưa có `attrs` (Màu sắc · Size · Pedal).
+  static const values = [color, size, pedal];
+
+  static const _legacy = {'color': color, 'size': size, 'pedal': pedal};
+
+  /// Khoá thuộc tính.
+  final String key;
   final String label;
+
+  /// Trường gốc của cây (tham số cũ).
+  final bool root;
+
+  /// `field` của `/kho/units/values`.
+  String get wire => root ? key : 'attr:$key';
+
+  /// Tham số lọc của danh sách, ô số, cột giá trị.
+  String get param => root ? key : 'attr_$key';
+
+  /// Thứ tự tham số ổn định: cột cũ trước, rồi theo khoá.
+  static int _compare(KhoValueField a, KhoValueField b) {
+    int rank(KhoValueField f) =>
+        f.root ? KhoValueField.values.indexWhere((v) => v.key == f.key) : 99;
+    final r = rank(a).compareTo(rank(b));
+    return r != 0 ? r : a.key.compareTo(b.key);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is KhoValueField && other.wire == wire;
+
+  @override
+  int get hashCode => wire.hashCode;
+
+  @override
+  String toString() => 'KhoValueField($wire)';
+}
+
+/// Loại theo cây đang xét: loại [kindId] và loại con của nó; không lọc
+/// loại → mọi loại theo cây.
+List<KhoKind> _unitKinds(List<KhoKind> kinds, String? kindId) {
+  final units = [
+    for (final k in kinds)
+      if (!k.byQty) k,
+  ];
+  if (kindId == null) return units;
+  final ids = {kindId};
+  var grew = true;
+  while (grew) {
+    grew = false;
+    for (final k in units) {
+      if (k.parentId != null && ids.contains(k.parentId) && ids.add(k.id)) {
+        grew = true;
+      }
+    }
+  }
+  return [
+    for (final k in units)
+      if (ids.contains(k.id)) k,
+  ];
+}
+
+/// Thuộc tính cây của các loại đang xét thoả [test]; chưa có loại nào (meta
+/// chưa tải, loại lọc không thấy) → null (dùng bộ cố định).
+List<KhoAttrDef>? _unitAttrs(
+  List<KhoKind> kinds,
+  String? kindId,
+  bool Function(KhoAttrDef d) test,
+) {
+  final pool = _unitKinds(kinds, kindId);
+  if (pool.isEmpty) return null;
+  return khoAttrsUnion([for (final k in pool) k.attrs], KhoAttrOn.unit, test);
+}
+
+/// Cột lọc giá trị của Tồn kho (Đợt 3c): thuộc tính `filterable` của cây ở
+/// các loại đang xét; gói piano / API cũ → Màu sắc · Size · Pedal.
+List<KhoValueField> khoValueFields(List<KhoKind> kinds, {String? kindId}) {
+  final defs = _unitAttrs(kinds, kindId, (d) => d.filterable);
+  return defs == null
+      ? KhoValueField.values
+      : [for (final d in defs) KhoValueField.attr(d)];
+}
+
+/// Cột sắp xếp của Tồn kho (Đợt 3c): cột cố định, thuộc tính `sortable` của
+/// cây đứng sau Serial (chỗ của Màu sắc · Size · Pedal).
+List<KhoStockSort> khoStockSorts(List<KhoKind> kinds, {String? kindId}) {
+  final defs = _unitAttrs(kinds, kindId, (d) => d.sortable);
+  if (defs == null) return KhoStockSort.values;
+  final fixed = [
+    for (final s in KhoStockSort.values)
+      if (!KhoStockSort._legacySorts.containsKey(s.wire)) s,
+  ];
+  final at = fixed.indexOf(KhoStockSort.serial) + 1;
+  return [
+    ...fixed.take(at),
+    for (final d in defs) KhoStockSort.attr(d),
+    ...fixed.skip(at),
+  ];
 }
 
 /// Giá trị đặc biệt "ô trống" của lọc cột (`__none`), nhãn `(Trống)`.
@@ -223,7 +406,7 @@ class KhoStockQuery {
     supplierId,
     work,
     channel,
-    for (final f in KhoValueField.values) values[f]?.isEmpty ?? true ? null : f,
+    for (final v in values.values) v.isEmpty ? null : v,
   ].where((v) => v != null).length;
 
   /// Có điều kiện nào thu hẹp danh sách (câu trống "Không có cây nào khớp").
@@ -243,9 +426,17 @@ class KhoStockQuery {
       'supplier_id': ?supplierId,
       'work': ?work?.name,
       'channel': ?channel?.wire,
-      for (final f in KhoValueField.values) f.wire: ?khoJoinValues(values[f]),
+      for (final f in valueFields) f.param: ?khoJoinValues(values[f]),
     };
   }
+
+  /// Cột đang lọc theo giá trị, thứ tự ổn định (Màu sắc · Size · Pedal
+  /// trước, rồi thuộc tính mới theo khoá) — cho tham số, viên lọc, chữ tóm
+  /// tắt.
+  List<KhoValueField> get valueFields => [
+    for (final e in values.entries)
+      if (e.value.isNotEmpty) e.key,
+  ]..sort(KhoValueField._compare);
 
   /// Tham số của `GET /kho/units` (chưa có trang).
   Map<String, Object?> listParams() => {
@@ -529,36 +720,60 @@ String _saleText(KhoSale s) => switch (s) {
 /// Dòng Excel của Tồn kho (web `stockExcelRows`, cột theo thiết kế
 /// `x-stock`): Kho khi nhiều kho ([warehouseName] khác null); Giá Yên + Giá
 /// vốn khi có `kho.cost`.
+///
+/// Cột thuộc tính (Đợt 3c) = thuộc tính cây của mọi loại trong [kinds]; không
+/// có loại (API cũ, meta chưa tải) → Màu sắc · Size · Số pedal như trước.
 List<Map<String, Object?>> khoStockExcelRows(
   List<KhoUnit> units, {
   required String? Function(String kindId) kindName,
   String? Function(String? warehouseId)? warehouseName,
   required bool cost,
-}) => [
-  for (final u in units)
-    {
-      'Loại hàng': kindName(u.kindId) ?? '',
-      'Hãng': u.brand,
-      'Model': u.model,
-      'Serial': u.serial,
-      'Màu sắc': u.color ?? '',
-      'Size': u.size ?? '',
-      'Số pedal': u.pedal ?? '',
-      'Lô': u.lotText ?? khoSourceLabel(u.source),
-      if (warehouseName != null) 'Kho': warehouseName(u.warehouseId) ?? '',
-      'Ngày nhập kho': u.receivedAt == null
-          ? ''
-          : InventoryFormat.dmy(u.receivedAt),
-      'Ngày tồn': u.days ?? '',
-      if (cost) ...{'Giá Yên': u.yen ?? 0, 'Giá vốn': u.cost ?? 0},
-      'Giá sỉ': u.ws ?? 0,
-      'Giá lẻ': u.rt ?? 0,
-      Vocab.refurbCap: u.work == KhoWork.none ? '' : u.work.label,
-      'Bán': _saleText(u.sale),
-      'Dành bán lẻ': u.retailOnly ? 'Có' : '',
-      'Ghi chú': u.note ?? '',
+  List<KhoKind> kinds = const [],
+}) {
+  final attrs = kinds.isEmpty
+      ? khoAttrsFor(null, KhoAttrOn.unit)
+      : khoAttrsUnion([for (final k in kinds) k.attrs], KhoAttrOn.unit);
+  return [
+    for (final u in units) _excelRow(u, attrs, kindName, warehouseName, cost),
+  ];
+}
+
+const _excelAttrLabels = {
+  'color': 'Màu sắc',
+  'size': 'Size',
+  'pedal': 'Số pedal',
+};
+
+Map<String, Object?> _excelRow(
+  KhoUnit u,
+  List<KhoAttrDef> attrs,
+  String? Function(String kindId) kindName,
+  String? Function(String? warehouseId)? warehouseName,
+  bool cost,
+) => {
+  'Loại hàng': kindName(u.kindId) ?? '',
+  'Hãng': u.brand,
+  'Model': u.model,
+  'Serial': u.serial,
+  for (final d in attrs)
+    khoAttrLabel(d, _excelAttrLabels): switch (u.attr(d.key)) {
+      final num n => n,
+      final v => khoAttrText(v),
     },
-];
+  'Lô': u.lotText ?? khoSourceLabel(u.source),
+  if (warehouseName != null) 'Kho': warehouseName(u.warehouseId) ?? '',
+  'Ngày nhập kho': u.receivedAt == null
+      ? ''
+      : InventoryFormat.dmy(u.receivedAt),
+  'Ngày tồn': u.days ?? '',
+  if (cost) ...{'Giá Yên': u.yen ?? 0, 'Giá vốn': u.cost ?? 0},
+  'Giá sỉ': u.ws ?? 0,
+  'Giá lẻ': u.rt ?? 0,
+  Vocab.refurbCap: u.work == KhoWork.none ? '' : u.work.label,
+  'Bán': _saleText(u.sale),
+  'Dành bán lẻ': u.retailOnly ? 'Có' : '',
+  'Ghi chú': u.note ?? '',
+};
 
 // ---------------------------------------------------------------- khoá sổ
 

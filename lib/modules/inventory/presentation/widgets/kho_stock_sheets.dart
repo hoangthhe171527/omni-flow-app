@@ -116,10 +116,12 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
         ? 'Chưa có nhà cung cấp'
         : suppliers.where((s) => s.id == _d.supplierId).firstOrNull?.name;
     final valueText = [
-      for (final f in KhoValueField.values)
-        if (_d.values[f] case final v? when v.isNotEmpty)
-          '${f.label}: ${v.map(_valueLabel).join(', ')}',
+      for (final f in _d.valueFields)
+        '${f.label}: ${_d.values[f]!.map(_valueLabel).join(', ')}',
     ].join(' · ');
+    // Cột lọc / sắp theo thuộc tính của loại đang xét (Đợt 3c).
+    final fields = khoValueFields(meta.kinds, kindId: _d.kindId);
+    final sorts = khoStockSorts(meta.kinds, kindId: _d.kindId);
 
     return OmniSheetBody(
       header: OmniFilterHeader(
@@ -228,15 +230,20 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                 apply: (v) => _set(_d.copyWith(channel: v)),
               ),
             ),
-            OmniGroupRow(
-              key: const ValueKey('kho-filter-values'),
-              title: 'Màu sắc · Size · Pedal',
-              value: valueText.isEmpty ? 'Tất cả' : valueText,
-              onTap: () async {
-                final q = await showKhoValueSheet(context, query: _d);
-                if (q != null && mounted) _set(q);
-              },
-            ),
+            if (fields.isNotEmpty)
+              OmniGroupRow(
+                key: const ValueKey('kho-filter-values'),
+                title: fields.map((f) => f.label).join(' · '),
+                value: valueText.isEmpty ? 'Tất cả' : valueText,
+                onTap: () async {
+                  final q = await showKhoValueSheet(
+                    context,
+                    query: _d,
+                    fields: fields,
+                  );
+                  if (q != null && mounted) _set(q);
+                },
+              ),
             OmniGroupRow(
               key: const ValueKey('kho-filter-sort'),
               title: 'Sắp xếp',
@@ -249,6 +256,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
                   sort: _d.sort,
                   desc: _d.desc,
                   cost: cost,
+                  sorts: sorts,
                 );
                 if (r != null && mounted) {
                   _set(_d.copyWith(sort: r.sort, desc: r.desc));
@@ -268,14 +276,17 @@ String _valueLabel(String v) => v == khoValueNone ? khoValueNoneLabel : v;
 
 /// Khay Sắp xếp (web `SortHead` từng cột): chiều + cột; "Mặc định" bỏ sắp
 /// xếp. Cột tiền chỉ khi có `kho.cost`.
+///
+/// [sorts]: cột sắp được ([khoStockSorts], Đợt 3c); mặc định bộ cố định.
 Future<({KhoStockSort? sort, bool desc})?> showKhoSortSheet(
   BuildContext context, {
   required KhoStockSort? sort,
   required bool desc,
   required bool cost,
+  List<KhoStockSort> sorts = KhoStockSort.values,
 }) => showOmniSheet<({KhoStockSort? sort, bool desc})>(
   context: context,
-  builder: (_) => _SortSheet(sort: sort, desc: desc, cost: cost),
+  builder: (_) => _SortSheet(sort: sort, desc: desc, cost: cost, sorts: sorts),
 );
 
 class _SortSheet extends StatefulWidget {
@@ -283,10 +294,12 @@ class _SortSheet extends StatefulWidget {
     required this.sort,
     required this.desc,
     required this.cost,
+    required this.sorts,
   });
   final KhoStockSort? sort;
   final bool desc;
   final bool cost;
+  final List<KhoStockSort> sorts;
 
   @override
   State<_SortSheet> createState() => _SortSheetState();
@@ -316,7 +329,7 @@ class _SortSheetState extends State<_SortSheet> {
               chevron: false,
               onTap: () => Navigator.of(context).pop((sort: null, desc: false)),
             ),
-            for (final s in KhoStockSort.values)
+            for (final s in widget.sorts)
               if (!s.needsCost || widget.cost)
                 OmniGroupRow(
                   key: ValueKey('kho-sort-${s.wire}'),
@@ -337,21 +350,35 @@ class _SortSheetState extends State<_SortSheet> {
 // ---------------------------------------------------------------- Lọc cột
 
 /// Khay "Lọc cột …" (web `ValueFilterDialog`, `GET /kho/units/values`): đổi
-/// cột bằng phân đoạn Màu sắc · Size · Pedal, tích nhiều giá trị (số cây bên
-/// phải), "Bỏ lọc cột này" / "Áp dụng · N cây". Trả truy vấn mới.
+/// cột bằng phân đoạn [fields] (thuộc tính lọc được của loại hàng — Đợt 3c;
+/// mặc định Màu sắc · Size · Pedal), tích nhiều giá trị (số cây bên phải),
+/// "Bỏ lọc cột này" / "Áp dụng · N cây". Trả truy vấn mới.
 Future<KhoStockQuery?> showKhoValueSheet(
   BuildContext context, {
   required KhoStockQuery query,
-  KhoValueField field = KhoValueField.color,
-}) => showOmniSheet<KhoStockQuery>(
-  context: context,
-  builder: (_) => _ValueSheet(query: query, field: field),
-);
+  KhoValueField? field,
+  List<KhoValueField> fields = KhoValueField.values,
+}) {
+  final list = fields.isEmpty ? KhoValueField.values : fields;
+  return showOmniSheet<KhoStockQuery>(
+    context: context,
+    builder: (_) => _ValueSheet(
+      query: query,
+      field: list.contains(field) ? field! : list.first,
+      fields: list,
+    ),
+  );
+}
 
 class _ValueSheet extends ConsumerStatefulWidget {
-  const _ValueSheet({required this.query, required this.field});
+  const _ValueSheet({
+    required this.query,
+    required this.field,
+    required this.fields,
+  });
   final KhoStockQuery query;
   final KhoValueField field;
+  final List<KhoValueField> fields;
 
   @override
   ConsumerState<_ValueSheet> createState() => _ValueSheetState();
@@ -360,13 +387,13 @@ class _ValueSheet extends ConsumerStatefulWidget {
 class _ValueSheetState extends ConsumerState<_ValueSheet> {
   late KhoValueField _field = widget.field;
   late final Map<KhoValueField, Set<String>> _picked = {
-    for (final f in KhoValueField.values) f: {...?widget.query.values[f]},
+    for (final f in widget.fields) f: {...?widget.query.values[f]},
   };
   String _term = '';
 
   KhoStockQuery get _result {
     var q = widget.query;
-    for (final f in KhoValueField.values) {
+    for (final f in widget.fields) {
       q = q.withValues(f, _picked[f]!.toList());
     }
     return q;
@@ -439,10 +466,10 @@ class _ValueSheetState extends ConsumerState<_ValueSheet> {
       children: [
         OmniSegmented(
           key: const ValueKey('kho-values-field'),
-          labels: [for (final f in KhoValueField.values) f.label],
-          index: _field.index,
+          labels: [for (final f in widget.fields) f.label],
+          index: widget.fields.indexOf(_field),
           onChanged: (i) => setState(() {
-            _field = KhoValueField.values[i];
+            _field = widget.fields[i];
             _term = '';
           }),
         ),
@@ -790,33 +817,61 @@ class _QuickEditSheet extends ConsumerStatefulWidget {
   ConsumerState<_QuickEditSheet> createState() => _QuickEditSheetState();
 }
 
-/// Ô của Sửa nhanh: khoá API, nhãn web (`stock.col.*`), độ dài tối đa.
-const _quickFields = <(String, String, int)>[
-  ('color', 'Màu sắc', 60),
-  ('size', 'Size', 20),
-  ('pedal', 'Pedal', 10),
+/// Ô cũ của Sửa nhanh: khoá API, nhãn web (`stock.col.*`), độ dài tối đa.
+const _quickRoot = <String, (String, int)>{
+  'color': ('Màu sắc', 60),
+  'size': ('Size', 20),
+  'pedal': ('Pedal', 10),
+};
+
+/// Thuộc tính mới: tối đa 120 ký tự (API, §3).
+const _quickAttrMax = 120;
+
+/// Ô giá của Sửa nhanh.
+const _quickMoney = <(String, String, int)>[
   ('ws', 'Giá sỉ (₫)', 13),
   ('rt', 'Giá lẻ (₫)', 13),
 ];
 
 class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
+  /// Thuộc tính cây của loại (Đợt 3c; piano / API cũ: màu, size, pedal).
+  late final List<KhoAttrDef> _attrs =
+      (ref.read(khoMetaProvider).valueOrNull ?? const KhoMeta()).attrsOf(
+        widget.unit.kindId,
+        KhoAttrOn.unit,
+      );
+
+  /// Ô: khoá lỗi / khoá ô (thuộc tính mới `attrs.<khoá>`), nhãn, độ dài.
+  late final List<(String, String, int)> _fields = [
+    for (final d in _attrs)
+      if (khoAttrIsRoot(KhoAttrOn.unit, d.key))
+        (
+          d.key,
+          khoAttrLabel(d, {d.key: _quickRoot[d.key]!.$1}),
+          _quickRoot[d.key]!.$2,
+        )
+      else
+        ('attrs.${d.key}', khoAttrLabel(d), _quickAttrMax),
+    ..._quickMoney,
+  ];
+
   late final Map<String, TextEditingController> _c = {
-    for (final (k, _, _) in _quickFields)
-      k: TextEditingController(text: _now(k)),
+    for (final (k, _, _) in _fields) k: TextEditingController(text: _now(k)),
   };
   final _errors = <String, String>{};
   bool _saving = false;
 
   bool _money(String k) => k == 'ws' || k == 'rt';
 
+  KhoAttrDef? _def(String k) =>
+      _attrs.where((d) => k == d.key || k == 'attrs.${d.key}').firstOrNull;
+
   String _now(String k) {
     final u = widget.unit;
     return switch (k) {
-      'color' => u.color ?? '',
-      'size' => u.size ?? '',
-      'pedal' => u.pedal ?? '',
       'ws' => u.ws == null ? '' : InventoryFormat.number(u.ws),
-      _ => u.rt == null ? '' : InventoryFormat.number(u.rt),
+      'rt' => u.rt == null ? '' : InventoryFormat.number(u.rt),
+      _ => khoAttrText(u.attr(_def(k)?.key ?? k)),
     };
   }
 
@@ -828,15 +883,22 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
     super.dispose();
   }
 
-  Map<String, Object?> get _changes => {
-    for (final (k, _, _) in _quickFields)
-      if (_c[k]!.text.trim() != _now(k))
-        k: () {
-          final raw = _c[k]!.text.trim();
-          if (raw.isEmpty) return null;
-          return _money(k) ? int.parse(InventoryFormat.digits(raw)) : raw;
-        }(),
-  };
+  /// Ô cũ + giá gửi ở gốc như trước; thuộc tính mới gửi `attrs` (vá khoá).
+  Map<String, Object?> get _changes {
+    final attrs = khoAttrPatch(_attrs, KhoAttrOn.unit, {
+      for (final d in _attrs) d.key: _c['attrs.${d.key}']?.text ?? '',
+    }, widget.unit.attr);
+    return {
+      for (final (k, _, _) in _fields)
+        if (!k.startsWith('attrs.') && _c[k]!.text.trim() != _now(k))
+          k: () {
+            final raw = _c[k]!.text.trim();
+            if (raw.isEmpty) return null;
+            return _money(k) ? int.parse(InventoryFormat.digits(raw)) : raw;
+          }(),
+      if (attrs.isNotEmpty) 'attrs': attrs,
+    };
+  }
 
   Future<void> _save() async {
     final changes = _changes;
@@ -861,7 +923,7 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
       setState(() {
         _saving = false;
         if (e is ValidationException) {
-          for (final (k, _, _) in _quickFields) {
+          for (final (k, _, _) in _fields) {
             if (e.firstFor(k) case final m?) _errors[k] = m;
           }
         }
@@ -886,7 +948,7 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
       children: [
         OmniGroupSection(
           children: [
-            for (final (k, label, max) in _quickFields)
+            for (final (k, label, max) in _fields)
               OmniGroupField(
                 label: label,
                 error: _errors[k],
@@ -894,7 +956,9 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
                   key: ValueKey('kho-quick-$k'),
                   controller: _c[k],
                   maxLength: max,
-                  keyboardType: _money(k) ? TextInputType.number : null,
+                  keyboardType: _money(k) || (_def(k)?.isNumber ?? false)
+                      ? TextInputType.number
+                      : null,
                   inputFormatters: _money(k)
                       ? [const ThousandsInputFormatter()]
                       : const <TextInputFormatter>[],

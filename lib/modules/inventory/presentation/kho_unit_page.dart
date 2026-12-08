@@ -202,11 +202,16 @@ class KhoUnitPage extends ConsumerWidget {
     final u = d.unit;
     final perms = ref.watch(khoMoiPermsProvider);
     final showCost = perms.cost && u.cost != null;
-    final looks = [
-      ?u.color,
-      ?u.size,
-      if (u.pedal != null) '${u.pedal} pedal',
-    ].join(' · ');
+    // Thuộc tính cây của loại (Đợt 3c); piano: "Đen · 121 · 3 pedal".
+    final looks = khoAttrSpec(
+      meta.attrsOf(u.kindId, KhoAttrOn.unit),
+      u.attr,
+      format: (d, t) => d.key == 'pedal' && d.unit == null
+          ? '$t pedal'
+          : d.unit == null
+          ? t
+          : '$t ${d.unit}',
+    );
     final received = InventoryFormat.dmy(u.receivedAt);
     final router = GoRouter.maybeOf(context);
     final fullCost = u.costFull?.full ?? u.cost;

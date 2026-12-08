@@ -361,6 +361,10 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         kindName: meta.kindName,
         warehouseName: meta.multiWarehouse ? meta.warehouseName : null,
         cost: perms.cost,
+        kinds: [
+          for (final k in meta.kinds)
+            if (!k.byQty) k,
+        ],
       );
       final file = khoStockExcelFile(ref.read(khoTodayProvider));
       final done = await ref.read(bytesFileSaverProvider)(
@@ -674,8 +678,8 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         ),
       if (q.channel case final c?)
         chip('channel', c.label, q.copyWith(channel: null)),
-      for (final f in KhoValueField.values)
-        if (q.values[f] case final v? when v.isNotEmpty)
+      for (final f in q.valueFields)
+        if (q.values[f] case final v?)
           chip(
             'value-${f.wire}',
             '${f.label}: ${v.map((x) => x == khoValueNone ? khoValueNoneLabel : x).join(', ')}',
@@ -955,13 +959,8 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
             add('vốn ${_vnd(u.cost)}${u.costFinal ? '' : ' tạm'}');
           }
         case KhoStockCol.spec:
-          add(
-            [
-              u.color,
-              u.size,
-              u.pedal,
-            ].whereType<String>().where((v) => v.isNotEmpty).join(' · '),
-          );
+          // Thuộc tính cây của loại (Đợt 3c); piano: màu · size · pedal.
+          add(khoAttrSpec(meta.attrsOf(u.kindId, KhoAttrOn.unit), u.attr));
         case KhoStockCol.yen:
           add(
             [

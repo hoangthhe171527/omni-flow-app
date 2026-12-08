@@ -183,7 +183,7 @@ class _UndoSheetState extends ConsumerState<_UndoSheet> {
 
 /// Dán không có dòng tiêu đề (artifact kho-import-cols): chọn cột đầu tiên
 /// của vùng dán, xem ô đầu khớp vào cột nào. Trả chỉ số cột trong
-/// [khoStockGridKeys].
+/// [KhoImportTemplate.gridKeys].
 class _ColsSheet extends StatefulWidget {
   const _ColsSheet({required this.table, required this.template});
 
@@ -217,7 +217,7 @@ class _ColsSheetState extends State<_ColsSheet> {
           padding: EdgeInsets.zero,
           semanticsLabel: 'Cột đầu tiên',
           items: [
-            for (final k in khoStockGridKeys)
+            for (final k in t.gridKeys)
               OmniPillFilterItem(
                 t.labelOf(k),
                 key: ValueKey('kho-import-col-$k'),
@@ -230,12 +230,12 @@ class _ColsSheetState extends State<_ColsSheet> {
           children: [
             for (
               var c = 0;
-              c < first.length && _col + c < khoStockGridKeys.length;
+              c < first.length && _col + c < t.gridKeys.length;
               c++
             )
               OmniGroupRow(
                 title: first[c].trim().isEmpty ? '(trống)' : first[c].trim(),
-                value: t.labelOf(khoStockGridKeys[_col + c]),
+                value: t.labelOf(t.gridKeys[_col + c]),
                 chevron: false,
               ),
           ],
@@ -269,7 +269,13 @@ class _RowSheet extends StatefulWidget {
 
 class _RowSheetState extends State<_RowSheet> {
   static const _main = ['kind', 'brand', 'model', 'serial', 'cost', 'rt'];
-  static const _more = ['color', 'size', 'pedal', 'lot', 'yen', 'ws'];
+
+  /// Ô mở thêm: màu, size, pedal, thuộc tính mới của loại (Đợt 3c), lô,
+  /// Yên, sỉ — theo thứ tự lưới.
+  late final List<String> _more = [
+    for (final k in widget.template.gridKeys)
+      if (!_main.contains(k)) k,
+  ];
 
   late final Map<String, TextEditingController> _c = {
     for (final k in [..._main, ..._more])
