@@ -23,6 +23,7 @@ import 'modules/chat/chat_module.dart';
 import 'modules/customers/customers_module.dart';
 import 'modules/dashboard/dashboard_module.dart';
 import 'modules/finance/finance_module.dart';
+import 'modules/feedback/feedback_module.dart';
 import 'modules/import/import_module.dart';
 import 'modules/hr/hr_module.dart';
 import 'modules/inbox/inbox_module.dart';
@@ -63,6 +64,7 @@ const List<OmniModule> appModules = [
   TeamModule(),
   ChannelsModule(),
   NotificationsModule(),
+  FeedbackModule(),
   SettingsModule(),
   PlatformModule(),
 ];

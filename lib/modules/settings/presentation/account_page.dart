@@ -7,11 +7,13 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/nav/account_extras_slot.dart';
+import '../../../core/nav/reported_screen.dart';
 import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../auth/application/login_controller.dart';
+import '../../feedback/feedback.dart';
 import '../data/avatar_api.dart';
 import '../settings_module.dart';
 import 'change_password_sheet.dart';
@@ -105,6 +107,13 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                   ),
                 ),
               ],
+              // Góp ý và báo lỗi (08-GOP-Y §4, quyết định 4 + 5 ngày
+              // 08/12/2026): mọi vai vào được danh sách, kể cả vai không có
+              // ứng dụng Hệ thống; "Báo lỗi màn này" điền sẵn màn vừa xem.
+              if (ref.watch(feedbackAvailableProvider)) ...[
+                const SizedBox(height: OmniGroupSection.gap),
+                _Rise(delay: 115, child: _buildFeedbackGroup()),
+              ],
               // Khung ứng dụng: Cài đặt ứng dụng, Trợ giúp (không còn "Tất cả").
               if (AccountExtrasSlot.maybeOf(context) case final extras?) ...[
                 const SizedBox(height: OmniGroupSection.gap),
@@ -134,6 +143,43 @@ class _AccountPageState extends ConsumerState<AccountPage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildFeedbackGroup() {
+    final screen = ref.watch(reportedScreenProvider);
+    return OmniGroupSection(
+      key: const ValueKey('account-feedback'),
+      children: [
+        OmniGroupRow(
+          key: const ValueKey('account-feedback-list'),
+          icon: LucideIcons.messageSquareWarning,
+          title: 'Góp ý và báo lỗi',
+          onTap: () => context.pushNamed(FeedbackRoutes.list),
+        ),
+        OmniGroupRow(
+          key: const ValueKey('account-feedback-report'),
+          icon: LucideIcons.bug,
+          title: 'Báo lỗi màn này',
+          subtitle: screen?.label,
+          onTap: () => _reportScreen(screen),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _reportScreen(ReportedScreen? screen) async {
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final r = await showFeedbackCreateSheet(context, screen: screen);
+    if (r == null) return;
+    showOmniToast(
+      null,
+      'Đã gửi góp ý #${r.number}.',
+      actionLabel: 'Xem',
+      onAction: () =>
+          router.pushNamed(FeedbackRoutes.detail, pathParameters: {'id': r.id}),
+      messenger: messenger,
     );
   }
 

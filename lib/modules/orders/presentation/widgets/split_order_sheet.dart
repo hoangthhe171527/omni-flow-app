@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
+import '../../../../security/session/sales_policy.dart';
 import '../../../inventory/inventory.dart';
 import '../../application/orders_providers.dart';
 import '../../domain/order_lines.dart';
@@ -53,17 +54,22 @@ class _SplitOrderSheetState extends ConsumerState<SplitOrderSheet> {
       picked: const {},
       paid: widget.order.paid,
     );
-    // Đơn mới chưa cọc mà giữ hàng: mặc định giữ 7 ngày (như API tạo đơn).
-    _holdUntil = ref.read(inventoryTodayProvider).add(const Duration(days: 7));
+    // Đơn mới chưa cọc mà giữ hàng: điền sẵn hôm nay + N theo cài đặt công
+    // ty (08-GOP-Y §1.2). Không giới hạn: không hỏi, không gửi hạn.
+    final today = ref.read(inventoryTodayProvider);
+    _holdUntil =
+        ref.read(salesPolicyProvider).defaultHoldUntil(today) ??
+        today.add(const Duration(days: SalesPolicy.defaultHoldDays));
   }
 
   Future<void> _pickHold() async {
     final today = ref.read(inventoryTodayProvider);
+    final policy = ref.read(salesPolicyProvider);
     final picked = await pickOmniDate(
       context: context,
-      initialDate: _holdUntil,
+      initialDate: policy.clampHold(_holdUntil, today),
       firstDate: today,
-      lastDate: today.add(const Duration(days: 365)),
+      lastDate: policy.holdLastDate(today),
       helpText: 'Giữ đến',
     );
     if (picked != null && mounted) setState(() => _holdUntil = picked);
@@ -77,7 +83,9 @@ class _SplitOrderSheetState extends ConsumerState<SplitOrderSheet> {
         ref,
         widget.orderId,
         lines: _plan.body,
-        holdUntil: _plan.newHolds ? _holdUntil : null,
+        holdUntil: _plan.newHolds && !ref.read(salesPolicyProvider).unlimited
+            ? _holdUntil
+            : null,
       );
       if (mounted) Navigator.of(context).pop(id);
     } catch (e) {
@@ -158,6 +166,7 @@ class _SplitOrderSheetState extends ConsumerState<SplitOrderSheet> {
   Widget build(BuildContext context) {
     final p = _plan;
     final d = widget.order;
+    final policy = ref.watch(salesPolicyProvider);
     final danger = OmniColors.dangerTextOf(context);
     final groups = <(String, List<OrderLine>)>[
       (Vocab.unitCap, [...p.lines.where((l) => l.kind == OrderLineKind.unit)]),
@@ -222,9 +231,10 @@ class _SplitOrderSheetState extends ConsumerState<SplitOrderSheet> {
               ),
           ],
         ),
-        if (p.newHolds && !p.belowPaid)
+        if (p.newHolds && !p.belowPaid && !policy.unlimited)
           OmniGroupSection(
             key: const ValueKey('split-hold'),
+            footer: policy.capHint,
             children: [
               OmniGroupRow(
                 key: const ValueKey('split-hold-until'),

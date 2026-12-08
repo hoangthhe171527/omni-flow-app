@@ -78,6 +78,9 @@ const _permissions = <String>[
   'drive.write',
   'notifications.devices.manage',
   'system_options.read',
+  // Góp ý và báo lỗi (08-GOP-Y §2.1): người dùng demo là quản lý.
+  'feedback.report',
+  'feedback.manage',
   'system_options.write',
   'membership.members.read',
   'membership.members.create',
@@ -137,6 +140,19 @@ List<String> get _demoPermissions => _demoWorker
 
 bool get _demoShell => Uri.base.queryParameters['shell'] == '1';
 
+/// Giữ hàng đơn chưa cọc (08-GOP-Y §1.2) theo `?giu=`: `khong` = Không giới
+/// hạn, số = chặn N ngày, thiếu = công ty chưa đặt (7 ngày, không chặn).
+Map<String, Object?> get _demoSalesPolicy {
+  final v = Uri.base.queryParameters['giu'];
+  if (v == 'khong') {
+    return {'unpaid_hold_days': null, 'unpaid_hold_capped': false};
+  }
+  final n = int.tryParse(v ?? '');
+  return n != null && n > 0
+      ? {'unpaid_hold_days': n, 'unpaid_hold_capped': true}
+      : {'unpaid_hold_days': 7, 'unpaid_hold_capped': false};
+}
+
 const _capabilities = <String>[
   'tasks.pin',
   'tasks.lock',
@@ -158,6 +174,8 @@ const _capabilities = <String>[
   'projects.member_names',
   'tasks.copy_options',
   'tasks.points',
+  'sales.unpaid_hold_policy',
+  'feedback.core',
   'kpi.team',
   'kpi.core',
   'hr.attendance',
@@ -236,6 +254,7 @@ void registerAuthDemo(DemoRoutes r) {
         {'id': 'role-admin', 'slug': 'admin', 'name': 'Quản trị'},
       ],
       'permissions': _demoPermissions,
+      'sales_policy': _demoSalesPolicy,
       'features': {
         'dashboard': true,
         'inbox': true,
@@ -270,6 +289,7 @@ void registerAuthDemo(DemoRoutes r) {
         // `?shell=1` = bật khung ứng dụng (Bàn làm việc + màn Ứng dụng) để
         // chụp lối vào Nhắn tin; mặc định demo vẫn là khung cũ.
         'app_shell': _demoShell,
+        'app_feedback': true,
       },
       'api_capabilities': [
         ..._capabilities,
@@ -444,6 +464,7 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'settings'},
             {'key': 'audit_log'},
             {'key': 'staff'},
+            {'key': 'feedback'},
           ],
         },
       ],

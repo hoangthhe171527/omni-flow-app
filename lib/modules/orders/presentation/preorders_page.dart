@@ -252,7 +252,9 @@ class PreordersPage extends ConsumerWidget {
 
   /// Chưa cọc sắp / quá hạn giữ: nhãn đỏ (câu 37); không thì loại khách.
   static Widget? _orderLabel(PreorderOrder o, DateTime today) {
-    switch (o.hold) {
+    // Đơn không có hạn giữ (công ty "Không giới hạn") không bao giờ quá hạn.
+    final hold = o.holdUntil == null ? PreorderHold.none : o.hold;
+    switch (hold) {
       case PreorderHold.overdue:
         return const OmniStatusLabel(
           label: 'Quá hạn giữ',

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/module/module_registry.dart';
+import '../../../../core/nav/reported_screen.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/platform/omni_motion_scope.dart';
 import '../../../../design/tokens/tokens.dart';
@@ -31,7 +33,59 @@ class _AccountMenuButtonState extends ConsumerState<AccountMenuButton> {
 
   /// Bấm avatar mở thẳng màn Tài khoản (`tat-ca-tai-khoan-uiux.html`): menu
   /// nhỏ 2 dòng ở giữa chỉ thêm một chạm.
-  void _open() => context.pushNamed(SettingsModule.account);
+  void _open() {
+    _rememberScreen();
+    context.pushNamed(SettingsModule.account);
+  }
+
+  /// Ghi màn đang xem cho "Báo lỗi màn này" ở Tài khoản: đường dẫn router +
+  /// "`module` › `tiêu đề thanh trên`". Lỗi đọc router (bài kiểm một màn lẻ)
+  /// thì bỏ qua — chỉ mất phần điền sẵn.
+  void _rememberScreen() {
+    final router = GoRouter.maybeOf(context);
+    if (router == null) return;
+    try {
+      final config = router.routerDelegate.currentConfiguration;
+      final url = config.uri.toString();
+      final title =
+          context.findAncestorWidgetOfExactType<OmniAppBar>()?.title ??
+          context.findAncestorWidgetOfExactType<OmniTopBar>()?.semanticsTitle;
+      String? routeName;
+      void walk(List<RouteMatchBase> matches) {
+        for (final m in matches) {
+          if (m is ShellRouteMatch) {
+            walk(m.matches);
+          } else if (m.route case final GoRoute r) {
+            routeName = r.name ?? routeName;
+          }
+        }
+      }
+
+      walk(config.matches);
+      ref.read(reportedScreenProvider.notifier).state = ReportedScreen(
+        label: ReportedScreen.labelOf(
+          section: _moduleTitleOf(routeName),
+          title: title,
+          url: url,
+        ),
+        url: url,
+      );
+    } on Object {
+      // Không đọc được màn hiện tại: "Báo lỗi màn này" để trống ô Màn hình.
+    }
+  }
+
+  /// Tên module sở hữu route (bản sao tab mang tên có tiền tố — so đuôi).
+  String? _moduleTitleOf(String? routeName) {
+    if (routeName == null) return null;
+    for (final m in ref.read(modulesProvider)) {
+      if (m.id == 'settings') continue;
+      for (final r in m.routes()) {
+        if (r.name == routeName || routeName.endsWith(r.name)) return m.title;
+      }
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {

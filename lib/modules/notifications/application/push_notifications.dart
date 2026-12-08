@@ -144,6 +144,9 @@ enum PushTarget {
   // Nhắn tin nội bộ (omni-flow-docs/api/chat-noi-bo CN-4): [PushIntent.id] là phòng,
   // [PushIntent.messageId] là tin được nhắc (cuộn tới).
   chatRoom,
+  // Góp ý và báo lỗi (08-GOP-Y §2.6): `{type: feedback, ticket_id, …}`.
+  // [PushIntent.id] là góp ý. Đứng TRƯỚC `hrClock` — [isHr] so chỉ số.
+  feedback,
   // Nhân sự (nhan-su-kpi/00 §9). [PushIntent.id] là ngày (`hrDay`), mã đơn
   // (`hrRequest`), kỳ lương (`hrPayslip`); các loại khác không cần id.
   hrClock,
@@ -162,6 +165,10 @@ enum PushTarget {
 
   /// Đích thuộc Nhân sự: không bắt buộc id, đi kênh "Công việc".
   bool get isHr => index >= PushTarget.hrClock.index;
+
+  /// Đi kênh "Công việc" và làm mới chuông trong app (việc, góp ý, Nhân sự).
+  bool get worksChannel =>
+      this == PushTarget.task || this == PushTarget.feedback || isHr;
 }
 
 /// A deliberately small, routing-only payload. Notification text is for the
@@ -240,6 +247,8 @@ class PushIntent {
       // KPI dùng chung: `{type: kpi_plan, plan_id, period, adjustment_id,
       // kind}` (`KpiPlanService::notifyAdjustment`).
       'kpi_plan' => PushTarget.kpiPlan,
+      // Góp ý: đổi trạng thái / trả lời mới mở chi tiết góp ý.
+      'feedback' => PushTarget.feedback,
       _ => null,
     };
     if (target == null) return null;
@@ -248,6 +257,7 @@ class PushIntent {
       PushTarget.conversation => 'conversation_id',
       PushTarget.chatRoom => 'room_id',
       PushTarget.task => 'task_id',
+      PushTarget.feedback => 'ticket_id',
       PushTarget.hrDay => 'date',
       PushTarget.hrRequest => 'request_id',
       PushTarget.hrPayslip => 'period',
@@ -295,6 +305,29 @@ class PushIntent {
           (entityType == 'chat_message' ? _str(entityId) : null),
       seq: _int(metadata['seq']),
     );
+  }
+
+  /// Dòng chuông Góp ý (08-GOP-Y §2.6): `FEEDBACK_STATUS` /
+  /// `FEEDBACK_REPLY`, `metadata = {type: feedback, ticket_id, …}`; thiếu
+  /// `ticket_id` thì lấy `related_entity_id`. Không phải góp ý → null.
+  static PushIntent? feedbackFromInApp({
+    String? wireType,
+    String? entityType,
+    String? entityId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    final isFeedback =
+        wireType == 'FEEDBACK_STATUS' ||
+        wireType == 'FEEDBACK_REPLY' ||
+        metadata['type'] == 'feedback' ||
+        entityType == 'feedback';
+    if (!isFeedback) return null;
+    final id =
+        _str(metadata['ticket_id']) ??
+        (entityType == null || entityType == 'feedback'
+            ? _str(entityId)
+            : null);
+    return id == null ? null : PushIntent(target: PushTarget.feedback, id: id);
   }
 
   static String? _str(Object? v) {
@@ -825,7 +858,7 @@ class PushNotifications {
       signal.state = signal.state + 1;
     }
     // Việc và Nhân sự cùng làm mới chuông trong app và đi kênh "Công việc".
-    if (intent?.target == PushTarget.task || (intent?.target.isHr ?? false)) {
+    if (intent?.target.worksChannel ?? false) {
       final signal = _ref.read(notificationSignalProvider.notifier);
       signal.state = signal.state + 1;
     }
@@ -839,13 +872,20 @@ class PushNotifications {
       // the same customer message. Data-only messages still need a local alert.
       return;
     }
-    final isTask =
-        intent?.target == PushTarget.task || (intent?.target.isHr ?? false);
+    final isTask = intent?.target.worksChannel ?? false;
+    final isFeedback = intent?.target == PushTarget.feedback;
     final title =
-        notification?.title ?? (isTask ? 'Công việc' : 'Tin nhắn mới');
+        notification?.title ??
+        (isFeedback
+            ? 'Góp ý'
+            : isTask
+            ? 'Công việc'
+            : 'Tin nhắn mới');
     final body =
         notification?.body ??
-        (isTask
+        (isFeedback
+            ? 'Có cập nhật về góp ý của bạn.'
+            : isTask
             ? 'Có cập nhật về công việc.'
             : intent?.target == PushTarget.chatRoom
             ? 'Bạn có tin nhắn mới.'

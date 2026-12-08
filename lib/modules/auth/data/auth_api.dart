@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../../../security/permissions/access_policy.dart';
 import '../../../security/session/auth_gateway.dart';
+import '../../../security/session/sales_policy.dart';
 import '../../../security/session/session.dart';
 
 /// HTTP calls for `/api/v1/auth/*`, plus the mapping into session types.
@@ -123,6 +124,8 @@ class AuthApi implements AuthGateway {
       // Cấp `data` của /auth/me (không trong `user`); thiếu (API cũ) = false.
       isPlatformAdmin: me['is_platform_admin'] == true,
       mustChangePassword: me['must_change_password'] == true,
+      // Giữ hàng đơn chưa cọc (08-GOP-Y §1.2); API cũ không gửi = 7 ngày.
+      salesPolicy: SalesPolicy.fromJson(context['sales_policy']),
     );
   }
 
