@@ -608,7 +608,7 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
   );
   late String? _parent = _k?.parentId;
   late bool _qty = _k?.byQty ?? false;
-  late String _tpl = _k?.refurbTpl ?? 'acoustic';
+  late String _tpl = khoTplOrDefault(_k?.refurbTpl);
   bool _saving = false;
   bool _deleting = false;
   Map<String, String> _errors = const {};

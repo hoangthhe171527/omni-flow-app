@@ -20,38 +20,41 @@ class WorkProductivityPage extends ConsumerWidget {
 
   static const _title = 'Năng suất xưởng';
 
-  Future<void> _month(BuildContext context, ProductivityMonth m, bool money) =>
-      showOmniSheet<void>(
-        context: context,
-        builder: (_) => OmniSheetBody(
-          header: OmniSheetHeader(title: 'Tháng ${ymLabel(m.month)}'),
-          children: [
-            for (final (label, c) in [
-              ('Đàn cơ', m.acoustic),
-              ('Đàn điện', m.electric),
-            ])
-              OmniGroupSection(
-                title: label,
-                dividerIndent: 16,
-                children: [
-                  OmniGroupRow(
-                    title: 'Số ${Vocab.unit} xong',
-                    value: '${c.done} ${Vocab.unit}',
-                  ),
-                  OmniGroupRow(
-                    title: 'Số ngày trung bình',
-                    value: c.avgDays == null ? '—' : formatDays(c.avgDays!),
-                  ),
-                  if (money)
-                    OmniGroupRow(
-                      title: 'Chi phí trung bình',
-                      value: avgCostText(c),
-                    ),
-                ],
+  Future<void> _month(
+    BuildContext context,
+    ProductivityMonth m,
+    List<IndustryTemplate> templates,
+    bool money,
+  ) => showOmniSheet<void>(
+    context: context,
+    builder: (_) => OmniSheetBody(
+      header: OmniSheetHeader(title: 'Tháng ${ymLabel(m.month)}'),
+      children: [
+        for (final (label, c) in [
+          for (final t in templates) (workshopShort(t), m.cell(t.key)),
+        ])
+          OmniGroupSection(
+            title: label,
+            dividerIndent: 16,
+            children: [
+              OmniGroupRow(
+                title: 'Số ${Vocab.unit} xong',
+                value: '${c.done} ${Vocab.unit}',
               ),
-          ],
-        ),
-      );
+              OmniGroupRow(
+                title: 'Số ngày trung bình',
+                value: c.avgDays == null ? '—' : formatDays(c.avgDays!),
+              ),
+              if (money)
+                OmniGroupRow(
+                  title: 'Chi phí trung bình',
+                  value: avgCostText(c),
+                ),
+            ],
+          ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -72,6 +75,12 @@ class WorkProductivityPage extends ConsumerWidget {
     final async = ref.watch(productivityProvider);
     final data = async.valueOrNull;
     final cur = data?.current;
+    // Nhóm theo gói (Đợt 3b): nhóm đầu đủ cột (piano: đàn cơ), nhóm sau chỉ
+    // số cây (piano: đàn điện).
+    final templates = data?.templates ?? workshopTemplates();
+    final first = templates.first;
+    final rest = templates.skip(1).toList();
+    final restNames = rest.map(workshopShortLower).join(', ');
     String units(int? n) => n == null ? '—' : '$n ${Vocab.unit}';
     final pad = const EdgeInsets.fromLTRB(
       OmniSpacing.lg,
@@ -93,23 +102,21 @@ class WorkProductivityPage extends ConsumerWidget {
                 child: OmniStatGrid(
                   key: const ValueKey('prod-tiles'),
                   stats: [
-                    OmniGridStat(
-                      key: const ValueKey('prod-tile-acoustic'),
-                      label: 'Đàn cơ xong tháng này',
-                      value: units(cur?.acoustic.done),
-                      hint: cur == null ? null : avgDaysHint(cur.acoustic),
-                    ),
-                    OmniGridStat(
-                      key: const ValueKey('prod-tile-electric'),
-                      label: 'Đàn điện xong tháng này',
-                      value: units(cur?.electric.done),
-                      hint: cur == null ? null : avgDaysHint(cur.electric),
-                    ),
+                    for (final t in templates)
+                      OmniGridStat(
+                        key: ValueKey('prod-tile-${t.key}'),
+                        label: '${workshopShort(t)} xong tháng này',
+                        value: units(cur?.cell(t.key).done),
+                        hint: cur == null ? null : avgDaysHint(cur.cell(t.key)),
+                      ),
                     if (money)
                       OmniGridStat(
                         key: const ValueKey('prod-tile-cost'),
-                        label: 'Chi phí trung bình đàn cơ',
-                        value: cur == null ? '—' : avgCostText(cur.acoustic),
+                        label:
+                            'Chi phí trung bình ${workshopShortLower(first)}',
+                        value: cur == null
+                            ? '—'
+                            : avgCostText(cur.cell(first.key)),
                       ),
                     OmniGridStat(
                       key: const ValueKey('prod-tile-waiting'),
@@ -158,11 +165,12 @@ class WorkProductivityPage extends ConsumerWidget {
                           key: const ValueKey('prod-table'),
                           columns: [
                             const WorkReportColumn('Tháng', flex: 3),
-                            const WorkReportColumn('Đàn cơ'),
+                            WorkReportColumn(workshopShort(first)),
                             const WorkReportColumn('Ngày TB'),
                             if (money)
                               const WorkReportColumn('Chi phí TB', flex: 4),
-                            const WorkReportColumn('Đàn điện'),
+                            for (final t in rest)
+                              WorkReportColumn(workshopShort(t)),
                           ],
                           rowKeys: [
                             for (final m in data.months)
@@ -172,36 +180,37 @@ class WorkProductivityPage extends ConsumerWidget {
                             for (final m in data.months)
                               [
                                 ymLabel(m.month),
-                                '${m.acoustic.done}',
-                                m.acoustic.avgDays == null
+                                '${m.cell(first.key).done}',
+                                m.cell(first.key).avgDays == null
                                     ? '—'
-                                    : formatDays(m.acoustic.avgDays!),
-                                if (money) avgCostText(m.acoustic),
-                                '${m.electric.done}',
+                                    : formatDays(m.cell(first.key).avgDays!),
+                                if (money) avgCostText(m.cell(first.key)),
+                                for (final t in rest) '${m.cell(t.key).done}',
                               ],
                           ],
                           onRowTap: (i) =>
-                              _month(context, data.months[i], money),
+                              _month(context, data.months[i], templates, money),
                         ),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            OmniSpacing.lg,
-                            OmniSpacing.sm,
-                            OmniSpacing.lg,
-                            0,
-                          ),
-                          child: Text(
-                            money
-                                ? 'Chạm tháng để xem ngày TB, chi phí TB đàn '
-                                      'điện'
-                                : 'Chạm tháng để xem ngày TB đàn điện',
-                            style: OmniType.caption.copyWith(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
+                        if (rest.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              OmniSpacing.lg,
+                              OmniSpacing.sm,
+                              OmniSpacing.lg,
+                              0,
+                            ),
+                            child: Text(
+                              money
+                                  ? 'Chạm tháng để xem ngày TB, chi phí TB '
+                                        '$restNames'
+                                  : 'Chạm tháng để xem ngày TB $restNames',
+                              style: OmniType.caption.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
                             ),
                           ),
-                        ),
                       ],
                     ),
                   ),

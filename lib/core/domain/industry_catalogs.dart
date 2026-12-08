@@ -29,7 +29,12 @@ final class IndustryStageLabel {
 /// Đợt 3a — `omni-flow-docs/api/da-nganh/03-YEU-CAU-XU-LY.md`).
 @immutable
 final class IndustryWorkRequest {
-  const IndustryWorkRequest({required this.key, this.label, this.kind});
+  const IndustryWorkRequest({
+    required this.key,
+    this.label,
+    this.kind,
+    this.short,
+  });
 
   /// Mã lưu trên dòng đơn (`work_request.value`, `ep_request`).
   final String key;
@@ -41,18 +46,184 @@ final class IndustryWorkRequest {
   /// Quy trình nhận yêu cầu (`ep_refurb`, …); có thể `null`.
   final String? kind;
 
+  /// Nhãn ngắn trên bảng việc (Đợt 3b); chỉ có khi khác [label].
+  final String? short;
+
   @override
   bool operator ==(Object other) =>
       other is IndustryWorkRequest &&
       other.key == key &&
       other.label == label &&
-      other.kind == kind;
+      other.kind == kind &&
+      other.short == short;
 
   @override
-  int get hashCode => Object.hash(key, label, kind);
+  int get hashCode => Object.hash(key, label, kind, short);
 
   @override
-  String toString() => 'IndustryWorkRequest($key, $label, $kind)';
+  String toString() => 'IndustryWorkRequest($key, $label, $kind, $short)';
+}
+
+/// Mã bộ máy cố định của quy trình (Đợt 3b, `04-QUY-TRINH.md` §0).
+abstract final class IndustryFlow {
+  /// Bảng việc (`GET /tasks/ap/project`) — piano: Đàn cơ.
+  static const board = 'board';
+
+  /// Danh sách đánh dấu theo cây (`/tasks/ep…`) — piano: Đàn điện.
+  static const checklist = 'checklist';
+
+  /// Việc lẻ (`/tasks/loose…`).
+  static const loose = 'loose';
+
+  static const all = {board, checklist, loose};
+}
+
+/// Nhãn một tình trạng của quy trình checklist (`workflows[].marks[]`). Mã
+/// cố định (`todo | ready | error | missing`), gói chỉ đổi nhãn.
+@immutable
+final class IndustryWorkflowMark {
+  const IndustryWorkflowMark({this.label, this.choice});
+
+  /// Nhãn tình trạng (danh sách, bộ lọc).
+  final String? label;
+
+  /// Nhãn nút chọn của thợ; chỉ có khi khác [label].
+  final String? choice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is IndustryWorkflowMark &&
+      other.label == label &&
+      other.choice == choice;
+
+  @override
+  int get hashCode => Object.hash(label, choice);
+}
+
+/// Một quy trình xử lý hàng của gói (`industry.catalogs.workflows[]`, Đợt 3b).
+@immutable
+final class IndustryWorkflow {
+  const IndustryWorkflow({
+    required this.key,
+    required this.flow,
+    this.name,
+    this.sections = const [],
+    this.marks = const {},
+    this.requests,
+    this.defaultRequest,
+  });
+
+  /// Khoá quy trình = `projects.kind` (`ap_refurb`, `ep_refurb`, `xu_ly`…).
+  final String key;
+
+  /// Bộ máy ([IndustryFlow]).
+  final String flow;
+
+  /// Tên kế hoạch ("Tân trang đàn điện", "Xử lý hàng").
+  final String? name;
+
+  /// Nhóm tạo cùng kế hoạch.
+  final List<String> sections;
+
+  /// Nhãn tình trạng theo mã (chỉ checklist).
+  final Map<String, IndustryWorkflowMark> marks;
+
+  /// Mã yêu cầu quy trình nhận, theo thứ tự (chỉ checklist); `null` = không
+  /// gửi.
+  final List<String>? requests;
+
+  /// Yêu cầu mặc định (chỉ checklist), đã kiểm thuộc [requests].
+  final String? defaultRequest;
+
+  @override
+  bool operator ==(Object other) =>
+      other is IndustryWorkflow &&
+      other.key == key &&
+      other.flow == flow &&
+      other.name == name &&
+      listEquals(other.sections, sections) &&
+      mapEquals(other.marks, marks) &&
+      listEquals(other.requests, requests) &&
+      other.defaultRequest == defaultRequest;
+
+  @override
+  int get hashCode => Object.hash(
+    key,
+    flow,
+    name,
+    Object.hashAll(sections),
+    Object.hashAllUnordered([
+      for (final e in marks.entries) Object.hash(e.key, e.value),
+    ]),
+    requests == null ? null : Object.hashAll(requests!),
+    defaultRequest,
+  );
+
+  @override
+  String toString() => 'IndustryWorkflow($key, $flow, $name)';
+}
+
+/// Một mẫu xử lý (`refurb_tpl`) của gói (`industry.catalogs.templates[]`, và
+/// `templates` của Phân bổ / Năng suất — Đợt 3b).
+@immutable
+final class IndustryTemplate {
+  const IndustryTemplate({
+    required this.key,
+    this.label,
+    this.short,
+    this.workflow,
+    this.alloc,
+  });
+
+  /// Khoá mẫu đã lưu (`acoustic`, `electric`, `none`, `xu_ly`…).
+  final String key;
+
+  /// Chữ ô chọn ở Loại hàng ("Piano cơ · 10 việc").
+  final String? label;
+
+  /// Tiêu đề cột ở Phân bổ / Năng suất ("Đàn cơ").
+  final String? short;
+
+  /// Khoá quy trình; `null` = không xử lý (mẫu `none`).
+  final String? workflow;
+
+  /// Cách chia trong nhóm: `points` | `equal`; `null` với mẫu không quy trình.
+  final String? alloc;
+
+  /// Đọc một mảng mẫu: không phải mảng → `null`; phần tử hỏng bị bỏ, mã trùng
+  /// giữ mục đầu; mảng khác rỗng mà không phần tử nào hợp lệ → `null`.
+  static List<IndustryTemplate>? listFromJson(Object? list) {
+    if (list is! List) return null;
+    final seen = <String>{};
+    final out = <IndustryTemplate>[
+      for (final e in IndustryCatalogs._entries(list))
+        if (seen.add(e.key))
+          IndustryTemplate(
+            key: e.key,
+            label: IndustryCatalogs._text(e.value['label']),
+            short: IndustryCatalogs._text(e.value['short']),
+            workflow: IndustryCatalogs._text(e.value['workflow']),
+            alloc: IndustryCatalogs._text(e.value['alloc']),
+          ),
+    ];
+    if (out.isEmpty && list.isNotEmpty) return null;
+    return List.unmodifiable(out);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is IndustryTemplate &&
+      other.key == key &&
+      other.label == label &&
+      other.short == short &&
+      other.workflow == workflow &&
+      other.alloc == alloc;
+
+  @override
+  int get hashCode => Object.hash(key, label, short, workflow, alloc);
+
+  @override
+  String toString() => 'IndustryTemplate($key, $label, $short, $workflow)';
 }
 
 /// Danh mục của Gói ngành (Đợt 2 — `omni-flow-docs/api/da-nganh/02-DANH-MUC.md`).
@@ -68,12 +239,17 @@ final class IndustryWorkRequest {
 /// Đợt 3a thêm `work_requests: [{key, label, kind}]` → [workRequests]: khác
 /// hai danh mục trên, ở đây danh mục quyết định cả **mã** (thứ tự mảng = thứ
 /// tự hiển thị). Mảng rỗng là hợp lệ (gói `chung` chưa đặt được yêu cầu).
+///
+/// Đợt 3b (`04-QUY-TRINH.md`) thêm `workflows` → [workflows] và `templates`
+/// → [templates]; vắng / hỏng → `null`, module dùng hằng số gói `piano`.
 @immutable
 final class IndustryCatalogs {
   const IndustryCatalogs._(
     this._stages,
     this._serviceKinds, [
     this.workRequests,
+    this.workflows,
+    this.templates,
   ]);
 
   /// Không có danh mục nào (API cũ): mọi tra cứu trả `null`.
@@ -102,11 +278,21 @@ final class IndustryCatalogs {
       if (label != null) kinds.putIfAbsent(e.key, () => label);
     }
     final requests = _workRequests(json['work_requests']);
-    if (stages.isEmpty && kinds.isEmpty && requests == null) return empty;
+    final workflows = _workflows(json['workflows']);
+    final templates = IndustryTemplate.listFromJson(json['templates']);
+    if (stages.isEmpty &&
+        kinds.isEmpty &&
+        requests == null &&
+        workflows == null &&
+        templates == null) {
+      return empty;
+    }
     return IndustryCatalogs._(
       Map.unmodifiable(stages),
       Map.unmodifiable(kinds),
       requests,
+      workflows,
+      templates,
     );
   }
 
@@ -119,6 +305,55 @@ final class IndustryCatalogs {
   /// không phần tử nào đọc được) → module dùng hằng số dự phòng của mình.
   /// `[]` = gói không có yêu cầu nào (ẩn ô chọn).
   final List<IndustryWorkRequest>? workRequests;
+
+  /// Quy trình của gói (Đợt 3b), theo thứ tự API; mỗi bộ máy tối đa một.
+  ///
+  /// `null` = API không gửi / gửi hỏng → module giữ hằng số `piano` (đủ ba
+  /// quy trình). Khác `null` thì bộ máy vắng = gói không có quy trình đó.
+  final List<IndustryWorkflow>? workflows;
+
+  /// Mẫu xử lý của gói (Đợt 3b), theo thứ tự API; `null` = vắng / hỏng.
+  final List<IndustryTemplate>? templates;
+
+  /// Quy trình của bộ máy [flow] ([IndustryFlow]); `null` khi API không gửi
+  /// quy trình hoặc gói không khai bộ máy này (phân biệt bằng [workflows]).
+  IndustryWorkflow? workflowOf(String flow) =>
+      workflows?.where((w) => w.flow == flow).firstOrNull;
+
+  /// Gói có bộ máy [flow] không. API cũ (vắng [workflows]) → `true`.
+  bool hasFlow(String flow) => workflows == null || workflowOf(flow) != null;
+
+  /// Mẫu theo mã; `null` khi vắng danh mục hoặc mã lạ.
+  IndustryTemplate? template(String key) =>
+      templates?.where((t) => t.key == key).firstOrNull;
+
+  /// Mã yêu cầu của quy trình checklist, theo thứ tự; `null` = không biết
+  /// (API cũ, gói không có checklist, danh sách rỗng) → module dùng dự phòng.
+  List<String>? get checklistRequests {
+    final r = workflowOf(IndustryFlow.checklist)?.requests;
+    return r == null || r.isEmpty ? null : r;
+  }
+
+  /// Yêu cầu mặc định của checklist (thuộc [checklistRequests]); `null` =
+  /// không biết.
+  String? get checklistDefaultRequest {
+    final r = checklistRequests;
+    if (r == null) return null;
+    final d = workflowOf(IndustryFlow.checklist)?.defaultRequest;
+    return d != null && r.contains(d) ? d : r.first;
+  }
+
+  IndustryWorkRequest? _request(String key) =>
+      workRequests?.where((r) => r.key == key).firstOrNull;
+
+  /// Nhãn của yêu cầu [key] (`work_requests[].label`).
+  String? workRequestLabel(String key) => _request(key)?.label;
+
+  /// Nhãn ngắn (`short ?? label`) của yêu cầu [key].
+  String? workRequestShort(String key) {
+    final r = _request(key);
+    return r?.short ?? r?.label;
+  }
 
   /// Có danh mục chặng lô từ API.
   bool get hasImportStages => _stages.isNotEmpty;
@@ -154,8 +389,59 @@ final class IndustryCatalogs {
             key: e.key,
             label: _text(e.value['label']),
             kind: _text(e.value['kind']),
+            short: _text(e.value['short']),
           ),
     ];
+    if (out.isEmpty && list.isNotEmpty) return null;
+    return List.unmodifiable(out);
+  }
+
+  /// `workflows` → danh sách (bộ máy lạ / thiếu bị bỏ; mỗi bộ máy giữ quy
+  /// trình đầu). Không phải mảng, hoặc mảng khác rỗng mà không phần tử nào
+  /// hợp lệ → `null`.
+  static List<IndustryWorkflow>? _workflows(Object? list) {
+    if (list is! List) return null;
+    final flows = <String>{};
+    final out = <IndustryWorkflow>[];
+    for (final e in _entries(list)) {
+      final flow = _text(e.value['flow']);
+      if (flow == null || !IndustryFlow.all.contains(flow)) continue;
+      if (!flows.add(flow)) continue;
+      final marks = <String, IndustryWorkflowMark>{};
+      for (final m in _entries(e.value['marks'])) {
+        final mark = IndustryWorkflowMark(
+          label: _text(m.value['label']),
+          choice: _text(m.value['choice']),
+        );
+        if (mark.label == null && mark.choice == null) continue;
+        marks.putIfAbsent(m.key, () => mark);
+      }
+      final rawReq = e.value['requests'];
+      final requests = rawReq is List
+          ? List<String>.unmodifiable(<String>{
+              for (final r in rawReq)
+                if (r is String && r.isNotEmpty) r,
+            })
+          : null;
+      final def = _text(e.value['default_request']);
+      out.add(
+        IndustryWorkflow(
+          key: e.key,
+          flow: flow,
+          name: _text(e.value['name']),
+          sections: List.unmodifiable([
+            if (e.value['sections'] case final List l)
+              for (final s in l)
+                if (_text(s) case final String t) t,
+          ]),
+          marks: Map.unmodifiable(marks),
+          requests: requests,
+          defaultRequest: def != null && (requests?.contains(def) ?? false)
+              ? def
+              : null,
+        ),
+      );
+    }
     if (out.isEmpty && list.isNotEmpty) return null;
     return List.unmodifiable(out);
   }
@@ -181,7 +467,9 @@ final class IndustryCatalogs {
       other is IndustryCatalogs &&
       mapEquals(other._stages, _stages) &&
       mapEquals(other._serviceKinds, _serviceKinds) &&
-      listEquals(other.workRequests, workRequests);
+      listEquals(other.workRequests, workRequests) &&
+      listEquals(other.workflows, workflows) &&
+      listEquals(other.templates, templates);
 
   @override
   int get hashCode => Object.hash(
@@ -192,9 +480,12 @@ final class IndustryCatalogs {
       for (final e in _serviceKinds.entries) Object.hash(e.key, e.value),
     ]),
     workRequests == null ? null : Object.hashAll(workRequests!),
+    workflows == null ? null : Object.hashAll(workflows!),
+    templates == null ? null : Object.hashAll(templates!),
   );
 
   @override
   String toString() =>
-      'IndustryCatalogs($_stages, $_serviceKinds, $workRequests)';
+      'IndustryCatalogs($_stages, $_serviceKinds, $workRequests, $workflows, '
+      '$templates)';
 }

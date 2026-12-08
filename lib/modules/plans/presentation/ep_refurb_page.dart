@@ -336,7 +336,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                 }),
               )
             : OmniAppBar(
-                title: 'Đàn điện',
+                title: epScreenTitle,
                 actions: [
                   if (manager && !_done)
                     IconButton(
@@ -382,7 +382,9 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                   icon: LucideIcons.piano,
                   title: _done
                       ? 'Tháng này chưa có ${Vocab.unit} nào được duyệt.'
-                      : 'Chưa có ${Vocab.unit} đàn điện nào cần làm',
+                      : epPianoChecklist
+                      ? 'Chưa có ${Vocab.unit} đàn điện nào cần làm'
+                      : 'Chưa có ${Vocab.unit} nào cần làm',
                   message: _done
                       ? null
                       : 'Tạo việc từ đơn hàng hoặc chọn ${Vocab.unit} trong tồn kho.',

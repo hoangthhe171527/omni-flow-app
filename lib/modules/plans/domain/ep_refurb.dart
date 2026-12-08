@@ -2,10 +2,77 @@
 /// cho màn "Đàn điện" của app. Cùng luật với web (`omni-flow/src/modules/tasks/domain/ep-refurb.ts`).
 library;
 
+import 'package:flutter/foundation.dart' show immutable;
+
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 
-enum EpRequest { dung, k2, kall }
+/// Yêu cầu với cây của quy trình checklist (piano: Đàn điện). Trước Đợt 3b
+/// là `enum {dung, k2, kall}`; nay là mã chuỗi theo gói ngành
+/// (`workflows[flow=checklist].requests`, `04-QUY-TRINH.md` §5) — giữ tên
+/// [name], hằng [dung] / [k2] / [kall] và [values] như enum cũ để chỗ dùng
+/// không đổi. So sánh theo [name].
+@immutable
+final class EpRequest {
+  const EpRequest(this.name);
+
+  /// Mã lưu (`tasks.ep.request`, `requests.*` của `from-units`).
+  final String name;
+
+  static const dung = EpRequest('dung');
+  static const k2 = EpRequest('k2');
+  static const kall = EpRequest('kall');
+
+  /// DỰ PHÒNG — ba yêu cầu gói `piano`, đúng thứ tự app viết trước Đợt 3b.
+  /// Chỉ dùng khi API chưa gửi `industry.catalogs.workflows` (API cũ) hoặc
+  /// gửi hỏng.
+  static const pianoValues = [dung, k2, kall];
+
+  /// Lựa chọn theo thứ tự hiển thị: yêu cầu của quy trình checklist của gói
+  /// ([Vocab.catalogs]); vắng / hỏng → [pianoValues]. Không bao giờ rỗng.
+  static List<EpRequest> get values =>
+      switch (Vocab.catalogs.checklistRequests) {
+        final keys? => [for (final k in keys) EpRequest(k)],
+        null => pianoValues,
+      };
+
+  /// Yêu cầu mặc định (`default_request`); dự phòng [dung].
+  static EpRequest get fallback =>
+      switch (Vocab.catalogs.checklistDefaultRequest) {
+        final k? => EpRequest(k),
+        null => dung,
+      };
+
+  @override
+  bool operator ==(Object other) => other is EpRequest && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
+
+  @override
+  String toString() => 'EpRequest.$name';
+}
+
+/// Quy trình checklist của gói đang chọn là của gói `piano` (khoá
+/// `ep_refurb`) hoặc API chưa gửi quy trình: giữ nguyên chữ "đàn điện" cũ.
+bool get epPianoChecklist {
+  final wf = Vocab.catalogs.workflowOf(IndustryFlow.checklist);
+  return wf == null || wf.key == 'ep_refurb' || wf.name == null;
+}
+
+/// Tên màn checklist: piano "Đàn điện" (như trước); gói khác = tên quy trình
+/// (`workflows[flow=checklist].name`, chung: "Xử lý hàng").
+String get epScreenTitle => epPianoChecklist
+    ? 'Đàn điện'
+    : Vocab.catalogs.workflowOf(IndustryFlow.checklist)!.name!;
+
+/// Tiêu đề màn tạo việc: piano "Tạo việc đàn điện"; gói khác "Tạo việc xử
+/// lý hàng".
+String get epCreateTitle {
+  if (epPianoChecklist) return 'Tạo việc đàn điện';
+  final name = epScreenTitle;
+  return 'Tạo việc ${name.substring(0, 1).toLowerCase()}${name.substring(1)}';
+}
 
 /// Bốn tình trạng thợ chọn — đúng giá trị `mark` API nhận
 /// (`EpRefurb::MARKS`, omni-flow-api `Domain/Support/EpRefurb.php:33-41`).
@@ -22,54 +89,70 @@ enum EpMark { todo, ready, error, missing }
 enum EpFilter { all, check, todo, ready, error, missing, done }
 
 extension EpFilterLabel on EpFilter {
+  /// Bốn viên tình trạng lấy nhãn tình trạng của gói ([EpMarkLabel.label]).
   String get label => switch (this) {
     EpFilter.all => 'Tất cả',
     EpFilter.check => 'Chờ admin kiểm tra',
-    EpFilter.todo => 'Chờ làm',
-    EpFilter.ready => 'Chờ duyệt',
-    EpFilter.error => 'Lỗi',
-    EpFilter.missing => 'Không thấy',
+    EpFilter.todo => EpMark.todo.label,
+    EpFilter.ready => EpMark.ready.label,
+    EpFilter.error => EpMark.error.label,
+    EpFilter.missing => EpMark.missing.label,
     EpFilter.done => 'Đã xong tháng này',
   };
 }
 
-extension EpRequestLabel on EpRequest {
-  String get label => switch (this) {
-    EpRequest.dung => 'Dựng đàn',
-    EpRequest.k2 => 'Đóng kiện 2 đầu',
-    EpRequest.kall => 'Đóng kiện toàn bộ',
-  };
+/// DỰ PHÒNG — nhãn yêu cầu gói `piano` (`label`, `short`), đúng chữ app viết
+/// trước Đợt 3b. Dùng khi danh mục `work_requests` vắng / thiếu mã / nhãn rỗng.
+const epRequestPianoLabels = <String, (String, String)>{
+  'dung': ('Dựng đàn', 'Dựng đàn'),
+  'k2': ('Đóng kiện 2 đầu', 'Kiện 2 đầu'),
+  'kall': ('Đóng kiện toàn bộ', 'Kiện toàn bộ'),
+};
 
-  /// Nhãn ngắn cho dòng phụ và thanh chọn.
-  String get short => switch (this) {
-    EpRequest.dung => 'Dựng đàn',
-    EpRequest.k2 => 'Kiện 2 đầu',
-    EpRequest.kall => 'Kiện toàn bộ',
-  };
+extension EpRequestLabel on EpRequest {
+  /// `work_requests[].label`; dự phòng chữ piano, cuối cùng chính mã.
+  String get label =>
+      Vocab.catalogs.workRequestLabel(name) ??
+      epRequestPianoLabels[name]?.$1 ??
+      name;
+
+  /// Nhãn ngắn cho dòng phụ và thanh chọn: `work_requests[].short ?? label`;
+  /// dự phòng chữ piano.
+  String get short =>
+      Vocab.catalogs.workRequestShort(name) ??
+      epRequestPianoLabels[name]?.$2 ??
+      name;
 }
+
+/// DỰ PHÒNG — nhãn tình trạng gói `piano` (`label`, `choice`), đúng chữ app
+/// viết trước Đợt 3b. Dùng khi `workflows[flow=checklist].marks` vắng / thiếu.
+const epMarkPianoLabels = <EpMark, (String, String)>{
+  EpMark.todo: ('Chờ làm', 'Chờ làm'),
+  EpMark.ready: ('Chờ duyệt', 'Đã xong'),
+  EpMark.error: ('Lỗi', 'Lỗi'),
+  EpMark.missing: ('Không thấy', 'Không thấy'),
+};
+
+IndustryWorkflowMark? _markOf(EpMark m) =>
+    Vocab.catalogs.workflowOf(IndustryFlow.checklist)?.marks[m.name];
 
 extension EpMarkLabel on EpMark {
-  /// Nhãn tình trạng trên danh sách.
-  String get label => switch (this) {
-    EpMark.todo => 'Chờ làm',
-    EpMark.ready => 'Chờ duyệt',
-    EpMark.error => 'Lỗi',
-    EpMark.missing => 'Không thấy',
-  };
+  /// Nhãn tình trạng trên danh sách (`marks[].label`).
+  String get label => _markOf(this)?.label ?? epMarkPianoLabels[this]!.$1;
 
-  /// Nhãn lựa chọn của thợ ở chi tiết ("Đã xong" thay "Chờ duyệt").
-  String get choice => switch (this) {
-    EpMark.todo => 'Chờ làm',
-    EpMark.ready => 'Đã xong',
-    EpMark.error => 'Lỗi',
-    EpMark.missing => 'Không thấy',
-  };
+  /// Nhãn lựa chọn của thợ ở chi tiết ("Đã xong" thay "Chờ duyệt") —
+  /// `marks[].choice ?? marks[].label`.
+  String get choice {
+    final m = _markOf(this);
+    return m?.choice ?? m?.label ?? epMarkPianoLabels[this]!.$2;
+  }
 }
 
-EpRequest _request(Object? v) => EpRequest.values.firstWhere(
-  (e) => e.name == v,
-  orElse: () => EpRequest.dung,
-);
+/// Mã yêu cầu đã lưu: thuộc lựa chọn của gói thì giữ, không thì yêu cầu mặc
+/// định (piano: `dung`, như trước).
+EpRequest _request(Object? v) =>
+    EpRequest.values.where((e) => e.name == v).firstOrNull ??
+    EpRequest.fallback;
 
 EpMark _mark(Object? v) =>
     EpMark.values.firstWhere((e) => e.name == v, orElse: () => EpMark.todo);
@@ -756,8 +839,7 @@ class EpHistoryEntry {
     final to = _str(a['to']) ?? '';
     String markText(String v) =>
         EpMark.values.where((m) => m.name == v).firstOrNull?.choice ?? v;
-    String requestText(String v) =>
-        EpRequest.values.where((r) => r.name == v).firstOrNull?.label ?? v;
+    String requestText(String v) => EpRequest(v).label;
     final text = switch (type) {
       'ep_mark' => '$who đánh dấu ${markText(to)}',
       'ep_note' => '$who ghi chú: $to',

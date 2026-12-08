@@ -685,6 +685,16 @@ IconData appIconOf(String key) => switch (key) {
   _ => LucideIcons.layoutGrid,
 };
 
+/// Mục menu mở một bộ máy quy trình (Đợt 3b `04-QUY-TRINH.md` §2.4): gói
+/// không khai bộ máy đó thì mục không vẽ, kể cả khi bản khai báo còn mục (API
+/// đã bỏ mục; đây là chốt chặn phía app). API cũ không gửi `workflows` → vẽ
+/// như trước.
+const workflowItemFlows = <String, String>{
+  'ap_refurb': IndustryFlow.board,
+  'ep_refurb': IndustryFlow.checklist,
+  'loose_tasks': IndustryFlow.loose,
+};
+
 /// Dựng khung từ bản khai báo + mục điều hướng — hàm thuần để kiểm.
 ///
 /// - [declared]: mọi mục module khai báo (không lọc); [visible]: mục phiên
@@ -714,6 +724,10 @@ AppShellLayout buildAppShellLayout({
   ShellItem? baseItemFor(String key) {
     final spec = appItemSpecs[key];
     if (spec == null) return null;
+    final flow = workflowItemFlows[key];
+    if (flow != null && !manifest.vocabulary.catalogs.hasFlow(flow)) {
+      return null;
+    }
     if (!spec.capabilities.every(supports)) return null;
     if (spec.webPath case final path?) {
       final gate = spec.webGate == null ? null : routes[spec.webGate];
