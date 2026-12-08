@@ -1,3 +1,4 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../../inventory/domain/kho_suppliers.dart' show khoIncoterms;
 import 'nk_lot_grid.dart';
@@ -190,7 +191,8 @@ String? nkValidateLot(NkLotDraft d, {required bool withItems}) {
   if (d.code.trim().isEmpty) return 'Cần nhập mã lô.';
   if (!withItems) return null;
   final noModel = d.items.indexWhere((i) => i.model.trim().isEmpty && i.filled);
-  if (noModel >= 0) return 'Mỗi cây cần có Model (dòng ${noModel + 1}).';
+  if (noModel >= 0)
+    return 'Mỗi ${Vocab.unit} cần có Model (dòng ${noModel + 1}).';
   final dups = nkDuplicateSerialRows(d.items).toList()..sort();
   if (dups.isNotEmpty) {
     final byKey = <String, String>{};
@@ -212,7 +214,7 @@ String? nkValidateLot(NkLotDraft d, {required bool withItems}) {
     return 'Hàng mới $dupNew bị trùng dòng, gộp số lượng vào một dòng.';
   }
   if (d.keptItems.length > nkMaxItems) {
-    return 'Một lô tối đa $nkMaxItems cây.';
+    return 'Một lô tối đa $nkMaxItems ${Vocab.unit}.';
   }
   if (d.keptNews.length > nkMaxNews) {
     return 'Một lô tối đa $nkMaxNews dòng hàng mới.';

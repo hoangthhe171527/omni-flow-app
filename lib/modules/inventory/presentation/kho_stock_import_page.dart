@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/net/idempotency.dart';
@@ -692,7 +693,7 @@ class _KhoStockImportPageState extends ConsumerState<KhoStockImportPage> {
           child: const Text('Tải tệp mẫu'),
         ),
         footer:
-            'Dùng để đưa hàng đang có sẵn trong kho vào hệ thống một lần. Cây '
+            'Dùng để đưa hàng đang có sẵn trong kho vào hệ thống một lần. ${Vocab.unitCap} '
             'không có serial thì để trống, vẫn nhập được. Serial đã có trong '
             'kho thì bỏ qua. Tối đa ${InventoryFormat.number(t.maxRows)} dòng '
             'mỗi lượt.',
@@ -1041,7 +1042,10 @@ class _KhoStockImportPageState extends ConsumerState<KhoStockImportPage> {
           trailingLabel: '${tally.docs} phiếu Tồn đầu kỳ',
           amount: '${InventoryFormat.number(tally.ready)} dòng',
           stats: [
-            OmniTotalStat(value: KhoUi.units(tally.units), label: 'Cây mới'),
+            OmniTotalStat(
+              value: KhoUi.units(tally.units),
+              label: '${Vocab.unitCap} mới',
+            ),
             OmniTotalStat(
               value: KhoUi.pieces(tally.itemQty),
               label: 'Số lượng',
@@ -1091,7 +1095,7 @@ class _KhoStockImportPageState extends ConsumerState<KhoStockImportPage> {
                   child: OmniSegmented(
                     key: ValueKey('kho-import-track-${k.name}'),
                     compact: true,
-                    labels: const ['Cây', 'SL'],
+                    labels: [Vocab.unitCap, 'SL'],
                     index: choices.kinds[k.name]?.tracking == 'qty' ? 1 : 0,
                     onChanged: !p.canSettings || _committing
                         ? (_) {}
@@ -1453,7 +1457,7 @@ class _UndoSheetState extends ConsumerState<_UndoSheet> {
         OmniGroupSection(
           children: [
             OmniGroupRow(
-              title: 'Xoá cây',
+              title: 'Xoá ${Vocab.unit}',
               value: KhoUi.units(r.units),
               chevron: false,
             ),

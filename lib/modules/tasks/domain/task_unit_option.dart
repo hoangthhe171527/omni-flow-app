@@ -1,3 +1,4 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 
 /// Tên route chi tiết cây của Kho (`InventoryRoutes.khoUnit`). Chép chuỗi vì
@@ -41,6 +42,6 @@ class TaskUnitOption {
   /// "YAMAHA U1H · 3301174" (không serial: "chưa có serial", như web).
   String get label {
     final name = '$maker $model'.trim();
-    return '${name.isEmpty ? 'Cây' : name} · ${serial ?? 'chưa có serial'}';
+    return '${name.isEmpty ? Vocab.unitCap : name} · ${serial ?? 'chưa có serial'}';
   }
 }

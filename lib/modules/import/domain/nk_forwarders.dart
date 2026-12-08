@@ -4,6 +4,7 @@ import '../../inventory/domain/kho_files.dart';
 import '../../inventory/domain/kho_lot_models.dart' show KhoSupplierAccount;
 import '../../inventory/domain/kho_suppliers.dart' show KhoAcctDraft;
 import 'nk_costs.dart' show nkMonthLocked;
+import '../../../core/domain/industry_vocabulary.dart';
 import 'nk_format.dart';
 import 'nk_models.dart';
 import 'nk_pay.dart' show nkMonthOf;
@@ -682,16 +683,24 @@ String nkQuoteDefaultTitle(String date) => 'Báo giá ${NkFormat.date(date)}';
 
 /// Cách chia bảng kê (web `FBHOW`, API `NkBillRequest.split_by`).
 enum NkBillSplitBy {
-  equal('equal', 'Chia đều mỗi lô'),
-  units('units', 'Theo số cây'),
-  value('value', 'Theo tiền yên'),
-  container('container', 'Theo số container'),
-  manual('manual', 'Tự nhập');
+  equal('equal'),
+  units('units'),
+  value('value'),
+  container('container'),
+  manual('manual');
 
-  const NkBillSplitBy(this.wire, this.label);
+  const NkBillSplitBy(this.wire);
 
   final String wire;
-  final String label;
+
+  /// Nhãn — getter vì có từ vựng ngành (Vocab), không để trong đối số hằng.
+  String get label => switch (this) {
+    equal => 'Chia đều mỗi lô',
+    units => 'Theo số ${Vocab.unit}',
+    value => 'Theo tiền yên',
+    container => 'Theo số container',
+    manual => 'Tự nhập',
+  };
 
   static NkBillSplitBy parse(Object? v) =>
       values.where((b) => b.wire == v).firstOrNull ?? manual;

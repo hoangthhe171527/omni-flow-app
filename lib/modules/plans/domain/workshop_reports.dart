@@ -1,3 +1,4 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import 'work_reports.dart' show ymLabel;
@@ -76,7 +77,7 @@ String formatDays(double n) {
 /// "Trung bình 11,5 ngày mỗi cây" (web `prod.avgDays`).
 String? avgDaysHint(ProductivityCell c) => c.avgDays == null
     ? null
-    : 'Trung bình ${formatDays(c.avgDays!)} ngày mỗi cây';
+    : 'Trung bình ${formatDays(c.avgDays!)} ngày mỗi ${Vocab.unit}';
 
 /// Tiền trung bình đủ số; chưa có → `—` (web `cost`).
 String avgCostText(ProductivityCell c) =>
@@ -275,7 +276,7 @@ String allocWarningText(AllocWarning w, String month) => switch (w.code) {
   'payroll_off' => 'Công ty chưa bật Kỳ lương nên chưa có tiền lương để chia.',
   'unassigned' =>
     'Đội ${w.kind == 'electric' ? 'đàn điện' : 'đàn cơ'} có chi phí '
-        '${Formatters.vnd(w.amount ?? 0)} nhưng chưa có cây nào xong trong '
+        '${Formatters.vnd(w.amount ?? 0)} nhưng chưa có ${Vocab.unit} nào xong trong '
         'tháng, phần này chưa chia được.',
   _ => w.code,
 };

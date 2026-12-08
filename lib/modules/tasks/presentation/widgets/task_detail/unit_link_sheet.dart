@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../../core/domain/industry_vocabulary.dart';
 import '../../../../../core/error/app_exception.dart';
 import '../../../../../design/components/components.dart';
 import '../../../../../design/tokens/tokens.dart';
@@ -116,8 +117,8 @@ class _UnitLinkSheetState extends ConsumerState<_UnitLinkSheet> {
     final ready = _q.length >= 2;
 
     return OmniSheetBody(
-      semanticsLabel: 'Cây trong Kho',
-      header: const OmniSheetHeader(title: 'Cây trong Kho'),
+      semanticsLabel: '${Vocab.unitCap} trong Kho',
+      header: OmniSheetHeader(title: '${Vocab.unitCap} trong Kho'),
       children: [
         if (widget.linked)
           OmniGroupSection(
@@ -126,7 +127,7 @@ class _UnitLinkSheetState extends ConsumerState<_UnitLinkSheet> {
                 key: const Key('unit-link-current'),
                 icon: LucideIcons.piano,
                 title: unit == null
-                    ? 'Cây này không còn trong Kho.'
+                    ? '${Vocab.unitCap} này không còn trong Kho.'
                     : [unit.name, ?unit.serial].join(' · '),
                 subtitle: unit == null
                     ? null
@@ -147,7 +148,7 @@ class _UnitLinkSheetState extends ConsumerState<_UnitLinkSheet> {
                           minimumSize: const Size(44, 44),
                           foregroundColor: scheme.error,
                         ),
-                        child: const Text('Gỡ cây'),
+                        child: Text('Gỡ ${Vocab.unit}'),
                       )
                     : null,
               ),
@@ -177,7 +178,7 @@ class _UnitLinkSheetState extends ConsumerState<_UnitLinkSheet> {
             ),
           if (!ready)
             Text(
-              'Gõ ít nhất 2 ký tự để tìm cây đang trong kho.',
+              'Gõ ít nhất 2 ký tự để tìm ${Vocab.unit} đang trong kho.',
               style: OmniType.bodySm.copyWith(color: muted),
             )
           else
@@ -197,7 +198,7 @@ class _UnitLinkSheetState extends ConsumerState<_UnitLinkSheet> {
                       ? OmniEmptyState(
                           compact: true,
                           icon: LucideIcons.searchX,
-                          title: 'Không có cây khớp trong kho.',
+                          title: 'Không có ${Vocab.unit} khớp trong kho.',
                         )
                       : OmniGroupSection(
                           dividerIndent: 16,
@@ -211,7 +212,7 @@ class _UnitLinkSheetState extends ConsumerState<_UnitLinkSheet> {
               OmniGroupRow(
                 key: const Key('unit-link-open'),
                 icon: LucideIcons.packageSearch,
-                title: 'Mở cây trong Tồn kho',
+                title: 'Mở ${Vocab.unit} trong Tồn kho',
                 onTap: () {
                   Navigator.of(context).pop();
                   widget.onOpenUnit!();

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
@@ -406,7 +407,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
               ? '$serial không thuộc kho này hoặc đã rời tồn.'
               : '$serial không thuộc kho này (đang ở $where).',
         KhoScanResult.unknown =>
-          'Không tìm thấy serial $serial. Sai serial? Chạm cây để sửa.',
+          'Không tìm thấy serial $serial. Sai serial? Chạm ${Vocab.unit} để sửa.',
       };
       InvUi.toast(context, msg);
       if (r.result == KhoScanResult.found) {
@@ -455,7 +456,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
       title: 'Hoàn tất ${c.code}?',
       message: pending == 0
           ? 'Hoàn tất chỉ chỉnh số hàng mới.'
-          : 'Còn $pending cây chưa kiểm. Hoàn tất chỉ chỉnh số hàng mới.',
+          : 'Còn $pending ${Vocab.unit} chưa kiểm. Hoàn tất chỉ chỉnh số hàng mới.',
       confirmLabel: 'Hoàn tất',
       cancelLabel: 'Kiểm tiếp',
     );
@@ -470,7 +471,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
       title: 'Bỏ phiếu kiểm kê ${c.code}?',
       message: scanned == 0
           ? 'Kết quả đã quét sẽ mất.'
-          : 'Kết quả đã quét $scanned cây sẽ mất.',
+          : 'Kết quả đã quét $scanned ${Vocab.unit} sẽ mất.',
       confirmLabel: 'Bỏ phiếu',
       cancelLabel: 'Giữ phiếu',
       destructive: true,
@@ -761,8 +762,10 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
         onChanged: (i) => setState(() => _seg = segs[i]),
       ),
       if (c.lines.isEmpty)
-        const OmniGroupSection(
-          children: [InvMutedRow('Kho này không có cây đàn nào theo sổ.')],
+        OmniGroupSection(
+          children: [
+            InvMutedRow('Kho này không có ${Vocab.unit} đàn nào theo sổ.'),
+          ],
         )
       else
         OmniGroupSection(
@@ -772,7 +775,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
             for (final l in lines)
               OmniGroupRow(
                 key: ValueKey('kho-count-line-${l.unitId}'),
-                title: l.name.isEmpty ? 'Cây đàn' : l.name,
+                title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
                 subtitle: [
                   l.serial.isEmpty ? 'không serial' : l.serial,
                   if ((l.lotText ?? '').isNotEmpty) l.lotText!,
@@ -784,7 +787,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
                 onTap: canSerial && !_busy ? () => _fixSerial(c, l) : null,
                 trailing: live ? markButtons(l) : null,
               ),
-            if (lines.isEmpty) const InvMutedRow('Không có cây'),
+            if (lines.isEmpty) InvMutedRow('Không có ${Vocab.unit}'),
           ],
         ),
       if (c.qtyLines.isNotEmpty)
@@ -884,7 +887,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
             for (final l in missing)
               OmniGroupRow(
                 key: ValueKey('kho-count-line-${l.unitId}'),
-                title: l.name.isEmpty ? 'Cây đàn' : l.name,
+                title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
                 subtitle: [
                   l.serial.isEmpty ? 'không serial' : l.serial,
                   if ((l.lotText ?? '').isNotEmpty) l.lotText!,
@@ -1024,7 +1027,7 @@ class _SerialSheetState extends ConsumerState<_SerialSheet> {
         OmniGroupSection(
           dividerIndent: 14,
           footer:
-              'Dòng cây ghi “sổ cũ ghi '
+              'Dòng ${Vocab.unit} ghi “sổ cũ ghi '
               '${l.serial.isEmpty ? 'không serial' : l.serial}”.',
           children: [
             OmniGroupRow(

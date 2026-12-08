@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -548,7 +549,7 @@ class _OrderActions {
       context: context,
       title: 'Mở lại đơn ${d.code}?',
       message:
-          'Huỷ phiếu xuất: cây về Đã giữ cho đơn, hàng mới về kho. '
+          'Huỷ phiếu xuất: ${Vocab.unit} về Đã giữ cho đơn, hàng mới về kho. '
           'Đơn về Đã chốt.',
       confirmLabel: 'Mở lại · trả hàng về kho',
     );
@@ -566,7 +567,7 @@ class _OrderActions {
         context: context,
         title: 'Huỷ đơn ${d.code}?',
         message: d.total > 0
-            ? '${d.total} cây về Còn bán. Đơn huỷ không sửa được nữa.'
+            ? '${d.total} ${Vocab.unit} về Còn bán. Đơn huỷ không sửa được nữa.'
             : 'Đơn huỷ không sửa được nữa.',
         confirmLabel: 'Huỷ đơn',
         cancelLabel: 'Không',
@@ -839,10 +840,10 @@ class _ProgressBlock extends StatelessWidget {
         if (data.count(b) > 0) '${data.count(b)} ${b.label}',
     ].join(', ');
     final progress = data.total == 0
-        ? 'Chưa có cây nào'
+        ? 'Chưa có ${Vocab.unit} nào'
         : data.status.shipped
-        ? '${data.total} cây đã giao'
-        : '${data.done}/${data.total} cây sẵn sàng';
+        ? '${data.total} ${Vocab.unit} đã giao'
+        : '${data.done}/${data.total} ${Vocab.unit} sẵn sàng';
     final hasMoney = data.value > 0;
     final due = data.remaining > 0 && !data.cancelled;
     final label = !hasMoney

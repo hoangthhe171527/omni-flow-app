@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
 
 import '../../../core/utils/json.dart';
@@ -168,8 +169,8 @@ String nkReceiveLabel({
   required int missing,
   required bool supplementary,
 }) => missing > 0 && !supplementary
-    ? 'Nhập kho $count cây · báo thiếu $missing'
-    : 'Nhập kho $count cây';
+    ? 'Nhập kho $count ${Vocab.unit} · báo thiếu $missing'
+    : 'Nhập kho $count ${Vocab.unit}';
 
 /// Gửi được: có ngày (không sau hôm nay) và có gì để nhận — lần đầu nhận
 /// được cả khi chỉ có hàng mới (web: `chosen + extras > 0 || (!received &&
@@ -448,7 +449,7 @@ String nkPrintSum(KhoLot l) {
   final missing = l.items
       .where((i) => i.status == KhoLotItemStatus.missing)
       .length;
-  return 'Nhận $got / ${l.items.length} cây · báo thiếu $missing';
+  return 'Nhận $got / ${l.items.length} ${Vocab.unit} · báo thiếu $missing';
 }
 
 /// Bảng ô của bản in (dòng đầu là tiêu đề) — dùng cho Excel; cột như web.

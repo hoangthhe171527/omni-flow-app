@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/config/app_config.dart';
+import '../core/domain/industry_vocabulary.dart';
 import '../core/nav/account_extras_slot.dart';
 import '../core/lifecycle/background_policy.dart';
 import '../core/realtime/realtime_client.dart';
@@ -31,6 +32,7 @@ import '../modules/tasks/tasks_module.dart';
 import '../modules/team/application/team_providers.dart';
 import '../security/session/session_controller.dart';
 import '../security/session/session.dart';
+import 'apps/app_manifest.dart';
 import 'perf/performance_scope_host.dart';
 import 'router/app_router.dart';
 import 'shell/directory_page.dart' show AppSettingsSections;
@@ -64,6 +66,7 @@ class OmniApp extends ConsumerStatefulWidget {
 
 class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
   late final ProviderSubscription<Session> _sessionListener;
+  late final ProviderSubscription<IndustryVocabulary> _vocabularyListener;
   late final void Function() _unregisterPreLogout;
   late final BackgroundPolicy _background;
 
@@ -79,6 +82,8 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
     // mở app — iOS đánh thức app ở nền bằng push VoIP, người dùng bấm Nhận
     // trên màn khoá trước khi đăng nhập kịp khôi phục.
     ref.read(chatSystemCallProvider);
+    // Từ vựng ngành (Gói ngành): chữ cây, tân trang… theo công ty đang chọn.
+    _vocabularyListener = listenIndustryVocabulary(ref);
     final push = ref.read(pushNotificationsProvider);
     _unregisterPreLogout = ref
         .read(sessionPreLogoutProvider)
@@ -106,6 +111,7 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
     _background.dispose();
     _unregisterPreLogout();
     _sessionListener.close();
+    _vocabularyListener.close();
     super.dispose();
   }
 

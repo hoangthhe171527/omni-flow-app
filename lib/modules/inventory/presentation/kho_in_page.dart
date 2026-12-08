@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/kho_inbound_providers.dart';
@@ -289,7 +290,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
           OmniTotalStat(
             key: const ValueKey('kho-in-units'),
             value: s == null ? '—' : KhoUi.units(s.units),
-            label: 'Đàn từng cây',
+            label: 'Đàn từng ${Vocab.unit}',
           ),
           OmniTotalStat(
             key: const ValueKey('kho-in-items'),
@@ -300,14 +301,14 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
       ),
       const SizedBox(height: OmniGroupSection.gap),
       if (d.items.isEmpty)
-        const OmniEmptyState(
-          key: ValueKey('kho-in-empty'),
+        OmniEmptyState(
+          key: const ValueKey('kho-in-empty'),
           compact: true,
           icon: LucideIcons.arrowDownToLine,
           tone: OmniEmptyTone.neutral,
           title: 'Chưa có lần nhập nào',
           message:
-              'Lô về kho, cây nhập lẻ, hàng mới và hàng khách trả đều hiện ở '
+              'Lô về kho, ${Vocab.unit} nhập lẻ, hàng mới và hàng khách trả đều hiện ở '
               'đây.',
         ),
       for (final g in groups) ...[

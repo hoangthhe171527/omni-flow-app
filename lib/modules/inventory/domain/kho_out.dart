@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 import 'kho_moi_models.dart';
 import 'kho_stock.dart' show khoMonthLocked;
@@ -463,15 +464,16 @@ String? khoRefurbNote(Map<String, dynamic> r) {
   final skipped = [for (final v in r.child('skipped').values) '$v'];
   int n(String k) => skipped.where((x) => x == k).length;
   final parts = [
-    if (created > 0) 'Đã mở $created việc tân trang.',
+    if (created > 0) 'Đã mở $created việc ${Vocab.refurb}.',
     if (n('no_refurb') > 0)
-      '${n('no_refurb')} cây thuộc loại không cần tân trang.',
+      '${n('no_refurb')} ${Vocab.unit} thuộc loại không cần ${Vocab.refurb}.',
     if (n('no_work') > 0)
-      '${n('no_work')} cây chưa có công đoạn tân trang nên chưa mở việc.',
-    if (n('open') > 0) '${n('open')} cây đã có việc tân trang đang mở.',
-    if (n('busy') > 0) '${n('busy')} cây đang bận việc khác ở xưởng.',
+      '${n('no_work')} ${Vocab.unit} chưa có công đoạn ${Vocab.refurb} nên chưa mở việc.',
+    if (n('open') > 0)
+      '${n('open')} ${Vocab.unit} đã có việc ${Vocab.refurb} đang mở.',
+    if (n('busy') > 0) '${n('busy')} ${Vocab.unit} đang bận việc khác ở xưởng.',
     if (n('failed') > 0)
-      '${n('failed')} cây chưa mở được việc tân trang, mở tay ở Tân trang.',
+      '${n('failed')} ${Vocab.unit} chưa mở được việc ${Vocab.refurb}, mở tay ở ${Vocab.refurbCap}.',
   ];
   return parts.isEmpty ? null : parts.join(' ');
 }

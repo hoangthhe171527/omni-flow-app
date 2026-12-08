@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../security/session/session_controller.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../../tasks/tasks.dart' show TasksApi, tasksApiProvider;
@@ -168,7 +169,7 @@ class WorkServicesActions {
       try {
         await _tasks.setSubject(id, unitId);
       } on Object {
-        failed.add('cây đàn');
+        failed.add('${Vocab.unit} đàn');
       }
     }
     if (points != null && id.isNotEmpty) {

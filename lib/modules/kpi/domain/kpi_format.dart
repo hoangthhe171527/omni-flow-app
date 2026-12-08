@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/formatters.dart';
 import 'kpi_models.dart';
 
@@ -73,7 +74,7 @@ abstract final class KpiFormat {
   // ---- Chỉ số ----
 
   /// Tên dự phòng khi chưa đọc được danh mục (`/kpi/metrics`).
-  static const _labels = {
+  static Map<String, String> get _labels => {
     'sales.revenue': 'Doanh thu',
     'sales.revenue_new': 'Doanh thu khách mới',
     'sales.revenue_old': 'Doanh thu khách cũ',
@@ -83,16 +84,16 @@ abstract final class KpiFormat {
     'sales.contacted': 'Khách tiếp cận',
     'sales.quotes': 'Báo giá',
     'work.points': 'Điểm việc',
-    'work.delivered': 'Cây giao',
-    'work.trees_approved': 'Cây duyệt',
-    'work.refurb_approved': 'Cây tân trang duyệt',
+    'work.delivered': '${Vocab.unitCap} giao',
+    'work.trees_approved': '${Vocab.unitCap} duyệt',
+    'work.refurb_approved': '${Vocab.unitCap} ${Vocab.refurb} duyệt',
   };
 
   /// Danh từ đơn vị đếm ("43 / 50 cây").
-  static const _nouns = {
-    'work.trees_approved': 'cây',
-    'work.refurb_approved': 'cây',
-    'work.delivered': 'cây',
+  static Map<String, String> get _nouns => {
+    'work.trees_approved': Vocab.unit,
+    'work.refurb_approved': Vocab.unit,
+    'work.delivered': Vocab.unit,
     'work.points': 'điểm',
     'sales.contacted': 'khách',
     'sales.quotes': 'báo giá',

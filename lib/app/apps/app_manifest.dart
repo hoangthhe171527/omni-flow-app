@@ -1,5 +1,8 @@
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/domain/industry_vocabulary.dart';
 import '../../core/network/api_client.dart';
 import '../../security/session/session.dart';
 import '../../security/session/session_controller.dart';
@@ -53,13 +56,22 @@ class AppManifest {
     this.homeEnabled = true,
     this.home = const [],
     this.apps = const [],
+    this.vocabulary = IndustryVocabulary.piano,
+    this.tenantId,
   });
+
+  /// Từ vựng ngành (`industry`, Gói ngành Đợt 1). API cũ không gửi → `piano`.
+  final IndustryVocabulary vocabulary;
+
+  /// Công ty của lượt tải (app tự ghi, không có trong JSON) — để từ vựng của
+  /// công ty cũ không dùng cho công ty mới trong lúc bản khai báo tải lại.
+  final String? tenantId;
 
   /// Vai trò của người dùng có cho dùng Bàn làm việc không (`home_enabled`). Không cho thì ô
   /// Bàn làm việc không hiện, kể cả mục chưa được xếp chỗ.
   final bool homeEnabled;
 
-  factory AppManifest.fromJson(Map<String, dynamic> json) {
+  factory AppManifest.fromJson(Map<String, dynamic> json, {String? tenantId}) {
     List<Map<String, dynamic>> maps(Object? v) => v is List
         ? [
             for (final e in v)
@@ -68,6 +80,8 @@ class AppManifest {
         : const [];
 
     return AppManifest(
+      tenantId: tenantId,
+      vocabulary: IndustryVocabulary.fromJson(json['industry']),
       shell: json['shell'] == true,
       // API cũ không có khoá này: coi như được dùng Bàn làm việc.
       homeEnabled: json['home_enabled'] != false,
@@ -117,14 +131,56 @@ bool sessionWantsAppShell(Session s) =>
 final appManifestProvider = FutureProvider<AppManifest?>((ref) async {
   // Chỉ tải lại khi đổi công ty / cờ / bản API — không phải mỗi lần phiên
   // đổi một trường bất kỳ.
-  final (wants, _) = ref.watch(
+  final (wants, tenantId) = ref.watch(
     sessionProvider.select((s) => (sessionWantsAppShell(s), s.tenant?.id)),
   );
   if (!wants) return null;
   try {
     final response = await ref.watch(apiClientProvider).get('/apps');
-    return AppManifest.fromJson(response.object);
+    return AppManifest.fromJson(response.object, tenantId: tenantId);
   } on Object {
     return null;
   }
 });
+
+/// Từ vựng ngành của công ty đang chọn. Không có bản khai báo (cờ tắt, API cũ,
+/// tải lỗi, đăng xuất) hoặc bản khai báo còn của công ty trước (đang tải lại
+/// sau khi đổi công ty) → [IndustryVocabulary.piano].
+final industryVocabularyProvider = Provider<IndustryVocabulary>((ref) {
+  final tenantId = ref.watch(sessionProvider.select((s) => s.tenant?.id));
+  final manifest = ref.watch(appManifestProvider).valueOrNull;
+  if (tenantId == null || manifest == null) return IndustryVocabulary.piano;
+  if (manifest.tenantId != null && manifest.tenantId != tenantId) {
+    return IndustryVocabulary.piano;
+  }
+  return manifest.vocabulary;
+});
+
+/// Giữ [Vocab.current] (chuỗi giao diện không có `ref`) theo
+/// [industryVocabularyProvider]. Gọi một lần ở gốc app; từ vựng đổi thì dựng
+/// lại mọi màn đang mở để chữ mới hiện ngay, kể cả màn đã đẩy lên trên khung.
+ProviderSubscription<IndustryVocabulary> listenIndustryVocabulary(
+  WidgetRef ref,
+) => ref.listenManual<IndustryVocabulary>(industryVocabularyProvider, (
+  previous,
+  next,
+) {
+  if (next == Vocab.current) return;
+  Vocab.current = next;
+  if (previous != null) _rebuildAllElements();
+}, fireImmediately: true);
+
+void _rebuildAllElements() {
+  final binding = WidgetsBinding.instance;
+  if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+    // Đang dựng khung hình: đánh dấu sau khung này.
+    binding.addPostFrameCallback((_) => _rebuildAllElements());
+    return;
+  }
+  void mark(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(mark);
+  }
+
+  binding.rootElement?.visitChildren(mark);
+}

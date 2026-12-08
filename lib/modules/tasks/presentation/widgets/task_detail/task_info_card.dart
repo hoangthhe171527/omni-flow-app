@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../../core/domain/industry_vocabulary.dart';
 import '../../../../../core/utils/formatters.dart';
 import '../../../../../design/components/components.dart';
 import '../../../../../design/tokens/tokens.dart';
@@ -92,7 +93,7 @@ class TaskInfoCard extends StatelessWidget {
       if (unitLabel case final unit?)
         TaskInfoRow(
           key: const Key('task-info-unit'),
-          label: 'Cây trong Kho',
+          label: '${Vocab.unitCap} trong Kho',
           icon: LucideIcons.piano,
           onTap: onUnit,
           child: TaskInfoText(unit, link: onUnit != null),

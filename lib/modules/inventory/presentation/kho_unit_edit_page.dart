@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -252,10 +253,10 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     final label = u.serial.isEmpty ? u.name : '${u.name} ${u.serial}';
     final ok = await showOmniConfirm(
       context: context,
-      title: 'Xoá cây $label?',
+      title: 'Xoá ${Vocab.unit} $label?',
       message:
-          'Cây bị xoá khỏi tồn kho cùng phiếu nhập lẻ, không khôi phục được.',
-      confirmLabel: 'Xoá cây',
+          '${Vocab.unitCap} bị xoá khỏi tồn kho cùng phiếu nhập lẻ, không khôi phục được.',
+      confirmLabel: 'Xoá ${Vocab.unit}',
       destructive: true,
     );
     if (!ok || !mounted || _deleting) return;
@@ -488,7 +489,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
             _field('invoice_yen', 'Giá Invoice (¥)', _invoiceYen, money: true),
             _field(
               'refurb_cost',
-              'Chi phí tân trang (đ)',
+              'Chi phí ${Vocab.refurb} (đ)',
               _refurbCost,
               money: true,
             ),
@@ -522,7 +523,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
           children: [
             OmniGroupRow(
               key: const ValueKey('kho-edit-delete'),
-              title: _deleting ? 'Đang xoá…' : 'Xoá cây',
+              title: _deleting ? 'Đang xoá…' : 'Xoá ${Vocab.unit}',
               destructive: true,
               onTap: busy ? null : _delete,
             ),
@@ -532,7 +533,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
 
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Sửa thông tin cây',
+        title: 'Sửa thông tin ${Vocab.unit}',
         subtitle: [
           u.name,
           if (u.source.isNotEmpty) khoSourceLabel(u.source),

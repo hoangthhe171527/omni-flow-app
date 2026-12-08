@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import 'inventory_format.dart';
 import 'kho_moi_models.dart';
 
@@ -500,8 +501,8 @@ int khoHeldCount(Iterable<KhoUnit> picked) =>
 
 /// Câu kết quả Dành bán lẻ (web `stock.retailDone` / `retailSkipped`).
 String khoRetailDoneText(int changed, int skipped) => skipped > 0
-    ? 'Đã đổi $changed cây · bỏ qua $skipped cây đang giữ cho đơn'
-    : 'Đã đổi $changed cây';
+    ? 'Đã đổi $changed ${Vocab.unit} · bỏ qua $skipped ${Vocab.unit} đang giữ cho đơn'
+    : 'Đã đổi $changed ${Vocab.unit}';
 
 /// Cây sẽ gửi đi khi chuyển sang [toWarehouseId]: bỏ cây đã ở kho đó (web
 /// `StockTransferDialog`).
@@ -552,7 +553,7 @@ List<Map<String, Object?>> khoStockExcelRows(
       if (cost) ...{'Giá Yên': u.yen ?? 0, 'Giá vốn': u.cost ?? 0},
       'Giá sỉ': u.ws ?? 0,
       'Giá lẻ': u.rt ?? 0,
-      'Tân trang': u.work == KhoWork.none ? '' : u.work.label,
+      Vocab.refurbCap: u.work == KhoWork.none ? '' : u.work.label,
       'Bán': _saleText(u.sale),
       'Dành bán lẻ': u.retailOnly ? 'Có' : '',
       'Ghi chú': u.note ?? '',

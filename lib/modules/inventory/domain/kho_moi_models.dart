@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 import 'kho_files.dart';
 
@@ -1009,14 +1010,14 @@ class KhoRefurbResult {
 
   /// Câu báo khi không tạo được việc (web `kho.json unit.ep.not.*`).
   String get reason => confirmed
-      ? 'Cây này đã tân trang xong. Bấm Mở lại tân trang để làm lại.'
+      ? '${Vocab.unitCap} này đã ${Vocab.refurb} xong. Bấm Mở lại ${Vocab.refurb} để làm lại.'
       : notInStock
-      ? 'Cây đã giao, không đưa vào tân trang đàn điện được.'
+      ? '${Vocab.unitCap} đã giao, không đưa vào ${Vocab.refurb} đàn điện được.'
       : noRefurb
-      ? 'Mẫu của cây đặt Không tân trang.'
+      ? 'Mẫu của ${Vocab.unit} đặt Không ${Vocab.refurb}.'
       : notElectric
-      ? 'Cây này không phải đàn điện.'
-      : 'Cây này đã có việc tân trang.';
+      ? '${Vocab.unitCap} này không phải đàn điện.'
+      : '${Vocab.unitCap} này đã có việc ${Vocab.refurb}.';
 }
 
 /// Việc lẻ đã tạo nhưng chưa gắn được cây (`PUT /tasks/{id}/subject` lỗi).

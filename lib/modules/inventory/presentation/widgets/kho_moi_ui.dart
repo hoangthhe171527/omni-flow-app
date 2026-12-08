@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
@@ -12,7 +13,7 @@ abstract final class KhoUi {
   /// `38.500.000đ`.
   static String vnd(num? n) => Formatters.vnd(n?.round());
 
-  static String units(int n) => '${InventoryFormat.number(n)} cây';
+  static String units(int n) => '${InventoryFormat.number(n)} ${Vocab.unit}';
 
   /// Tiền Yên đủ số: `560.000 ¥`.
   static String yen(num? n) =>

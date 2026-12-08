@@ -1,4 +1,5 @@
 import '../../../core/utils/formatters.dart';
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 import 'order_list.dart';
 import 'order_lines.dart';
@@ -224,16 +225,20 @@ class OrderUnit {
 /// Loại dòng chờ (`pending_lines[].kind`, Đợt 5 câu 38 + treo A1).
 enum OrderPendingKind {
   /// Cây đặt trước theo lô chưa về.
-  lot('Đặt trước theo lô'),
+  lot,
 
   /// Hàng mới chờ lô (có số lượng).
-  lotItem('Hàng mới chờ lô'),
+  lotItem,
 
   /// Dòng "chưa chọn cây" của hộp Đã chốt — tạo đơn.
-  pick('Chưa chọn cây');
+  pick;
 
-  const OrderPendingKind(this.label);
-  final String label;
+  /// Nhãn — getter vì có từ vựng ngành (Vocab), không để trong đối số hằng.
+  String get label => switch (this) {
+    lot => 'Đặt trước theo lô',
+    lotItem => 'Hàng mới chờ lô',
+    pick => 'Chưa chọn ${Vocab.unit}',
+  };
 
   static OrderPendingKind parse(Object? raw) => switch (raw) {
     'lot' => lot,

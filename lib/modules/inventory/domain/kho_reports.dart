@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 import 'inventory_format.dart';
 import 'kho_report_models.dart';
@@ -232,7 +233,7 @@ class KhoNxtRow {
   final List<KhoNxtDocType> docs;
 
   /// `cây` / `chiếc`.
-  String get unitWord => byQty ? 'chiếc' : 'cây';
+  String get unitWord => byQty ? 'chiếc' : Vocab.unit;
 
   /// Loại phiếu có số ở cột [col] (chip lọc), theo thứ tự trên bảng.
   List<KhoNxtDocType> typesFor(KhoNxtCol col) => [
@@ -316,7 +317,7 @@ class KhoNxt {
   String mix(int Function(KhoNxtSums s) pick) {
     final u = pick(units), p = pick(pieces);
     final parts = [
-      if (u != 0) '${InventoryFormat.number(u)} cây',
+      if (u != 0) '${InventoryFormat.number(u)} ${Vocab.unit}',
       if (p != 0) '${InventoryFormat.number(p)} chiếc',
     ];
     return parts.isEmpty ? '0' : parts.join(' · ');

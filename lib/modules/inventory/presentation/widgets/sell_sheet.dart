@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
 import '../../application/inventory_providers.dart';
@@ -743,7 +744,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
       );
       final warning = priceWarningText(order.warnings, _vnd);
       final what = n > 0
-          ? '$n cây'
+          ? '$n ${Vocab.unit}'
           : lotLines.isNotEmpty
           ? '$_lotCount ${_lotCount == 1 ? 'dòng' : 'món'} đặt trước'
           : '${items.length} dòng';
@@ -760,8 +761,8 @@ class _SellSheetState extends ConsumerState<SellSheet> {
         Navigator.of(context).pop();
         InvUi.toast(
           context,
-          'Có cây vừa được giữ cho đơn khác. Danh sách đã tải lại, chọn lại '
-          'cây còn bán.',
+          'Có ${Vocab.unit} vừa được giữ cho đơn khác. Danh sách đã tải lại, chọn lại '
+          '${Vocab.unit} còn bán.',
         );
         return;
       }
@@ -832,7 +833,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
         !missingVat &&
         retailBlocked.isEmpty;
     final count = [
-      if (units.isNotEmpty) '${units.length} cây',
+      if (units.isNotEmpty) '${units.length} ${Vocab.unit}',
       if (items.isNotEmpty) '${items.length} dòng',
       if (widget.presale.isNotEmpty)
         {
@@ -855,7 +856,7 @@ class _SellSheetState extends ConsumerState<SellSheet> {
 
     final Widget? priceGroup = units.isNotEmpty
         ? OmniGroupSection(
-            title: 'Cây',
+            title: Vocab.unitCap,
             children: [
               for (final (n, u) in units.indexed)
                 OmniGroupRow(

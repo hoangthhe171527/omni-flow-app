@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../core/sheet/sheet_file.dart';
@@ -294,7 +295,8 @@ class _KhoCatalogPageState extends ConsumerState<KhoCatalogPage> {
       final sub = [
         if (c.ws != null) 'sỉ ${KhoUi.vnd(c.ws)}',
         if (c.floor != null) 'sàn ${KhoUi.vnd(c.floor)}',
-        if (refurb > 0) '${InventoryFormat.number(refurb)} đang tân trang',
+        if (refurb > 0)
+          '${InventoryFormat.number(refurb)} đang ${Vocab.refurb}',
         if (kindId == null && c.ws == null && c.floor == null)
           ?names[c.kindId]?.name,
       ].join(' · ');
@@ -463,7 +465,7 @@ class _PullSheetState extends ConsumerState<_PullSheet> {
         else ...[
           OmniGroupSection(
             key: const ValueKey('kho-pull-list'),
-            footer: 'Giá theo cây về gần nhất',
+            footer: 'Giá theo ${Vocab.unit} về gần nhất',
             children: [
               for (final r in rows)
                 OmniGroupRow(
@@ -475,7 +477,7 @@ class _PullSheetState extends ConsumerState<_PullSheet> {
                     ?r.size,
                     if (r.pedal != null && r.pedal!.isNotEmpty)
                       '${r.pedal} pedal',
-                    '${InventoryFormat.number(r.units)} cây',
+                    '${InventoryFormat.number(r.units)} ${Vocab.unit}',
                   ].join(' · '),
                   value: r.rt == null ? '—' : KhoUi.vnd(r.rt),
                   chevron: false,

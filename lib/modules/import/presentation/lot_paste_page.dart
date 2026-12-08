@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../domain/nk_format.dart';
@@ -157,12 +158,12 @@ class _NkLotPastePageState extends State<NkLotPastePage> {
               stats: [
                 OmniTotalStat(
                   key: const ValueKey('nk-paste-added'),
-                  value: '${m.added} cây',
-                  label: 'Cây mới',
+                  value: '${m.added} ${Vocab.unit}',
+                  label: '${Vocab.unitCap} mới',
                 ),
                 OmniTotalStat(
                   key: const ValueKey('nk-paste-updated'),
-                  value: '${m.updated} cây',
+                  value: '${m.updated} ${Vocab.unit}',
                   label: 'Cập nhật',
                 ),
                 OmniTotalStat(
@@ -178,7 +179,7 @@ class _NkLotPastePageState extends State<NkLotPastePage> {
                 key: const ValueKey('nk-paste-noserial'),
                 tone: OmniBannerTone.warning,
                 icon: LucideIcons.triangleAlert,
-                message: '${widget.noSerial} cây chưa có serial',
+                message: '${widget.noSerial} ${Vocab.unit} chưa có serial',
               ),
             ],
             if (review.isNotEmpty) ...[
@@ -197,7 +198,7 @@ class _NkLotPastePageState extends State<NkLotPastePage> {
               const SizedBox(height: OmniGroupSection.gap),
               OmniGroupSection(
                 key: const ValueKey('nk-paste-new'),
-                title: 'Cây mới · ${added.length}',
+                title: '${Vocab.unitCap} mới · ${added.length}',
                 dividerIndent: 16,
                 trailingTitle: added.length > shown.length
                     ? TextButton(

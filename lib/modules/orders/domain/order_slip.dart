@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/print/company_profile.dart';
 import '../../inventory/inventory.dart';
 import 'order_lines.dart';
@@ -87,7 +88,7 @@ class OrderSlip {
       OrderLineKind.lot => 'Đặt trước theo lô',
       OrderLineKind.lotItem => ['Hàng mới chờ lô', ?each].join(' · '),
       OrderLineKind.sku => ['Hàng mới', ?each].join(' · '),
-      OrderLineKind.pick => 'Chưa chọn cây',
+      OrderLineKind.pick => 'Chưa chọn ${Vocab.unit}',
       OrderLineKind.free => each,
     };
     return OrderSlipLine(

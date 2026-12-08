@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -202,7 +203,7 @@ class PreordersPage extends ConsumerWidget {
   /// "EP 64 · 7 cây chưa có khách" (+ " · 6 chiếc" hàng mới chờ lô).
   static String _presaleTitle(PresaleLot l) => [
     l.lotCode,
-    if (l.units > 0) '${l.units} cây chưa có khách',
+    if (l.units > 0) '${l.units} ${Vocab.unit} chưa có khách',
     if (l.items > 0) '${l.items} chiếc chờ lô',
   ].join(' · ');
 
@@ -221,7 +222,7 @@ class PreordersPage extends ConsumerWidget {
 
   /// "0/4 cây · cọc 50.000.000 ₫" hoặc "chưa cọc · giữ đến 03/12".
   static Widget _orderSubtitle(BuildContext context, PreorderOrder o) {
-    final head = '${o.arrived}/${o.total} cây · ';
+    final head = '${o.arrived}/${o.total} ${Vocab.unit} · ';
     if (o.hasDeposit) {
       return Text('${head}cọc ${OrderUi.vnd(o.deposited)}');
     }

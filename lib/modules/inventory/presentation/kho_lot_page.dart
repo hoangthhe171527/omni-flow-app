@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -22,15 +23,23 @@ import 'widgets/kho_moi_ui.dart';
 
 /// Trang con của mục lục lô (`/kho/lots/:lotId/:part`).
 enum KhoLotPart {
-  info('info', 'Thông tin lô'),
-  units('units', 'Cây'),
-  news('news', 'Hàng mới'),
-  costs('costs', 'Chi phí'),
-  presale('presale', 'Mở bán trước');
+  info('info'),
+  units('units'),
+  news('news'),
+  costs('costs'),
+  presale('presale');
 
-  const KhoLotPart(this.wire, this.title);
+  const KhoLotPart(this.wire);
   final String wire;
-  final String title;
+
+  /// Tiêu đề — getter vì có từ vựng ngành (Vocab), không để trong đối số hằng.
+  String get title => switch (this) {
+    info => 'Thông tin lô',
+    units => Vocab.unitCap,
+    news => 'Hàng mới',
+    costs => 'Chi phí',
+    presale => 'Mở bán trước',
+  };
 
   static KhoLotPart parse(String? raw) =>
       values.where((p) => p.wire == raw).firstOrNull ?? info;
@@ -634,10 +643,10 @@ class KhoLotPartPage extends ConsumerWidget {
   List<Widget> _units(BuildContext context, KhoLot l, List<KhoLotItem> items) {
     if (items.isEmpty) {
       return [
-        const OmniEmptyState(
+        OmniEmptyState(
           compact: true,
           icon: LucideIcons.package,
-          title: 'Không có cây',
+          title: 'Không có ${Vocab.unit}',
         ),
       ];
     }
@@ -738,7 +747,7 @@ class KhoLotPartPage extends ConsumerWidget {
                     InventoryFormat.dmy(c.date)
                   else if (c.dueDate != null)
                     'hạn ${InventoryFormat.dmy(c.dueDate)}',
-                  if (c.perUnit) 'chia đều theo cây',
+                  if (c.perUnit) 'chia đều theo ${Vocab.unit}',
                 ].join(' · '),
               ),
               status: OmniStatusLabel(
@@ -942,7 +951,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
             ),
             if (perUnit != 0)
               OmniGroupRow(
-                title: 'Trong đó chia đều theo cây',
+                title: 'Trong đó chia đều theo ${Vocab.unit}',
                 value: KhoUi.vnd(perUnit),
                 chevron: false,
               ),

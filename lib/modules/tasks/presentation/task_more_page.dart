@@ -309,7 +309,8 @@ class _MoreBody extends ConsumerWidget {
               OmniGroupRow(
                 key: const Key('more-loose-cost'),
                 title: 'Chi phí vật tư, thuê ngoài',
-                subtitle: 'Xong việc tự cộng vào chi phí tân trang của cây',
+                subtitle:
+                    'Xong việc tự cộng vào chi phí ${Vocab.refurb} của ${Vocab.unit}',
                 value: task.cost == null
                     ? 'Chưa nhập'
                     : Formatters.vnd(task.cost),

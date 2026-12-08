@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
@@ -81,14 +82,20 @@ class WorkMaterial {
 /// Dùng cho (xuất): cây đàn trong kho / phiếu dịch vụ / việc khác của xưởng
 /// (`KhoMaterials::USES`). Nhãn ngắn của artifact viec-vattu-ghi.
 enum MaterialUse {
-  unit('unit', 'Cây đàn'),
-  service('service', 'Phiếu dịch vụ'),
-  other('other', 'Việc khác');
+  unit('unit'),
+  service('service'),
+  other('other');
 
-  const MaterialUse(this.wire, this.label);
+  const MaterialUse(this.wire);
 
   final String wire;
-  final String label;
+
+  /// Nhãn — getter vì có từ vựng ngành (Vocab), không để trong đối số hằng.
+  String get label => switch (this) {
+    unit => '${Vocab.unitCap} đàn',
+    service => 'Phiếu dịch vụ',
+    other => 'Việc khác',
+  };
 
   static MaterialUse? of(String? wire) =>
       values.where((u) => u.wire == wire).firstOrNull;
@@ -380,7 +387,7 @@ Map<String, String> materialOutErrors({
         '${material.name} chỉ còn ${materialNum(material.qty)} '
         '${material.unit}.',
   if (use == MaterialUse.unit && unitId == null)
-    'unit_id': 'Chọn cây đàn trong kho.',
+    'unit_id': 'Chọn ${Vocab.unit} đàn trong kho.',
   if (use == MaterialUse.service && serviceId == null)
     'service_id': 'Chọn phiếu dịch vụ.',
 };

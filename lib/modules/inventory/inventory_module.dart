@@ -1,5 +1,6 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/domain/industry_vocabulary.dart';
 import '../../core/module/module_route.dart';
 import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
@@ -372,17 +373,17 @@ class InventoryModule extends OmniModule {
 
   @override
   List<ModuleNavEntry> navEntries() => [
-    const ModuleNavEntry(
+    ModuleNavEntry(
       moduleId: moduleId,
       label: 'Tồn kho',
-      subtitle: 'Tìm serial, cây đang giữ, bán từ kho',
+      subtitle: 'Tìm serial, ${Vocab.unit} đang giữ, bán từ kho',
       icon: LucideIcons.package,
       selectedIcon: LucideIcons.package,
       routeName: InventoryRoutes.khoStock,
       area: NavArea.sales,
       weight: NavWeight.secondary,
       order: 40,
-      access: AccessRequirement.all(InventoryPermissions.readOnly),
+      access: const AccessRequirement.all(InventoryPermissions.readOnly),
     ),
     ModuleNavEntry(
       moduleId: moduleId,

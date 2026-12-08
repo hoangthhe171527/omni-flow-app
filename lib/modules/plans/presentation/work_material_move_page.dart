@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -274,8 +275,8 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
           null,
           mv.unitLabel != null && mv.value != null
               ? 'Đã xuất ${materialNum(mv.qty)} ${mv.name}, cộng '
-                    '${Formatters.vnd(mv.value)} vào chi phí tân trang của '
-                    'cây.'
+                    '${Formatters.vnd(mv.value)} vào chi phí ${Vocab.refurb} của '
+                    '${Vocab.unit}.'
               : 'Đã xuất ${materialNum(mv.qty)} ${mv.name}.',
           messenger: messenger,
         );
@@ -633,8 +634,9 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
           noteField,
         ],
       ),
-      const WorkNoteLine(
-        text: 'Chưa tính vào chi phí; xuất cho cây mới cộng vào tân trang',
+      WorkNoteLine(
+        text:
+            'Chưa tính vào chi phí; xuất cho ${Vocab.unit} mới cộng vào ${Vocab.refurb}',
       ),
     ];
   }
@@ -690,7 +692,7 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
             OmniGroupRow(
               key: const ValueKey('mat-f-unit'),
               icon: LucideIcons.piano,
-              title: 'Cây đàn trong kho',
+              title: '${Vocab.unitCap} đàn trong kho',
               value: _unitPick?.label ?? 'Chọn',
               error: _errors['unit_id'],
               onTap: _busy ? null : _pickUnit,
@@ -708,7 +710,9 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
         ],
       ),
       if (_use == MaterialUse.unit)
-        const WorkNoteLine(text: 'Giá trị cộng vào chi phí tân trang của cây'),
+        WorkNoteLine(
+          text: 'Giá trị cộng vào chi phí ${Vocab.refurb} của ${Vocab.unit}',
+        ),
     ];
   }
 }

@@ -1,3 +1,4 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 import 'kho_lot_models.dart';
 
@@ -217,7 +218,7 @@ List<Map<String, Object?>> khoLotsExportRows(
       'Ngày đặt': _date(l.orderedAt),
       'Dự kiến về': _date(l.eta),
       'Ngày về kho': _date(l.receivedAt),
-      'Số cây': l.totals.units,
+      'Số ${Vocab.unit}': l.totals.units,
       'Hàng mới (chiếc)': l.totals.newsQty,
       if (cost) ...{
         'Tổng giá nhập (yên)': l.totals.goodsYen ?? 0,

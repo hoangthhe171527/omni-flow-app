@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -348,8 +349,8 @@ class NkLotRow extends StatelessWidget {
     final lateBy = l.lateDays(today);
     final late = lateBy > 0;
     final units = l.newsQty > 0
-        ? '${NkFormat.number(l.units)} cây + ${NkFormat.number(l.newsQty)}'
-        : '${NkFormat.number(l.units)} cây';
+        ? '${NkFormat.number(l.units)} ${Vocab.unit} + ${NkFormat.number(l.newsQty)}'
+        : '${NkFormat.number(l.units)} ${Vocab.unit}';
     final ship = [?l.vessel, ?l.container].join(' · ');
     final sub = [
       ?l.supplierName,
@@ -539,7 +540,7 @@ class _TrackTotal extends StatelessWidget {
       key: const ValueKey('nk-track-total'),
       label: 'Đang về',
       trailingLabel: '${open.length} lô',
-      amount: '${NkFormat.number(units)} cây',
+      amount: '${NkFormat.number(units)} ${Vocab.unit}',
       stats: [
         OmniTotalStat(
           key: const ValueKey('nk-total-late'),

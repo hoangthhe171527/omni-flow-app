@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/inventory.dart' show InventoryRoutes;
@@ -87,7 +88,12 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
       if (!received && perms.settings)
         ('delete', LucideIcons.trash2, 'Xóa lô', true),
       if (received && kho != null) ...[
-        ('stock', LucideIcons.package, 'Xem cây của lô trong Tồn kho', false),
+        (
+          'stock',
+          LucideIcons.package,
+          'Xem ${Vocab.unit} của lô trong Tồn kho',
+          false,
+        ),
         if (kho.items.isNotEmpty)
           ('print', LucideIcons.printer, 'Biên bản kiểm đếm', false),
         if (perms.close)
@@ -197,7 +203,9 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
                   ? null
                   : () => nkPushSub<void>(context, ImportRoutes.receivePath),
               child: Text(
-                received ? 'Nhập kho bổ sung $missing cây' : 'Nhập kho',
+                received
+                    ? 'Nhập kho bổ sung $missing ${Vocab.unit}'
+                    : 'Nhập kho',
               ),
             ),
           )
@@ -219,7 +227,7 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
         title: 'Lô ${lot.code}',
         subtitle: [
           ?lot.supplierName,
-          if (lot.units > 0) '${NkFormat.number(lot.units)} cây',
+          if (lot.units > 0) '${NkFormat.number(lot.units)} ${Vocab.unit}',
         ].join(' · '),
         actions: [
           if (moreItems.isNotEmpty)
@@ -481,7 +489,7 @@ class _Body extends ConsumerWidget {
           children: [
             OmniGroupRow(
               key: const ValueKey('nk-lot-open-kho'),
-              title: 'Cây trong lô',
+              title: '${Vocab.unitCap} trong lô',
               value: [
                 NkFormat.number(l.units),
                 if (l.preCount > 0) 'đặt trước ${l.preCount}',

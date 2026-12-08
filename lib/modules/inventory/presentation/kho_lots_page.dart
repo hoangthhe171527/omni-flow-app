@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../design/components/components.dart';
@@ -268,7 +269,7 @@ class _KhoLotsViewState extends ConsumerState<KhoLotsView> {
               icon: LucideIcons.truck,
               title: 'Chưa có lô hàng nào',
               message:
-                  'Tạo đơn mua đầu tiên rồi nhập danh sách cây từ file Excel '
+                  'Tạo đơn mua đầu tiên rồi nhập danh sách ${Vocab.unit} từ file Excel '
                   'của nhà cung cấp.',
               actionLabel: widget.onCreate == null ? null : 'Tạo đơn mua',
               onAction: widget.onCreate == null

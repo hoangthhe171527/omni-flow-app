@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
@@ -260,7 +261,7 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
   Future<void> _pickTpl() async {
     final r = await showInvOptions<String>(
       context: context,
-      title: 'Quy trình tân trang mẫu',
+      title: 'Quy trình ${Vocab.refurb} mẫu',
       allLabel: 'Theo loại hàng',
       options: [for (final e in khoRefurbTpls.entries) (e.key, e.value)],
       selected: _tpl,
@@ -364,7 +365,7 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
         title: 'Giá chung',
         dividerIndent: 14,
         footer:
-            'Giá chung cho mọi cây; cây khác giá thì đặt riêng ở trang cây.',
+            'Giá chung cho mọi ${Vocab.unit}; ${Vocab.unit} khác giá thì đặt riêng ở trang ${Vocab.unit}.',
         children: [
           field('rt', 'Giá lẻ (₫)', _rt, money: true),
           field('ws', 'Giá sỉ (₫)', _ws, money: true),
@@ -383,11 +384,11 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
       ),
       OmniGroupSection(
         key: const ValueKey('kho-code-group-tpl'),
-        title: 'Tân trang',
+        title: Vocab.refurbCap,
         children: [
           OmniGroupRow(
             key: const ValueKey('kho-code-tpl'),
-            title: 'Quy trình tân trang mẫu',
+            title: 'Quy trình ${Vocab.refurb} mẫu',
             value: _tpl == null ? 'Theo loại hàng' : khoRefurbTpls[_tpl],
             error: _errors['refurb_tpl'],
             onTap: on ? _pickTpl : null,
@@ -422,7 +423,8 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
             if (widget.stock > 0)
               OmniGroupRow(
                 key: const ValueKey('kho-code-units'),
-                title: 'Xem ${InventoryFormat.number(widget.stock)} cây',
+                title:
+                    'Xem ${InventoryFormat.number(widget.stock)} ${Vocab.unit}',
                 accent: true,
                 chevron: true,
                 onTap: _viewUnits,
@@ -680,7 +682,7 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
     final ok = await showOmniConfirm(
       context: context,
       title: 'Xoá loại ${k.name}?',
-      message: 'Chưa có mã, cây hay lô nào dùng loại này.',
+      message: 'Chưa có mã, ${Vocab.unit} hay lô nào dùng loại này.',
       confirmLabel: 'Xoá loại',
       destructive: true,
     );
@@ -721,7 +723,7 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
   Future<void> _pickTpl() async {
     final r = await showInvOptions<String>(
       context: context,
-      title: 'Tân trang mặc định',
+      title: '${Vocab.refurbCap} mặc định',
       options: [for (final e in khoRefurbTpls.entries) (e.key, e.value)],
       selected: _tpl,
     );
@@ -775,7 +777,7 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
           children: [
             OmniGroupRow(
               key: const ValueKey('kho-kind-unit'),
-              title: 'Hàng cũ · theo từng cây',
+              title: 'Hàng cũ · theo từng ${Vocab.unit}',
               selected: !_qty,
               error: _qty ? null : _errors['tracking'],
               onTap: busy ? null : () => setState(() => _qty = false),
@@ -794,13 +796,13 @@ class _KindSheetState extends ConsumerState<_KindSheet> {
           dividerIndent: 14,
           footer: _qty
               ? null
-              : 'Để trống tồn lâu: theo loại cha, không có thì 90 ngày. Cây '
+              : 'Để trống tồn lâu: theo loại cha, không có thì 90 ngày. ${Vocab.unitCap} '
                     'quá số ngày này vào tab Tồn lâu.',
           children: [
             if (!_qty)
               OmniGroupRow(
                 key: const ValueKey('kho-kind-tpl'),
-                title: 'Tân trang mặc định',
+                title: '${Vocab.refurbCap} mặc định',
                 value: khoRefurbTpls[_tpl],
                 error: _errors['refurb_tpl'],
                 onTap: busy ? null : _pickTpl,

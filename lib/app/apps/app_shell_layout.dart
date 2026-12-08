@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/config/env.dart';
+import '../../core/domain/industry_vocabulary.dart';
 import '../../core/module/module_registry.dart';
 import '../../core/storage/preferences_store.dart';
 import '../../core/storage/storage_keys.dart';
@@ -23,17 +24,24 @@ import 'app_manifest.dart';
 class AppItemSpec {
   const AppItemSpec(
     this.routeName, {
-    this.label,
+    String? label,
+    String Function()? labelOf,
     this.icon,
     this.selectedIcon,
     this.capabilities = const [],
     this.shellOnly = false,
     this.webPath,
     this.webGate,
-  });
+  }) : _label = label,
+       _labelOf = labelOf;
 
   final String routeName;
-  final String? label;
+  final String? _label;
+
+  /// Nhãn theo từ vựng ngành (Vocab): [appItemSpecs] là hằng nên giữ hàm dựng
+  /// nhãn (tear-off hằng), gọi lại mỗi lần đọc.
+  final String Function()? _labelOf;
+  String? get label => _labelOf?.call() ?? _label;
   final IconData? icon;
   final IconData? selectedIcon;
 
@@ -96,6 +104,8 @@ const _khoSuppliers = AppItemSpec(
   selectedIcon: LucideIcons.store,
   capabilities: [_kho],
 );
+
+String _allocationLabel() => 'Phân bổ chi phí ${Vocab.refurb}';
 
 /// Khoá bản khai báo → màn của app. Khoá không có ở đây (Báo giá, Tài liệu,
 /// Lịch nhắc…) là màn app chưa có: bỏ qua, không vẽ. Tên route chép chuỗi để
@@ -426,7 +436,7 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   'work_allocation': AppItemSpec(
     'plans.allocation',
-    label: 'Phân bổ chi phí tân trang',
+    labelOf: _allocationLabel,
     icon: LucideIcons.scale,
     selectedIcon: LucideIcons.scale,
     capabilities: ['kho.allocation'],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../application/nk_providers.dart';
@@ -148,11 +149,11 @@ class _SupplierRow extends StatelessWidget {
     final lines = <String>[
       [
         '${NkFormat.number(s.lots)} lô',
-        '${NkFormat.number(s.units)} cây',
+        '${NkFormat.number(s.units)} ${Vocab.unit}',
         if (s.leadDays case final d?) 'giao ${NkFormat.number(d)} ngày',
       ].join(' · '),
       'Giá vốn về kho TB $cost',
-      'Cây lỗi ${nkSupBad(s)} · Cây thiếu ${nkSupMissing(s)}',
+      '${Vocab.unitCap} lỗi ${nkSupBad(s)} · ${Vocab.unitCap} thiếu ${nkSupMissing(s)}',
       if (s.newsQty > 0) 'Hàng mới ${nkSupNews(s)}',
       for (final (i, m) in s.topModels.take(3).indexed)
         i == 0 ? 'Model nhập nhiều: ${nkTopModelLine(m)}' : nkTopModelLine(m),
@@ -174,7 +175,7 @@ class _SupplierRow extends StatelessWidget {
         s.label,
         'giá nhập TB $yen',
         ...lines,
-        if (s.badAlert) 'cây lỗi từ 10% trở lên',
+        if (s.badAlert) '${Vocab.unit} lỗi từ 10% trở lên',
       ].join(', '),
       onTap: onTap,
     );

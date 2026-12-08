@@ -1,3 +1,4 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 import 'nk_models.dart';
 
@@ -45,8 +46,9 @@ class NkHistoryRow {
   bool get hasTime => at.length > 10;
 }
 
-/// Tên trường trong "Sửa lô X: …" (web `kho.json` `lotNk.field`).
-const _fieldNames = {
+/// Tên trường trong "Sửa lô X: …" (web `kho.json` `lotNk.field`). Getter vì
+/// có từ vựng ngành (Vocab đổi theo công ty).
+Map<String, String> get _fieldNames => {
   'code': 'mã lô',
   'supplier_name': 'nhà cung cấp',
   'invoice': 'số invoice',
@@ -63,7 +65,7 @@ const _fieldNames = {
   'note': 'ghi chú',
   'vat_into_cost': 'VAT',
   'presale_mode': 'mở bán trước',
-  'units': 'số cây',
+  'units': 'số ${Vocab.unit}',
   'news_qty': 'hàng mới',
 };
 

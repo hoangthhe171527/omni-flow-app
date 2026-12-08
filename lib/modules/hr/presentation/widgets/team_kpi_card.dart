@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../design/components/components.dart';
 import '../../domain/hr_format.dart';
 import '../../domain/hr_models.dart';
@@ -33,7 +34,7 @@ class TeamKpiCard extends StatelessWidget {
               ? const HrPill('Đã chốt', tone: OmniTone.success)
               : const HrPill('Tạm tính', tone: OmniTone.info),
           number: HrFormat.decimal(kpi.n),
-          unit: kpi.scale > 0 ? '/ ${kpi.scale} cây' : 'cây',
+          unit: kpi.scale > 0 ? '/ ${kpi.scale} ${Vocab.unit}' : Vocab.unit,
           progress: kpi.scale > 0 ? kpi.progress : null,
           ticks: ticks.length > 1 ? ticks : const [],
         ),
@@ -47,11 +48,11 @@ class TeamKpiCard extends StatelessWidget {
         ),
         if (next != null && !kpi.closed && next.gain > 0)
           HrStatRow(
-            title: 'Thêm ${next.need} cây',
+            title: 'Thêm ${next.need} ${Vocab.unit}',
             // Số tiền màu mực (spec §3.5); dấu + đã nói là được thêm.
             value: '+${HrFormat.money(next.gain)}',
             strong: true,
-            subtitle: 'Thưởng cả đội khi đạt ${next.at} cây',
+            subtitle: 'Thưởng cả đội khi đạt ${next.at} ${Vocab.unit}',
           ),
         if (onTap != null) OmniGroupRow(title: 'Xem thưởng đội', onTap: onTap),
       ],
