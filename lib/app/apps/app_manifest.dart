@@ -17,9 +17,13 @@ const appShellFeature = 'app_shell';
 /// Một mục trong ứng dụng của bản khai báo: chỉ là KHOÁ — app tự ánh xạ khoá
 /// sang màn của mình (`app_shell_layout.dart`), khoá lạ thì bỏ qua.
 class ManifestItem {
-  const ManifestItem(this.key, {this.group});
+  const ManifestItem(this.key, {this.group, this.label});
 
   final String key;
+
+  /// Nhãn mục theo Gói ngành (Đợt 2) — API chỉ gửi khi gói đổi nhãn mục này
+  /// (gói `piano` không đổi mục nào). null = nhãn của app như cũ.
+  final String? label;
 
   /// `reports` = mục báo cáo (vẽ dưới nhãn nhỏ trong "Thêm"); `settings` = cài
   /// đặt của ứng dụng — chỉ làm trên web (đề xuất bố cục 24/11), app bỏ qua.
@@ -105,6 +109,11 @@ class AppManifest {
                       item['key'] as String,
                       group: item['group'] is String
                           ? item['group'] as String
+                          : null,
+                      label:
+                          item['label'] is String &&
+                              (item['label'] as String).trim().isNotEmpty
+                          ? item['label'] as String
                           : null,
                     ),
               ],

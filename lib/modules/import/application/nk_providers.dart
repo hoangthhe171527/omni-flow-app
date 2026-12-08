@@ -205,14 +205,19 @@ final nkKhoMetaProvider = FutureProvider.autoDispose<KhoMeta>((ref) async {
   return ref.watch(khoMoiApiProvider).meta();
 });
 
-/// Loại theo từng cây / theo số lượng (thứ tự của API) + loại mặc định
-/// (web: "Piano Upright cũ" nếu có, không thì loại đầu).
+/// Loại theo từng cây / theo số lượng (thứ tự của API) + loại mặc định: loại
+/// có `import_default` (Gói ngành Đợt 2), không loại nào bật thì loại đầu.
+/// API trước Đợt 2 (mọi loại thiếu trường) → như cũ: "Piano Upright cũ" nếu
+/// có, không thì loại đầu.
 typedef NkKinds = ({
   List<NkKindRef> unit,
   List<NkKindRef> qty,
   String unitDefault,
   String qtyDefault,
 });
+
+/// Tên loại chọn sẵn của API trước Đợt 2 (không có `import_default`).
+const _legacyImportDefault = 'Piano Upright cũ';
 
 NkKinds nkKindsOf(KhoMeta meta) {
   final unit = [
@@ -223,13 +228,17 @@ NkKinds nkKindsOf(KhoMeta meta) {
     for (final k in meta.kinds)
       if (k.byQty) (id: k.id, label: k.name),
   ];
+  final legacy = meta.kinds.every((k) => k.importDefault == null);
+  final flagged = legacy
+      ? unit.where((k) => k.label == _legacyImportDefault).firstOrNull?.id
+      : meta.kinds
+            .where((k) => !k.byQty && k.importDefault == true)
+            .firstOrNull
+            ?.id;
   return (
     unit: unit,
     qty: qty,
-    unitDefault:
-        unit.where((k) => k.label == 'Piano Upright cũ').firstOrNull?.id ??
-        unit.firstOrNull?.id ??
-        '',
+    unitDefault: flagged ?? unit.firstOrNull?.id ?? '',
     qtyDefault: qty.firstOrNull?.id ?? '',
   );
 }

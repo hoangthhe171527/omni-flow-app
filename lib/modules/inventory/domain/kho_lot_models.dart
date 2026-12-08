@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 import 'kho_files.dart';
 
@@ -11,7 +12,8 @@ import 'kho_files.dart';
 /// (`KhoPresenter::lot`) — mọi trường tiền ở đây nullable, màn không vỡ.
 
 /// Chặng của lô — trạng thái duy nhất (quyết định #11). Nhãn khớp web
-/// `kho.json lots.stage / stageShort`.
+/// `kho.json lots.stage / stageShort`; lấy từ Gói ngành
+/// (`industry.catalogs.import_stages`: `label`, `short`), thiếu thì chữ ở đây.
 enum KhoLotStage {
   ordered('ordered', 'Đặt hàng', 'Đã đặt hàng'),
   departed('departed', 'Xuất cảng', 'Đã xuất cảng'),
@@ -20,10 +22,16 @@ enum KhoLotStage {
   clearing('clearing', 'Thông quan', 'Đang thông quan'),
   received('received', 'Về kho', 'Đã về kho');
 
-  const KhoLotStage(this.wire, this.short, this.label);
+  const KhoLotStage(this.wire, this._short, this._label);
   final String wire;
-  final String short;
-  final String label;
+
+  /// Chữ dự phòng khi gói ngành không gửi nhãn (API cũ).
+  final String _short;
+  final String _label;
+
+  String get short => Vocab.catalogs.stageShort(wire) ?? _short;
+
+  String get label => Vocab.catalogs.stageLabel(wire) ?? _label;
 
   static KhoLotStage? parse(Object? raw) =>
       values.where((s) => s.wire == raw).firstOrNull;

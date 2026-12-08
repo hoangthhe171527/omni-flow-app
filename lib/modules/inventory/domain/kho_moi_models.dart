@@ -22,6 +22,8 @@ class KhoKind {
     this.refurbTpl,
     this.warrantyMonths,
     this.agedDays,
+    this.tone,
+    this.importDefault,
   });
 
   factory KhoKind.fromJson(Map<String, dynamic> j) => KhoKind(
@@ -32,7 +34,19 @@ class KhoKind {
     refurbTpl: j.str('refurb_tpl'),
     warrantyMonths: j.dbl('warranty_months')?.round(),
     agedDays: j.dbl('aged_days')?.round(),
+    tone: _toneOf(j['tone']),
+    importDefault: j['import_default'] is bool
+        ? j['import_default'] as bool
+        : null,
   );
+
+  /// `tone` hợp lệ là số nguyên 1..6; khác đi (null, sai kiểu, ngoài khoảng)
+  /// → null (client tự xếp màu).
+  static int? _toneOf(Object? v) {
+    if (v is! num || !v.isFinite || v != v.roundToDouble()) return null;
+    final t = v.toInt();
+    return t >= 1 && t <= khoKindToneCount ? t : null;
+  }
 
   final String id;
   final String name;
@@ -50,7 +64,34 @@ class KhoKind {
 
   /// Tồn lâu sau N ngày (chỉ loại theo cây); null = theo loại cha, rồi 90.
   final int? agedDays;
+
+  /// Màu loại hàng 1..6 (web `--kind-1..6`, Gói ngành Đợt 2); null = tự xếp
+  /// theo [khoKindTone].
+  final int? tone;
+
+  /// Loại theo cây chọn sẵn cho dòng cây của lô nhập (tối đa một loại mỗi
+  /// công ty). null = API trước Đợt 2 không gửi trường này.
+  final bool? importDefault;
 }
+
+/// Số màu loại hàng (web `--kind-1..6`).
+const khoKindToneCount = 6;
+
+/// Màu (1..6) của [kind] trong danh sách [kinds] — chép đúng web
+/// `kind-pill.tsx` (02-DANH-MUC.md §4): có `tone` thì dùng; không thì xếp
+/// các TÊN khác nhau chưa có `tone` theo mã ký tự, vị trí `i` (không thấy →
+/// 0) ứng với `[4, 5, 6, 1, 2, 3][i % 6]`.
+int khoKindTone(KhoKind kind, List<KhoKind> kinds) {
+  if (kind.tone case final t?) return t;
+  final rest = {
+    for (final k in kinds)
+      if (k.tone == null) k.name,
+  }.toList()..sort();
+  final i = rest.indexOf(kind.name);
+  return _autoTones[(i < 0 ? 0 : i) % _autoTones.length];
+}
+
+const _autoTones = [4, 5, 6, 1, 2, 3];
 
 /// Kho (`GET /kho/meta` → `warehouses`).
 @immutable
