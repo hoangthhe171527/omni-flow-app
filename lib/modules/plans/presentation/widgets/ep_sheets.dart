@@ -662,8 +662,9 @@ Future<bool> epApprove(
       showOmniToast(null, epFailText(e), messenger: messenger);
       return false;
     }
-    if (res.confirmed > 0)
+    if (res.confirmed > 0) {
       parts.add('Đã duyệt ${res.confirmed} ${Vocab.unit}.');
+    }
     if (res.flagConfirmed > 0) {
       parts.add('Đã xác nhận tình trạng ${res.flagConfirmed} ${Vocab.unit}.');
     }

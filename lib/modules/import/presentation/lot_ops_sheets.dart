@@ -869,8 +869,9 @@ class _PreEditSheetState extends ConsumerState<_PreEditSheet> {
             order: o,
             line: line,
           );
-      if (mounted)
+      if (mounted) {
         _doneWith(context, 'Đã bỏ đặt trước. ${Vocab.unitCap} mở bán lại.');
+      }
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {

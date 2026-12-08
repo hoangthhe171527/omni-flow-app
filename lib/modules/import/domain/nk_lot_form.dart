@@ -191,8 +191,9 @@ String? nkValidateLot(NkLotDraft d, {required bool withItems}) {
   if (d.code.trim().isEmpty) return 'Cần nhập mã lô.';
   if (!withItems) return null;
   final noModel = d.items.indexWhere((i) => i.model.trim().isEmpty && i.filled);
-  if (noModel >= 0)
+  if (noModel >= 0) {
     return 'Mỗi ${Vocab.unit} cần có Model (dòng ${noModel + 1}).';
+  }
   final dups = nkDuplicateSerialRows(d.items).toList()..sort();
   if (dups.isNotEmpty) {
     final byKey = <String, String>{};
