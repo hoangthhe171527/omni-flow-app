@@ -1,10 +1,12 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 
 /// Phiếu dịch vụ (VIEC-4, artifact viec-dv · viec-dv-tao · viec-dv-phieu ·
 /// viec-dv-thu; web `kho/ui/app/services-page.tsx`; API
 /// `KhoServiceTickets.php`). Logic thuần — không widget.
 
-/// Dịch vụ (`KhoServiceTickets::KINDS`), nhãn `kho.json svc.kind.*`.
+/// Dịch vụ (`KhoServiceTickets::KINDS`), nhãn `kho.json svc.kind.*`. Nhãn lấy
+/// từ Gói ngành (`industry.catalogs.service_kinds`), thiếu thì chữ ở đây.
 enum ServiceKind {
   tuning('tuning', 'Chỉnh âm'),
   repair('repair', 'Sửa chữa'),
@@ -12,10 +14,14 @@ enum ServiceKind {
   install('install', 'Lắp đặt, di dời'),
   other('other', 'Khác');
 
-  const ServiceKind(this.wire, this.label);
+  const ServiceKind(this.wire, this._label);
 
   final String wire;
-  final String label;
+
+  /// Chữ dự phòng khi gói ngành không gửi nhãn (API cũ).
+  final String _label;
+
+  String get label => Vocab.catalogs.serviceKindLabel(wire) ?? _label;
 
   static ServiceKind of(String? wire) => ServiceKind.values.firstWhere(
     (k) => k.wire == wire,

@@ -693,6 +693,9 @@ IconData appIconOf(String key) => switch (key) {
 ///   khả năng API.
 /// - Mục module khai báo mà bản khai báo không xếp vào đâu (app đi trước API)
 ///   không biến mất: vào Bàn làm việc, sau các mục `home` (như web).
+/// - Mục có `label` trong bản khai báo (Gói ngành Đợt 2) mang nhãn đó ở mọi
+///   chỗ đọc [ModuleNavEntry.label] (cột nhóm, danh sách "Thêm"…); không có
+///   thì nhãn của app như cũ. Nhãn ngắn trên thanh tab (`tabLabels`) giữ nguyên.
 AppShellLayout buildAppShellLayout({
   required AppManifest manifest,
   required List<ModuleNavEntry> declared,
@@ -703,8 +706,13 @@ AppShellLayout buildAppShellLayout({
 }) {
   final declaredByRoute = {for (final e in declared) e.routeName: e};
   final visibleRoutes = {for (final e in visible) e.routeName};
+  final manifestLabels = <String, String>{
+    for (final a in manifest.apps)
+      for (final i in a.items)
+        if (i.label case final label?) i.key: label,
+  };
 
-  ShellItem? itemFor(String key) {
+  ShellItem? baseItemFor(String key) {
     final spec = appItemSpecs[key];
     if (spec == null) return null;
     if (!spec.capabilities.every(supports)) return null;
@@ -749,6 +757,18 @@ AppShellLayout buildAppShellLayout({
         area: NavArea.work,
         access: route.access,
       ),
+    );
+  }
+
+  ShellItem? itemFor(String key) {
+    final item = baseItemFor(key);
+    final label = manifestLabels[key];
+    if (item == null || label == null) return item;
+    return ShellItem(
+      key: item.key,
+      entry: _withLabel(item.entry, label),
+      shellOnly: item.shellOnly,
+      webUrl: item.webUrl,
     );
   }
 
@@ -810,6 +830,26 @@ AppShellLayout buildAppShellLayout({
 
   return AppShellLayout(home: home, apps: apps);
 }
+
+/// [entry] với nhãn [label] (nhãn mục của Gói ngành), các trường khác giữ.
+ModuleNavEntry _withLabel(ModuleNavEntry entry, String label) => ModuleNavEntry(
+  moduleId: entry.moduleId,
+  label: label,
+  icon: entry.icon,
+  selectedIcon: entry.selectedIcon,
+  routeName: entry.routeName,
+  area: entry.area,
+  weight: entry.weight,
+  order: entry.order,
+  subtitle: entry.subtitle,
+  access: entry.access,
+  badge: entry.badge,
+  badgeTone: entry.badgeTone,
+  badgeDisplay: entry.badgeDisplay,
+  feature: entry.feature,
+  capabilities: entry.capabilities,
+  replacedBy: entry.replacedBy,
+);
 
 /// Khung của phiên hiện tại; `null` = như cũ (cờ tắt, API cũ, đang tải, lỗi).
 final appShellLayoutProvider = Provider<AppShellLayout?>((ref) {

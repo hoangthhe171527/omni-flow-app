@@ -1,5 +1,9 @@
 import 'package:flutter/foundation.dart';
 
+import 'industry_catalogs.dart';
+
+export 'industry_catalogs.dart';
+
 /// Từ vựng ngành của công ty đang chọn (Gói ngành, Đợt 1 —
 /// `omni-flow-docs/api/da-nganh/00-KE-HOACH.md`).
 ///
@@ -8,9 +12,17 @@ import 'package:flutter/foundation.dart';
 /// Thiếu khoá / API cũ / giá trị rỗng → chữ của gói `piano`, tức đúng chữ app
 /// viết cứng trước Đợt 1: công ty đang dùng thấy y như cũ. Khoá lạ (đợt sau)
 /// được giữ nguyên để đọc qua `[]`.
+///
+/// Đợt 2 thêm `industry.catalogs` (chặng lô, loại phiếu dịch vụ) → [catalogs];
+/// vắng thì [IndustryCatalogs.empty] và module dùng hằng số đang có.
 @immutable
 final class IndustryVocabulary {
-  const IndustryVocabulary._(this.pack, this._words, this.raw);
+  const IndustryVocabulary._(
+    this.pack,
+    this._words,
+    this.raw, [
+    this.catalogs = IndustryCatalogs.empty,
+  ]);
 
   /// Đọc khối `industry` của bản khai báo. Không phải Map → [piano].
   factory IndustryVocabulary.fromJson(Object? json) {
@@ -34,6 +46,7 @@ final class IndustryVocabulary {
         for (final MapEntry(:key, :value) in json.entries)
           if (key is String) key: value,
       }),
+      IndustryCatalogs.fromJson(json['catalogs']),
     );
   }
 
@@ -56,6 +69,9 @@ final class IndustryVocabulary {
   /// Khối `industry` nguyên văn — giữ khoá lạ cho đợt sau.
   final Map<String, Object?> raw;
 
+  /// Danh mục của gói (Đợt 2). API cũ → [IndustryCatalogs.empty].
+  final IndustryCatalogs catalogs;
+
   /// Một món hàng đếm được ("cây").
   String get unit => this['unit']!;
 
@@ -75,7 +91,8 @@ final class IndustryVocabulary {
   bool operator ==(Object other) =>
       other is IndustryVocabulary &&
       other.pack == pack &&
-      mapEquals(other._words, _words);
+      mapEquals(other._words, _words) &&
+      other.catalogs == catalogs;
 
   @override
   int get hashCode => Object.hash(
@@ -83,6 +100,7 @@ final class IndustryVocabulary {
     Object.hashAllUnordered([
       for (final e in _words.entries) Object.hash(e.key, e.value),
     ]),
+    catalogs,
   );
 
   @override
@@ -110,6 +128,10 @@ abstract final class Vocab {
 
   /// "Tân trang"
   static String get refurbCap => current.refurbCap;
+
+  /// Danh mục của gói (chặng lô, loại phiếu dịch vụ) — tra theo mã, `null`
+  /// thì dùng hằng số của module.
+  static IndustryCatalogs get catalogs => current.catalogs;
 
   /// Về gói `piano` (đổi công ty, đăng xuất, test).
   static void reset() => current = IndustryVocabulary.piano;

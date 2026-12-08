@@ -21,6 +21,10 @@ abstract final class NkPermissions {
 
 /// Sáu chặng của một lô nhập (API `ImportRules::STAGES`). "Đã về kho" chỉ do
 /// Nhận lô của Kho đặt — app không cho chọn.
+///
+/// Nhãn lấy từ Gói ngành (`industry.catalogs.import_stages`, Đợt 2):
+/// [label] = `long ?? label`, [short] = `short`. Thiếu thì chữ viết ở đây
+/// (đúng gói `piano`).
 enum NkStage {
   ordered('ordered', 'Đặt hàng', 'Đã đặt hàng'),
   departed('departed', 'Xuất cảng', 'Đã xuất cảng Nhật'),
@@ -29,15 +33,19 @@ enum NkStage {
   clearing('clearing', 'Thông quan', 'Đang thông quan'),
   received('received', 'Về kho', 'Đã về kho');
 
-  const NkStage(this.key, this.short, this.label);
+  const NkStage(this.key, this._short, this._label);
 
   final String key;
 
-  /// Nhãn ngắn (chip lọc, nhãn dòng) — giống web `stageShort`.
-  final String short;
+  /// Chữ dự phòng khi gói ngành không gửi nhãn (API cũ).
+  final String _short;
+  final String _label;
 
-  /// Nhãn đầy đủ (khay lô) — giống web `stage`.
-  final String label;
+  /// Nhãn ngắn (chip lọc, nhãn dòng) — giống web `stageShort`.
+  String get short => Vocab.catalogs.stageShort(key) ?? _short;
+
+  /// Nhãn đầy đủ (khay lô) — giống web `stage`; chặng có `long` dùng `long`.
+  String get label => Vocab.catalogs.stageLong(key) ?? _label;
 
   static NkStage of(String? key) => NkStage.values.firstWhere(
     (s) => s.key == key,

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -221,11 +222,12 @@ class _NkCustomsPageState extends ConsumerState<NkCustomsPage> {
             const SizedBox(height: OmniGroupSection.gap),
           ],
           if (rows.isEmpty)
-            const OmniEmptyState(
+            OmniEmptyState(
               compact: true,
               icon: LucideIcons.fileText,
               title: 'Chưa có lô nào cần khai',
-              message: 'Lô từ chặng "Đã xuất cảng" trở đi hiện ở đây.',
+              message:
+                  'Lô từ chặng "${Vocab.catalogs.stageLabel('departed') ?? 'Đã xuất cảng'}" trở đi hiện ở đây.',
             )
           else if (shown.isEmpty)
             OmniEmptyState.filtered(

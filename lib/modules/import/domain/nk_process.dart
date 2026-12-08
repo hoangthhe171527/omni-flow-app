@@ -1,3 +1,4 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import 'nk_models.dart';
 
 /// Quy trình nhập khẩu (NK-8, artifact nk-process · nk-process-steps ·
@@ -18,8 +19,15 @@ abstract final class NkProcessLimits {
   static const days = 365;
 }
 
-/// Nhãn chặng của bước — đúng chữ web (`import.json` `stage.*`).
-const nkStepStageLabels = <NkStage, String>{
+/// Nhãn chặng của bước — đúng chữ web (`import.json` `stage.*`): `label` của
+/// Gói ngành (`industry.catalogs.import_stages`), thiếu thì
+/// [_nkStepStageFallback].
+Map<NkStage, String> get nkStepStageLabels => {
+  for (final MapEntry(:key, :value) in _nkStepStageFallback.entries)
+    key: Vocab.catalogs.stageLabel(key.key) ?? value,
+};
+
+const _nkStepStageFallback = <NkStage, String>{
   NkStage.ordered: 'Đã đặt hàng',
   NkStage.departed: 'Đã xuất cảng',
   NkStage.onBoard: 'Đang trên tàu',
