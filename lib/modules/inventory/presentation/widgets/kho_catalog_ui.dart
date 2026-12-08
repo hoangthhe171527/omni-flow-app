@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/error/app_exception.dart';
+import '../../../../core/utils/thousands_input_formatter.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/kho_catalog_providers.dart';
@@ -33,25 +34,6 @@ Future<T?> khoPushSub<T extends Object?>(BuildContext context, String sub) {
   final base = GoRouterState.of(context).matchedLocation;
   final path = base.endsWith('/') ? '$base$sub' : '$base/$sub';
   return router.push<T>(path);
-}
-
-/// `38500000` → `38.500.000` khi gõ.
-class KhoThousandsFormatter extends TextInputFormatter {
-  const KhoThousandsFormatter();
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    final digits = InventoryFormat.digits(newValue.text);
-    if (digits.isEmpty) return const TextEditingValue();
-    final text = InventoryFormat.number(int.parse(digits));
-    return TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: text.length),
-    );
-  }
 }
 
 /// Số trong ô (bỏ dấu chấm); trống → null.
@@ -135,7 +117,7 @@ class KhoTextField extends StatelessWidget {
             ? TextInputType.number
             : null,
         inputFormatters: money
-            ? const [KhoThousandsFormatter()]
+            ? const [ThousandsInputFormatter()]
             : digits
             ? [FilteringTextInputFormatter.digitsOnly]
             : null,

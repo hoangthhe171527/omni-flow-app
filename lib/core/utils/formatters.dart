@@ -37,6 +37,28 @@ abstract final class Formatters {
     return '${_money.format(amount)}đ';
   }
 
+  /// Số làm tròn tới hàng đơn vị, dấu chấm hàng nghìn, luôn đủ số (không
+  /// "12,5tr"): `12500000` → `12.500.000`.
+  static String number(num n) => _money.format(n.round());
+
+  /// Tiền làm tròn tới đồng, luôn đủ số: `12.500.000đ`; null → `—`. Khác
+  /// [vnd] ở chỗ làm tròn (vnd in cả phần lẻ). Hậu tố theo màn đã duyệt:
+  /// `'đ'` (mặc định), `' đ'` (Nhân sự), `' ₫'` (phiếu in, Đơn hàng).
+  /// [trueMinus]: số âm in dấu trừ thật U+2212 trước giá trị tuyệt đối
+  /// (`−5.000 đ`, Nhân sự); mặc định giữ `-` của định dạng số.
+  static String money(
+    num? amount, {
+    String suffix = 'đ',
+    bool trueMinus = false,
+  }) {
+    if (amount == null) return '—';
+    if (trueMinus) {
+      final abs = number(amount.abs());
+      return amount < 0 ? '−$abs$suffix' : '$abs$suffix';
+    }
+    return '${number(amount)}$suffix';
+  }
+
   static String date(DateTime? value) =>
       value == null ? '—' : _dayMonthYear.format(VnTime.of(value));
 

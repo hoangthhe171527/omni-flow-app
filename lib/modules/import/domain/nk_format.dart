@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../../../core/utils/formatters.dart';
 import 'nk_models.dart';
 
 /// Định dạng của app Nhập khẩu. Ngày API là chuỗi `YYYY-MM-DD` (ngày nghiệp
@@ -10,7 +11,7 @@ abstract final class NkFormat {
   static String number(num n) => _number.format(n.round());
 
   /// Tiền đồng đủ số: `12.500.000đ`.
-  static String vnd(num n) => '${number(n)}đ';
+  static String vnd(num n) => Formatters.money(n);
 
   /// Tiền yên đủ số: `1.250.000 ¥`.
   static String yen(num n) => '${number(n)} ¥';

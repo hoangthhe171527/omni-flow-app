@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/print/company_profile.dart';
+import '../../../core/utils/formatters.dart';
 import '../../inventory/inventory.dart';
 import 'order_lines.dart';
 import 'order_units.dart';
@@ -168,7 +169,7 @@ class OrderSlip {
   /// `12.500.000` (không ký hiệu — trong bảng); [vnd] thêm " ₫".
   static String number(num n) => InventoryFormat.number(n.round());
 
-  static String vnd(num n) => '${number(n)} ₫';
+  static String vnd(num n) => Formatters.money(n, suffix: ' ₫');
 
   /// Số lượng: số nguyên không phần lẻ; lẻ thì dấu phẩy.
   static String qty(double q) => q == q.roundToDouble()
