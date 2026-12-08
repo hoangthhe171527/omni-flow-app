@@ -46,10 +46,12 @@ void main() {
   tearDown(Vocab.reset);
 
   group('IndustryCatalogs.workRequests', () {
-    test('API cũ (vắng danh mục) → null', () {
-      expect(IndustryCatalogs.fromJson(null).workRequests, isNull);
-      expect(IndustryCatalogs.fromJson(const {}).workRequests, isNull);
-      expect(IndustryCatalogs.empty.workRequests, isNull);
+    test('chưa có bản khai báo / vắng danh mục → danh mục piano đóng sẵn', () {
+      final piano = IndustryCatalogs.piano.workRequests;
+      expect(piano.map((r) => r.key), ['dung', 'k2', 'kall']);
+      expect(IndustryCatalogs.fromJson(null).workRequests, piano);
+      expect(IndustryCatalogs.fromJson(const {}).workRequests, piano);
+      expect(orderWorkRequests, _oldOptions);
     });
 
     test('gói piano: ba mục theo thứ tự, có kind', () {
@@ -69,7 +71,7 @@ void main() {
           kind: 'ep_refurb',
         ),
       ]);
-      expect(c, isNot(IndustryCatalogs.empty));
+      expect(c.workRequests, isNot(IndustryCatalogs.piano.workRequests));
     });
 
     test('/apps → industry.catalogs.work_requests tới Vocab.catalogs', () {
@@ -81,7 +83,7 @@ void main() {
           'catalogs': {'work_requests': _pianoWorkRequests},
         },
       }).vocabulary;
-      expect(Vocab.catalogs.workRequests?.map((r) => r.key), [
+      expect(Vocab.catalogs.workRequests.map((r) => r.key), [
         'dung',
         'k2',
         'kall',
@@ -89,20 +91,19 @@ void main() {
       expect(orderWorkRequests, _oldOptions);
     });
 
-    test('mảng rỗng (gói chung) → [] chứ không phải null', () {
+    test('mảng rỗng → [] (không lấy bản piano)', () {
       final c = IndustryCatalogs.fromJson(const {'work_requests': []});
       expect(c.workRequests, isEmpty);
-      expect(c.workRequests, isNotNull);
     });
 
     test(
-      'hỏng → null (dự phòng); phần tử hỏng bị bỏ, mã trùng giữ mục đầu',
+      'hỏng → bản piano đóng sẵn; phần tử hỏng bị bỏ, mã trùng giữ mục đầu',
       () {
         expect(
           IndustryCatalogs.fromJson(const {
             'work_requests': 'dung',
           }).workRequests,
-          isNull,
+          IndustryCatalogs.piano.workRequests,
         );
         expect(
           IndustryCatalogs.fromJson(const {
@@ -112,7 +113,7 @@ void main() {
               {'label': 'Không mã'},
             ],
           }).workRequests,
-          isNull,
+          IndustryCatalogs.piano.workRequests,
         );
         final c = IndustryCatalogs.fromJson(const {
           'work_requests': [
@@ -131,7 +132,7 @@ void main() {
   });
 
   group('Lựa chọn và nhãn', () {
-    test('API cũ: đúng ba lựa chọn và nhãn cũ', () {
+    test('chưa có bản khai báo: đúng ba lựa chọn và nhãn cũ', () {
       expect(orderWorkRequests, _oldOptions);
       expect(parseOrderEpRequest('kall'), 'kall');
       expect(parseOrderEpRequest('lạ'), isNull);

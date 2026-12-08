@@ -13,15 +13,16 @@ export 'industry_catalogs.dart';
 /// viết cứng trước Đợt 1: công ty đang dùng thấy y như cũ. Khoá lạ (đợt sau)
 /// được giữ nguyên để đọc qua `[]`.
 ///
-/// Đợt 2 thêm `industry.catalogs` (chặng lô, loại phiếu dịch vụ) → [catalogs];
-/// vắng thì [IndustryCatalogs.empty] và module dùng hằng số đang có.
+/// Đợt 2 thêm `industry.catalogs` (chặng lô, loại phiếu dịch vụ, yêu cầu,
+/// quy trình, mẫu) → [catalogs]; chưa có bản khai báo thì
+/// [IndustryCatalogs.piano].
 @immutable
 final class IndustryVocabulary {
   const IndustryVocabulary._(
     this.pack,
     this._words,
     this.raw, [
-    this.catalogs = IndustryCatalogs.empty,
+    this.catalogs = IndustryCatalogs.piano,
   ]);
 
   /// Đọc khối `industry` của bản khai báo. Không phải Map → [piano].
@@ -69,7 +70,7 @@ final class IndustryVocabulary {
   /// Khối `industry` nguyên văn — giữ khoá lạ cho đợt sau.
   final Map<String, Object?> raw;
 
-  /// Danh mục của gói (Đợt 2). API cũ → [IndustryCatalogs.empty].
+  /// Danh mục của gói (Đợt 2); chưa có bản khai báo → [IndustryCatalogs.piano].
   final IndustryCatalogs catalogs;
 
   /// Một món hàng đếm được ("cây").
@@ -129,8 +130,8 @@ abstract final class Vocab {
   /// "Tân trang"
   static String get refurbCap => current.refurbCap;
 
-  /// Danh mục của gói (chặng lô, loại phiếu dịch vụ) — tra theo mã, `null`
-  /// thì dùng hằng số của module.
+  /// Danh mục của gói (chặng lô, loại phiếu dịch vụ, yêu cầu, quy trình, mẫu)
+  /// — tra theo mã.
   static IndustryCatalogs get catalogs => current.catalogs;
 
   /// Về gói `piano` (đổi công ty, đăng xuất, test).
@@ -153,9 +154,8 @@ abstract final class Vocab {
   /// [goods] viết hoa đầu: "Đàn" / "Hàng".
   static String get goodsCap => isPiano ? 'Đàn' : 'Hàng';
 
-  /// Quy trình checklist dùng chữ piano "đàn điện": API chưa gửi quy trình
-  /// (vắng / hỏng `workflows`), quy trình khoá `ep_refurb` hoặc không tên, hay
-  /// gói `piano` không khai bộ máy này.
+  /// Quy trình checklist dùng chữ piano "đàn điện": quy trình khoá
+  /// `ep_refurb` hoặc không tên, hay gói `piano` không khai bộ máy này.
   static bool get pianoChecklist =>
       _pianoFlow(IndustryFlow.checklist, 'ep_refurb');
 
@@ -163,7 +163,6 @@ abstract final class Vocab {
   static bool get pianoBoard => _pianoFlow(IndustryFlow.board, 'ap_refurb');
 
   static bool _pianoFlow(String flow, String pianoKey) {
-    if (catalogs.workflows == null) return true;
     final wf = catalogs.workflowOf(flow);
     if (wf == null) return isPiano;
     return wf.key == pianoKey || wf.name == null;

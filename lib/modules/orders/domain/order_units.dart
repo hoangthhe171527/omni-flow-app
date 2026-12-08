@@ -115,31 +115,17 @@ class OrderUnitEpFault {
   String get text => note.isEmpty ? label : '$label: $note';
 }
 
-/// DỰ PHÒNG — ba yêu cầu Đàn điện của gói `piano` (`dung` | `k2` | `kall`) và
-/// nhãn, đúng chữ app viết trước Đợt 3a. Chỉ dùng khi API chưa gửi
-/// `industry.catalogs.work_requests` (API cũ) hoặc gửi hỏng; có danh mục thì
-/// dùng [orderWorkRequests].
-const orderEpRequestsFallback = <(String, String)>[
-  ('dung', 'Dựng đàn'),
-  ('k2', 'Đóng kiện 2 đầu'),
-  ('kall', 'Đóng kiện toàn bộ'),
-];
-
 /// Lựa chọn "yêu cầu xử lý" trên đơn (mã, nhãn) theo thứ tự hiển thị — ô "mặc
 /// định cả đơn" ở chi tiết đơn (DD-22, Đợt 3a `03-YEU-CAU-XU-LY.md` §6).
 ///
 /// Lấy từ `industry.catalogs.work_requests` của gói ngành công ty đang chọn
-/// ([Vocab.catalogs]); vắng / hỏng → [orderEpRequestsFallback]. Danh mục rỗng
-/// (gói `chung`) → `[]`: màn ẩn ô chọn.
-List<(String, String)> get orderWorkRequests {
-  final catalog = Vocab.catalogs.workRequests;
-  if (catalog == null) return orderEpRequestsFallback;
-  return [for (final r in catalog) (r.key, r.label ?? _fallbackLabel(r.key))];
-}
-
-/// Nhãn dự phòng của một mã: chữ cũ của gói `piano`, không có thì chính mã.
-String _fallbackLabel(String key) =>
-    orderEpRequestsFallback.where((r) => r.$1 == key).firstOrNull?.$2 ?? key;
+/// ([Vocab.catalogs]; chưa có bản khai báo → danh mục piano đóng sẵn). Danh
+/// mục rỗng → `[]`: màn ẩn ô chọn. Nhãn rỗng → chữ piano đóng sẵn, không có
+/// thì chính mã.
+List<(String, String)> get orderWorkRequests => [
+  for (final r in Vocab.catalogs.workRequests)
+    (r.key, r.label ?? IndustryCatalogs.piano.workRequestLabel(r.key) ?? r.key),
+];
 
 /// Mã yêu cầu (`work_request.value`) → mã hợp lệ theo
 /// [orderWorkRequests], hoặc null (chưa đặt / lạ).
@@ -205,7 +191,9 @@ class OrderEpSummary {
         if (!options.any((o) => o.$1 == k)) k,
     ];
     String label(String k) => _lowerFirst(
-      options.where((o) => o.$1 == k).firstOrNull?.$2 ?? _fallbackLabel(k),
+      options.where((o) => o.$1 == k).firstOrNull?.$2 ??
+          IndustryCatalogs.piano.workRequestLabel(k) ??
+          k,
     );
     return [
       for (final k in keys)

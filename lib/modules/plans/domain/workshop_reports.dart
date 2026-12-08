@@ -10,44 +10,25 @@ import 'work_reports.dart' show ymLabel;
 ///
 /// Đợt 3b (`04-QUY-TRINH.md` §3): nhóm = mẫu xử lý có quy trình, khoá nhóm ở
 /// cấp gốc như trước (piano `acoustic`, `electric`). Thứ tự và tên nhóm đọc
-/// `templates` của phản hồi → `industry.catalogs.templates` → hai nhóm piano
-/// ([workshopPianoTemplates]).
-
-/// DỰ PHÒNG — hai nhóm của gói `piano`, đúng chữ trước Đợt 3b. Chỉ dùng khi
-/// cả phản hồi lẫn `/apps` không gửi `templates` (API cũ) hoặc gửi hỏng.
-const workshopPianoTemplates = [
-  IndustryTemplate(
-    key: 'acoustic',
-    label: 'Piano cơ · 10 việc',
-    short: 'Đàn cơ',
-    workflow: 'ap_refurb',
-    alloc: 'points',
-  ),
-  IndustryTemplate(
-    key: 'electric',
-    label: 'Piano điện · 3 khâu',
-    short: 'Đàn điện',
-    workflow: 'ep_refurb',
-    alloc: 'equal',
-  ),
-];
+/// `templates` của phản hồi → `industry.catalogs.templates` (chưa có bản khai
+/// báo → danh mục piano đóng sẵn, [IndustryCatalogs.piano]).
 
 /// Nhóm của báo cáo xưởng: `templates` của phản hồi (bỏ mẫu không quy
-/// trình) → mẫu có quy trình của gói ([Vocab.catalogs]) → piano.
+/// trình) → mẫu có quy trình của gói ([Vocab.catalogs]).
 List<IndustryTemplate> workshopTemplates([Object? fromResponse]) {
   final own = IndustryTemplate.listFromJson(
     fromResponse,
   )?.where((t) => t.key != 'none' && (t.alloc != null || t.workflow != null));
   if (own != null && own.isNotEmpty) return List.unmodifiable(own);
-  final cat = Vocab.catalogs.templates?.where((t) => t.workflow != null);
-  if (cat != null && cat.isNotEmpty) return List.unmodifiable(cat);
-  return workshopPianoTemplates;
+  return List.unmodifiable(
+    Vocab.catalogs.templates.where((t) => t.workflow != null),
+  );
 }
 
-/// Tên cột / nhóm ("Đàn cơ"): `short`, dự phòng chữ piano, `label`, mã.
+/// Tên cột / nhóm ("Đàn cơ"): `short`, chữ piano đóng sẵn, `label`, mã.
 String workshopShort(IndustryTemplate t) =>
     t.short ??
-    workshopPianoTemplates.where((p) => p.key == t.key).firstOrNull?.short ??
+    IndustryCatalogs.piano.template(t.key)?.short ??
     t.label ??
     t.key;
 
@@ -130,7 +111,7 @@ class ProductivityReport {
     this.months = const [],
     this.current = const ProductivityMonth(month: ''),
     this.waiting = 0,
-    this.templates = workshopPianoTemplates,
+    this.templates = const [],
   });
 
   /// Tháng CŨ ở trên, tháng này ở cuối (web: `localeCompare`, kiem-dinh A30).
@@ -170,9 +151,6 @@ String avgCostText(ProductivityCell c) =>
     (c.avgCost ?? 0) > 0 ? Formatters.vnd(c.avgCost) : '—';
 
 // -------------------------------------------------------------- Phân bổ
-
-/// DỰ PHÒNG — mã hai nhóm piano. Màn đọc [AllocView.templates].
-const allocKinds = ['acoustic', 'electric'];
 
 /// Số theo nhóm (piano: hai loại đàn).
 class AllocPair {
@@ -308,7 +286,7 @@ class AllocView {
     this.electric = const AllocSide(),
     this.others = const {},
     this.warnings = const [],
-    this.templates = workshopPianoTemplates,
+    this.templates = const [],
   });
 
   factory AllocView.fromJson(Map<String, dynamic> j) {
@@ -389,19 +367,19 @@ class AllocView {
 }
 
 /// Câu cảnh báo đúng chữ web (`kho.json` `alloc.warn.*`). Tên đội của
-/// `unassigned` theo nhóm ([templates], `short` viết thường); thiếu → chữ
-/// piano cũ.
+/// `unassigned` theo nhóm ([templates], không gửi → [workshopTemplates];
+/// `short` viết thường); thiếu → chữ piano cũ.
 String allocWarningText(
   AllocWarning w,
   String month, {
-  List<IndustryTemplate> templates = workshopPianoTemplates,
+  List<IndustryTemplate>? templates,
 }) => switch (w.code) {
   'payroll_draft' =>
     'Bảng lương tháng ${ymLabel(month)} chưa duyệt nên tiền lương đang là số '
         'tạm tính. Nên duyệt bảng lương rồi mới chốt.',
   'payroll_off' => 'Công ty chưa bật Kỳ lương nên chưa có tiền lương để chia.',
   'unassigned' =>
-    'Đội ${_teamOf(w.kind, templates)} có chi phí '
+    'Đội ${_teamOf(w.kind, templates ?? workshopTemplates())} có chi phí '
         '${Formatters.vnd(w.amount ?? 0)} nhưng chưa có ${Vocab.unit} nào xong trong '
         'tháng, phần này chưa chia được.',
   _ => w.code,
@@ -417,11 +395,10 @@ String _teamOf(String? kind, List<IndustryTemplate> templates) =>
 String vnDateText(DateTime? at) => at == null ? '—' : Formatters.date(at);
 
 /// Nhóm theo bộ máy bảng việc (piano: đàn cơ — nghiệm thu đạt) hay checklist
-/// (admin xác nhận xong). Tra quy trình của mẫu trong `/apps`; không biết →
-/// piano: chỉ `acoustic` là bảng việc.
+/// (admin xác nhận xong). Tra quy trình của mẫu trong `/apps`.
 bool workshopIsBoard(IndustryTemplate t) {
   final cat = Vocab.catalogs;
   final wfKey = t.workflow ?? cat.template(t.key)?.workflow;
-  final flow = cat.workflows?.where((w) => w.key == wfKey).firstOrNull?.flow;
-  return flow != null ? flow == IndustryFlow.board : t.key == 'acoustic';
+  final flow = cat.workflows.where((w) => w.key == wfKey).firstOrNull?.flow;
+  return flow == IndustryFlow.board;
 }

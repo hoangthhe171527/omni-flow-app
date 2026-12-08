@@ -111,16 +111,19 @@ void main() {
   tearDown(Vocab.reset);
 
   group('chặng lô + loại phiếu dịch vụ', () {
-    test('không có catalogs (API cũ) → đúng chữ cũ', () {
-      expect(Vocab.catalogs, IndustryCatalogs.empty);
-      _expectOldLabels();
-      Vocab.current = AppManifest.fromJson({
-        'shell': true,
-        'industry': {'pack': 'piano', 'vocabulary': const {}},
-      }).vocabulary;
-      expect(Vocab.catalogs, IndustryCatalogs.empty);
-      _expectOldLabels();
-    });
+    test(
+      'chưa có bản khai báo / không có catalogs → danh mục piano đóng sẵn',
+      () {
+        expect(Vocab.catalogs, IndustryCatalogs.piano);
+        _expectOldLabels();
+        Vocab.current = AppManifest.fromJson({
+          'shell': true,
+          'industry': {'pack': 'piano', 'vocabulary': const {}},
+        }).vocabulary;
+        expect(Vocab.catalogs, IndustryCatalogs.piano);
+        _expectOldLabels();
+      },
+    );
 
     test('gói piano của API → đúng chữ cũ (NkStage dùng long ?? label)', () {
       _use(_pianoCatalogs);
@@ -193,7 +196,7 @@ void main() {
         },
       ]) {
         _use(bad);
-        expect(Vocab.catalogs, IndustryCatalogs.empty, reason: '$bad');
+        expect(Vocab.catalogs, IndustryCatalogs.piano, reason: '$bad');
         _expectOldLabels();
       }
     });
