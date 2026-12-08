@@ -360,15 +360,15 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         dot3b: value.counts.dot3b,
       ),
       AsyncError(:final error) => Scaffold(
-        appBar: const OmniAppBar(title: 'Đàn điện', showAccount: false),
+        appBar: OmniAppBar(title: epScreenTitle, showAccount: false),
         body: OmniErrorView(
           error: error,
           onRetry: () => ref.invalidate(epListProvider(widget.done)),
         ),
       ),
-      _ => const Scaffold(
-        appBar: OmniAppBar(title: 'Đàn điện', showAccount: false),
-        body: Padding(
+      _ => Scaffold(
+        appBar: OmniAppBar(title: epScreenTitle, showAccount: false),
+        body: const Padding(
           padding: EdgeInsets.all(OmniSpacing.lg),
           child: OmniSkeletonList(inline: true, count: 4, height: 64),
         ),
@@ -386,7 +386,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     final i = rows.indexWhere((r) => r.id == _id);
     if (i < 0) {
       return Scaffold(
-        appBar: const OmniAppBar(title: 'Đàn điện', showAccount: false),
+        appBar: OmniAppBar(title: epScreenTitle, showAccount: false),
         body: OmniEmptyState(
           icon: LucideIcons.piano,
           title: '${Vocab.unitCap} này không còn trong danh sách',

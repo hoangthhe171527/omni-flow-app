@@ -13,19 +13,52 @@ import 'kho_moi_models.dart';
 
 // ---------------------------------------------------------------- loại hàng
 
-/// Tân trang mặc định / quy trình mẫu (web `catalog.tpl.*`).
-Map<String, String> get khoRefurbTpls => <String, String>{
+/// DỰ PHÒNG — ba mẫu tân trang của gói `piano` (web `catalog.tpl.*`), đúng
+/// chữ trước Đợt 3b. Chỉ dùng khi API chưa gửi `industry.catalogs.templates`
+/// hoặc gửi hỏng.
+Map<String, String> get khoPianoRefurbTpls => <String, String>{
   'acoustic': 'Piano cơ · 10 việc',
   'electric': 'Piano điện · 3 khâu',
   'none': 'Không ${Vocab.refurb}',
 };
 
+/// Mẫu xử lý (mã → nhãn ô chọn) theo gói ngành (`templates[].label`, Đợt 3b
+/// `04-QUY-TRINH.md` §2.2), theo thứ tự API; vắng → [khoPianoRefurbTpls].
+Map<String, String> get khoRefurbTpls {
+  final cat = Vocab.catalogs.templates;
+  final piano = khoPianoRefurbTpls;
+  if (cat == null || cat.isEmpty) return piano;
+  return {for (final t in cat) t.key: t.label ?? piano[t.key] ?? t.key};
+}
+
+/// Mẫu đã lưu nếu gói còn mẫu đó; mẫu lạ / chưa đặt (công ty đổi gói) coi như
+/// chưa đặt → mẫu mặc định: `acoustic` (piano, như trước), không có thì
+/// `none`.
+String khoTplOrDefault(String? tpl) {
+  final tpls = khoRefurbTpls;
+  if (tpl != null && tpls.containsKey(tpl)) return tpl;
+  if (tpls.containsKey('acoustic')) return 'acoustic';
+  return tpls.containsKey('none') ? 'none' : tpls.keys.first;
+}
+
 /// Chữ ngắn của quy trình trên dòng loại hàng (artifact kho-catalog-kinds).
-String khoTplShort(String? tpl) => switch (tpl) {
-  'electric' => '3 khâu',
-  'none' => 'không ${Vocab.refurb}',
-  _ => '10 việc',
-};
+/// Ba mẫu piano giữ chữ cũ; mẫu khác của gói = `templates[].short` viết
+/// thường đầu.
+String khoTplShort(String? tpl) {
+  final t = Vocab.catalogs.templates == null ? tpl : khoTplOrDefault(tpl);
+  return switch (t) {
+    'electric' => '3 khâu',
+    'none' => 'không ${Vocab.refurb}',
+    'acoustic' || null => '10 việc',
+    final String key => switch (Vocab.catalogs.template(key)) {
+      final IndustryTemplate tp => _lowerFirst(tp.short ?? tp.label ?? key),
+      null => '10 việc',
+    },
+  };
+}
+
+String _lowerFirst(String s) =>
+    s.isEmpty ? s : '${s.substring(0, 1).toLowerCase()}${s.substring(1)}';
 
 /// Một loại trong cây loại hàng, kèm độ sâu (web `kindOptions`).
 typedef KhoKindNode = ({KhoKind kind, int depth});

@@ -27,7 +27,7 @@ class EpRefurbCreatePage extends ConsumerStatefulWidget {
 class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
   bool _fromStock = false;
   String _q = '';
-  EpRequest _def = EpRequest.dung;
+  EpRequest _def = EpRequest.fallback;
   DateTime? _due;
   final _sel = <String, EpRequest>{};
   bool _busy = false;
@@ -120,13 +120,13 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
   Widget build(BuildContext context) {
     final manager = ref.watch(taskAccessProvider).isAssigner;
     if (!manager) {
-      return const Scaffold(
+      return Scaffold(
         appBar: OmniAppBar(
-          title: 'Tạo việc đàn điện',
+          title: epCreateTitle,
           showAccount: false,
           close: true,
         ),
-        body: OmniEmptyState(
+        body: const OmniEmptyState(
           icon: LucideIcons.lock,
           title: 'Chỉ admin hoặc quản lý mới làm được việc này.',
         ),
@@ -218,11 +218,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
     );
 
     return Scaffold(
-      appBar: const OmniAppBar(
-        title: 'Tạo việc đàn điện',
-        showAccount: false,
-        close: true,
-      ),
+      appBar: OmniAppBar(title: epCreateTitle, showAccount: false, close: true),
       body: OmniDockLayer(
         body: body,
         dock: OmniBottomDock(

@@ -217,18 +217,14 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
           label: 'Tổng chi phí ${Vocab.refurb} tháng',
           amount: Formatters.vnd(v.total),
           stats: [
-            OmniTotalStat(
-              key: const ValueKey('alloc-stat-acoustic'),
-              value: Formatters.vnd(v.acoustic.pool),
-              label:
-                  'Đàn cơ · ${v.acoustic.n} ${Vocab.unit} xong${avg(v.acoustic)}',
-            ),
-            OmniTotalStat(
-              key: const ValueKey('alloc-stat-electric'),
-              value: Formatters.vnd(v.electric.pool),
-              label:
-                  'Đàn điện · ${v.electric.n} ${Vocab.unit} xong${avg(v.electric)}',
-            ),
+            for (final t in v.templates)
+              OmniTotalStat(
+                key: ValueKey('alloc-stat-${t.key}'),
+                value: Formatters.vnd(v.side(t.key).pool),
+                label:
+                    '${workshopShort(t)} · ${v.side(t.key).n} ${Vocab.unit} '
+                    'xong${avg(v.side(t.key))}',
+              ),
           ],
           child: Align(
             alignment: Alignment.centerLeft,
@@ -265,7 +261,7 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
           OmniBanner(
             key: ValueKey('alloc-warn-${w.code}-${w.kind ?? ''}'),
             tone: OmniBannerTone.warning,
-            message: allocWarningText(w, v.month),
+            message: allocWarningText(w, v.month, templates: v.templates),
           ),
         ),
       _pad(
@@ -275,32 +271,29 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
             const OmniGroupHeader(title: 'Chi phí cần chia'),
             WorkReportTable(
               key: const ValueKey('alloc-pool'),
-              columns: const [
-                WorkReportColumn('Khoản', flex: 4),
-                WorkReportColumn('Đàn cơ', flex: 3),
-                WorkReportColumn('Đàn điện', flex: 3),
+              columns: [
+                const WorkReportColumn('Khoản', flex: 4),
+                for (final t in v.templates)
+                  WorkReportColumn(workshopShort(t), flex: 3),
               ],
               bold: const {3},
               rows: [
                 [
                   'Lương, tăng ca, thưởng KPI',
-                  Formatters.vnd(v.labor.acoustic),
-                  Formatters.vnd(v.labor.electric),
+                  for (final t in v.templates)
+                    Formatters.vnd(v.labor.of(t.key)),
                 ],
                 [
                   'Vật tư xưởng xuất dùng chung',
-                  Formatters.vnd(v.mat.acoustic),
-                  Formatters.vnd(v.mat.electric),
+                  for (final t in v.templates) Formatters.vnd(v.mat.of(t.key)),
                 ],
                 [
                   'Chi phí xưởng từ Sổ chi phí',
-                  Formatters.vnd(v.exp.acoustic),
-                  Formatters.vnd(v.exp.electric),
+                  for (final t in v.templates) Formatters.vnd(v.exp.of(t.key)),
                 ],
                 [
                   'Tổng',
-                  Formatters.vnd(v.poolOf('acoustic')),
-                  Formatters.vnd(v.poolOf('electric')),
+                  for (final t in v.templates) Formatters.vnd(v.poolOf(t.key)),
                 ],
               ],
             ),
@@ -312,8 +305,10 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
                 0,
               ),
               child: Text(
-                '${v.people.acoustic} người đội đàn cơ · '
-                '${v.people.electric} người đội đàn điện',
+                [
+                  for (final t in v.templates)
+                    '${v.people.of(t.key)} người đội ${workshopShortLower(t)}',
+                ].join(' · '),
                 style: OmniType.caption.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -323,25 +318,25 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
         ),
         top: OmniSpacing.lg,
       ),
-      for (final kind in allocKinds) ..._units(context, v, kind),
+      for (final t in v.templates) ..._units(context, v, t),
     ];
   }
 
-  List<Widget> _units(BuildContext context, AllocView v, String kind) {
+  List<Widget> _units(BuildContext context, AllocView v, IndustryTemplate t) {
+    final kind = t.key;
     final side = v.side(kind);
-    final acoustic = kind == 'acoustic';
-    final how = acoustic
+    final how = workshopByPoints(t)
         ? (v.opt.co == 'eq' ? 'chia đều' : 'theo điểm KPI')
         : 'chia đều';
     final title =
-        '${acoustic ? 'Đàn cơ' : 'Đàn điện'} · ${side.n} ${Vocab.unit} xong tháng '
+        '${workshopShort(t)} · ${side.n} ${Vocab.unit} xong tháng '
         '${ymLabel(v.month)} · $how';
     return [
       _pad(OmniGroupHeader(title: title), top: OmniSpacing.lg),
       if (side.items.isEmpty)
         _pad(
           Text(
-            acoustic
+            workshopIsBoard(t)
                 ? 'Chưa có ${Vocab.unit} nào nghiệm thu đạt trong tháng này.'
                 : 'Chưa có ${Vocab.unit} nào được admin xác nhận xong trong tháng này.',
             key: ValueKey('alloc-empty-$kind'),
@@ -472,29 +467,37 @@ class _AllocOptionsSheetState extends ConsumerState<AllocOptionsSheet> {
             key: const ValueKey('alloc-opt-locked'),
             style: muted,
           ),
-        Text('Đàn cơ', style: OmniType.bodyStrong),
-        OmniChoiceTiles(
-          key: const ValueKey('alloc-opt-co'),
-          columns: 1,
-          tiles: [
-            OmniChoiceTile(
-              'Theo điểm KPI của ${Vocab.unit}',
-              key: const ValueKey('alloc-co-pts'),
-            ),
-            OmniChoiceTile(
-              'Chia đều mỗi ${Vocab.unit}',
-              key: const ValueKey('alloc-co-eq'),
+        // Nhóm chia theo điểm (piano: Đàn cơ) chọn được cách chia; nhóm
+        // chia đều chỉ nêu cách chia (Đợt 3b: theo `templates[].alloc`).
+        for (final t in widget.view.templates)
+          if (workshopByPoints(t)) ...[
+            Text(workshopShort(t), style: OmniType.bodyStrong),
+            OmniChoiceTiles(
+              key: const ValueKey('alloc-opt-co'),
+              columns: 1,
+              tiles: [
+                OmniChoiceTile(
+                  'Theo điểm KPI của ${Vocab.unit}',
+                  key: const ValueKey('alloc-co-pts'),
+                ),
+                OmniChoiceTile(
+                  'Chia đều mỗi ${Vocab.unit}',
+                  key: const ValueKey('alloc-co-eq'),
+                ),
+              ],
+              selected: _co == 'eq' ? 1 : 0,
+              onSelected: edit
+                  ? (i) => setState(() => _co = i == 1 ? 'eq' : 'pts')
+                  : null,
             ),
           ],
-          selected: _co == 'eq' ? 1 : 0,
-          onSelected: edit
-              ? (i) => setState(() => _co = i == 1 ? 'eq' : 'pts')
-              : null,
-        ),
-        Text(
-          'Đàn điện: chia đều mỗi ${Vocab.unit} xác nhận xong trong tháng',
-          style: muted,
-        ),
+        for (final t in widget.view.templates)
+          if (!workshopByPoints(t))
+            Text(
+              '${workshopShort(t)}: chia đều mỗi ${Vocab.unit} xác nhận xong '
+              'trong tháng',
+              style: muted,
+            ),
         Text(
           'Nhóm Sổ chi phí tính vào chi phí xưởng',
           style: OmniType.bodyStrong,

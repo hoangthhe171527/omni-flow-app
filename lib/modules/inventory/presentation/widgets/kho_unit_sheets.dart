@@ -169,12 +169,43 @@ class _CostSheet extends StatelessWidget {
 // Đưa vào tân trang đàn điện (kho-unit-refurb)
 // ---------------------------------------------------------------------------
 
-/// Yêu cầu với cây đàn điện (web `EP_REQUESTS`, nhãn `tasks.json ep.request`).
+/// DỰ PHÒNG — yêu cầu với cây đàn điện của gói `piano` (web `EP_REQUESTS`,
+/// nhãn `tasks.json ep.request`), đúng chữ trước Đợt 3b. Chỉ dùng khi API
+/// chưa gửi `industry.catalogs.workflows` hoặc gửi hỏng; có thì dùng
+/// [khoRefurbRequests].
 const khoEpRequests = [
   ('dung', 'Dựng đàn'),
   ('k2', 'Đóng kiện 2 đầu'),
   ('kall', 'Đóng kiện toàn bộ'),
 ];
+
+/// Yêu cầu (mã, nhãn) của quy trình checklist của gói (Đợt 3b
+/// `04-QUY-TRINH.md` §5): mã từ `workflows[flow=checklist].requests`, nhãn từ
+/// `work_requests`; vắng → [khoEpRequests].
+List<(String, String)> get khoRefurbRequests {
+  final keys = Vocab.catalogs.checklistRequests;
+  if (keys == null) return khoEpRequests;
+  return [
+    for (final k in keys)
+      (
+        k,
+        Vocab.catalogs.workRequestLabel(k) ??
+            khoEpRequests.where((r) => r.$1 == k).firstOrNull?.$2 ??
+            k,
+      ),
+  ];
+}
+
+/// "tân trang đàn điện" (piano, API cũ) / tên quy trình checklist viết
+/// thường đầu ("xử lý hàng") — câu báo sau khi đưa cây vào quy trình.
+String _refurbListName() {
+  final wf = Vocab.catalogs.workflowOf(IndustryFlow.checklist);
+  final name = wf?.name;
+  if (wf == null || wf.key == 'ep_refurb' || name == null) {
+    return '${Vocab.refurb} đàn điện';
+  }
+  return '${name.substring(0, 1).toLowerCase()}${name.substring(1)}';
+}
 
 /// Sheet "Đưa vào tân trang" (artifact kho-unit-refurb, web `unit-refurb.tsx`):
 /// ba yêu cầu chọn một chạm, nêu sẵn lý do không đưa được; ghi `POST
@@ -196,7 +227,7 @@ class _RefurbSheet extends ConsumerStatefulWidget {
 }
 
 class _RefurbSheetState extends ConsumerState<_RefurbSheet> {
-  String _req = 'dung';
+  String _req = Vocab.catalogs.checklistDefaultRequest ?? 'dung';
   bool _busy = false;
   String? _error;
 
@@ -211,12 +242,14 @@ class _RefurbSheetState extends ConsumerState<_RefurbSheet> {
       final r = await ref.read(khoUnitActionsProvider).refurb(u.id, _req);
       if (!mounted) return;
       if (r.created > 0) {
-        final req = khoEpRequests.firstWhere((x) => x.$1 == _req).$2;
+        final req =
+            khoRefurbRequests.where((x) => x.$1 == _req).firstOrNull?.$2 ??
+            _req;
         final messenger = ScaffoldMessenger.maybeOf(context);
         Navigator.of(context).pop(true);
         showOmniToast(
           null,
-          'Đã đưa ${u.name} vào danh sách ${Vocab.refurb} đàn điện · $req.',
+          'Đã đưa ${u.name} vào danh sách ${_refurbListName()} · $req.',
           messenger: messenger,
         );
       } else {
@@ -262,7 +295,7 @@ class _RefurbSheetState extends ConsumerState<_RefurbSheet> {
           spacing: OmniSpacing.sm,
           runSpacing: OmniSpacing.sm,
           children: [
-            for (final (wire, label) in khoEpRequests)
+            for (final (wire, label) in khoRefurbRequests)
               OmniChoicePill(
                 key: ValueKey('kho-refurb-$wire'),
                 label: label,

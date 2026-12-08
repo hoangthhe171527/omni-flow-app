@@ -52,23 +52,23 @@ class EpStatusOf extends StatelessWidget {
     }
     return switch (row.mark) {
       EpMark.todo => Text(
-        'Chờ làm',
+        EpMark.todo.label,
         style: OmniType.bodySm.copyWith(
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
       ),
-      EpMark.ready => const OmniStatusLabel(
-        label: 'Chờ duyệt',
+      EpMark.ready => OmniStatusLabel(
+        label: EpMark.ready.label,
         tone: OmniTone.warning,
         icon: LucideIcons.check,
       ),
-      EpMark.error => const OmniStatusLabel(
-        label: 'Lỗi',
+      EpMark.error => OmniStatusLabel(
+        label: EpMark.error.label,
         tone: OmniTone.danger,
         icon: LucideIcons.triangleAlert,
       ),
-      EpMark.missing => const OmniStatusLabel(
-        label: 'Không thấy',
+      EpMark.missing => OmniStatusLabel(
+        label: EpMark.missing.label,
         icon: LucideIcons.searchX,
       ),
     };

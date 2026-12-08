@@ -429,9 +429,21 @@ class KhoUnit {
 
   /// Cây đàn điện (web `UnitRefurb`): mẫu tân trang của mã trước, trống mới
   /// đoán theo tên loại (`isElectricCategory`: không "cơ" / upright / grand).
+  ///
+  /// Đợt 3b (`04-QUY-TRINH.md` §3): có `templates` + `workflows` thì cây vào
+  /// quy trình checklist = mẫu trỏ tới quy trình đó; mẫu lạ coi như chưa đặt;
+  /// chỉ gói piano (checklist `ep_refurb`) còn đoán theo tên.
   bool isElectric(String? kindName) {
     final tpl = refurbTpl;
-    if (tpl != null && tpl.isNotEmpty) return tpl == 'electric';
+    final cat = Vocab.catalogs;
+    if (cat.templates != null && cat.workflows != null) {
+      final checklist = cat.workflowOf(IndustryFlow.checklist);
+      final t = tpl == null || tpl.isEmpty ? null : cat.template(tpl);
+      if (t != null) return checklist != null && t.workflow == checklist.key;
+      if (checklist?.key != 'ep_refurb') return false;
+    } else if (tpl != null && tpl.isNotEmpty) {
+      return tpl == 'electric';
+    }
     final c = (kindName ?? '').trim().toLowerCase();
     if (c.isEmpty) return true;
     return !RegExp(r'(^|\s)cơ(\s|$)|upright|grand').hasMatch(c);
