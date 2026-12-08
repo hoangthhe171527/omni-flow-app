@@ -1,5 +1,6 @@
 import 'package:intl/intl.dart';
 
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import 'nk_format.dart';
 
@@ -146,15 +147,19 @@ class NkFxMonth {
     this.vnd = 0,
     this.rate = 0,
     this.change,
+    this.currency = FxMoney.legacy,
   });
 
+  /// Đa ngành Đợt 4: `fx` thắng `jpy` (cùng số đơn vị nhỏ); `fx_currency`
+  /// thiếu = JPY. `rate` = ₫ / 1 đơn vị lớn.
   factory NkFxMonth.fromJson(Map<String, dynamic> j) => NkFxMonth(
     month: j.strOr('month', ''),
     count: j.intOr('count'),
-    jpy: j.intOr('jpy'),
+    jpy: j['fx'] != null ? j.intOr('fx') : j.intOr('jpy'),
     vnd: j.intOr('vnd'),
     rate: j.dbl('rate') ?? 0,
     change: j.dbl('change'),
+    currency: FxMoney.code(j['fx_currency']),
   );
 
   /// `YYYY-MM`.
@@ -166,6 +171,9 @@ class NkFxMonth {
 
   /// % so với tháng trước (đã làm tròn 1 số lẻ ở API); null = tháng đầu.
   final double? change;
+
+  /// Ngoại tệ của dòng; [jpy] là đơn vị nhỏ của mã này.
+  final String currency;
 }
 
 /// Một lần trả tiền yên (`payments[]` của `GET /nk/reports/fx/payments`).
@@ -179,6 +187,7 @@ class NkFxPayment {
     this.vnd = 0,
     this.rate = 0,
     this.accountId,
+    this.currency = FxMoney.legacy,
   });
 
   factory NkFxPayment.fromJson(Map<String, dynamic> j) => NkFxPayment(
@@ -186,10 +195,11 @@ class NkFxPayment {
     lotId: j.strOr('lot_id', ''),
     lotCode: j.strOr('lot_code', ''),
     name: j.str('name'),
-    jpy: j.intOr('jpy'),
+    jpy: j['fx'] != null ? j.intOr('fx') : j.intOr('jpy'),
     vnd: j.intOr('vnd'),
     rate: j.dbl('rate') ?? 0,
     accountId: j.str('account_id'),
+    currency: FxMoney.code(j['fx_currency']),
   );
 
   final String date;
@@ -200,6 +210,9 @@ class NkFxPayment {
   final int vnd;
   final double rate;
   final String? accountId;
+
+  /// Ngoại tệ của lần trả (đa ngành Đợt 4; thiếu = JPY).
+  final String currency;
 }
 
 /// Thẻ + bảng từng lần trả. [count] / [average] tính trên MỌI lần trả;
@@ -210,6 +223,7 @@ class NkFxPayments {
     this.average,
     this.last,
     this.payments = const [],
+    this.currency = FxMoney.legacy,
   });
 
   factory NkFxPayments.fromJson(Map<String, dynamic> j) {
@@ -220,6 +234,7 @@ class NkFxPayments {
       average: s.dbl('average'),
       last: last.isEmpty ? null : NkFxPayment.fromJson(last),
       payments: j.mapList('payments').map(NkFxPayment.fromJson).toList(),
+      currency: FxMoney.code(s['fx_currency']),
     );
   }
 
@@ -227,6 +242,9 @@ class NkFxPayments {
   final double? average;
   final NkFxPayment? last;
   final List<NkFxPayment> payments;
+
+  /// Ngoại tệ của báo cáo (`summary.fx_currency`; thiếu = JPY).
+  final String currency;
 }
 
 /// Màn Tỉ giá yên: theo tháng + (API có `nk.dot4`) từng lần trả và tên nguồn
@@ -244,8 +262,9 @@ const nkFxPaymentsLimit = 200;
 String nkMonthLabel(String ym) =>
     ym.length >= 7 ? '${ym.substring(5, 7)}/${ym.substring(0, 4)}' : ym;
 
-/// `167,42 đ/¥`.
-String nkRatePerYen(double r) => '${NkFormat.rate(r)} đ/¥';
+/// `167,42 đ/¥` · `25.400,00 đ/USD` (đa ngành Đợt 4: [currency], thiếu = ¥).
+String nkRatePerYen(double r, [String? currency]) =>
+    '${NkFormat.rate(r)} ${NkFormat.perFx(currency)}';
 
 String _dec(num n, int max) {
   final f = NumberFormat.decimalPattern('vi_VN')
@@ -288,6 +307,7 @@ class NkSupplierStat {
     this.newsYen = 0,
     this.leadDays,
     this.topModels = const [],
+    this.currency = FxMoney.legacy,
   });
 
   factory NkSupplierStat.fromJson(Map<String, dynamic> j) {
@@ -324,6 +344,7 @@ class NkSupplierStat {
                 avgYen: 0,
               ),
             ],
+      currency: FxMoney.code(j['fx_currency']),
     );
   }
 
@@ -346,6 +367,10 @@ class NkSupplierStat {
   final int? leadDays;
   final List<NkTopModel> topModels;
 
+  /// Ngoại tệ của dòng (API gom theo NCC + ngoại tệ, đa ngành Đợt 4; thiếu =
+  /// JPY): [avgYen], [newsYen], giá TB của [topModels] là đơn vị nhỏ của mã.
+  final String currency;
+
   String get label => name ?? '—';
 
   /// Cây lỗi tô đỏ khi ≥ 10% (web `badPct >= 10`).
@@ -366,13 +391,13 @@ String nkSupMissing(NkSupplierStat s) => s.missing > 0 && s.missingPct != null
     : NkFormat.number(s.missing);
 
 /// Một model: `Yamaha U1H ×84 · 126.000 ¥` (web cột "Model nhập nhiều").
-String nkTopModelLine(NkTopModel m) => m.avgYen > 0
-    ? '${m.model} ×${m.count} · ${NkFormat.yen(m.avgYen)}'
+String nkTopModelLine(NkTopModel m, [String? currency]) => m.avgYen > 0
+    ? '${m.model} ×${m.count} · ${NkFormat.fx(m.avgYen, currency)}'
     : '${m.model} ×${m.count}';
 
 /// Ô "Hàng mới": `46 · 207.000 ¥`; không có thì "—".
 String nkSupNews(NkSupplierStat s) => s.newsQty > 0
-    ? '${NkFormat.number(s.newsQty)} · ${NkFormat.yen(s.newsYen)}'
+    ? '${NkFormat.number(s.newsQty)} · ${NkFormat.fx(s.newsYen, s.currency)}'
     : '—';
 
 /// Lọc năm của web: Tất cả, năm nay, hai năm trước.

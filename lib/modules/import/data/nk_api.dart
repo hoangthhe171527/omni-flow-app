@@ -329,9 +329,11 @@ class NkApi {
     ],
     if (payRows != null)
       'pay_rows': [
-        for (final r in payRows) {'name': r.name, 'yen': r.yen},
+        // Đa ngành Đợt 4: khoá chung `fx` kèm khoá ¥ cũ, luôn cùng giá trị
+        // (API cũ đọc `yen`, API mới nhận cả hai khi bằng nhau).
+        for (final r in payRows) {'name': r.name, 'yen': r.yen, 'fx': r.yen},
       ],
-    if (setInvoice) 'invoice_yen': invoiceYen,
+    if (setInvoice) ...{'invoice_yen': invoiceYen, 'invoice_fx': invoiceYen},
   });
 
   // ---------------- chia khoản chi nhiều lô (NK-5) ----------------
@@ -470,9 +472,14 @@ class NkApi {
   );
 
   /// Tỉ giá lần trả ¥ gần nhất của mọi lô (`GET /nk/reports/fx/payments` →
-  /// `summary.last.rate`, D4). Null khi chưa có lần trả nào.
-  Future<double?> lastFxRate() async {
-    final res = await _api.get('/nk/reports/fx/payments');
+  /// `summary.last.rate`, D4). Null khi chưa có lần trả nào. Đa ngành Đợt 4:
+  /// [currency] = ngoại tệ của lô (`?currency=`, chỉ tính lô cùng mã; ₫ / 1
+  /// đơn vị lớn). Null = ngoại tệ của gói (API cũ: ¥).
+  Future<double?> lastFxRate({String? currency}) async {
+    final res = await _api.get(
+      '/nk/reports/fx/payments',
+      query: currency == null ? null : {'currency': currency},
+    );
     return res.object.child('summary').child('last').dbl('rate');
   }
 

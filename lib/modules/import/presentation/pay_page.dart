@@ -52,7 +52,8 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
       });
     } on Object catch (e) {
       if (!mounted) return;
-      final field = nkFieldErrors(e)['invoice_yen'];
+      final errs = nkFieldErrors(e);
+      final field = errs['invoice_yen'] ?? errs['invoice_fx'];
       showOmniToast(context, field ?? nkErrorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -81,7 +82,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
                 key: const ValueKey('nk-pay-add-out'),
                 icon: LucideIcons.japaneseYen,
                 title: 'Thanh toán ngoài',
-                subtitle: '$outName · ¥',
+                subtitle: '$outName · ${NkFormat.fxSymbol(lot.fxCurrency)}',
                 onTap: () => Navigator.of(sheet).pop('out'),
               ),
               OmniGroupRow(
@@ -95,7 +96,9 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
                 key: const ValueKey('nk-pay-add-ref'),
                 icon: LucideIcons.undo2,
                 title: 'Giảm giá, hoàn tiền',
-                subtitle: 'NCC giảm giá (¥) hoặc hoàn tiền (₫)',
+                subtitle:
+                    'NCC giảm giá (${NkFormat.fxSymbol(lot.fxCurrency)}) hoặc '
+                    'hoàn tiền (₫)',
                 onTap: () => Navigator.of(sheet).pop('ref'),
               ),
             ],
@@ -121,10 +124,11 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
   Future<void> _editInvoice(NkLot lot) async {
     final v = await showMoneyKeypad(
       context: context,
-      title: 'Giá trên invoice (¥)',
+      title: 'Giá trên invoice (${NkFormat.fxSymbol(lot.fxCurrency)})',
       subtitle: 'Phần tiền hàng ghi trên invoice',
       initial: lot.invoiceYen,
-      unit: ' ¥',
+      unit: NkFormat.fxUnit(lot.fxCurrency),
+      decimals: lot.fxExponent,
     );
     if (v == null || !mounted) return;
     final next = v == 0 ? null : v;
@@ -222,7 +226,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
     NkPerms perms,
   ) {
     final locked = ref.watch(nkLockedThroughProvider);
-    final fx = ref.watch(nkFxRateProvider).valueOrNull;
+    final fx = ref.watch(nkFxRateProvider(lot.fxCurrency)).valueOrNull;
     final estRate = fx ?? lastYenPayRate(lot.costs);
     final goods = [
       for (final r in rows)
@@ -249,6 +253,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
       row: r,
       locked: locked,
       estRate: estRate,
+      currency: lot.fxCurrency,
       onTap: edit || r.cost!.lock != null || r.cost!.lockedBy(locked)
           ? () => _tap(lot, r, locked)
           : null,
@@ -270,10 +275,11 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
             children: [
               OmniGroupRow(
                 key: const ValueKey('nk-pay-invoice'),
-                title: 'Giá trên invoice (¥)',
+                title:
+                    'Giá trên invoice (${NkFormat.fxSymbol(lot.fxCurrency)})',
                 value: lot.invoiceYen == null
                     ? (edit ? null : 'Chưa có')
-                    : NkFormat.yen(lot.invoiceYen!),
+                    : NkFormat.fx(lot.invoiceYen!, lot.fxCurrency),
                 trailing: lot.invoiceYen == null && edit
                     ? const NkAddText()
                     : null,
@@ -299,7 +305,9 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
         OmniGroupSection(
           key: const ValueKey('nk-pay-goods'),
           title: 'Tiền hàng NCC',
-          trailingTitle: _Sum(NkFormat.yen(sum(goods, (c) => c.jpy))),
+          trailingTitle: _Sum(
+            NkFormat.fx(sum(goods, (c) => c.jpy), lot.fxCurrency),
+          ),
           children: [
             for (final r in goods) costRow(r),
             if (goods.isEmpty)
@@ -397,15 +405,21 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
       label: 'Cần thanh toán',
       trailingLabel: trailing,
       amount: due > 0
-          ? NkFormat.yen(due)
+          ? NkFormat.fx(due, l.fxCurrency)
           : due < 0
-          ? 'Trả trước ${NkFormat.yen(-due)}'
+          ? 'Trả trước ${NkFormat.fx(-due, l.fxCurrency)}'
           : 'Đã trả đủ',
       stats: [
         if (l.goodsYen case final g?)
-          OmniTotalStat(value: NkFormat.yen(g), label: 'Tiền hàng'),
+          OmniTotalStat(
+            value: NkFormat.fx(g, l.fxCurrency),
+            label: 'Tiền hàng',
+          ),
         if (l.paidYen case final p?)
-          OmniTotalStat(value: NkFormat.yen(p), label: 'Đã trả NCC'),
+          OmniTotalStat(
+            value: NkFormat.fx(p, l.fxCurrency),
+            label: 'Đã trả NCC',
+          ),
         if (l.rate case final r?)
           OmniTotalStat(value: NkFormat.rate(r), label: 'Tỉ lệ tạm tính'),
       ],
@@ -438,6 +452,7 @@ class _CostRow extends StatelessWidget {
     required this.locked,
     required this.estRate,
     required this.onTap,
+    this.currency = 'JPY',
   });
 
   final NkPayRow row;
@@ -445,12 +460,15 @@ class _CostRow extends StatelessWidget {
   final double? estRate;
   final VoidCallback? onTap;
 
+  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
+  final String currency;
+
   @override
   Widget build(BuildContext context) {
     final c = row.cost!;
     final scheme = Theme.of(context).colorScheme;
     final yen = row.yenRow;
-    final amount = yen ? NkFormat.yen(c.jpy) : NkFormat.vnd(c.vnd);
+    final amount = yen ? NkFormat.fx(c.jpy, currency) : NkFormat.vnd(c.vnd);
     final monthLocked = c.lockedBy(locked);
     final est = yen
         ? estVnd(
@@ -459,6 +477,7 @@ class _CostRow extends StatelessWidget {
             paid: c.paid,
             refund: c.refund,
             rate: estRate,
+            exponent: c.fxExponent,
           )
         : null;
     final sub = [

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../design/components/components.dart';
@@ -112,6 +113,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
         row: row,
         index: n,
         count: _d.items.length,
+        currency: _d.fxCurrency,
         dupOf: nkDuplicateOf(_d.items, n),
         taken: _taken.contains(nkSerialKey(row.serial)),
         kinds: kinds,
@@ -163,8 +165,13 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
     final res = await showOmniSheet<_RowEdit<NkNewsRow>>(
       context: context,
       expand: true,
-      builder: (_) =>
-          _NewsSheet(row: _d.news[n], isNew: false, kinds: kinds, cost: cost),
+      builder: (_) => _NewsSheet(
+        row: _d.news[n],
+        isNew: false,
+        kinds: kinds,
+        cost: cost,
+        currency: _d.fxCurrency,
+      ),
     );
     if (res == null || !mounted) return;
     final news = [..._d.news];
@@ -194,6 +201,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
           row: nkBlankItem(kinds.unitDefault),
           index: _d.items.length,
           count: _d.items.length + 1,
+          currency: _d.fxCurrency,
           kinds: kinds,
           cost: cost,
           isNew: true,
@@ -211,6 +219,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
           isNew: true,
           kinds: kinds,
           cost: cost,
+          currency: _d.fxCurrency,
         ),
       );
       if (res == null || res.delete || !mounted) return;
@@ -258,7 +267,9 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
                 title: 'Cột đọc được',
                 subtitle: [
                   for (final c in nkLotImportColumns)
-                    c.required ? '${c.label} *' : c.label,
+                    c.required
+                        ? '${c.label} *'
+                        : nkFxColLabel(c.key, c.label, _d.fxCurrency),
                 ].join(' · '),
                 chevron: false,
               ),
@@ -309,6 +320,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
         kinds.unit,
         kinds.qty,
         kinds.unitDefault,
+        fxExponent: _d.fxExponent,
       );
       if (imp == null) {
         showOmniToast(
@@ -325,7 +337,9 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
     final col = await showInvOptions<NkGridCol>(
       context: context,
       title: 'Cột đầu tiên của vùng dán',
-      options: [for (final c in NkGridCol.values) (c, c.label)],
+      options: [
+        for (final c in NkGridCol.values) (c, c.labelFor(_d.fxCurrency)),
+      ],
       selected: NkGridCol.kind,
     );
     if (col?.value == null || !mounted) return;
@@ -340,6 +354,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
       col!.value!.index,
       kinds.unit,
       kinds.unitDefault,
+      fxExponent: _d.fxExponent,
     );
     final merge = (
       items: r.items,
@@ -354,6 +369,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
       source: 'Dán từ bảng tính',
       before: _d.items,
       merge: merge,
+      currency: _d.fxCurrency,
       noSerial: r.items
           .skip(base.length)
           .where((i) => (i.serial ?? '').isEmpty)
@@ -378,6 +394,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
       merge: m,
       noSerial: imp.noSerial,
       taken: _taken,
+      currency: _d.fxCurrency,
     );
     if (!ok || !mounted) return;
     setState(() => _d = _d.copyWith(items: m.items, news: m.news));
@@ -406,6 +423,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
         kinds.unit,
         kinds.qty,
         kinds.unitDefault,
+        fxExponent: _d.fxExponent,
       );
       if (imp == null) {
         showOmniToast(
@@ -440,7 +458,10 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
     try {
       final ok = await ref.read(bytesFileSaverProvider)(
         fileName: nkLotTemplateFile,
-        bytes: buildXlsxTable(nkLotTemplateSheet, nkTemplateTable()),
+        bytes: buildXlsxTable(
+          nkLotTemplateSheet,
+          nkTemplateTable(currency: _d.fxCurrency),
+        ),
       );
       if (ok && mounted) showOmniToast(context, 'Đã lưu $nkLotTemplateFile');
     } on FileAccessError catch (e) {
@@ -504,13 +525,15 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
     final col = await showInvOptions<NkGridCol>(
       context: context,
       title: 'Sắp xếp theo cột',
-      options: [for (final c in NkGridCol.values) (c, c.label)],
+      options: [
+        for (final c in NkGridCol.values) (c, c.labelFor(_d.fxCurrency)),
+      ],
     );
     if (col?.value == null || !mounted) return;
     final c = col!.value!;
     final dir = await showInvOptions<int>(
       context: context,
-      title: c.label,
+      title: c.labelFor(_d.fxCurrency),
       options: c.numeric
           ? const [
               (1, 'Sắp xếp A–Z (nhỏ đến lớn)'),
@@ -806,6 +829,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
                   dupOf: dups.contains(n) ? nkDuplicateOf(items, n) : null,
                   dup: dups.contains(n),
                   cost: cost,
+                  currency: _d.fxCurrency,
                   onTap: readonly || _busy
                       ? null
                       : () => _editItem(n, kinds, cost),
@@ -855,7 +879,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
                     [
                       kindName[_d.news[n].kindId] ?? '',
                       if (cost && _d.news[n].yen != null)
-                        '${NkFormat.yen(_d.news[n].yen!)} / chiếc',
+                        '${NkFormat.fx(_d.news[n].yen!, _d.fxCurrency)} / chiếc',
                       if (_d.news[n].rt != null)
                         'lẻ ${NkFormat.vnd(_d.news[n].rt!)}',
                     ].where((s) => s.isNotEmpty).join(' · '),
@@ -886,6 +910,7 @@ class _ItemRowTile extends StatelessWidget {
     required this.cost,
     this.dupOf,
     this.onTap,
+    this.currency = 'JPY',
   });
 
   final NkItemRow row;
@@ -893,6 +918,9 @@ class _ItemRowTile extends StatelessWidget {
   final int? dupOf;
   final bool cost;
   final VoidCallback? onTap;
+
+  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
+  final String currency;
 
   @override
   Widget build(BuildContext context) {
@@ -909,7 +937,7 @@ class _ItemRowTile extends StatelessWidget {
           ].join(' · ');
     return OmniMoneyRow(
       title: noModel ? '(Chưa có model)' : row.name,
-      amount: cost && row.yen != null ? NkFormat.yen(row.yen!) : null,
+      amount: cost && row.yen != null ? NkFormat.fx(row.yen!, currency) : null,
       subtitle: Text(
         sub,
         maxLines: 2,
@@ -947,6 +975,7 @@ class _ItemSheet extends StatefulWidget {
     this.taken = false,
     this.isNew = false,
     this.onPre,
+    this.currency = 'JPY',
   });
 
   final NkItemRow row;
@@ -960,6 +989,9 @@ class _ItemSheet extends StatefulWidget {
 
   /// Cây đặt trước: dòng "Đặt trước · Sửa" đóng thẻ rồi mở hộp Sửa đặt trước.
   final VoidCallback? onPre;
+
+  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
+  final String currency;
 
   @override
   State<_ItemSheet> createState() => _ItemSheetState();
@@ -983,15 +1015,23 @@ class _ItemSheetState extends State<_ItemSheet> {
     return v?.trim();
   }
 
-  Future<int?> _money(String title, int? value, String unit) async {
+  Future<int?> _money(
+    String title,
+    int? value,
+    String unit, [
+    int decimals = 0,
+  ]) async {
     final v = await showMoneyKeypad(
       context: context,
       title: title,
       initial: value,
       unit: unit,
+      decimals: decimals,
     );
     return v;
   }
+
+  String get _cur => widget.currency;
 
   void _put(NkItemRow r) => setState(() => _r = r);
 
@@ -1133,11 +1173,16 @@ class _ItemSheetState extends State<_ItemSheet> {
             if (widget.cost)
               OmniGroupRow(
                 key: const ValueKey('nk-item-yen'),
-                title: 'Giá Yên thực tế',
-                value: _r.yen == null ? null : NkFormat.yen(_r.yen!),
+                title: NkGridCol.yen.labelFor(_cur),
+                value: _r.yen == null ? null : NkFormat.fx(_r.yen!, _cur),
                 trailing: add(_r.yen == null),
                 onTap: () async {
-                  final v = await _money('Giá Yên thực tế', _r.yen, ' ¥');
+                  final v = await _money(
+                    NkGridCol.yen.labelFor(_cur),
+                    _r.yen,
+                    NkFormat.fxUnit(_cur),
+                    FxMoney.exponent(_cur),
+                  );
                   if (v != null) _put(_r.copyWith(yen: () => v > 0 ? v : null));
                 },
               ),
@@ -1183,16 +1228,17 @@ class _ItemSheetState extends State<_ItemSheet> {
               if (widget.cost)
                 OmniGroupRow(
                   key: const ValueKey('nk-item-invoice'),
-                  title: 'Giá Invoice (JPY)',
+                  title: NkGridCol.invoiceYen.labelFor(_cur),
                   value: _r.invoiceYen == null
                       ? null
-                      : NkFormat.yen(_r.invoiceYen!),
+                      : NkFormat.fx(_r.invoiceYen!, _cur),
                   trailing: add(_r.invoiceYen == null),
                   onTap: () async {
                     final v = await _money(
-                      'Giá Invoice (JPY)',
+                      NkGridCol.invoiceYen.labelFor(_cur),
                       _r.invoiceYen,
-                      ' ¥',
+                      NkFormat.fxUnit(_cur),
+                      FxMoney.exponent(_cur),
                     );
                     if (v != null) {
                       _put(_r.copyWith(invoiceYen: () => v > 0 ? v : null));
@@ -1268,12 +1314,16 @@ class _NewsSheet extends StatefulWidget {
     required this.isNew,
     required this.kinds,
     required this.cost,
+    this.currency = 'JPY',
   });
 
   final NkNewsRow row;
   final bool isNew;
   final NkKinds kinds;
   final bool cost;
+
+  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
+  final String currency;
 
   @override
   State<_NewsSheet> createState() => _NewsSheetState();
@@ -1301,8 +1351,18 @@ class _NewsSheetState extends State<_NewsSheet> {
   Widget build(BuildContext context) {
     final kindName = {for (final k in widget.kinds.qty) k.id: k.label};
     Widget? add(bool empty) => empty ? const NkAddText() : null;
-    Future<int?> money(String t, int? v, String unit) =>
-        showMoneyKeypad(context: context, title: t, initial: v, unit: unit);
+    Future<int?> money(String t, int? v, String unit, [int decimals = 0]) =>
+        showMoneyKeypad(
+          context: context,
+          title: t,
+          initial: v,
+          unit: unit,
+          decimals: decimals,
+        );
+    final cur = widget.currency;
+    final yenTitle = FxMoney.isLegacy(cur)
+        ? 'Giá Yên / chiếc'
+        : 'Giá $cur / chiếc';
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: widget.isNew
@@ -1396,11 +1456,16 @@ class _NewsSheetState extends State<_NewsSheet> {
             if (widget.cost)
               OmniGroupRow(
                 key: const ValueKey('nk-news-yen'),
-                title: 'Giá Yên / chiếc',
-                value: _r.yen == null ? null : NkFormat.yen(_r.yen!),
+                title: yenTitle,
+                value: _r.yen == null ? null : NkFormat.fx(_r.yen!, cur),
                 trailing: add(_r.yen == null),
                 onTap: () async {
-                  final v = await money('Giá Yên / chiếc', _r.yen, ' ¥');
+                  final v = await money(
+                    yenTitle,
+                    _r.yen,
+                    NkFormat.fxUnit(cur),
+                    FxMoney.exponent(cur),
+                  );
                   if (v != null) _put(_r.copyWith(yen: () => v > 0 ? v : null));
                 },
               ),

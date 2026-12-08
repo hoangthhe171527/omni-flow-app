@@ -319,7 +319,8 @@ class _NkCustomsFormPageState extends ConsumerState<NkCustomsFormPage> {
           subtitle: [
             'Lô ${lot.code}',
             ?lot.supplierName,
-            if (perms.cost && yen > 0) 'invoice ${NkFormat.yen(yen)}',
+            if (perms.cost && yen > 0)
+              'invoice ${NkFormat.fx(yen, lot.fxCurrency)}',
           ].join(' · '),
         ),
         body: _form(context, lot, perms),
@@ -502,7 +503,7 @@ class _NkCustomsFormPageState extends ConsumerState<NkCustomsFormPage> {
               children: [
                 decimalRow(
                   'fx',
-                  'Tỉ giá tính thuế (đ/¥)',
+                  'Tỉ giá tính thuế (${NkFormat.perFx(lot.fxCurrency)})',
                   _fx,
                   (v) => _fx = v,
                   hint: '168,52',

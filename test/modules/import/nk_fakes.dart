@@ -178,7 +178,7 @@ class FakeNkApi extends NkApi {
   }
 
   @override
-  Future<double?> lastFxRate() async => null;
+  Future<double?> lastFxRate({String? currency}) async => null;
 
   /// Báo cáo (NK-9) — test ghi đè số; [reportError] ném ở lần đọc báo cáo
   /// kế tiếp (lỗi mạng, 403).

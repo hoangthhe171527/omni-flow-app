@@ -1,4 +1,5 @@
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../../inventory/domain/kho_suppliers.dart' show khoIncoterms;
 import 'nk_lot_grid.dart';
@@ -51,6 +52,7 @@ class NkLotDraft {
     this.presaleMode = 'none',
     this.items = const [],
     this.news = const [],
+    this.fxCurrency = FxMoney.legacy,
   });
 
   /// Lô mới: ngày đặt hôm nay (web `ordered_at: today()`).
@@ -75,6 +77,7 @@ class NkLotDraft {
         : 'none',
     items: [for (final i in l.items) NkItemRow.of(i)],
     news: [for (final n in l.news) NkNewsRow.of(n)],
+    fxCurrency: l.fxCurrency,
   );
 
   final String code;
@@ -98,6 +101,13 @@ class NkLotDraft {
   final List<NkItemRow> items;
   final List<NkNewsRow> news;
 
+  /// Ngoại tệ của lô (đa ngành Đợt 4): mọi giá ngoại tệ của bản nháp
+  /// ([invoiceYen], [NkItemRow.yen]…) là đơn vị nhỏ của mã này. Lô mới lấy
+  /// theo NCC, thiếu thì JPY.
+  final String fxCurrency;
+
+  int get fxExponent => FxMoney.exponent(fxCurrency);
+
   static String? _day(String? v) =>
       v == null || v.length < 10 ? v : v.substring(0, 10);
 
@@ -119,6 +129,7 @@ class NkLotDraft {
     String? presaleMode,
     List<NkItemRow>? items,
     List<NkNewsRow>? news,
+    String? fxCurrency,
   }) => NkLotDraft(
     code: code ?? this.code,
     supplierId: supplierId ?? this.supplierId,
@@ -137,13 +148,21 @@ class NkLotDraft {
     presaleMode: presaleMode ?? this.presaleMode,
     items: items ?? this.items,
     news: news ?? this.news,
+    fxCurrency: fxCurrency ?? this.fxCurrency,
   );
 
   /// Chọn NCC cho lô MỚI: điền sẵn tỉ lệ, điều kiện giao, địa điểm của NCC
   /// (thiết kế D:157 `rate0`, `inco0`, `iplace0`); NCC không có mặc định thì
   /// giữ chữ đã gõ. Sửa lô cũ chỉ đổi NCC (web `withSupplier`).
+  ///
+  /// Đa ngành Đợt 4 (API `LotRecords::create`): lô mới lấy ngoại tệ của NCC
+  /// (NCC tiền Việt giữ mã đang chọn); tỉ lệ mặc định `rate0` chỉ dùng khi
+  /// cùng ngoại tệ (JPY giữ luật cũ). Đổi NCC của lô cũ không đổi ngoại tệ.
   NkLotDraft withSupplier(KhoSupplier s, {required bool isNew}) {
     if (!isNew) return copyWith(supplierId: s.id);
+    final supCur = FxMoney.lotCode(s.currency);
+    final cur = supCur ?? fxCurrency;
+    final useRate0 = cur == FxMoney.legacy || supCur == cur;
     return NkLotDraft(
       code: code,
       supplierId: s.id,
@@ -152,7 +171,7 @@ class NkLotDraft {
       orderedAt: orderedAt,
       deliveredAt: deliveredAt,
       eta: eta,
-      rate: s.rate0 ?? rate,
+      rate: useRate0 ? (s.rate0 ?? rate) : rate,
       inco: nkIncoterms.containsKey(s.inco0) ? s.inco0 : inco,
       incoPlace: s.iplace0 ?? incoPlace,
       container: container,
@@ -162,6 +181,7 @@ class NkLotDraft {
       presaleMode: presaleMode,
       items: items,
       news: news,
+      fxCurrency: cur,
     );
   }
 
@@ -229,10 +249,12 @@ String? _blankNull(String s) => s.trim().isEmpty ? null : s.trim();
 /// `presale_mode` chỉ khi đổi; `vat_into_cost` chỉ khi bật / tắt;
 /// `invoice_yen` chỉ khi [withInvoiceYen] (`nk.dot4` + `kho.cost`); `items` +
 /// `news` chỉ khi [withItems] (lô chưa về kho, có quyền giá vốn — API ghi lại
-/// `yen` của mọi cây).
+/// `yen` của mọi cây). Đa ngành Đợt 4: `fx_currency` khi tạo lô hoặc khi đổi
+/// so với [origCurrency]; giá ngoại tệ gửi cả khoá chung lẫn khoá ¥, cùng số.
 Map<String, Object?> nkLotBody(
   NkLotDraft d, {
   String? origPresale,
+  String? origCurrency,
   required bool withItems,
   required bool withInvoiceYen,
   required String unitKind,
@@ -251,7 +273,12 @@ Map<String, Object?> nkLotBody(
   'seal': _blankNull(d.seal),
   if (d.presaleMode != (origPresale ?? 'none')) 'presale_mode': d.presaleMode,
   if (d.vatDirty) 'vat_into_cost': d.vatOn ? true : null,
-  if (withInvoiceYen) 'invoice_yen': d.invoiceYen,
+  if (origCurrency == null || d.fxCurrency != origCurrency)
+    'fx_currency': d.fxCurrency,
+  if (withInvoiceYen) ...{
+    'invoice_yen': d.invoiceYen,
+    'invoice_fx': d.invoiceYen,
+  },
   if (withItems) ...{
     'items': [for (final i in d.keptItems) i.toJson(unitKind)],
     'news': [for (final n in d.keptNews) n.toJson(qtyKind)],

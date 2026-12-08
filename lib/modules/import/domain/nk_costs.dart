@@ -1,4 +1,5 @@
 import '../../../core/search/omni_fold.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 
@@ -33,7 +34,8 @@ int nkLotTotalVnd(KhoLot l) {
 /// Số món của lô (cây + hàng mới) — web `lotUnits`, cột "Số SP".
 int nkLotUnits(KhoLot l) => l.totals.units + l.totals.newsQty;
 
-/// Tiền hàng ¥ của lô — nền chia "Theo tiền yên" (web `lotYen`).
+/// Tiền hàng ¥ của lô — nền chia "Theo tiền yên" (web `lotYen`). Đa ngành
+/// Đợt 4: đơn vị nhỏ ngoại tệ của lô ([KhoLot.fxCurrency]).
 int nkLotYen(KhoLot l) => (l.totals.goodsYen ?? 0).round();
 
 /// Bốn thẻ của Chi phí nhập hàng trên tập lô đang lọc (API
@@ -49,11 +51,13 @@ class NkCostSummary {
     this.dueLots = 0,
     this.paidVnd = 0,
     this.ready = 0,
+    this.dueFx = const {},
   });
 
   factory NkCostSummary.of(Iterable<KhoLot> lots) {
     var n = 0, ordered = 0, transit = 0, received = 0;
     var due = 0, dueLots = 0, paid = 0, ready = 0;
+    final dueFx = <String, int>{};
     for (final l in lots) {
       n++;
       switch (l.status) {
@@ -66,7 +70,10 @@ class NkCostSummary {
       }
       final d = (l.totals.dueYen ?? 0).round();
       if (d > 0) {
-        due += d;
+        // Không cộng lẫn hai ngoại tệ (06-NGOAI-TE §2): `dueYen` chỉ lô JPY
+        // (như API `due_yen`), mỗi mã một tổng ở [dueFx].
+        if (FxMoney.isLegacy(l.fxCurrency)) due += d;
+        dueFx[l.fxCurrency] = (dueFx[l.fxCurrency] ?? 0) + d;
         dueLots++;
       }
       paid += (l.totals.paidVnd ?? 0).round();
@@ -81,6 +88,7 @@ class NkCostSummary {
       dueLots: dueLots,
       paidVnd: paid,
       ready: ready,
+      dueFx: dueFx,
     );
   }
 
@@ -92,6 +100,9 @@ class NkCostSummary {
   final int dueLots;
   final int paidVnd;
   final int ready;
+
+  /// Còn phải trả NCC theo từng ngoại tệ (mã → đơn vị nhỏ), chỉ mã có nợ.
+  final Map<String, int> dueFx;
 }
 
 /// Trạng thái lô của bộ lọc (web `lots.status`).
@@ -138,26 +149,44 @@ const nkCostsExportFile = 'chi-phi-nhap-hang.xlsx';
 
 /// Dòng "Xuất Excel" (web thiết kế part-8 `x-lc`): đủ 12 cột theo thứ tự,
 /// nhãn `kho.json` `costs.xlsx.*`.
-List<Map<String, Object?>> nkCostsExportRows(List<KhoLot> rows) => [
-  for (final l in rows)
-    () {
-      final m = nkLotMoney(l);
-      return <String, Object?>{
-        'Lô': l.code,
-        'Nhà cung cấp': l.supplierName ?? '',
-        'Trạng thái': nkCostStatusLabel(l),
-        'Số SP': nkLotUnits(l),
-        'Tổng giá nhập (yên)': (l.totals.goodsYen ?? 0).round(),
-        'Cần thanh toán (yên)': (l.totals.dueYen ?? 0).round(),
-        'Tiền hàng (đ)': m.goods,
-        'Thuế và phí (đ)': m.fees,
-        'Tổng chi lô (đ)': m.goods + m.fees,
-        'Tỉ lệ gợi ý': l.totals.suggestedRate ?? '',
-        'Tỉ lệ áp dụng': l.rateInUse ?? '',
-        'Đã chốt': l.closed ? 'Có' : '',
-      };
-    }(),
-];
+///
+/// Đa ngành Đợt 4: còn lô không phải JPY thì hai cột tiền ngoại tệ đổi tên
+/// "(ngoại tệ)", ghi theo đơn vị lớn, thêm cột "Ngoại tệ"; toàn lô JPY giữ y
+/// cột và số cũ.
+List<Map<String, Object?>> nkCostsExportRows(List<KhoLot> rows) {
+  final mixed = rows.any((l) => !FxMoney.isLegacy(l.fxCurrency));
+  return [for (final l in rows) _costsExportRow(l, mixed)];
+}
+
+/// Số đơn vị nhỏ → số theo đơn vị lớn cho ô Excel (JPY: số nguyên như cũ).
+num nkFxCell(num minor, int exponent) =>
+    FxMoney.cell(minor, exponent: exponent < 0 ? 0 : exponent);
+
+Map<String, Object?> _costsExportRow(KhoLot l, bool mixed) {
+  final m = nkLotMoney(l);
+  final goods = (l.totals.goodsYen ?? 0).round();
+  final due = (l.totals.dueYen ?? 0).round();
+  return <String, Object?>{
+    'Lô': l.code,
+    'Nhà cung cấp': l.supplierName ?? '',
+    'Trạng thái': nkCostStatusLabel(l),
+    'Số SP': nkLotUnits(l),
+    if (mixed) ...{
+      'Ngoại tệ': l.fxCurrency,
+      'Tổng giá nhập (ngoại tệ)': nkFxCell(goods, l.fxExponent),
+      'Cần thanh toán (ngoại tệ)': nkFxCell(due, l.fxExponent),
+    } else ...{
+      'Tổng giá nhập (yên)': goods,
+      'Cần thanh toán (yên)': due,
+    },
+    'Tiền hàng (đ)': m.goods,
+    'Thuế và phí (đ)': m.fees,
+    'Tổng chi lô (đ)': m.goods + m.fees,
+    'Tỉ lệ gợi ý': l.totals.suggestedRate ?? '',
+    'Tỉ lệ áp dụng': l.rateInUse ?? '',
+    'Đã chốt': l.closed ? 'Có' : '',
+  };
+}
 
 // ---------------- chia một khoản chi cho nhiều lô (nk-split) ----------------
 
@@ -360,6 +389,11 @@ class NkSplitPlan {
   /// Lô nhận phần > 0 (API bỏ lô phần 0).
   int get count => on.where((l) => partOf(l) > 0).length;
 
+  /// Chia "Theo tiền yên" mà các lô đã chọn khác ngoại tệ (đa ngành Đợt 4):
+  /// API từ chối (`errors.by`) — chọn Theo số món / Tự nhập.
+  bool get mixedFx =>
+      by == NkSplitBy.yen && on.map((l) => l.fxCurrency).toSet().length > 1;
+
   /// Các lô đã chọn không có nền để chia (web `noBase`).
   bool get noBase =>
       by != NkSplitBy.manual &&
@@ -372,7 +406,8 @@ class NkSplitPlan {
       amount > 0 &&
       on.isNotEmpty &&
       diff == 0 &&
-      !noBase;
+      !noBase &&
+      !mixedFx;
 
   /// Thân `POST|PUT /kho/cost-splits` (`SaveCostSplitRequest`).
   Map<String, Object?> body({

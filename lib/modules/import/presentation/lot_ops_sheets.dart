@@ -269,7 +269,8 @@ class _ReopenSheetState extends ConsumerState<_ReopenSheet> {
         title: 'Mở chốt giá vốn',
         subtitle: [
           l.code,
-          if (l.closedRate case final r?) 'đã chốt ${NkFormat.rate(r)} đ/¥',
+          if (l.closedRate case final r?)
+            'đã chốt ${NkFormat.rate(r)} ${NkFormat.perFx(l.fxCurrency)}',
         ].join(' · '),
       ),
       footer: FilledButton(
@@ -340,7 +341,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
   Future<void> _editRate() async {
     final v = await showOmniPrompt(
       context: context,
-      title: 'Tỉ lệ chốt (₫/¥)',
+      title: 'Tỉ lệ chốt (${NkFormat.rateUnit(widget.lot.fxCurrency)})',
       confirmLabel: 'Xong',
       initialValue: _rate == null ? '' : NkFormat.rate(_rate!),
       hintText: '212,50',
@@ -401,6 +402,8 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
         rate > 0 &&
         (!blocked || (_override && _reason.text.trim().isNotEmpty));
     String vnd(num v) => NkFormat.vnd(v);
+    final cur = l.fxCurrency;
+    final per = NkFormat.perFx(cur);
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Chốt giá vốn',
@@ -408,7 +411,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
           l.code,
           '${NkFormat.number(t.received)} ${Vocab.unit}',
           if (l.newsReceived > 0) '${NkFormat.number(l.newsReceived)} hàng mới',
-          NkFormat.yen(calc.recYen),
+          NkFormat.fx(calc.recYen, cur),
         ].join(' · '),
       ),
       footer: FilledButton(
@@ -418,7 +421,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
           _busy
               ? 'Đang chốt…'
               : rate > 0
-              ? 'Chốt giá vốn · ${NkFormat.rate(rate)} đ/¥'
+              ? 'Chốt giá vốn · ${NkFormat.rate(rate)} $per'
               : 'Chốt giá vốn',
         ),
       ),
@@ -431,25 +434,28 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
             title: 'Chưa đủ điều kiện chốt',
             message: [
               if (due > 0)
-                'Còn nợ ${l.supplierName ?? 'NCC'} ${NkFormat.yen(due)}'
+                'Còn nợ ${l.supplierName ?? 'NCC'} ${NkFormat.fx(due, cur)}'
                     '${goodsDue == null ? '' : ' · hạn ${NkFormat.date(goodsDue)}'}',
               if (t.plannedCosts > 0)
                 '${t.plannedCosts} khoản chưa trả · ${vnd(t.plannedVnd ?? 0)}',
               if (t.yenWithoutVnd > 0)
-                '${t.yenWithoutVnd} khoản đã trả có ¥ nhưng chưa ghi số ₫',
+                '${t.yenWithoutVnd} khoản đã trả có ${NkFormat.fxSymbol(cur)} '
+                    'nhưng chưa ghi số ₫',
               if (_reasonErr case final e? when !_override) e,
             ].join('\n'),
           ),
         ],
         NkAmountHero(
           key: const ValueKey('nk-close-rate'),
-          text: rate > 0 ? '${NkFormat.rate(rate)} đ/¥' : 'Nhập tỉ lệ',
+          text: rate > 0 ? '${NkFormat.rate(rate)} $per' : 'Nhập tỉ lệ',
           empty: rate <= 0,
           caption:
               calc.suggested != null && (calc.suggested! - rate).abs() < 0.005
               ? 'Gợi ý · chạm để sửa'
               : 'Tỉ lệ chốt · chạm để sửa',
-          semanticsLabel: 'Tỉ lệ chốt ${NkFormat.rate(rate)} đồng một yên',
+          semanticsLabel:
+              'Tỉ lệ chốt ${NkFormat.rate(rate)} đồng một '
+              '${NkFormat.fxSpoken(cur)}',
           error: _rateErr,
           onTap: _busy ? null : _editRate,
         ),
@@ -469,7 +475,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
               ),
             OmniGroupRow(
               title: '÷ Tiền hàng đã nhận',
-              value: NkFormat.yen(calc.recYen),
+              value: NkFormat.fx(calc.recYen, cur),
               chevron: false,
             ),
             if (calc.suggested case final s?)

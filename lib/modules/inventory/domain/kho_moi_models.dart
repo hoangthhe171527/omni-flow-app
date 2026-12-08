@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import 'kho_attrs.dart';
 import 'kho_files.dart';
@@ -291,6 +292,7 @@ class KhoUnit {
     this.note,
     this.yen,
     this.invoiceYen,
+    this.fxCurrency,
     this.refurbTpl,
     this.epDone,
     this.refurbCost,
@@ -333,8 +335,10 @@ class KhoUnit {
         ? KhoWork.of(j.child('work'))
         : KhoWork.of(j.mapList('work').firstOrNull),
     note: j.str('note'),
-    yen: j.dbl('yen'),
-    invoiceYen: j.dbl('invoice_yen'),
+    // Đa ngành Đợt 4: khoá chung thắng, thiếu thì khoá ¥ cũ (cùng số).
+    yen: j.dbl('fx') ?? j.dbl('yen'),
+    invoiceYen: j.dbl('invoice_fx') ?? j.dbl('invoice_yen'),
+    fxCurrency: FxMoney.iso(j['fx_currency']),
     refurbTpl: j.str('refurb_tpl'),
     epDone: j['work'] is Map && j.child('work')['ep'] is Map
         ? j.child('work').child('ep').flag('done')
@@ -394,9 +398,14 @@ class KhoUnit {
   /// Ghi chú cây (form Sửa thông tin, treo D #50).
   final String? note;
 
-  /// Giá Yên và giá Invoice (JPY) — vắng khi thiếu `kho.cost`.
+  /// Giá Yên và giá Invoice (JPY) — vắng khi thiếu `kho.cost`. Đa ngành
+  /// Đợt 4: đơn vị nhỏ của [fxCurrency].
   final double? yen;
   final double? invoiceYen;
+
+  /// Ngoại tệ của giá (`fx_currency`, của lô); null = API cũ / cây không có
+  /// giá ngoại tệ → hiện như ¥.
+  final String? fxCurrency;
 
   /// Mẫu tân trang của mã (`none` = không tân trang — coi như sẵn sàng).
   final String? refurbTpl;

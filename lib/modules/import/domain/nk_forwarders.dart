@@ -1,4 +1,5 @@
 import '../../../core/search/omni_fold.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_files.dart';
 import '../../inventory/domain/kho_lot_models.dart' show KhoSupplierAccount;
@@ -733,13 +734,25 @@ int nkContainerCount(String? container) {
 /// Số cây của lô kể cả hàng mới (web `unitsOf`).
 int nkLotAllUnits(NkLot l) => l.units + l.newsQty;
 
-num nkBillWeight(NkLot l, NkBillSplitBy by) => switch (by) {
-  NkBillSplitBy.equal => 1,
-  NkBillSplitBy.units => nkLotAllUnits(l),
-  NkBillSplitBy.value => l.goodsYen ?? 0,
-  NkBillSplitBy.container => nkContainerCount(l.container),
-  NkBillSplitBy.manual => 0,
-};
+/// Trọng số chia bảng kê. "Theo tiền yên": tiền hàng ngoại tệ của lô; đa
+/// ngành Đợt 4 — khi các lô khác ngoại tệ ([mixedFx]) thì quy ra ₫ theo tỉ
+/// lệ tạm của lô (round(fx × tỉ lệ ÷ 10^exponent)) để không so lẫn hai đơn
+/// vị. Cùng một ngoại tệ (mọi lô ¥) giữ trọng số cũ.
+num nkBillWeight(NkLot l, NkBillSplitBy by, {bool mixedFx = false}) =>
+    switch (by) {
+      NkBillSplitBy.equal => 1,
+      NkBillSplitBy.units => nkLotAllUnits(l),
+      NkBillSplitBy.value =>
+        mixedFx
+            ? FxMoney.toVnd(
+                l.goodsYen ?? 0,
+                l.rate ?? 0,
+                exponent: l.fxExponent,
+              )
+            : l.goodsYen ?? 0,
+      NkBillSplitBy.container => nkContainerCount(l.container),
+      NkBillSplitBy.manual => 0,
+    };
 
 /// Lô gán đại lý, mới đặt trước (web `lotsOf`).
 List<NkLot> nkFwdLots(NkForwarder f, List<NkLot> lots) => [
@@ -784,8 +797,9 @@ class NkBillPlan {
       for (final l in rows)
         if (chosen.contains(l.id) && !nkLotBilled(forwarder, l)) l,
     ];
+    final mixedFx = on.map((l) => l.fxCurrency).toSet().length > 1;
     final auto = nkSplitByWeight(amount, [
-      for (final l in on) nkBillWeight(l, by),
+      for (final l in on) nkBillWeight(l, by, mixedFx: mixedFx),
     ]);
     parts = [
       for (var i = 0; i < on.length; i++)

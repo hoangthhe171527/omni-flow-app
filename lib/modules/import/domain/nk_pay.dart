@@ -1,3 +1,4 @@
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import 'nk_models.dart';
 
@@ -305,7 +306,8 @@ class NkPayTotals {
 
 /// D4 (web `lastYenPayRate`): tỉ giá ₫/¥ của LẦN TRẢ ¥ GẦN NHẤT trong các khoản
 /// của lô (Đã trả, có cả ¥ và ₫, không phải NCC giảm / hoàn). Cùng ngày: dòng
-/// đứng sau là lần trả sau. Không có → null.
+/// đứng sau là lần trả sau. Không có → null. Đa ngành Đợt 4: ₫ / 1 đơn vị lớn
+/// ngoại tệ của lô (₫ × 10^exponent ÷ fx; JPY y như cũ).
 double? lastYenPayRate(List<NkCost> costs) {
   String? bestDate;
   double? rate;
@@ -314,7 +316,7 @@ double? lastYenPayRate(List<NkCost> costs) {
     final d = c.date ?? '';
     if (bestDate == null || d.compareTo(bestDate) >= 0) {
       bestDate = d;
-      rate = c.vnd / c.jpy;
+      rate = FxMoney.perMajor(c.vnd, c.jpy, exponent: c.fxExponent);
     }
   }
   return rate;
@@ -322,17 +324,20 @@ double? lastYenPayRate(List<NkCost> costs) {
 
 /// Ước ₫ của khoản ¥ còn Dự kiến chưa ghi số ₫ (web `estVnd`, D4): ¥ × tỉ
 /// giá lần trả gần nhất. Đã trả, NCC giảm / hoàn, đã có số ₫ → null.
+/// [exponent] = exponent ngoại tệ của lô (đa ngành Đợt 4): ₫ = round(fx ×
+/// rate ÷ 10^exponent); 0 (JPY) = biểu thức cũ.
 int? estVnd({
   required int jpy,
   required int vnd,
   required bool paid,
   required bool refund,
   required double? rate,
+  int exponent = 0,
 }) {
   if (paid || refund || rate == null || rate <= 0 || jpy <= 0 || vnd > 0) {
     return null;
   }
-  return (jpy * rate).round();
+  return FxMoney.toVnd(jpy, rate, exponent: exponent);
 }
 
 /// `YYYY-MM` → "10/2026".

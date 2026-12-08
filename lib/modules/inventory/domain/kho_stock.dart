@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import 'inventory_format.dart';
 import 'kho_moi_models.dart';
 
@@ -733,8 +734,14 @@ List<Map<String, Object?>> khoStockExcelRows(
   final attrs = kinds.isEmpty
       ? khoAttrsFor(null, KhoAttrOn.unit)
       : khoAttrsUnion([for (final k in kinds) k.attrs], KhoAttrOn.unit);
+  // Đa ngành Đợt 4: có cây giá ngoại tệ khác ¥ → cột "Giá ngoại tệ" theo đơn
+  // vị lớn + "Ngoại tệ"; toàn ¥ (hoặc API cũ) giữ "Giá Yên" như trước.
+  final mixed = units.any(
+    (u) => u.fxCurrency != null && !FxMoney.isLegacy(u.fxCurrency),
+  );
   return [
-    for (final u in units) _excelRow(u, attrs, kindName, warehouseName, cost),
+    for (final u in units)
+      _excelRow(u, attrs, kindName, warehouseName, cost, mixed: mixed),
   ];
 }
 
@@ -749,8 +756,9 @@ Map<String, Object?> _excelRow(
   List<KhoAttrDef> attrs,
   String? Function(String kindId) kindName,
   String? Function(String? warehouseId)? warehouseName,
-  bool cost,
-) => {
+  bool cost, {
+  bool mixed = false,
+}) => {
   'Loại hàng': kindName(u.kindId) ?? '',
   'Hãng': u.brand,
   'Model': u.model,
@@ -766,7 +774,14 @@ Map<String, Object?> _excelRow(
       ? ''
       : InventoryFormat.dmy(u.receivedAt),
   'Ngày tồn': u.days ?? '',
-  if (cost) ...{'Giá Yên': u.yen ?? 0, 'Giá vốn': u.cost ?? 0},
+  if (cost && mixed) ...{
+    'Ngoại tệ': u.yen == null ? '' : (u.fxCurrency ?? FxMoney.legacy),
+    'Giá ngoại tệ': FxMoney.cell(u.yen ?? 0, code: u.fxCurrency),
+    'Giá vốn': u.cost ?? 0,
+  } else if (cost) ...{
+    'Giá Yên': u.yen ?? 0,
+    'Giá vốn': u.cost ?? 0,
+  },
   'Giá sỉ': u.ws ?? 0,
   'Giá lẻ': u.rt ?? 0,
   Vocab.refurbCap: u.work == KhoWork.none ? '' : u.work.label,

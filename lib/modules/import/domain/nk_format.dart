@@ -1,6 +1,7 @@
 import 'package:intl/intl.dart';
 
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/fx_money.dart';
 import 'nk_models.dart';
 
 /// Định dạng của app Nhập khẩu. Ngày API là chuỗi `YYYY-MM-DD` (ngày nghiệp
@@ -15,6 +16,42 @@ abstract final class NkFormat {
 
   /// Tiền yên đủ số: `1.250.000 ¥`.
   static String yen(num n) => '${number(n)} ¥';
+
+  /// Tiền ngoại tệ của lô đủ số (đa ngành Đợt 4): JPY y hệt [yen]
+  /// (`1.250.000 ¥`), mã khác theo đơn vị nhỏ `1.234,56 USD`. [n] là số đơn
+  /// vị nhỏ; thiếu mã = JPY.
+  static String fx(num n, String? currency) =>
+      FxMoney.isLegacy(currency) ? yen(n) : FxMoney.format(n, currency);
+
+  /// Tổng theo từng ngoại tệ (không cộng lẫn mã — 06-NGOAI-TE §2): JPY trước,
+  /// mã khác theo ABC, nối ` · `. Rỗng → `0 ¥` (như bản cũ khi không nợ).
+  static String fxTotals(Map<String, num> byCurrency) {
+    if (byCurrency.isEmpty) return yen(0);
+    final keys = byCurrency.keys.toList()
+      ..sort((a, b) {
+        if (a == b) return 0;
+        if (FxMoney.isLegacy(a)) return -1;
+        if (FxMoney.isLegacy(b)) return 1;
+        return a.compareTo(b);
+      });
+    return [for (final k in keys) fx(byCurrency[k]!, k)].join(' · ');
+  }
+
+  /// Ký hiệu trong nhãn: `¥` (JPY, như cũ) · `USD`.
+  static String fxSymbol(String? currency) => FxMoney.symbol(currency);
+
+  /// Hậu tố bàn phím / ô nhập: ` ¥` · ` USD`.
+  static String fxUnit(String? currency) => FxMoney.unit(currency);
+
+  /// Đơn vị tỉ lệ: `đ/¥` · `đ/USD`.
+  static String perFx(String? currency) => FxMoney.rateUnitD(currency);
+
+  /// Đơn vị tỉ lệ trong tiêu đề ô: `₫/¥` · `₫/USD`.
+  static String rateUnit(String? currency) => FxMoney.rateUnit(currency);
+
+  /// Chữ đọc của đơn vị lớn (trợ năng): `yên` · `USD`.
+  static String fxSpoken(String? currency) =>
+      FxMoney.isLegacy(currency) ? 'yên' : currency!;
 
   /// Tỉ lệ ₫/¥ hai số lẻ (quyết định #20): `186,00`.
   static String rate(num n) {

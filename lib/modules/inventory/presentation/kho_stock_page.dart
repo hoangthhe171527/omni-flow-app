@@ -964,8 +964,9 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         case KhoStockCol.yen:
           add(
             [
-              if (u.yen != null) KhoUi.yen(u.yen),
-              if (u.invoiceYen != null) 'Invoice ${KhoUi.yen(u.invoiceYen)}',
+              if (u.yen != null) KhoUi.fx(u.yen, u.fxCurrency),
+              if (u.invoiceYen != null)
+                'Invoice ${KhoUi.fx(u.invoiceYen, u.fxCurrency)}',
             ].join(' · '),
           );
       }

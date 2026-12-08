@@ -588,10 +588,13 @@ class _Body extends ConsumerWidget {
       key: const ValueKey('nk-lot-hero'),
       label: due < 0 ? 'Trả trước NCC' : 'Còn trả NCC',
       trailingLabel: where,
-      amount: due == 0 ? 'Đã trả đủ' : NkFormat.yen(due.abs()),
+      amount: due == 0 ? 'Đã trả đủ' : NkFormat.fx(due.abs(), l.fxCurrency),
       stats: [
         if (l.goodsYen case final g?)
-          OmniTotalStat(value: NkFormat.yen(g), label: 'Tiền hàng'),
+          OmniTotalStat(
+            value: NkFormat.fx(g, l.fxCurrency),
+            label: 'Tiền hàng',
+          ),
         if (l.rate case final r?)
           OmniTotalStat(value: NkFormat.rate(r), label: 'Tỉ lệ tạm tính'),
         procStat,

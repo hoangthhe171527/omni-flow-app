@@ -373,8 +373,8 @@ class NkLotRow extends StatelessWidget {
         : due == 0
         ? 'Đã trả đủ'
         : due < 0
-        ? 'Trả trước ${NkFormat.yen(-due)}'
-        : 'Còn trả ${NkFormat.yen(due)}';
+        ? 'Trả trước ${NkFormat.fx(-due, l.fxCurrency)}'
+        : 'Còn trả ${NkFormat.fx(due, l.fxCurrency)}';
     final (closeLabel, closeTone) = l.closed
         ? ('Đã chốt', OmniTone.neutral)
         : l.reclose != null

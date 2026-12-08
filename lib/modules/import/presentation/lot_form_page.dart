@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
+import '../../../core/utils/fx_money.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
@@ -193,7 +194,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
 
   Future<void> _pickRate() async {
     final v = await _prompt(
-      'Tỉ lệ tạm tính (₫/¥)',
+      'Tỉ lệ tạm tính (${NkFormat.rateUnit(_d.fxCurrency)})',
       _d.rate == null ? '' : NkFormat.rate(_d.rate!),
       12,
       hint: '210,00',
@@ -235,12 +236,35 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
     }
   }
 
+  /// Ngoại tệ của lô (đa ngành Đợt 4): đổi được khi lô mới, hoặc lô chưa về,
+  /// chưa chốt, chưa có khoản chi (API `fx_currency_locked`). Đổi mã thì số
+  /// ngoại tệ đã nhập giữ nguyên chữ số — kiểm lại giá và tỉ lệ.
+  bool get _fxEditable =>
+      _isNew ||
+      (_lot != null &&
+          !_lot!.arrived &&
+          !_lot!.closed &&
+          (_lot!.costs ?? const []).isEmpty);
+
+  Future<void> _pickCurrency() async {
+    final v = await showInvOptions<String>(
+      context: context,
+      title: 'Ngoại tệ của lô',
+      options: [for (final c in FxMoney.codes) (c, c)],
+      selected: _d.fxCurrency,
+    );
+    final c = v?.value;
+    if (c == null || c == _d.fxCurrency || !mounted) return;
+    _set(_d.copyWith(fxCurrency: c), 'fx_currency');
+  }
+
   Future<void> _pickInvoiceYen() async {
     final v = await showMoneyKeypad(
       context: context,
-      title: 'Giá trên invoice (¥)',
+      title: 'Giá trên invoice (${NkFormat.fxSymbol(_d.fxCurrency)})',
       initial: _d.invoiceYen,
-      unit: ' ¥',
+      unit: NkFormat.fxUnit(_d.fxCurrency),
+      decimals: _d.fxExponent,
     );
     if (v != null && mounted) {
       _set(_d.copyWith(invoiceYen: () => v > 0 ? v : null), 'invoice_yen');
@@ -279,6 +303,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
     final body = nkLotBody(
       _d,
       origPresale: _lot?.presaleMode,
+      origCurrency: _lot?.fxCurrency,
       withItems: withItems,
       withInvoiceYen: perms.invoiceYen,
       unitKind: kinds.unitDefault,
@@ -537,12 +562,13 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
               if (perms.invoiceYen)
                 OmniGroupRow(
                   key: const ValueKey('nk-lot-invoice-yen'),
-                  title: 'Giá trên invoice (¥)',
+                  title:
+                      'Giá trên invoice (${NkFormat.fxSymbol(_d.fxCurrency)})',
                   value: _d.invoiceYen == null
                       ? null
-                      : NkFormat.yen(_d.invoiceYen!),
+                      : NkFormat.fx(_d.invoiceYen!, _d.fxCurrency),
                   trailing: add(_d.invoiceYen == null),
-                  error: _errors['invoice_yen'],
+                  error: _errors['invoice_yen'] ?? _errors['invoice_fx'],
                   onTap: ro ? null : _pickInvoiceYen,
                 ),
             ],
@@ -588,12 +614,24 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
           OmniGroupSection(
             footer: nkIncoHint(_d.inco),
             children: [
+              // Lô ¥ (gói piano, dữ liệu cũ) không hiện dòng này: màn y như
+              // trước; lô mới theo ngoại tệ của NCC.
+              if (!FxMoney.isLegacy(_d.fxCurrency) ||
+                  _errors['fx_currency'] != null)
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-fx-currency'),
+                  title: 'Ngoại tệ',
+                  value: _d.fxCurrency,
+                  error: _errors['fx_currency'],
+                  chevron: _fxEditable && !ro,
+                  onTap: ro || !_fxEditable ? null : _pickCurrency,
+                ),
               OmniGroupRow(
                 key: const ValueKey('nk-lot-rate'),
                 title: 'Tỉ lệ tạm tính',
                 value: _d.rate == null
                     ? null
-                    : '${NkFormat.rate(_d.rate!)} đ/¥',
+                    : '${NkFormat.rate(_d.rate!)} ${NkFormat.perFx(_d.fxCurrency)}',
                 trailing: add(_d.rate == null),
                 error: _errors['rate'],
                 onTap: ro ? null : _pickRate,
@@ -715,7 +753,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
   Widget _itemsSection(NkPerms perms, int kept, int newsN, int dups) {
     final sum = [
       '$kept ${Vocab.unit}',
-      if (perms.cost && _d.sumYen > 0) NkFormat.yen(_d.sumYen),
+      if (perms.cost && _d.sumYen > 0) NkFormat.fx(_d.sumYen, _d.fxCurrency),
     ].join(' · ');
     if (_received) {
       return OmniGroupSection(

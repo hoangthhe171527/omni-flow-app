@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../core/domain/industry_vocabulary.dart';
+import '../../../../core/utils/fx_money.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/inventory_providers.dart';
@@ -94,9 +95,12 @@ class _CostSheet extends StatelessWidget {
         ? 'Lô $lotCode đã chốt · giá vốn đã khóa'
         : 'Lô $lotCode chưa chốt · giá vốn tạm tính';
     final yen = [
-      if (u.yen != null) KhoUi.yen(u.yen),
+      if (u.yen != null) KhoUi.fx(u.yen, u.fxCurrency),
       if (lot?.rate != null) KhoUi.rate(lot!.rate),
     ];
+    // Đa ngành Đợt 4: nhãn theo ngoại tệ của cây (thiếu = ¥, chữ cũ).
+    final fxLegacy = FxMoney.isLegacy(u.fxCurrency);
+    final priceLabel = fxLegacy ? 'Giá Yên' : 'Giá ${u.fxCurrency}';
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Giá vốn đủ',
@@ -121,7 +125,9 @@ class _CostSheet extends StatelessWidget {
           children: [
             if (yen.isNotEmpty)
               OmniGroupRow(
-                title: lot?.rate == null ? 'Giá Yên' : 'Giá Yên · Tỉ lệ của lô',
+                title: lot?.rate == null
+                    ? priceLabel
+                    : '$priceLabel · Tỉ lệ của lô',
                 value: yen.join(' · '),
                 chevron: false,
               ),
@@ -154,8 +160,12 @@ class _CostSheet extends StatelessWidget {
                 chevron: false,
               ),
             OmniGroupRow(
-              title: 'Giá Invoice (JPY)',
-              value: u.invoiceYen == null ? '—' : KhoUi.yen(u.invoiceYen),
+              title: fxLegacy
+                  ? 'Giá Invoice (JPY)'
+                  : 'Giá Invoice (${u.fxCurrency})',
+              value: u.invoiceYen == null
+                  ? '—'
+                  : KhoUi.fx(u.invoiceYen, u.fxCurrency),
               chevron: false,
             ),
           ],

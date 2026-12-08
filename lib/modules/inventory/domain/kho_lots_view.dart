@@ -1,5 +1,6 @@
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
+import '../../../core/utils/fx_money.dart';
 import 'kho_lot_models.dart';
 
 /// Danh sách Lô hàng — phần thuần, chung cho Kho và Nhập khẩu (web
@@ -135,6 +136,8 @@ class KhoLotsKpi {
     required this.prepaidCodes,
     this.soon,
     this.soonLate = 0,
+    this.dueFx = const {},
+    this.prepaidFx = const {},
   });
 
   factory KhoLotsKpi.of(List<KhoLot> lots, String today) {
@@ -154,7 +157,19 @@ class KhoLotsKpi {
       for (final l in lots)
         if ((l.totals.dueYen ?? 0) < 0) l,
     ];
+    // Đa ngành Đợt 4: tổng theo từng ngoại tệ, không cộng lẫn mã.
+    final dueFx = <String, double>{};
+    for (final l in owing) {
+      dueFx[l.fxCurrency] = (dueFx[l.fxCurrency] ?? 0.0) + l.totals.dueYen!;
+    }
+    final prepaidFx = <String, double>{};
+    for (final l in prepaid) {
+      prepaidFx[l.fxCurrency] =
+          (prepaidFx[l.fxCurrency] ?? 0.0) - l.totals.dueYen!;
+    }
     return KhoLotsKpi(
+      dueFx: dueFx,
+      prepaidFx: prepaidFx,
       transitLots: transit.length,
       transitUnits: transit.fold(0, (s, l) => s + l.totals.units),
       orderedLots: lots.where((l) => khoLotInTab(l, KhoLotsTab.ordered)).length,
@@ -171,10 +186,15 @@ class KhoLotsKpi {
   final int transitUnits;
   final int orderedLots;
 
-  /// Còn phải trả NCC: tổng phần dương của `due_yen` (web `owedYen`).
+  /// Còn phải trả NCC: tổng phần dương của `due_yen` (web `owedYen`). Tổng
+  /// mọi lô — chỉ để so > 0; hiện số dùng [dueFx] / [prepaidFx].
   final double dueYen;
   final int owingLots;
   final double prepaidYen;
+
+  /// Còn phải trả / trả trước theo từng ngoại tệ (mã → đơn vị nhỏ).
+  final Map<String, double> dueFx;
+  final Map<String, double> prepaidFx;
   final List<String> prepaidCodes;
 
   /// Lô đang về có ETA sớm nhất ("Lô về gần nhất").
@@ -204,25 +224,37 @@ double? khoLotRate(KhoLot l) =>
 const khoLotsExportFile = 'hang-sap-ve.xlsx';
 
 /// Dòng "Xuất Excel" (web thiết kế part-8 `x-lots`): đủ 11 cột theo thứ tự;
-/// tiền / tỉ lệ chỉ khi có quyền giá vốn ([cost]).
+/// tiền / tỉ lệ chỉ khi có quyền giá vốn ([cost]). Đa ngành Đợt 4: còn lô
+/// không phải JPY thì cột tiền đổi "(ngoại tệ)" theo đơn vị lớn + cột "Ngoại
+/// tệ"; toàn lô ¥ giữ y như cũ.
 List<Map<String, Object?>> khoLotsExportRows(
   List<KhoLot> lots, {
   required bool cost,
-}) => [
-  for (final l in lots)
-    {
-      'Lô': l.code,
-      'Nhà cung cấp': l.supplierName ?? '',
-      'Số invoice': l.invoice ?? '',
-      'Trạng thái': khoLotStatusLabel(l),
-      'Ngày đặt': _date(l.orderedAt),
-      'Dự kiến về': _date(l.eta),
-      'Ngày về kho': _date(l.receivedAt),
-      'Số ${Vocab.unit}': l.totals.units,
-      'Hàng mới (chiếc)': l.totals.newsQty,
-      if (cost) ...{
-        'Tổng giá nhập (yên)': l.totals.goodsYen ?? 0,
-        'Tỉ lệ': khoLotRate(l) ?? '',
+}) {
+  final mixed = lots.any((l) => !FxMoney.isLegacy(l.fxCurrency));
+  return [
+    for (final l in lots)
+      {
+        'Lô': l.code,
+        'Nhà cung cấp': l.supplierName ?? '',
+        'Số invoice': l.invoice ?? '',
+        'Trạng thái': khoLotStatusLabel(l),
+        'Ngày đặt': _date(l.orderedAt),
+        'Dự kiến về': _date(l.eta),
+        'Ngày về kho': _date(l.receivedAt),
+        'Số ${Vocab.unit}': l.totals.units,
+        'Hàng mới (chiếc)': l.totals.newsQty,
+        if (cost && mixed) ...{
+          'Ngoại tệ': l.fxCurrency,
+          'Tổng giá nhập (ngoại tệ)': FxMoney.cell(
+            l.totals.goodsYen ?? 0,
+            exponent: l.fxExponent,
+          ),
+          'Tỉ lệ': khoLotRate(l) ?? '',
+        } else if (cost) ...{
+          'Tổng giá nhập (yên)': l.totals.goodsYen ?? 0,
+          'Tỉ lệ': khoLotRate(l) ?? '',
+        },
       },
-    },
-];
+  ];
+}

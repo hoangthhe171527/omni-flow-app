@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/thousands_input_formatter.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -64,8 +66,8 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
   final _attrC = <String, TextEditingController>{};
   late final _rt = TextEditingController(text: _money(_u.rt));
   late final _ws = TextEditingController(text: _money(_u.ws));
-  late final _yen = TextEditingController(text: _money(_u.yen));
-  late final _invoiceYen = TextEditingController(text: _money(_u.invoiceYen));
+  late final _yen = TextEditingController(text: _fxText(_u.yen));
+  late final _invoiceYen = TextEditingController(text: _fxText(_u.invoiceYen));
   late final _refurbCost = TextEditingController(text: _money(_u.refurbCost));
   late final _cost = TextEditingController(text: _money(_u.cost));
   late final _costNote = TextEditingController();
@@ -82,6 +84,16 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
 
   static String _money(double? v) =>
       v == null ? '' : InventoryFormat.number(v.round());
+
+  /// Ngoại tệ của giá cây (đa ngành Đợt 4): `fx_currency`; thiếu = ¥ (API coi
+  /// cây không mã là JPY). Exponent 0 → ô y như cũ (số nguyên, dấu chấm).
+  String get _fxCur => FxMoney.code(_u.fxCurrency);
+  int get _fxExp => FxMoney.exponent(_fxCur);
+
+  String _fxText(double? v) =>
+      _fxExp == 0 ? _money(v) : (v == null ? '' : FxMoney.input(v, _fxCur));
+
+  int? _fxParse(String s) => _fxExp == 0 ? _parse(s) : FxMoney.parse(s, _fxCur);
 
   static int? _parse(String s) {
     final digits = s.replaceAll(RegExp(r'[^0-9]'), '');
@@ -204,8 +216,17 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     }
     text('note', _note, _u.note);
     if (_showCost) {
-      money('yen', _yen, _u.yen);
-      money('invoice_yen', _invoiceYen, _u.invoiceYen);
+      // Đa ngành Đợt 4: giá ngoại tệ gửi khoá chung kèm khoá ¥ cũ, cùng số.
+      void fx(String key, String fxKey, TextEditingController c, double? was) {
+        final v = _fxParse(c.text);
+        if (v != was?.round()) {
+          m[key] = v;
+          m[fxKey] = v;
+        }
+      }
+
+      fx('yen', 'fx', _yen, _u.yen);
+      fx('invoice_yen', 'invoice_fx', _invoiceYen, _u.invoiceYen);
       money('refurb_cost', _refurbCost, _u.refurbCost);
       if (_costChanged) {
         m['cost'] = _parse(_cost.text);
@@ -230,6 +251,8 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     'retail_only',
     'yen',
     'invoice_yen',
+    'fx',
+    'invoice_fx',
     'refurb_cost',
     'cost',
     'cost_note',
@@ -257,6 +280,15 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         for (final MapEntry(:key, :value) in e.errors.entries)
           if (value.isNotEmpty) key: value.first,
       };
+      // Lỗi trên khoá chung hiện dưới ô giá ngoại tệ (đa ngành Đợt 4).
+      for (final (fx, yen) in const [
+        ('fx', 'yen'),
+        ('invoice_fx', 'invoice_yen'),
+      ]) {
+        if (fields[fx] case final v? when !fields.containsKey(yen)) {
+          fields[yen] = v;
+        }
+      }
       setState(() {
         _saving = false;
         _errors = fields;
@@ -309,6 +341,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     TextInputType? keyboard,
     int maxLines = 1,
     String? hint,
+    int decimals = 0,
   }) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return OmniGroupField(
@@ -323,8 +356,17 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         maxLines: maxLines,
         minLines: 1,
         maxLength: key == 'cost_note' ? 500 : null,
-        keyboardType: money ? TextInputType.number : keyboard,
-        inputFormatters: money ? [const ThousandsInputFormatter()] : null,
+        keyboardType: money
+            ? (decimals > 0
+                  ? const TextInputType.numberWithOptions(decimal: true)
+                  : TextInputType.number)
+            : keyboard,
+        // Ngoại tệ có số lẻ (USD…): gõ theo đơn vị lớn `1.234,56`.
+        inputFormatters: money
+            ? (decimals > 0
+                  ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))]
+                  : [const ThousandsInputFormatter()])
+            : null,
         textInputAction: maxLines > 1
             ? TextInputAction.newline
             : TextInputAction.next,
@@ -560,8 +602,22 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
               : 'Đổi giá vốn ghi phiếu Sửa giá vốn. Việc lẻ, vật tư, phân bổ '
                     'tự cộng thêm.',
           children: [
-            _field('yen', 'Giá Yên thực tế (¥)', _yen, money: true),
-            _field('invoice_yen', 'Giá Invoice (¥)', _invoiceYen, money: true),
+            _field(
+              'yen',
+              FxMoney.isLegacy(_fxCur)
+                  ? 'Giá Yên thực tế (¥)'
+                  : 'Giá thực tế ($_fxCur)',
+              _yen,
+              money: true,
+              decimals: _fxExp,
+            ),
+            _field(
+              'invoice_yen',
+              'Giá Invoice (${FxMoney.symbol(_fxCur)})',
+              _invoiceYen,
+              money: true,
+              decimals: _fxExp,
+            ),
             _field(
               'refurb_cost',
               'Chi phí ${Vocab.refurb} (đ)',

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import 'kho_moi_models.dart';
 import 'kho_stock.dart' show khoMonthLocked;
@@ -775,6 +776,7 @@ class KhoInvoiceRow {
     this.salePrice,
     this.invoice = KhoUnitInvoice.none,
     this.profit,
+    this.fxCurrency = FxMoney.legacy,
   });
 
   factory KhoInvoiceRow.fromJson(Map<String, dynamic> j) => KhoInvoiceRow(
@@ -788,8 +790,9 @@ class KhoInvoiceRow {
     sale: j.strOr('sale', ''),
     orderId: j.str('order_id'),
     customerName: j.str('customer_name'),
-    invoiceJpy: j.dbl('invoice_jpy')?.round(),
-    byYen: j.flag('by_yen'),
+    // Đa ngành Đợt 4: `invoice_fx` / `by_fx` thắng, thiếu thì khoá ¥ cũ.
+    invoiceJpy: (j.dbl('invoice_fx') ?? j.dbl('invoice_jpy'))?.round(),
+    byYen: j.containsKey('by_fx') ? j.flag('by_fx') : j.flag('by_yen'),
     rate: j.dbl('rate'),
     rateSet: j.flag('rate_set'),
     lotRate: j.dbl('lot_rate'),
@@ -797,6 +800,7 @@ class KhoInvoiceRow {
     salePrice: j.dbl('sale_price')?.round(),
     invoice: KhoUnitInvoice.fromJson(j.child('invoice')),
     profit: j.dbl('profit')?.round(),
+    fxCurrency: FxMoney.code(j['fx_currency']),
   );
 
   final String id;
@@ -827,6 +831,10 @@ class KhoInvoiceRow {
   /// Lãi trên hóa đơn = giá xuất − giá Invoice (VNĐ).
   final int? profit;
 
+  /// Ngoại tệ của giá Invoice (đa ngành Đợt 4; thiếu = JPY): [invoiceJpy] là
+  /// đơn vị nhỏ của mã này, [rate] là ₫ / 1 đơn vị lớn.
+  final String fxCurrency;
+
   String get name {
     final n = [brand, model].where((s) => s.isNotEmpty).join(' ');
     return n.isEmpty ? '—' : n;
@@ -845,6 +853,7 @@ class KhoInvoicePage {
     this.counts = const {},
     this.kpi = const {},
     this.truncated = false,
+    this.kpiFx = const {},
   });
 
   factory KhoInvoicePage.fromRaw(Map<String, dynamic> raw) {
@@ -857,6 +866,7 @@ class KhoInvoicePage {
       counts: meta.countMap('counts'),
       kpi: meta.countMap('kpi'),
       truncated: meta.flag('truncated'),
+      kpiFx: FxMoney.map(meta.child('kpi')['fx']),
     );
   }
 
@@ -870,6 +880,10 @@ class KhoInvoicePage {
   /// `none_vnd` · `created_price` · `issued_price` · `jpy` · `vnd`.
   final Map<String, int> kpi;
   final bool truncated;
+
+  /// `kpi.fx`: giá Invoice theo từng ngoại tệ (đa ngành Đợt 4; `jpy` chỉ
+  /// cộng cây ¥). Rỗng ở API cũ.
+  final Map<String, int> kpiFx;
 }
 
 /// Bản nháp của sheet "Tình trạng xuất hóa đơn" (web `InvoiceForm`).

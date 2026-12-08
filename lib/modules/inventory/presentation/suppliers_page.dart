@@ -12,6 +12,7 @@ import '../../../core/nav/shell_tab_routes.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../import/routes.dart';
@@ -312,9 +313,9 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
       key: const ValueKey('kho-sup-total'),
       label: 'Còn phải trả',
       trailingLabel: all.prepaid > 0
-          ? 'Trả trước ${KhoUi.yen(all.prepaid)}'
+          ? 'Trả trước ${KhoUi.fxTotals(all.prepaidFx)}'
           : null,
-      amount: KhoUi.yen(all.due),
+      amount: KhoUi.fxTotals(all.dueFx),
       stats: [
         ...stats,
         OmniTotalStat(
@@ -355,9 +356,9 @@ class _SupplierRow extends StatelessWidget {
         amount = '—';
         color = muted;
       } else if (st.due > 0) {
-        amount = KhoUi.yen(st.due);
+        amount = KhoUi.fxTotals(st.dueFx);
       } else if (st.prepaid > 0) {
-        amount = 'Trả trước ${KhoUi.yen(st.prepaid)}';
+        amount = 'Trả trước ${KhoUi.fxTotals(st.prepaidFx)}';
         color = OmniColors.successTextOf(context);
       } else {
         amount = 'Đã trả đủ';
@@ -372,7 +373,7 @@ class _SupplierRow extends StatelessWidget {
             KhoUi.units(st.units),
             if (st.openText.isNotEmpty) st.openText,
             if (cost && st.due > 0 && st.prepaid > 0)
-              'trả trước ${KhoUi.yen(st.prepaid)}',
+              'trả trước ${KhoUi.fxTotals(st.prepaidFx)}',
           ];
     return OmniMoneyRow(
       title: s.name.trim().isEmpty ? s.code : s.name,
@@ -715,7 +716,9 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
       if (!perms.cost && s.rate0 != null)
         OmniGroupRow(
           title: 'Tỉ lệ tạm tính',
-          value: '${KhoUi.rate(s.rate0)} đ/¥',
+          value:
+              '${KhoUi.rate(s.rate0)} '
+              '${FxMoney.rateUnitD(FxMoney.lotCode(s.currency))}',
           chevron: false,
         ),
       if (has(s.inco0) != null || has(s.iplace0) != null)
@@ -854,11 +857,13 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
     }
     final String amount;
     if (st.due > 0) {
-      amount = KhoUi.yen(st.due);
+      amount = KhoUi.fxTotals(st.dueFx);
     } else if (st.prepaid > 0) {
-      amount = 'Trả trước ${KhoUi.yen(st.prepaid)}';
+      amount = 'Trả trước ${KhoUi.fxTotals(st.prepaidFx)}';
     } else {
-      amount = st.lots == 0 ? KhoUi.yen(0) : 'Đã trả đủ';
+      amount = st.lots == 0
+          ? KhoUi.fx(0, FxMoney.lotCode(s.currency))
+          : 'Đã trả đủ';
     }
     return OmniTotalCard(
       key: const ValueKey('kho-sup-d-total'),
@@ -868,7 +873,9 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
       stats: [
         OmniTotalStat(
           key: const ValueKey('kho-sup-d-yen'),
-          value: KhoUi.yen(st.yen),
+          value: st.lots == 0
+              ? KhoUi.fx(st.yen, FxMoney.lotCode(s.currency))
+              : KhoUi.fxTotals(st.yenFx),
           label: 'Tổng giá nhập',
         ),
         OmniTotalStat(
@@ -878,7 +885,10 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
         ),
         transit,
         if (st.due > 0 && st.prepaid > 0)
-          OmniTotalStat(value: KhoUi.yen(st.prepaid), label: 'Trả trước'),
+          OmniTotalStat(
+            value: KhoUi.fxTotals(st.prepaidFx),
+            label: 'Trả trước',
+          ),
       ],
     );
   }
@@ -938,7 +948,9 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
                 for (final l in closed)
                   OmniGroupRow(
                     title: l.code,
-                    value: '${KhoUi.rate(l.closedRate)} đ/¥',
+                    value:
+                        '${KhoUi.rate(l.closedRate)} '
+                        '${FxMoney.rateUnitD(l.fxCurrency)}',
                     chevron: false,
                   ),
               ],
@@ -970,13 +982,13 @@ class _LotRow extends StatelessWidget {
     final fin = l.closed && l.closedRate != null;
     return OmniMoneyRow(
       title: l.code,
-      amount: KhoUi.due(due),
+      amount: KhoUi.due(due, l.fxCurrency),
       amountColor: KhoUi.dueColor(context, due),
       subtitle: Text(
         [
           khoLotStatusLabel(l),
           KhoUi.units(l.totals.units),
-          if (cost) KhoUi.yen(khoLotYen(l)),
+          if (cost) KhoUi.fx(khoLotYen(l), l.fxCurrency),
         ].join(' · '),
         maxLines: 2,
         style: TextStyle(fontFeatures: OmniType.tabular),

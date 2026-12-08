@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/application/kho_moi_providers.dart';
@@ -632,9 +633,10 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
                     key: ValueKey('nk-split-lot-${l.id}'),
                     title: l.code,
                     subtitle: [
-                      '${NkFormat.yen(yen)} · ${NkFormat.number(nkLotUnits(l))} ${Vocab.unit}',
+                      '${NkFormat.fx(yen, l.fxCurrency)} · ${NkFormat.number(nkLotUnits(l))} ${Vocab.unit}',
                       if (part > 0 && yen > 0)
-                        '+${NkFormat.rate(part / yen)} đ/¥',
+                        '+${NkFormat.rate(FxMoney.perMajor(part, yen, exponent: l.fxExponent))} '
+                            '${NkFormat.perFx(l.fxCurrency)}',
                       if (l.closed) 'Lô đã chốt: chốt lại để tính lại giá vốn',
                     ].join(' · '),
                     value: part > 0 ? NkFormat.vnd(part) : '—',
@@ -678,6 +680,16 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
               ),
             ),
           ),
+          if (plan.mixedFx) ...[
+            const SizedBox(height: OmniSpacing.md),
+            const OmniBanner(
+              key: ValueKey('nk-split-mixed-fx'),
+              tone: OmniBannerTone.danger,
+              message:
+                  'Các lô đã chọn khác ngoại tệ, không chia theo tiền hàng '
+                  'được. Chọn cách chia Theo số món hoặc Tự nhập.',
+            ),
+          ],
           if (plan.noBase) ...[
             const SizedBox(height: OmniSpacing.md),
             const OmniBanner(
@@ -755,7 +767,7 @@ class _LotPickerState extends State<_LotPicker> {
                       ? 'Đã có phí dịch vụ hải quan, không chia thêm'
                       : l.closed
                       ? 'Lô đã chốt: chốt lại để tính lại giá vốn'
-                      : '${NkFormat.yen(nkLotYen(l))} · '
+                      : '${NkFormat.fx(nkLotYen(l), l.fxCurrency)} · '
                             '${nkCostStatusLabel(l)}',
                   chevron: false,
                   semanticsLabel: [

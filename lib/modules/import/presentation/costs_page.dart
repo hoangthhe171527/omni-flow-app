@@ -321,7 +321,7 @@ class _NkCostsPageState extends ConsumerState<NkCostsPage> {
               key: const ValueKey('nk-costs-total'),
               label: 'Còn phải trả nhà cung cấp',
               trailingLabel: '${NkFormat.number(sum.dueLots)} lô',
-              amount: NkFormat.yen(sum.dueYen),
+              amount: NkFormat.fxTotals(sum.dueFx),
               stats: [
                 OmniTotalStat(
                   key: const ValueKey('nk-costs-paid'),
@@ -435,9 +435,9 @@ String nkCostLotLine(KhoLot l) {
   final due = (l.totals.dueYen ?? 0).round();
   final open = l.totals.plannedCosts;
   final money = due > 0
-      ? 'Còn ${NkFormat.yen(due)}'
+      ? 'Còn ${NkFormat.fx(due, l.fxCurrency)}'
       : due < 0
-      ? 'Trả trước ${NkFormat.yen(-due)}'
+      ? 'Trả trước ${NkFormat.fx(-due, l.fxCurrency)}'
       : open > 0
       ? '$open khoản chưa trả'
       : 'Đã trả đủ';
@@ -497,6 +497,8 @@ class _LotCostSheet extends StatelessWidget {
     final diff = t.diffVnd;
     final canClose = perms.close && l.arrived && !l.closed;
     final rate = l.rateInUse;
+    final cur = l.fxCurrency;
+    final sym = NkFormat.fxSymbol(cur);
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Lô ${l.code}',
@@ -514,20 +516,20 @@ class _LotCostSheet extends StatelessWidget {
           key: const ValueKey('nk-costs-sheet-money'),
           children: [
             OmniGroupRow(
-              title: 'Cần thanh toán (¥)',
+              title: 'Cần thanh toán ($sym)',
               value: due > 0
-                  ? NkFormat.yen(due)
+                  ? NkFormat.fx(due, cur)
                   : due < 0
-                  ? 'Trả trước ${NkFormat.yen(-due)}'
+                  ? 'Trả trước ${NkFormat.fx(-due, cur)}'
                   : 'Đã trả đủ',
               chevron: false,
             ),
             OmniGroupRow(
-              title: 'Tổng giá nhập (¥)',
+              title: 'Tổng giá nhập ($sym)',
               subtitle: l.invoiceYen == null
                   ? 'Chưa nhập invoice'
-                  : 'Invoice ${NkFormat.yen(l.invoiceYen!)}',
-              value: NkFormat.yen(t.goodsYen ?? 0),
+                  : 'Invoice ${NkFormat.fx(l.invoiceYen!, cur)}',
+              value: NkFormat.fx(t.goodsYen ?? 0, cur),
               chevron: false,
             ),
             OmniGroupRow(

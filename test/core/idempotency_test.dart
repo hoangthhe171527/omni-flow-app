@@ -92,6 +92,7 @@ void main() {
           {'cid': 'c1'},
         ],
         'invoice_yen': null,
+        'invoice_fx': null,
       });
     },
   );

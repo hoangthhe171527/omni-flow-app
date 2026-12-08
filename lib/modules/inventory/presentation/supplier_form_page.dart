@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/error/app_exception.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/kho_moi_providers.dart';
@@ -240,7 +241,8 @@ class _KhoSupplierFormPageState extends ConsumerState<KhoSupplierFormPage> {
     if (t == null || !mounted) return;
     setState(() {
       _type = t;
-      _currency = t == 'import' ? 'JPY' : 'VND';
+      // Đa ngành Đợt 4: sang Nhập khẩu mà đang là ngoại tệ (USD…) thì giữ.
+      _currency = t == 'import' ? (FxMoney.lotCode(_currency) ?? 'JPY') : 'VND';
     });
     _clear('type');
   }
@@ -249,7 +251,8 @@ class _KhoSupplierFormPageState extends ConsumerState<KhoSupplierFormPage> {
     final v = await showInvOptions<String>(
       context: context,
       title: 'Tiền mua hàng',
-      options: const [('JPY', 'JPY'), ('VND', 'VND')],
+      // Danh sách mã API nhận (`config/currencies.php` + VND) — đa ngành Đợt 4.
+      options: khoSupplierCurrencyOptions(_currency),
       selected: _currency,
     );
     final c = v?.value;
@@ -524,7 +527,8 @@ class _KhoSupplierFormPageState extends ConsumerState<KhoSupplierFormPage> {
                 children: [
                   _field(
                     'rate0',
-                    'Tỉ lệ tạm tính (đ/¥)',
+                    'Tỉ lệ tạm tính '
+                        '(${FxMoney.rateUnitD(FxMoney.lotCode(_currency))})',
                     _rate,
                     max: 12,
                     hint: '200',

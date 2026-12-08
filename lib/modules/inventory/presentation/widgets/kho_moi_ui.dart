@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/fx_money.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../domain/inventory_format.dart';
@@ -19,6 +20,31 @@ abstract final class KhoUi {
   static String yen(num? n) =>
       n == null ? '—' : '${InventoryFormat.number(n)} ¥';
 
+  /// Tiền ngoại tệ của lô / cây đủ số (đa ngành Đợt 4): JPY y hệt [yen],
+  /// mã khác `1.234,56 USD` ([n] là đơn vị nhỏ); thiếu mã = JPY.
+  static String fx(num? n, String? currency) {
+    if (FxMoney.isLegacy(currency)) return yen(n);
+    return n == null ? '—' : FxMoney.format(n, currency);
+  }
+
+  /// Tổng theo từng ngoại tệ (không cộng lẫn mã — đa ngành Đợt 4): JPY trước,
+  /// mã khác theo ABC, nối ` · `; bỏ mã có số 0 khi còn mã khác. Rỗng → `0 ¥`
+  /// (như bản cũ).
+  static String fxTotals(Map<String, num> byCurrency) {
+    final keys = [
+      for (final e in byCurrency.entries)
+        if (e.value != 0 || byCurrency.length == 1) e.key,
+    ];
+    if (keys.isEmpty) return yen(0);
+    keys.sort((a, b) {
+      if (a == b) return 0;
+      if (FxMoney.isLegacy(a)) return -1;
+      if (FxMoney.isLegacy(b)) return 1;
+      return a.compareTo(b);
+    });
+    return [for (final k in keys) fx(byCurrency[k], k)].join(' · ');
+  }
+
   /// Tỉ lệ ₫/¥ luôn hai số lẻ (câu 20): `190,00`, `206,67`.
   static String rate(num? n) {
     if (n == null || !n.isFinite) return '—';
@@ -28,10 +54,10 @@ abstract final class KhoUi {
 
   /// Còn trả NCC của một lô (quyết định #10): `378.000 ¥` · `Trả trước
   /// 50.000 ¥` · `Đã trả đủ`; null khi không có quyền giá vốn.
-  static String? due(num? due) {
+  static String? due(num? due, [String? currency]) {
     if (due == null) return null;
-    if (due > 0) return yen(due);
-    if (due < 0) return 'Trả trước ${yen(-due)}';
+    if (due > 0) return fx(due, currency);
+    if (due < 0) return 'Trả trước ${fx(-due, currency)}';
     return 'Đã trả đủ';
   }
 

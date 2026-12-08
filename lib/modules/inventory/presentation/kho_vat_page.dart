@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/kho_moi_providers.dart';
@@ -172,6 +173,7 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
       rate: r.rateSet ? r.rate : null,
       lotRate: r.lotRate,
       hasJpy: r.invoiceJpy != null,
+      fxCurrency: r.fxCurrency,
     ),
   );
 
@@ -408,6 +410,10 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
   Widget _hero(KhoInvoicePage? p) {
     final k = p?.kpi ?? const <String, int>{};
     final c = p?.counts ?? const <String, int>{};
+    // Đa ngành Đợt 4: có giá Invoice ngoại tệ khác ¥ → tổng theo từng mã;
+    // chỉ ¥ (hoặc API cũ) giữ ô cũ.
+    final fx = p?.kpiFx ?? const <String, int>{};
+    final fxMixed = fx.keys.any((cur) => !FxMoney.isLegacy(cur));
     return OmniTotalCard(
       key: const ValueKey('kho-vat-hero'),
       label: 'Tổng giá Invoice',
@@ -417,8 +423,8 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
       amount: p == null ? '—' : KhoUi.vnd(k['vnd'] ?? 0),
       stats: [
         OmniTotalStat(
-          value: KhoUi.yen(k['jpy'] ?? 0),
-          label: 'Giá Invoice (JPY)',
+          value: fxMixed ? KhoUi.fxTotals(fx) : KhoUi.yen(k['jpy'] ?? 0),
+          label: fxMixed ? 'Giá Invoice (ngoại tệ)' : 'Giá Invoice (JPY)',
         ),
         OmniTotalStat(
           value: KhoUi.vnd(k['none_vnd'] ?? 0),
@@ -550,7 +556,7 @@ class _VatRow extends StatelessWidget {
     final sub = inv.status == 'none'
         ? [
             if (r.serial.isNotEmpty) r.serial else 'Chưa có serial',
-            if (r.invoiceJpy != null) KhoUi.yen(r.invoiceJpy),
+            if (r.invoiceJpy != null) KhoUi.fx(r.invoiceJpy, r.fxCurrency),
           ]
         : [
             if ((inv.no ?? '').isNotEmpty) 'HĐ ${inv.no}' else 'Chưa có số',

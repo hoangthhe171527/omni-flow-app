@@ -1,4 +1,5 @@
 import '../../../core/search/omni_fold.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import 'nk_format.dart';
 import 'nk_models.dart';
@@ -254,9 +255,12 @@ List<NkCustomsCheckLine> nkCustomsCheck(
   final insurance = _addInsurance.contains(inco)
       ? _costVnd(lot, (c) => _insurance.hasMatch(c.name))
       : 0;
+  // Đa ngành Đợt 4: invoice là đơn vị nhỏ ngoại tệ của lô, tỉ giá ₫ / đơn vị
+  // lớn → ₫ = round(fx × tỉ giá ÷ 10^exponent); JPY đúng biểu thức cũ.
   final expValue = fx != null && fx != 0 && yen != 0
-      ? (yen * fx).round() + freight + insurance
+      ? FxMoney.toVnd(yen, fx, exponent: lot.fxExponent) + freight + insurance
       : null;
+  final inv = NkFormat.fx(yen, lot.fxCurrency);
   final expVat = value != null && vatRate != null
       ? ((value + (duty ?? 0)) * vatRate / 100).round()
       : null;
@@ -267,10 +271,10 @@ List<NkCustomsCheckLine> nkCustomsCheck(
     if (expValue != null && value != null)
       line(
         freight + insurance != 0
-            ? 'Trị giá = ${n(yen)} ¥ × ${NkFormat.rate(fx!)} + '
+            ? 'Trị giá = $inv × ${NkFormat.rate(fx!)} + '
                   '${n(freight + insurance)} ₫ cước, bảo hiểm ($inco) = '
                   '${n(expValue)} ₫'
-            : 'Trị giá = ${n(yen)} ¥ × ${NkFormat.rate(fx!)} = '
+            : 'Trị giá = $inv × ${NkFormat.rate(fx!)} = '
                   '${n(expValue)} ₫',
         expValue,
         value,

@@ -330,13 +330,13 @@ class _KhoLotsViewState extends ConsumerState<KhoLotsView> {
       key: const ValueKey('kho-lots-total'),
       label: 'Còn phải trả nhà cung cấp',
       trailingLabel: '${k.owingLots} lô',
-      amount: KhoUi.yen(k.dueYen),
+      amount: KhoUi.fxTotals(k.dueFx),
       stats: [
         ...stats,
         if (k.prepaidCodes.isNotEmpty)
           OmniTotalStat(
             key: const ValueKey('kho-lots-prepaid'),
-            value: 'Trả trước ${KhoUi.yen(k.prepaidYen)}',
+            value: 'Trả trước ${KhoUi.fxTotals(k.prepaidFx)}',
             label: k.prepaidCodes.join(', '),
           ),
       ],
@@ -428,7 +428,7 @@ class KhoLotListRow extends StatelessWidget {
     }
     return OmniMoneyRow(
       title: [l.code, ?l.supplierName].join(' · '),
-      amount: KhoUi.due(due),
+      amount: KhoUi.due(due, l.fxCurrency),
       amountColor: KhoUi.dueColor(context, due),
       subtitle: Text.rich(TextSpan(children: parts), maxLines: 2),
       subtitleMaxLines: 2,

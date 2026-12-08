@@ -507,6 +507,8 @@ void main() {
       expect(s.puts.single.$2, {
         'kind_id': 'k-up',
         'invoice_yen': 85000,
+        // Đa ngành Đợt 4: khoá chung đi kèm, cùng số.
+        'invoice_fx': 85000,
         'refurb_cost': 1500000,
         'cost': 7500000,
         'cost_note': 'Thiếu phí bốc xếp',

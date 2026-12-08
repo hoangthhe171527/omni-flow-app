@@ -454,6 +454,7 @@ class KhoUnitPage extends ConsumerWidget {
                     rate: inv.rate,
                     lotRate: d.lot?.rate,
                     hasJpy: u.invoiceYen != null || u.yen != null,
+                    fxCurrency: u.fxCurrency,
                   ),
                 )
               : null,
