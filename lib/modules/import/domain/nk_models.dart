@@ -173,8 +173,8 @@ class NkLot {
     final totals = j['totals'] is Map
         ? Map<String, dynamic>.from(j['totals'] as Map)
         : const <String, dynamic>{};
-    // Đa ngành Đợt 4: ngoại tệ của lô (thiếu = JPY); khoá chung `*_fx` thắng,
-    // thiếu thì khoá ¥ cũ (cùng số đơn vị nhỏ).
+    // Đa ngành Đợt 4: ngoại tệ của lô (thiếu = JPY); chỉ đọc khoá chung
+    // `*_fx` (số đơn vị nhỏ), không đọc khoá ¥ cũ.
     final cur = FxMoney.code(j['fx_currency'] ?? totals['fx_currency']);
     final exp = FxMoney.exponent(
       cur,
@@ -201,12 +201,12 @@ class NkLot {
       proc: j['proc'] is Map
           ? NkProc.fromJson(Map<String, dynamic>.from(j['proc'] as Map))
           : const NkProc(),
-      dueYen: totals.dbl('due_fx') ?? totals.dbl('due_yen'),
+      dueYen: totals.dbl('due_fx'),
       rate: j.dbl('applied_rate') ?? j.dbl('rate'),
       supplierId: j.str('supplier_id'),
       closed: j.flag('closed'),
-      goodsYen: totals.dbl('goods_fx') ?? totals.dbl('goods_yen'),
-      paidYen: totals.dbl('paid_fx') ?? totals.dbl('paid_yen'),
+      goodsYen: totals.dbl('goods_fx'),
+      paidYen: totals.dbl('paid_fx'),
       deposits: j.mapList('deposits').map(NkDeposit.fromJson).toList(),
       customsStatus: j['customs'] is Map
           ? (j['customs'] as Map)['status'] as String?
@@ -230,13 +230,10 @@ class NkLot {
           : null,
       invoiceYen: j['invoice_fx'] is num
           ? (j['invoice_fx'] as num).round()
-          : j['invoice_yen'] is num
-          ? (j['invoice_yen'] as num).round()
           : null,
       payRows: [
         for (final r in j.mapList('pay_rows'))
-          if (r.str('name') case final n?)
-            (name: n, yen: r.containsKey('fx') ? r.flag('fx') : r.flag('yen')),
+          if (r.str('name') case final n?) (name: n, yen: r.flag('fx')),
       ],
       inco: j.str('inco'),
       forwarderName: ship.str('forwarder_name'),
@@ -377,15 +374,10 @@ class NkLot {
   static int _itemsYen(Map<String, dynamic> j) {
     num units = 0;
     for (final i in j.mapList('items')) {
-      units +=
-          i.dbl('invoice_fx') ??
-          i.dbl('invoice_yen') ??
-          i.dbl('fx') ??
-          i.dbl('yen') ??
-          0;
+      units += i.dbl('invoice_fx') ?? i.dbl('fx') ?? 0;
     }
     for (final n in j.mapList('news')) {
-      units += (n.dbl('qty') ?? 0) * (n.dbl('fx') ?? n.dbl('yen') ?? 0);
+      units += (n.dbl('qty') ?? 0) * (n.dbl('fx') ?? 0);
     }
     return units.round();
   }
@@ -579,8 +571,8 @@ class NkCost {
       NkCost(
         cid: j.strOr('cid', ''),
         name: j.strOr('name', ''),
-        // Đa ngành Đợt 4: `fx` thắng, thiếu thì `jpy` (cùng số đơn vị nhỏ).
-        jpy: (j.dbl('fx') ?? j.dbl('jpy'))?.round() ?? 0,
+        // Đa ngành Đợt 4: chỉ đọc `fx` (số đơn vị nhỏ), không đọc `jpy` cũ.
+        jpy: j.dbl('fx')?.round() ?? 0,
         vnd: j.dbl('vnd')?.round() ?? 0,
         status: NkCostStatus.parse(j['status']),
         date: j.str('date'),

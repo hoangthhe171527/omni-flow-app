@@ -29,11 +29,10 @@ void main() {
     'supplier_name': 'NCC Quảng Châu',
     'fx_currency': 'USD',
     'rate': 25350,
-    'invoice_yen': 1845000,
     'invoice_fx': 1845000,
     if (paid)
       'costs': [
-        {'cid': 'c1', 'name': 'Tiền hàng', 'jpy': 500000, 'fx': 500000},
+        {'cid': 'c1', 'name': 'Tiền hàng', 'fx': 500000},
       ],
     'totals': {'fx_currency': 'USD', 'fx_exponent': 2},
   });
@@ -126,7 +125,7 @@ void main() {
     final body = api.created.single;
     expect(body['fx_currency'], 'CNY');
     expect(body['rate'], 3520);
-    expect(body['invoice_yen'], 1845000);
+    expect(body.containsKey('invoice_yen'), isFalse);
     expect(body['invoice_fx'], 1845000);
   });
 

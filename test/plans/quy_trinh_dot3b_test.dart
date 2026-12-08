@@ -13,8 +13,9 @@ import 'package:omni_app/modules/plans/plans_module.dart';
 
 /// Đa ngành Đợt 3b (`omni-flow-docs/api/da-nganh/04-QUY-TRINH.md` §5): app
 /// đọc quy trình (`workflows`), mẫu xử lý (`templates`) và nhãn ngắn yêu cầu
-/// (`work_requests[].short`) từ `GET /apps`. Gói `piano` và API cũ (vắng
-/// trường) phải ra ĐÚNG từng chữ app viết cứng trước Đợt 3b.
+/// (`work_requests[].short`) từ `GET /apps`. Gói `piano` và lúc chưa có bản
+/// khai báo (danh mục piano đóng sẵn) phải ra ĐÚNG từng chữ app viết cứng
+/// trước Đợt 3b.
 
 // ── Bản `/apps` theo hợp đồng §2 ─────────────────────────────────────────
 
@@ -201,7 +202,11 @@ void _expectPianoChecklist() {
   );
 
   // Kho → "Đưa vào tân trang".
-  expect(khoRefurbRequests, khoEpRequests);
+  expect(khoRefurbRequests, const [
+    ('dung', 'Dựng đàn'),
+    ('k2', 'Đóng kiện 2 đầu'),
+    ('kall', 'Đóng kiện toàn bộ'),
+  ]);
 }
 
 void _expectPianoTemplates() {
@@ -351,15 +356,15 @@ void main() {
   tearDown(Vocab.reset);
 
   group('IndustryCatalogs: workflows + templates', () {
-    test('API cũ (vắng) → null; mọi bộ máy coi như có', () {
+    test('vắng / chưa có bản khai báo → danh mục piano đóng sẵn', () {
       for (final c in [
-        IndustryCatalogs.empty,
+        IndustryCatalogs.piano,
+        IndustryCatalogs.fromJson(null),
         IndustryCatalogs.fromJson(const {}),
       ]) {
-        expect(c.workflows, isNull);
-        expect(c.templates, isNull);
-        expect(c.checklistRequests, isNull);
-        expect(c.checklistDefaultRequest, isNull);
+        expect(c, IndustryCatalogs.fromJson(_pianoCatalogs));
+        expect(c.checklistRequests, ['dung', 'k2', 'kall']);
+        expect(c.checklistDefaultRequest, 'dung');
         for (final f in IndustryFlow.all) {
           expect(c.hasFlow(f), isTrue);
         }
@@ -369,7 +374,7 @@ void main() {
     test('gói piano: đủ ba quy trình, mẫu, nhãn ngắn', () {
       final c = IndustryCatalogs.fromJson(_pianoCatalogs);
       expect(
-        [for (final w in c.workflows!) w.key],
+        [for (final w in c.workflows) w.key],
         ['ap_refurb', 'ep_refurb', 'loose_tasks'],
       );
       final ep = c.workflowOf(IndustryFlow.checklist)!;
@@ -386,61 +391,65 @@ void main() {
       expect(c.workRequestShort('k2'), 'Kiện 2 đầu');
       // Không có `short` → `label`.
       expect(c.workRequestShort('dung'), 'Dựng đàn');
-      expect(c.workRequests![1].short, 'Kiện 2 đầu');
+      expect(c.workRequests[1].short, 'Kiện 2 đầu');
       expect(c, IndustryCatalogs.fromJson(_pianoCatalogs));
     });
 
-    test('hỏng → null; phần tử hỏng bị bỏ; mỗi bộ máy giữ quy trình đầu', () {
-      expect(
-        IndustryCatalogs.fromJson(const {'workflows': 'x'}).workflows,
-        isNull,
-      );
-      expect(
-        IndustryCatalogs.fromJson(const {
+    test(
+      'hỏng → bản piano; phần tử hỏng bị bỏ; mỗi bộ máy giữ quy trình đầu',
+      () {
+        final piano = IndustryCatalogs.piano;
+        expect(
+          IndustryCatalogs.fromJson(const {'workflows': 'x'}).workflows,
+          piano.workflows,
+        );
+        expect(
+          IndustryCatalogs.fromJson(const {
+            'workflows': [
+              {'key': 'a', 'flow': 'lạ'},
+              {'flow': 'board'},
+              1,
+            ],
+          }).workflows,
+          piano.workflows,
+        );
+        expect(
+          IndustryCatalogs.fromJson(const {
+            'templates': [
+              {'label': 'không mã'},
+            ],
+          }).templates,
+          piano.templates,
+        );
+        final c = IndustryCatalogs.fromJson(const {
           'workflows': [
-            {'key': 'a', 'flow': 'lạ'},
-            {'flow': 'board'},
-            1,
+            {
+              'key': 'a',
+              'flow': 'checklist',
+              'requests': ['x', 'y', 'x', 3, ''],
+              'default_request': 'lạ',
+            },
+            {'key': 'b', 'flow': 'checklist'},
           ],
-        }).workflows,
-        isNull,
-      );
-      expect(
-        IndustryCatalogs.fromJson(const {
-          'templates': [
-            {'label': 'không mã'},
-          ],
-        }).templates,
-        isNull,
-      );
-      final c = IndustryCatalogs.fromJson(const {
-        'workflows': [
-          {
-            'key': 'a',
-            'flow': 'checklist',
-            'requests': ['x', 'y', 'x', 3, ''],
-            'default_request': 'lạ',
-          },
-          {'key': 'b', 'flow': 'checklist'},
-        ],
-      });
-      expect([for (final w in c.workflows!) w.key], ['a']);
-      expect(c.checklistRequests, ['x', 'y']);
-      // `default_request` ngoài danh sách → mục đầu.
-      expect(c.checklistDefaultRequest, 'x');
-      expect(c.hasFlow(IndustryFlow.board), isFalse);
-    });
+        });
+        expect([for (final w in c.workflows) w.key], ['a']);
+        expect(c.checklistRequests, ['x', 'y']);
+        // `default_request` ngoài danh sách → mục đầu.
+        expect(c.checklistDefaultRequest, 'x');
+        expect(c.hasFlow(IndustryFlow.board), isFalse);
+      },
+    );
   });
 
   group('Checklist (Đàn điện)', () {
-    test('API cũ → đúng chữ cũ', _expectPianoChecklist);
+    test('chưa có bản khai báo → đúng chữ cũ', _expectPianoChecklist);
 
     test('gói piano từ API → y hệt chữ cũ', () {
       _use(_pianoCatalogs);
       _expectPianoChecklist();
     });
 
-    test('quy trình hỏng → hằng số dự phòng', () {
+    test('quy trình hỏng → danh mục piano đóng sẵn', () {
       _use(const {'workflows': 'hỏng', 'work_requests': 'hỏng'});
       _expectPianoChecklist();
     });
@@ -485,7 +494,7 @@ void main() {
   });
 
   group('Mẫu xử lý (Loại hàng)', () {
-    test('API cũ → ba mẫu piano y nguyên', _expectPianoTemplates);
+    test('chưa có bản khai báo → ba mẫu piano y nguyên', _expectPianoTemplates);
 
     test('gói piano từ API → y nguyên', () {
       _use(_pianoCatalogs);
@@ -509,7 +518,7 @@ void main() {
   });
 
   group('Báo cáo xưởng theo mẫu', () {
-    test('piano, API cũ (không templates) → hai nhóm, số y nguyên', () {
+    test('piano, phản hồi không templates → hai nhóm, số y nguyên', () {
       _expectPianoAlloc(AllocView.fromJson(_pianoAlloc()));
     });
 
@@ -587,7 +596,7 @@ void main() {
   });
 
   group('Menu Công việc theo bộ máy', () {
-    test('API cũ và piano: đủ ba mục', () {
+    test('chưa có danh mục và piano: đủ ba mục', () {
       expect(_workItems(_workManifest(null)), [
         'ap_refurb',
         'ep_refurb',

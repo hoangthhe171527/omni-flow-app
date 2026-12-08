@@ -23,20 +23,14 @@ final class EpRequest {
   static const k2 = EpRequest('k2');
   static const kall = EpRequest('kall');
 
-  /// DỰ PHÒNG — ba yêu cầu gói `piano`, đúng thứ tự app viết trước Đợt 3b.
-  /// Chỉ dùng khi API chưa gửi `industry.catalogs.workflows` (API cũ) hoặc
-  /// gửi hỏng.
-  static const pianoValues = [dung, k2, kall];
-
   /// Lựa chọn theo thứ tự hiển thị: yêu cầu của quy trình checklist của gói
-  /// ([Vocab.catalogs]); vắng / hỏng → [pianoValues]. Không bao giờ rỗng.
-  static List<EpRequest> get values =>
-      switch (Vocab.catalogs.checklistRequests) {
-        final keys? => [for (final k in keys) EpRequest(k)],
-        null => pianoValues,
-      };
+  /// ([Vocab.catalogs]; chưa có bản khai báo → piano `dung, k2, kall`).
+  /// Rỗng khi gói không có checklist (màn checklist không mở được).
+  static List<EpRequest> get values => [
+    for (final k in Vocab.catalogs.checklistRequests) EpRequest(k),
+  ];
 
-  /// Yêu cầu mặc định (`default_request`); dự phòng [dung].
+  /// Yêu cầu mặc định (`default_request`); gói không có checklist → [dung].
   static EpRequest get fallback =>
       switch (Vocab.catalogs.checklistDefaultRequest) {
         final k? => EpRequest(k),
@@ -92,50 +86,41 @@ extension EpFilterLabel on EpFilter {
   };
 }
 
-/// DỰ PHÒNG — nhãn yêu cầu gói `piano` (`label`, `short`), đúng chữ app viết
-/// trước Đợt 3b. Dùng khi danh mục `work_requests` vắng / thiếu mã / nhãn rỗng.
-const epRequestPianoLabels = <String, (String, String)>{
-  'dung': ('Dựng đàn', 'Dựng đàn'),
-  'k2': ('Đóng kiện 2 đầu', 'Kiện 2 đầu'),
-  'kall': ('Đóng kiện toàn bộ', 'Kiện toàn bộ'),
-};
-
 extension EpRequestLabel on EpRequest {
-  /// `work_requests[].label`; dự phòng chữ piano, cuối cùng chính mã.
+  /// `work_requests[].label`; mã ngoài danh mục → chữ của gói `piano` đóng
+  /// sẵn ([IndustryCatalogs.piano]), cuối cùng chính mã.
   String get label =>
       Vocab.catalogs.workRequestLabel(name) ??
-      epRequestPianoLabels[name]?.$1 ??
+      IndustryCatalogs.piano.workRequestLabel(name) ??
       name;
 
   /// Nhãn ngắn cho dòng phụ và thanh chọn: `work_requests[].short ?? label`;
-  /// dự phòng chữ piano.
+  /// mã ngoài danh mục → như [label].
   String get short =>
       Vocab.catalogs.workRequestShort(name) ??
-      epRequestPianoLabels[name]?.$2 ??
+      IndustryCatalogs.piano.workRequestShort(name) ??
       name;
 }
 
-/// DỰ PHÒNG — nhãn tình trạng gói `piano` (`label`, `choice`), đúng chữ app
-/// viết trước Đợt 3b. Dùng khi `workflows[flow=checklist].marks` vắng / thiếu.
-const epMarkPianoLabels = <EpMark, (String, String)>{
-  EpMark.todo: ('Chờ làm', 'Chờ làm'),
-  EpMark.ready: ('Chờ duyệt', 'Đã xong'),
-  EpMark.error: ('Lỗi', 'Lỗi'),
-  EpMark.missing: ('Không thấy', 'Không thấy'),
-};
+IndustryWorkflowMark? _markIn(IndustryCatalogs c, EpMark m) =>
+    c.workflowOf(IndustryFlow.checklist)?.marks[m.name];
 
-IndustryWorkflowMark? _markOf(EpMark m) =>
-    Vocab.catalogs.workflowOf(IndustryFlow.checklist)?.marks[m.name];
+/// Nhãn tình trạng của gói `piano` đóng sẵn ([IndustryCatalogs.piano]) — chữ
+/// khi gói thiếu nhãn một tình trạng.
+IndustryWorkflowMark _pianoMark(EpMark m) =>
+    _markIn(IndustryCatalogs.piano, m)!;
 
 extension EpMarkLabel on EpMark {
   /// Nhãn tình trạng trên danh sách (`marks[].label`).
-  String get label => _markOf(this)?.label ?? epMarkPianoLabels[this]!.$1;
+  String get label =>
+      _markIn(Vocab.catalogs, this)?.label ?? _pianoMark(this).label!;
 
   /// Nhãn lựa chọn của thợ ở chi tiết ("Đã xong" thay "Chờ duyệt") —
   /// `marks[].choice ?? marks[].label`.
   String get choice {
-    final m = _markOf(this);
-    return m?.choice ?? m?.label ?? epMarkPianoLabels[this]!.$2;
+    final m = _markIn(Vocab.catalogs, this);
+    final p = _pianoMark(this);
+    return m?.choice ?? m?.label ?? p.choice ?? p.label!;
   }
 }
 

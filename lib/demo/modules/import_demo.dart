@@ -1,4 +1,5 @@
 import '../demo_backend.dart';
+import '../../core/utils/fx_money.dart';
 import '../../modules/inventory/domain/kho_suppliers.dart' show khoOriginJp;
 import 'kho_demo.dart' show khoDemoMultiWarehouse, khoDemoWarehouses;
 import 'work_documents_demo.dart' show workDocumentsDemo;
@@ -1242,11 +1243,78 @@ List<String> _deleteBlockers(Map<String, dynamic> lot) {
   return reasons;
 }
 
-Map<String, dynamic> _present(Map<String, dynamic> l) => {
+Map<String, dynamic> _present(Map<String, dynamic> l) => _fxOut({
   ...l,
   'proc': _proc(l),
   'totals': {...l['totals'] as Map<String, dynamic>, ..._costTotals(l)},
-};
+});
+
+/// Đa ngành Đợt 4, bước contract: demo lưu số ngoại tệ ở khoá ¥ (bản nội bộ)
+/// nhưng trả như API — chỉ khoá chung `fx*` (`invoice_fx`, `items[].fx`,
+/// `news[].fx`, `costs[].fx`, `pay_rows[].fx`, `totals.*_fx`, `fx_currency`,
+/// `fx_exponent`). `alloc` của khoản giữ giá trị `yen` như API trả.
+Map<String, dynamic> _fxOut(Map<String, dynamic> l) {
+  final cur = (l['fx_currency'] as String?) ?? FxMoney.legacy;
+  Map<String, dynamic> row(Object? x, [String yenKey = 'yen']) => {
+    for (final MapEntry(:key, :value) in (x as Map).entries)
+      switch (key) {
+        'invoice_yen' => 'invoice_fx',
+        _ when key == yenKey => 'fx',
+        _ => key as String,
+      }: value,
+  };
+  List<Map<String, dynamic>>? rows(Object? v, [String yenKey = 'yen']) =>
+      v is List ? [for (final x in v) row(x, yenKey)] : null;
+  final t = l['totals'] as Map<String, dynamic>;
+  return {
+    for (final MapEntry(:key, :value) in l.entries)
+      if (key != 'invoice_yen') key: value,
+    'invoice_fx': l['invoice_yen'],
+    'fx_currency': cur,
+    'items': ?rows(l['items']),
+    'news': ?rows(l['news']),
+    'costs': ?rows(l['costs'], 'jpy'),
+    'pay_rows': ?rows(l['pay_rows']),
+    'totals': {
+      for (final MapEntry(:key, :value) in t.entries)
+        switch (key) {
+          'yen_without_vnd' => 'fx_without_vnd',
+          _ when key.endsWith('_yen') =>
+            '${key.substring(0, key.length - 4)}_fx',
+          _ => key,
+        }: value,
+      'fx_currency': cur,
+      'fx_exponent': FxMoney.exponent(cur),
+    },
+  };
+}
+
+/// Thân ghi của app (chỉ khoá chung `fx*`) → bản lưu nội bộ của demo (khoá
+/// ¥). [cost]: thân một khoản chi (`fx` → `jpy`, `alloc: fx` → `yen`).
+Map<String, dynamic> _fxIn(Map<String, dynamic> b, {bool cost = false}) {
+  Map<String, dynamic> row(Map<dynamic, dynamic> x) => {
+    for (final MapEntry(:key, :value) in x.entries)
+      switch (key) {
+        'fx' => 'yen',
+        'invoice_fx' => 'invoice_yen',
+        _ => key as String,
+      }: value,
+  };
+  return {
+    for (final MapEntry(:key, :value) in b.entries)
+      switch (key) {
+        'invoice_fx' => 'invoice_yen',
+        'fx' when cost => 'jpy',
+        _ => key,
+      }: switch (value) {
+        final List l
+            when const ['items', 'news', 'pay_rows', 'extras'].contains(key) =>
+          [for (final x in l) x is Map ? row(x) : x],
+        'fx' when cost && key == 'alloc' => 'yen',
+        _ => value,
+      },
+  };
+}
 
 /// Số tiền của Chi phí nhập hàng như API `KhoLots::withTotals` (rút gọn): ₫
 /// đã trả (hoàn tính âm), "chốt được ngay" = về kho, chưa chốt, có tiền hàng,
@@ -1696,7 +1764,7 @@ void registerImportDemo(DemoRoutes r) {
     });
   });
   r.post('/kho/lots', (req) {
-    final body = req.json;
+    final body = _fxIn(req.json);
     final code = '${body['code'] ?? ''}'.trim();
     if (code.isEmpty) return _fieldError('code', 'Cần nhập mã lô.');
     if ('${body['supplier_id'] ?? ''}'.isEmpty) {
@@ -1716,7 +1784,8 @@ void registerImportDemo(DemoRoutes r) {
       ...lot,
       'totals': {...(lot['totals'] as Map)},
     };
-    final err = _applyHeader(copy, req.json) ?? _applyItems(copy, req.json);
+    final body = _fxIn(req.json);
+    final err = _applyHeader(copy, body) ?? _applyItems(copy, body);
     if (err != null) return err;
     lot.addAll(copy);
     return ok(_present(lot));
@@ -1850,7 +1919,7 @@ void registerImportDemo(DemoRoutes r) {
     final lot = _find(req);
     if (lot == null) return notFound();
     final c = _cost('c-${_seq++}', '');
-    final err = _applyCost(c, req.json);
+    final err = _applyCost(c, _fxIn(req.json, cost: true));
     if (err != null) return err;
     (lot['costs'] as List).add(c);
     _retotal(lot);
@@ -1864,7 +1933,7 @@ void registerImportDemo(DemoRoutes r) {
         .firstOrNull;
     if (lot == null || c == null) return notFound();
     final copy = {...c};
-    final err = _applyCost(copy, req.json);
+    final err = _applyCost(copy, _fxIn(req.json, cost: true));
     if (err != null) return err;
     c.addAll(copy);
     _retotal(lot);
@@ -1883,11 +1952,10 @@ void registerImportDemo(DemoRoutes r) {
       for (final cid in order) ...costs.where((c) => c['cid'] == cid),
       ...costs.where((c) => !order.contains(c['cid'])),
     ];
-    if (req.json.containsKey('pay_rows')) {
-      lot['pay_rows'] = req.json['pay_rows'];
-    }
-    if (req.json.containsKey('invoice_yen')) {
-      lot['invoice_yen'] = req.json['invoice_yen'];
+    final body = _fxIn(req.json);
+    if (body.containsKey('pay_rows')) lot['pay_rows'] = body['pay_rows'];
+    if (body.containsKey('invoice_yen')) {
+      lot['invoice_yen'] = body['invoice_yen'];
     }
     return ok(_present(lot));
   });
@@ -2072,7 +2140,7 @@ void registerImportDemo(DemoRoutes r) {
   r.post('/kho/lots/{id}/receive', (req) {
     final lot = _find(req);
     if (lot == null) return notFound();
-    final body = req.json;
+    final body = _fxIn(req.json);
     final date = '${body['date'] ?? ''}';
     final dateErr = _dateError(date);
     if (dateErr != null) return _fieldError('date', dateErr);
@@ -2086,7 +2154,7 @@ void registerImportDemo(DemoRoutes r) {
       final yen = extras[n]['yen'];
       if (yen is! num || yen < 1) {
         return _fieldError(
-          'extras.$n.yen',
+          'extras.$n.fx',
           'Nhập giá yên thoả thuận cho cây thừa',
         );
       }
@@ -3085,7 +3153,8 @@ List<Map<String, dynamic>> _yenPays() {
             'lot_code': l['code'],
             'cost_id': c['cid'],
             'name': c['name'],
-            'jpy': (c['jpy'] as num).toInt(),
+            'fx': (c['jpy'] as num).toInt(),
+            'fx_currency': 'JPY',
             'vnd': (c['vnd'] as num).toInt(),
             'rate': ((c['vnd'] as num) / (c['jpy'] as num) * 100).round() / 100,
             'account_id': c['account_id'],
@@ -3100,12 +3169,13 @@ List<Map<String, dynamic>> _yenPays() {
 
 Map<String, dynamic> _fxPayments() {
   final rows = _yenPays();
-  final jpy = rows.fold<int>(0, (s, r) => s + (r['jpy'] as int));
+  final jpy = rows.fold<int>(0, (s, r) => s + (r['fx'] as int));
   final vnd = rows.fold<int>(0, (s, r) => s + (r['vnd'] as int));
   return {
     'summary': {
       'count': rows.length,
-      'jpy': jpy,
+      'fx': jpy,
+      'fx_currency': 'JPY',
       'vnd': vnd,
       'average': jpy > 0 ? (vnd / jpy * 100).round() / 100 : null,
       'last': rows.firstOrNull,
@@ -3119,7 +3189,6 @@ const _fxMonthsUsd = <Map<String, dynamic>>[
   {
     'month': '2026-12',
     'count': 2,
-    'jpy': 2460000,
     'fx': 2460000,
     'fx_currency': 'USD',
     'vnd': 625146000,
@@ -3129,7 +3198,6 @@ const _fxMonthsUsd = <Map<String, dynamic>>[
   {
     'month': '2026-11',
     'count': 3,
-    'jpy': 3690000,
     'fx': 3690000,
     'fx_currency': 'USD',
     'vnd': 934893000,
@@ -3143,7 +3211,6 @@ Map<String, dynamic> _fxPaymentsUsd() {
     'date': '2026-12-02',
     'lot_id': 'nk-65',
     'lot_code': 'NK2612-03',
-    'jpy': 1230000,
     'fx': 1230000,
     'fx_currency': 'USD',
     'vnd': 312573750,
@@ -3167,10 +3234,10 @@ List<Map<String, dynamic>> _fxMonths() {
     final k = '${r['date']}'.substring(0, 7);
     final x = m.putIfAbsent(
       k,
-      () => {'month': k, 'count': 0, 'jpy': 0, 'vnd': 0},
+      () => {'month': k, 'count': 0, 'fx': 0, 'fx_currency': 'JPY', 'vnd': 0},
     );
     x['count'] = (x['count'] as int) + 1;
-    x['jpy'] = (x['jpy'] as int) + (r['jpy'] as int);
+    x['fx'] = (x['fx'] as int) + (r['fx'] as int);
     x['vnd'] = (x['vnd'] as int) + (r['vnd'] as int);
   }
   final keys = m.keys.toList()..sort();
@@ -3178,7 +3245,7 @@ List<Map<String, dynamic>> _fxMonths() {
   double? prev;
   for (final k in keys) {
     final x = m[k]!;
-    final rate = ((x['vnd'] as int) / (x['jpy'] as int) * 100).round() / 100;
+    final rate = ((x['vnd'] as int) / (x['fx'] as int) * 100).round() / 100;
     out.add({
       ...x,
       'rate': rate,

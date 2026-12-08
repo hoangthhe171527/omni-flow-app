@@ -124,7 +124,7 @@ class NkApi {
 
   /// Nhập kho (`POST /kho/lots/{id}/receive`, `kho.write`, `idempotency`):
   /// thân dựng bởi `nkReceiveBody`. 422 `date` (sau hôm nay / tháng khoá
-  /// sổ), `extras.N.model|yen`, `items` (không có gì để nhận).
+  /// sổ), `extras.N.model|fx`, `items` (không có gì để nhận).
   Future<NkReceiveResult> receive(String id, Map<String, Object?> body) =>
       _khoWrite('POST', '/kho/lots/${_e(id)}/receive', body, (d) {
         final doc = d['doc'] is Map ? d.child('doc') : null;
@@ -329,11 +329,10 @@ class NkApi {
     ],
     if (payRows != null)
       'pay_rows': [
-        // Đa ngành Đợt 4: khoá chung `fx` kèm khoá ¥ cũ, luôn cùng giá trị
-        // (API cũ đọc `yen`, API mới nhận cả hai khi bằng nhau).
-        for (final r in payRows) {'name': r.name, 'yen': r.yen, 'fx': r.yen},
+        // Đa ngành Đợt 4: chỉ cờ chung `fx`, không gửi `yen` cũ.
+        for (final r in payRows) {'name': r.name, 'fx': r.yen},
       ],
-    if (setInvoice) ...{'invoice_yen': invoiceYen, 'invoice_fx': invoiceYen},
+    if (setInvoice) 'invoice_fx': invoiceYen,
   });
 
   // ---------------- chia khoản chi nhiều lô (NK-5) ----------------

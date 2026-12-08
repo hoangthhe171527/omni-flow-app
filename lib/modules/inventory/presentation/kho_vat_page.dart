@@ -417,7 +417,7 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
     final k = p?.kpi ?? const <String, int>{};
     final c = p?.counts ?? const <String, int>{};
     // Đa ngành Đợt 4: có giá Invoice ngoại tệ khác ¥ → tổng theo từng mã;
-    // chỉ ¥ (hoặc API cũ) giữ ô cũ.
+    // chỉ ¥ giữ ô cũ (số ¥ đọc ở `kpi.fx.JPY`, không đọc `kpi.jpy`).
     final fx = p?.kpiFx ?? const <String, int>{};
     final fxMixed = fx.keys.any((cur) => !FxMoney.isLegacy(cur));
     return OmniTotalCard(
@@ -429,7 +429,9 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
       amount: p == null ? '—' : KhoUi.vnd(k['vnd'] ?? 0),
       stats: [
         OmniTotalStat(
-          value: fxMixed ? KhoUi.fxTotals(fx) : KhoUi.yen(k['jpy'] ?? 0),
+          value: fxMixed
+              ? KhoUi.fxTotals(fx)
+              : KhoUi.yen(fx[FxMoney.legacy] ?? 0),
           label: fxMixed ? 'Giá Invoice (ngoại tệ)' : 'Giá Invoice (JPY)',
         ),
         OmniTotalStat(

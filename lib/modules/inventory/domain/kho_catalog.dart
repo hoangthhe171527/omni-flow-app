@@ -13,23 +13,13 @@ import 'kho_moi_models.dart';
 
 // ---------------------------------------------------------------- loại hàng
 
-/// DỰ PHÒNG — ba mẫu tân trang của gói `piano` (web `catalog.tpl.*`), đúng
-/// chữ trước Đợt 3b. Chỉ dùng khi API chưa gửi `industry.catalogs.templates`
-/// hoặc gửi hỏng.
-Map<String, String> get khoPianoRefurbTpls => <String, String>{
-  'acoustic': 'Piano cơ · 10 việc',
-  'electric': 'Piano điện · 3 khâu',
-  'none': 'Không ${Vocab.refurb}',
-};
-
 /// Mẫu xử lý (mã → nhãn ô chọn) theo gói ngành (`templates[].label`, Đợt 3b
-/// `04-QUY-TRINH.md` §2.2), theo thứ tự API; vắng → [khoPianoRefurbTpls].
-Map<String, String> get khoRefurbTpls {
-  final cat = Vocab.catalogs.templates;
-  final piano = khoPianoRefurbTpls;
-  if (cat == null || cat.isEmpty) return piano;
-  return {for (final t in cat) t.key: t.label ?? piano[t.key] ?? t.key};
-}
+/// `04-QUY-TRINH.md` §2.2), theo thứ tự API (chưa có bản khai báo → danh mục
+/// piano đóng sẵn). Nhãn rỗng → chữ piano đóng sẵn, không có thì mã.
+Map<String, String> get khoRefurbTpls => {
+  for (final t in Vocab.catalogs.templates)
+    t.key: t.label ?? IndustryCatalogs.piano.template(t.key)?.label ?? t.key,
+};
 
 /// Mẫu đã lưu nếu gói còn mẫu đó; mẫu lạ / chưa đặt (công ty đổi gói) coi như
 /// chưa đặt → mẫu mặc định: `acoustic` (piano, như trước), không có thì
@@ -38,18 +28,18 @@ String khoTplOrDefault(String? tpl) {
   final tpls = khoRefurbTpls;
   if (tpl != null && tpls.containsKey(tpl)) return tpl;
   if (tpls.containsKey('acoustic')) return 'acoustic';
-  return tpls.containsKey('none') ? 'none' : tpls.keys.first;
+  return tpls.containsKey('none') || tpls.isEmpty ? 'none' : tpls.keys.first;
 }
 
 /// Chữ ngắn của quy trình trên dòng loại hàng (artifact kho-catalog-kinds).
 /// Ba mẫu piano giữ chữ cũ; mẫu khác của gói = `templates[].short` viết
 /// thường đầu.
 String khoTplShort(String? tpl) {
-  final t = Vocab.catalogs.templates == null ? tpl : khoTplOrDefault(tpl);
+  final t = khoTplOrDefault(tpl);
   return switch (t) {
     'electric' => '3 khâu',
     'none' => 'không ${Vocab.refurb}',
-    'acoustic' || null => '10 việc',
+    'acoustic' => '10 việc',
     final String key => switch (Vocab.catalogs.template(key)) {
       final IndustryTemplate tp => _lowerFirst(tp.short ?? tp.label ?? key),
       null => '10 việc',
@@ -231,12 +221,11 @@ class KhoCatalogEntry {
   final String? photo;
 
   /// Giá trị thuộc tính (Đợt 3c; `size` · `keys` · `pedal` phản chiếu trường
-  /// gốc). Rỗng khi API cũ.
+  /// gốc).
   final Map<String, Object> attrs;
 
-  /// Giá trị thuộc tính [key]: trường gốc rồi [attrs].
-  Object? attr(String key) =>
-      khoAttrOf(key, attrs, {'size': size, 'keys': keys, 'pedal': pedal});
+  /// Giá trị thuộc tính [key] — chỉ đọc [attrs].
+  Object? attr(String key) => khoAttrOf(key, attrs);
 
   /// Tên hiện: tên hàng, không có thì hãng + mã.
   String get label {
@@ -610,6 +599,13 @@ List<List<Object?>> khoCatalogTemplateTable() => [
   [for (final c in KhoCatalogCol.values) _sample[c] ?? ''],
 ];
 
+/// Cột Excel cũ của thuộc tính mã hàng (Cao · Số phím · Số pedal) theo khoá.
+const _rootCol = {
+  'size': KhoCatalogCol.size,
+  'keys': KhoCatalogCol.keys,
+  'pedal': KhoCatalogCol.pedal,
+};
+
 /// Thuộc tính mã hàng MỚI (không phải cột cũ Cao · Số phím · Số pedal) của
 /// các loại [kinds] — thêm cột Excel theo nhãn (Đợt 3c). API cũ / gói piano
 /// → rỗng (đúng các cột cũ).
@@ -840,11 +836,16 @@ KhoCatalogImport khoParseCatalogSheet(
       continue;
     }
     seen[key] = line;
-    // Thuộc tính mới có cột trong tệp và loại của dòng có khai.
+    // Thuộc tính có cột trong tệp và loại của dòng có khai — cả cột cũ (Cao
+    // · Số phím · Số pedal) cũng gửi qua `attrs` (Đợt 3c §3).
     final attrs = <String, Object?>{
       for (final d in khoAttrsFor(kindById[kindId]?.attrs, KhoAttrOn.catalog))
         if (attrCol[d.key] case final i?)
-          d.key: khoAttrInput(d, str(i < row.length ? row[i] : null)),
+          d.key: khoAttrInput(d, str(i < row.length ? row[i] : null))
+        else if (_rootCol[d.key] case final c? when colOf.containsKey(c))
+          d.key: d.key == 'keys'
+              ? khoCatalogInt(get(c))
+              : khoAttrInput(d, str(get(c))),
     };
     // Chỉ ghi cột có trong tệp — cập nhật không xoá trường của cột vắng.
     final body = <String, Object?>{
@@ -859,12 +860,9 @@ KhoCatalogImport khoParseCatalogSheet(
         (KhoCatalogCol.rt, 'rt'),
         (KhoCatalogCol.ws, 'ws'),
         (KhoCatalogCol.floor, 'floor'),
-        (KhoCatalogCol.keys, 'keys'),
       ])
         if (colOf.containsKey(c)) k: khoCatalogInt(get(c)),
       for (final (c, k) in const [
-        (KhoCatalogCol.size, 'size'),
-        (KhoCatalogCol.pedal, 'pedal'),
         (KhoCatalogCol.desc, 'desc'),
         (KhoCatalogCol.note, 'note'),
       ])

@@ -96,12 +96,10 @@ class OrdersApi {
       );
 
   /// Thân lượt đổi yêu cầu mặc định (Đợt 3a `03-YEU-CAU-XU-LY.md` §3.1):
-  /// `work_request {value} | null` (mới) kèm `ep_request` CÙNG giá trị (API cũ
-  /// chỉ hiểu trường này; API mới nhận cả hai khi trùng). Bỏ `ep_request` ở
-  /// bước "contract" (§7).
+  /// chỉ `work_request {value} | null` — không gửi `ep_request` để API gỡ được
+  /// trường cũ ở bước "contract" (§7).
   static Map<String, Object?> orderWorkRequestDefaultBody(String? request) => {
     'work_request': request == null ? null : {'value': request},
-    'ep_request': request,
   };
 
   /// Tách đơn (`POST /orders/{id}/split`, treo D #44–#45): [lines] từ

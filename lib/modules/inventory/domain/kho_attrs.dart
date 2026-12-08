@@ -371,17 +371,9 @@ Map<String, Object> khoAttrValues(Object? raw) {
   });
 }
 
-/// Giá trị của [key]: trường gốc (nếu có và khác rỗng) rồi `attrs`.
-Object? khoAttrOf(
-  String key,
-  Map<String, Object> attrs, [
-  Map<String, Object?> roots = const {},
-]) {
-  final r = roots[key];
-  if (r is String && r.trim().isNotEmpty) return r;
-  if (r is num) return r;
-  return attrs[key];
-}
+/// Giá trị của [key]: chỉ đọc `attrs` (`05-THUOC-TINH.md` §2 — API phản
+/// chiếu thuộc tính cũ đã khai vào `attrs`); không đọc trường gốc nữa.
+Object? khoAttrOf(String key, Map<String, Object> attrs) => attrs[key];
 
 /// Chữ của một giá trị: số nguyên không phần thập phân ("210"), số lẻ giữ
 /// nguyên ("175.5"); null → "".
@@ -403,19 +395,30 @@ Object? khoAttrInput(KhoAttrDef d, String raw) {
   return n == n.roundToDouble() ? n.round() : n;
 }
 
-/// Thuộc tính mới đã đổi (vá từng khoá, null = xoá): so ô [input] (khoá →
-/// chữ đang gõ) với giá trị cũ [was]; bỏ qua trường gốc của [entity].
+/// Thuộc tính đã đổi (vá từng khoá, null = xoá): so ô [input] (khoá → chữ
+/// đang gõ) với giá trị cũ [was]. Cả thuộc tính cũ (`color`, `size`…) cũng gửi
+/// qua `attrs` — API ghi vào trường gốc (§3), app không gửi trường gốc nữa.
 Map<String, Object?> khoAttrPatch(
   List<KhoAttrDef> defs,
-  String entity,
   Map<String, String> input,
   Object? Function(String key) was,
 ) => {
   for (final d in defs)
-    if (!khoAttrIsRoot(entity, d.key) && input.containsKey(d.key))
+    if (input.containsKey(d.key))
       if (khoAttrInput(d, input[d.key]!) case final v
           when khoAttrText(v) != khoAttrText(was(d.key)))
         d.key: v,
+};
+
+/// Lỗi 422 của thuộc tính cũ gửi qua `attrs` (`attrs.color`) hiện dưới ô
+/// của trường gốc (`color` — ô giữ khoá cũ của [entity]).
+Map<String, String> khoAttrRootErrors(
+  String entity,
+  Map<String, String> errors,
+) => {
+  ...errors,
+  for (final k in khoAttrRootKeys[entity] ?? const <String>[])
+    k: ?errors['attrs.$k'],
 };
 
 /// Dòng thông số "Đen · 121 · 3 pedal": giá trị các thuộc tính theo thứ tự,

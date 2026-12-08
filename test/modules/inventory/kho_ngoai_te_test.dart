@@ -62,15 +62,7 @@ void main() {
           'code': id,
           'status': 'in_transit',
           'fx_currency': ?cur,
-          'totals': {
-            if (cur == null) ...{
-              'due_yen': due,
-              'goods_yen': goods,
-            } else ...{
-              'due_fx': due,
-              'goods_fx': goods,
-            },
-          },
+          'totals': {'due_fx': due, 'goods_fx': goods},
         });
 
     test('NCC: còn phải trả / trả trước / tiền hàng không cộng lẫn mã', () {
@@ -86,7 +78,7 @@ void main() {
       expect(KhoUi.fxTotals(st.yenFx), '560.000 ¥ · 1.244,56 USD');
     });
 
-    test('toàn lô ¥ (API cũ): số và chữ như trước', () {
+    test('toàn lô ¥ (thiếu fx_currency): số và chữ như trước', () {
       final st = KhoSupStat.of([
         lot('a', null, 400000, goods: 560000),
         lot('b', null, -50000, goods: 100000),
@@ -125,7 +117,7 @@ void main() {
   });
 
   group('cây và hoá đơn bán ra đọc khoá chung', () {
-    test('KhoUnit: fx thắng yen, kèm fx_currency; API cũ = ¥', () {
+    test('KhoUnit: chỉ đọc fx, kèm fx_currency; khoá ¥ bị bỏ qua', () {
       final u = KhoUnit.fromJson({
         'id': 'u1',
         'yen': 1,
@@ -136,12 +128,13 @@ void main() {
       });
       expect((u.yen, u.invoiceYen, u.fxCurrency), (123456, 100000, 'USD'));
       expect(KhoUi.fx(u.yen, u.fxCurrency), '1.234,56 USD');
-      final old = KhoUnit.fromJson({'id': 'u2', 'yen': 126000});
-      expect((old.yen, old.fxCurrency), (126000, null));
-      expect(KhoUi.fx(old.yen, old.fxCurrency), KhoUi.yen(126000));
+      final jp = KhoUnit.fromJson({'id': 'u2', 'fx': 126000});
+      expect((jp.yen, jp.fxCurrency), (126000, null));
+      expect(KhoUi.fx(jp.yen, jp.fxCurrency), KhoUi.yen(126000));
+      expect(KhoUnit.fromJson({'id': 'u3', 'yen': 126000}).yen, isNull);
     });
 
-    test('KhoInvoiceRow: invoice_fx / by_fx thắng; kpi.fx theo mã', () {
+    test('KhoInvoiceRow: chỉ đọc invoice_fx / by_fx; kpi.fx theo mã', () {
       final r = KhoInvoiceRow.fromJson({
         'id': 'u1',
         'invoice_jpy': 1,
@@ -151,19 +144,24 @@ void main() {
         'fx_currency': 'USD',
       });
       expect((r.invoiceJpy, r.byYen, r.fxCurrency), (123456, true, 'USD'));
-      final old = KhoInvoiceRow.fromJson({'id': 'u2', 'invoice_jpy': 85000});
-      expect((old.invoiceJpy, old.fxCurrency), (85000, 'JPY'));
+      final jp = KhoInvoiceRow.fromJson({'id': 'u2', 'invoice_fx': 85000});
+      expect((jp.invoiceJpy, jp.fxCurrency), (85000, 'JPY'));
+      final legacy = KhoInvoiceRow.fromJson({
+        'id': 'u3',
+        'invoice_jpy': 85000,
+        'by_yen': true,
+      });
+      expect((legacy.invoiceJpy, legacy.byYen), (null, false));
       final p = KhoInvoicePage.fromRaw({
         'data': const [],
         'meta': {
           'kpi': {
-            'jpy': 400000,
             'vnd': 1,
             'fx': {'JPY': 400000, 'USD': 1234},
           },
         },
       });
-      expect(p.kpi['jpy'], 400000);
+      expect(p.kpi['vnd'], 1);
       expect(p.kpiFx, {'JPY': 400000, 'USD': 1234});
     });
   });

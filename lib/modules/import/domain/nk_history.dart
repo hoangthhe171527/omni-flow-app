@@ -52,6 +52,8 @@ Map<String, String> get _fieldNames => {
   'code': 'mã lô',
   'supplier_name': 'nhà cung cấp',
   'invoice': 'số invoice',
+  'invoice_fx': 'giá invoice',
+  // Nhật ký cũ (trước đa ngành Đợt 4) ghi tên trường ¥.
   'invoice_yen': 'giá invoice',
   'status': 'trạng thái',
   'ordered_at': 'ngày đặt',

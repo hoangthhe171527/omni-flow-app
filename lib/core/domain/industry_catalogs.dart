@@ -39,8 +39,7 @@ final class IndustryWorkRequest {
   /// Mã lưu trên dòng đơn (`work_request.value`, `ep_request`).
   final String key;
 
-  /// Nhãn hiển thị; `null` khi API gửi rỗng / sai kiểu (module tự lấy dự
-  /// phòng).
+  /// Nhãn hiển thị; `null` khi API gửi rỗng / sai kiểu (module hiện mã).
   final String? label;
 
   /// Quy trình nhận yêu cầu (`ep_refurb`, …); có thể `null`.
@@ -231,34 +230,116 @@ final class IndustryTemplate {
 /// API trả kèm `GET /api/v1/apps` → `industry.catalogs`:
 /// `{import_stages: [{key, label, short, long?}], service_kinds: [{key, label}]}`.
 ///
-/// **Mã cố định, gói chỉ đổi nhãn:** module giữ enum mã và chữ cũ làm dự
-/// phòng; ở đây chỉ tra nhãn theo mã. Thiếu danh mục / thiếu mã / nhãn rỗng /
-/// sai kiểu → `null`, module dùng hằng số đang có (API cũ chạy y như trước).
-/// Mã lạ được giữ nhưng không ai đọc tới.
+/// **Mã cố định, gói chỉ đổi nhãn:** module giữ enum mã và chữ gói `piano`
+/// (chữ của lần vẽ đầu, ngoại tuyến, demo); ở đây chỉ tra nhãn theo mã.
+/// Thiếu mã / nhãn rỗng / sai kiểu → `null`, module dùng chữ đó. Mã lạ được
+/// giữ nhưng không ai đọc tới.
 ///
 /// Đợt 3a thêm `work_requests: [{key, label, kind}]` → [workRequests]: khác
 /// hai danh mục trên, ở đây danh mục quyết định cả **mã** (thứ tự mảng = thứ
-/// tự hiển thị). Mảng rỗng là hợp lệ (gói `chung` chưa đặt được yêu cầu).
+/// tự hiển thị). Mảng rỗng là hợp lệ.
 ///
 /// Đợt 3b (`04-QUY-TRINH.md`) thêm `workflows` → [workflows] và `templates`
-/// → [templates]; vắng / hỏng → `null`, module dùng hằng số gói `piano`.
+/// → [templates].
+///
+/// API hiện hành luôn gửi ba danh mục `work_requests`, `workflows`,
+/// `templates` (bước contract, 08/12): app không còn nhánh "API cũ". Trước khi
+/// có bản khai báo (lần vẽ đầu, ngoại tuyến, demo) app dùng [piano] — đúng
+/// danh mục API trả cho gói `piano`. Danh mục vắng / hỏng (không phải mảng,
+/// mảng có phần tử mà không phần tử nào đọc được) cũng lấy bản [piano].
 @immutable
 final class IndustryCatalogs {
   const IndustryCatalogs._(
     this._stages,
-    this._serviceKinds, [
+    this._serviceKinds,
     this.workRequests,
     this.workflows,
     this.templates,
-  ]);
+  );
 
-  /// Không có danh mục nào (API cũ): mọi tra cứu trả `null`.
-  static const empty = IndustryCatalogs._({}, {});
+  /// Danh mục gói `piano` đóng sẵn trong app — đúng `industry_packs.php` →
+  /// `piano` mà API trả (bỏ trường chỉ máy chủ dùng). Dùng khi chưa có bản
+  /// khai báo (lần vẽ đầu, ngoại tuyến, demo). Chặng lô và loại phiếu dịch vụ
+  /// không đóng ở đây: module giữ chữ piano của mình.
+  static const piano = IndustryCatalogs._(
+    {},
+    {},
+    _pianoWorkRequests,
+    _pianoWorkflows,
+    _pianoTemplates,
+  );
 
-  /// Đọc `industry.catalogs`. Không phải Map → [empty]; phần tử hỏng bị bỏ
+  static const _pianoWorkRequests = [
+    IndustryWorkRequest(key: 'dung', label: 'Dựng đàn', kind: 'ep_refurb'),
+    IndustryWorkRequest(
+      key: 'k2',
+      label: 'Đóng kiện 2 đầu',
+      kind: 'ep_refurb',
+      short: 'Kiện 2 đầu',
+    ),
+    IndustryWorkRequest(
+      key: 'kall',
+      label: 'Đóng kiện toàn bộ',
+      kind: 'ep_refurb',
+      short: 'Kiện toàn bộ',
+    ),
+  ];
+
+  static const _pianoWorkflows = [
+    IndustryWorkflow(
+      key: 'ap_refurb',
+      flow: IndustryFlow.board,
+      name: 'Tân trang đàn piano cơ',
+      sections: ['Hàng chưa bán'],
+    ),
+    IndustryWorkflow(
+      key: 'ep_refurb',
+      flow: IndustryFlow.checklist,
+      name: 'Tân trang đàn điện',
+      sections: ['Đang làm', 'Đã duyệt'],
+      marks: {
+        'todo': IndustryWorkflowMark(label: 'Chờ làm'),
+        'ready': IndustryWorkflowMark(label: 'Chờ duyệt', choice: 'Đã xong'),
+        'error': IndustryWorkflowMark(label: 'Lỗi'),
+        'missing': IndustryWorkflowMark(label: 'Không thấy'),
+      },
+      requests: ['dung', 'k2', 'kall'],
+      defaultRequest: 'dung',
+    ),
+    IndustryWorkflow(
+      key: 'loose_tasks',
+      flow: IndustryFlow.loose,
+      name: 'Việc lẻ',
+      sections: ['Bảo hành', 'Xưởng', 'Nội bộ'],
+    ),
+  ];
+
+  static const _pianoTemplates = [
+    IndustryTemplate(
+      key: 'acoustic',
+      label: 'Piano cơ · 10 việc',
+      short: 'Đàn cơ',
+      workflow: 'ap_refurb',
+      alloc: 'points',
+    ),
+    IndustryTemplate(
+      key: 'electric',
+      label: 'Piano điện · 3 khâu',
+      short: 'Đàn điện',
+      workflow: 'ep_refurb',
+      alloc: 'equal',
+    ),
+    IndustryTemplate(
+      key: 'none',
+      label: 'Không tân trang',
+      short: 'Không tân trang',
+    ),
+  ];
+
+  /// Đọc `industry.catalogs`. Không phải Map → [piano]; phần tử hỏng bị bỏ
   /// qua, không bao giờ ném lỗi.
   factory IndustryCatalogs.fromJson(Object? json) {
-    if (json is! Map) return empty;
+    if (json is! Map) return piano;
     final stages = <String, IndustryStageLabel>{};
     for (final e in _entries(json['import_stages'])) {
       final key = e.key;
@@ -277,74 +358,57 @@ final class IndustryCatalogs {
       final label = _text(e.value['label']);
       if (label != null) kinds.putIfAbsent(e.key, () => label);
     }
-    final requests = _workRequests(json['work_requests']);
-    final workflows = _workflows(json['workflows']);
-    final templates = IndustryTemplate.listFromJson(json['templates']);
-    if (stages.isEmpty &&
-        kinds.isEmpty &&
-        requests == null &&
-        workflows == null &&
-        templates == null) {
-      return empty;
-    }
     return IndustryCatalogs._(
       Map.unmodifiable(stages),
       Map.unmodifiable(kinds),
-      requests,
-      workflows,
-      templates,
+      _workRequests(json['work_requests']) ?? _pianoWorkRequests,
+      _workflows(json['workflows']) ?? _pianoWorkflows,
+      IndustryTemplate.listFromJson(json['templates']) ?? _pianoTemplates,
     );
   }
 
   final Map<String, IndustryStageLabel> _stages;
   final Map<String, String> _serviceKinds;
 
-  /// Yêu cầu xử lý trên dòng đơn, theo thứ tự của API (Đợt 3a).
-  ///
-  /// `null` = API không gửi hoặc gửi hỏng (không phải mảng; mảng có phần tử mà
-  /// không phần tử nào đọc được) → module dùng hằng số dự phòng của mình.
-  /// `[]` = gói không có yêu cầu nào (ẩn ô chọn).
-  final List<IndustryWorkRequest>? workRequests;
+  /// Yêu cầu xử lý trên dòng đơn, theo thứ tự của API (Đợt 3a). `[]` = gói
+  /// không có yêu cầu nào (ẩn ô chọn).
+  final List<IndustryWorkRequest> workRequests;
 
-  /// Quy trình của gói (Đợt 3b), theo thứ tự API; mỗi bộ máy tối đa một.
-  ///
-  /// `null` = API không gửi / gửi hỏng → module giữ hằng số `piano` (đủ ba
-  /// quy trình). Khác `null` thì bộ máy vắng = gói không có quy trình đó.
-  final List<IndustryWorkflow>? workflows;
+  /// Quy trình của gói (Đợt 3b), theo thứ tự API; mỗi bộ máy tối đa một. Bộ
+  /// máy vắng = gói không có quy trình đó.
+  final List<IndustryWorkflow> workflows;
 
-  /// Mẫu xử lý của gói (Đợt 3b), theo thứ tự API; `null` = vắng / hỏng.
-  final List<IndustryTemplate>? templates;
+  /// Mẫu xử lý của gói (Đợt 3b), theo thứ tự API.
+  final List<IndustryTemplate> templates;
 
-  /// Quy trình của bộ máy [flow] ([IndustryFlow]); `null` khi API không gửi
-  /// quy trình hoặc gói không khai bộ máy này (phân biệt bằng [workflows]).
+  /// Quy trình của bộ máy [flow] ([IndustryFlow]); `null` khi gói không khai
+  /// bộ máy này.
   IndustryWorkflow? workflowOf(String flow) =>
-      workflows?.where((w) => w.flow == flow).firstOrNull;
+      workflows.where((w) => w.flow == flow).firstOrNull;
 
-  /// Gói có bộ máy [flow] không. API cũ (vắng [workflows]) → `true`.
-  bool hasFlow(String flow) => workflows == null || workflowOf(flow) != null;
+  /// Gói có bộ máy [flow] không.
+  bool hasFlow(String flow) => workflowOf(flow) != null;
 
-  /// Mẫu theo mã; `null` khi vắng danh mục hoặc mã lạ.
+  /// Mẫu theo mã; `null` khi mã lạ.
   IndustryTemplate? template(String key) =>
-      templates?.where((t) => t.key == key).firstOrNull;
+      templates.where((t) => t.key == key).firstOrNull;
 
-  /// Mã yêu cầu của quy trình checklist, theo thứ tự; `null` = không biết
-  /// (API cũ, gói không có checklist, danh sách rỗng) → module dùng dự phòng.
-  List<String>? get checklistRequests {
-    final r = workflowOf(IndustryFlow.checklist)?.requests;
-    return r == null || r.isEmpty ? null : r;
-  }
+  /// Mã yêu cầu của quy trình checklist, theo thứ tự; `[]` khi gói không có
+  /// checklist hoặc checklist không khai yêu cầu.
+  List<String> get checklistRequests =>
+      workflowOf(IndustryFlow.checklist)?.requests ?? const [];
 
-  /// Yêu cầu mặc định của checklist (thuộc [checklistRequests]); `null` =
-  /// không biết.
+  /// Yêu cầu mặc định của checklist (thuộc [checklistRequests]); `null` khi
+  /// không có yêu cầu nào.
   String? get checklistDefaultRequest {
     final r = checklistRequests;
-    if (r == null) return null;
+    if (r.isEmpty) return null;
     final d = workflowOf(IndustryFlow.checklist)?.defaultRequest;
     return d != null && r.contains(d) ? d : r.first;
   }
 
   IndustryWorkRequest? _request(String key) =>
-      workRequests?.where((r) => r.key == key).firstOrNull;
+      workRequests.where((r) => r.key == key).firstOrNull;
 
   /// Nhãn của yêu cầu [key] (`work_requests[].label`).
   String? workRequestLabel(String key) => _request(key)?.label;
@@ -479,9 +543,9 @@ final class IndustryCatalogs {
     Object.hashAllUnordered([
       for (final e in _serviceKinds.entries) Object.hash(e.key, e.value),
     ]),
-    workRequests == null ? null : Object.hashAll(workRequests!),
-    workflows == null ? null : Object.hashAll(workflows!),
-    templates == null ? null : Object.hashAll(templates!),
+    Object.hashAll(workRequests),
+    Object.hashAll(workflows),
+    Object.hashAll(templates),
   );
 
   @override

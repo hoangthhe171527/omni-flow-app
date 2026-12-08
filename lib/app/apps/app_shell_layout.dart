@@ -552,7 +552,7 @@ String tabLabelOf(ModuleNavEntry entry) => switch (entry.routeName) {
 String _flowTabLabel(String flow, String label) {
   final key = Vocab.catalogs.workflowOf(flow)?.key;
   final short = Vocab.catalogs.templates
-      ?.where((t) => key != null && t.workflow == key)
+      .where((t) => key != null && t.workflow == key)
       .firstOrNull
       ?.short;
   return short != null && short.length <= maxTabLabelLength ? short : label;
@@ -711,8 +711,7 @@ IconData appIconOf(String key) => switch (key) {
 
 /// Mục menu mở một bộ máy quy trình (Đợt 3b `04-QUY-TRINH.md` §2.4): gói
 /// không khai bộ máy đó thì mục không vẽ, kể cả khi bản khai báo còn mục (API
-/// đã bỏ mục; đây là chốt chặn phía app). API cũ không gửi `workflows` → vẽ
-/// như trước.
+/// đã bỏ mục; đây là chốt chặn phía app).
 const workflowItemFlows = <String, String>{
   'ap_refurb': IndustryFlow.board,
   'ep_refurb': IndustryFlow.checklist,

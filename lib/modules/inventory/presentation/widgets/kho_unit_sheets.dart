@@ -179,34 +179,20 @@ class _CostSheet extends StatelessWidget {
 // Đưa vào tân trang đàn điện (kho-unit-refurb)
 // ---------------------------------------------------------------------------
 
-/// DỰ PHÒNG — yêu cầu với cây đàn điện của gói `piano` (web `EP_REQUESTS`,
-/// nhãn `tasks.json ep.request`), đúng chữ trước Đợt 3b. Chỉ dùng khi API
-/// chưa gửi `industry.catalogs.workflows` hoặc gửi hỏng; có thì dùng
-/// [khoRefurbRequests].
-const khoEpRequests = [
-  ('dung', 'Dựng đàn'),
-  ('k2', 'Đóng kiện 2 đầu'),
-  ('kall', 'Đóng kiện toàn bộ'),
-];
-
 /// Yêu cầu (mã, nhãn) của quy trình checklist của gói (Đợt 3b
 /// `04-QUY-TRINH.md` §5): mã từ `workflows[flow=checklist].requests`, nhãn từ
-/// `work_requests`; vắng → [khoEpRequests].
-List<(String, String)> get khoRefurbRequests {
-  final keys = Vocab.catalogs.checklistRequests;
-  if (keys == null) return khoEpRequests;
-  return [
-    for (final k in keys)
-      (
-        k,
-        Vocab.catalogs.workRequestLabel(k) ??
-            khoEpRequests.where((r) => r.$1 == k).firstOrNull?.$2 ??
-            k,
-      ),
-  ];
-}
+/// `work_requests` (chưa có bản khai báo → danh mục piano đóng sẵn).
+List<(String, String)> get khoRefurbRequests => [
+  for (final k in Vocab.catalogs.checklistRequests)
+    (
+      k,
+      Vocab.catalogs.workRequestLabel(k) ??
+          IndustryCatalogs.piano.workRequestLabel(k) ??
+          k,
+    ),
+];
 
-/// "tân trang đàn điện" (piano, API cũ) / tên quy trình checklist viết
+/// "tân trang đàn điện" (piano) / tên quy trình checklist viết
 /// thường đầu ("xử lý hàng") — câu báo sau khi đưa cây vào quy trình.
 String _refurbListName() => Vocab.checklistWork;
 

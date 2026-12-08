@@ -121,8 +121,7 @@ void main() {
       await tapKey(t, 'nk-cost-save');
       expect(api.costAdds.single.$2, {
         'name': 'Tiền hàng thanh toán ngoài · lần 3',
-        'jpy': 500000,
-        // Đa ngành Đợt 4: khoá chung đi kèm, cùng số.
+        // Đa ngành Đợt 4: chỉ khoá chung.
         'fx': 500000,
         'vnd': 0,
         'status': 'planned',

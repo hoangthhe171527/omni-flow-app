@@ -336,8 +336,8 @@ class KhoUnit {
         : KhoWork.of(j.mapList('work').firstOrNull),
     note: j.str('note'),
     // Đa ngành Đợt 4: khoá chung thắng, thiếu thì khoá ¥ cũ (cùng số).
-    yen: j.dbl('fx') ?? j.dbl('yen'),
-    invoiceYen: j.dbl('invoice_fx') ?? j.dbl('invoice_yen'),
+    yen: j.dbl('fx'),
+    invoiceYen: j.dbl('invoice_fx'),
     fxCurrency: FxMoney.iso(j['fx_currency']),
     refurbTpl: j.str('refurb_tpl'),
     epDone: j['work'] is Map && j.child('work')['ep'] is Map
@@ -437,13 +437,11 @@ class KhoUnit {
   final double? looseCost;
 
   /// Giá trị thuộc tính (Đợt 3c): thuộc tính cũ phản chiếu trường gốc, thuộc
-  /// tính mới chỉ có ở đây. Rỗng khi API cũ.
+  /// tính mới chỉ có ở đây.
   final Map<String, Object> attrs;
 
-  /// Giá trị thuộc tính [key]: trường gốc (`color` · `size` · `pedal`) rồi
-  /// [attrs].
-  Object? attr(String key) =>
-      khoAttrOf(key, attrs, {'color': color, 'size': size, 'pedal': pedal});
+  /// Giá trị thuộc tính [key] — chỉ đọc [attrs].
+  Object? attr(String key) => khoAttrOf(key, attrs);
 
   /// Tân trang xong (web `isRefurbDone`): mã không tân trang, hoặc việc mới
   /// nhất xong và không có vấn đề (Đàn điện theo cờ duyệt).
@@ -473,20 +471,16 @@ class KhoUnit {
   /// Cây đàn điện (web `UnitRefurb`): mẫu tân trang của mã trước, trống mới
   /// đoán theo tên loại (`isElectricCategory`: không "cơ" / upright / grand).
   ///
-  /// Đợt 3b (`04-QUY-TRINH.md` §3): có `templates` + `workflows` thì cây vào
-  /// quy trình checklist = mẫu trỏ tới quy trình đó; mẫu lạ coi như chưa đặt;
-  /// chỉ gói piano (checklist `ep_refurb`) còn đoán theo tên.
+  /// Đợt 3b (`04-QUY-TRINH.md` §3): cây vào quy trình checklist = mẫu trỏ
+  /// tới quy trình đó; mẫu lạ coi như chưa đặt; chỉ gói piano (checklist
+  /// `ep_refurb`) còn đoán theo tên.
   bool isElectric(String? kindName) {
     final tpl = refurbTpl;
     final cat = Vocab.catalogs;
-    if (cat.templates != null && cat.workflows != null) {
-      final checklist = cat.workflowOf(IndustryFlow.checklist);
-      final t = tpl == null || tpl.isEmpty ? null : cat.template(tpl);
-      if (t != null) return checklist != null && t.workflow == checklist.key;
-      if (checklist?.key != 'ep_refurb') return false;
-    } else if (tpl != null && tpl.isNotEmpty) {
-      return tpl == 'electric';
-    }
+    final checklist = cat.workflowOf(IndustryFlow.checklist);
+    final t = tpl == null || tpl.isEmpty ? null : cat.template(tpl);
+    if (t != null) return checklist != null && t.workflow == checklist.key;
+    if (checklist?.key != 'ep_refurb') return false;
     final c = (kindName ?? '').trim().toLowerCase();
     if (c.isEmpty) return true;
     return !RegExp(r'(^|\s)cơ(\s|$)|upright|grand').hasMatch(c);
@@ -920,12 +914,11 @@ class KhoItem {
   final String? photo;
   final String? note;
 
-  /// Giá trị thuộc tính (Đợt 3c; `color` phản chiếu trường gốc). Rỗng khi
-  /// API cũ.
+  /// Giá trị thuộc tính (Đợt 3c; `color` phản chiếu trường gốc).
   final Map<String, Object> attrs;
 
-  /// Giá trị thuộc tính [key]: trường gốc `color` rồi [attrs].
-  Object? attr(String key) => khoAttrOf(key, attrs, {'color': color});
+  /// Giá trị thuộc tính [key] — chỉ đọc [attrs].
+  Object? attr(String key) => khoAttrOf(key, attrs);
 
   /// Tên dòng: model (artifact "Ghế piano BC-1", "YAMAHA P-145").
   String get name => model.isNotEmpty ? model : code;

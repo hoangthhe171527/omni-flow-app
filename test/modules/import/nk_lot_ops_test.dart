@@ -40,7 +40,6 @@ void main() {
         'brand': null,
         'model': 'UX3',
         'serial': null,
-        'yen': 135000,
         'fx': 135000,
         'note': 'Tanaka',
       });

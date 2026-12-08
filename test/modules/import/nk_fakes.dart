@@ -392,7 +392,7 @@ class FakeNkApi extends NkApi {
         NkCost(
           cid: 'new',
           name: body['name']! as String,
-          jpy: (body['jpy'] as int?) ?? 0,
+          jpy: (body['fx'] as int?) ?? 0,
           vnd: (body['vnd'] as int?) ?? 0,
           cat: body['cat'] as String?,
         ),

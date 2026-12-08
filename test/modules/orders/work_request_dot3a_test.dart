@@ -18,7 +18,7 @@ import 'package:omni_app/security/session/session_controller.dart';
 
 /// Đa ngành Đợt 3a (`omni-flow-docs/api/da-nganh/03-YEU-CAU-XU-LY.md` §6):
 /// yêu cầu xử lý trên đơn lấy từ `industry.catalogs.work_requests`; đọc
-/// `work_request*` trước, dự phòng `ep_request*`; ghi gửi cả hai cùng giá trị.
+/// chỉ `work_request*`; ghi chỉ gửi `work_request`.
 
 /// Danh mục gói `piano` đúng như API trả (§1).
 const _pianoWorkRequests = [
@@ -46,10 +46,12 @@ void main() {
   tearDown(Vocab.reset);
 
   group('IndustryCatalogs.workRequests', () {
-    test('API cũ (vắng danh mục) → null', () {
-      expect(IndustryCatalogs.fromJson(null).workRequests, isNull);
-      expect(IndustryCatalogs.fromJson(const {}).workRequests, isNull);
-      expect(IndustryCatalogs.empty.workRequests, isNull);
+    test('chưa có bản khai báo / vắng danh mục → danh mục piano đóng sẵn', () {
+      final piano = IndustryCatalogs.piano.workRequests;
+      expect(piano.map((r) => r.key), ['dung', 'k2', 'kall']);
+      expect(IndustryCatalogs.fromJson(null).workRequests, piano);
+      expect(IndustryCatalogs.fromJson(const {}).workRequests, piano);
+      expect(orderWorkRequests, _oldOptions);
     });
 
     test('gói piano: ba mục theo thứ tự, có kind', () {
@@ -69,7 +71,7 @@ void main() {
           kind: 'ep_refurb',
         ),
       ]);
-      expect(c, isNot(IndustryCatalogs.empty));
+      expect(c.workRequests, isNot(IndustryCatalogs.piano.workRequests));
     });
 
     test('/apps → industry.catalogs.work_requests tới Vocab.catalogs', () {
@@ -81,7 +83,7 @@ void main() {
           'catalogs': {'work_requests': _pianoWorkRequests},
         },
       }).vocabulary;
-      expect(Vocab.catalogs.workRequests?.map((r) => r.key), [
+      expect(Vocab.catalogs.workRequests.map((r) => r.key), [
         'dung',
         'k2',
         'kall',
@@ -89,20 +91,19 @@ void main() {
       expect(orderWorkRequests, _oldOptions);
     });
 
-    test('mảng rỗng (gói chung) → [] chứ không phải null', () {
+    test('mảng rỗng → [] (không lấy bản piano)', () {
       final c = IndustryCatalogs.fromJson(const {'work_requests': []});
       expect(c.workRequests, isEmpty);
-      expect(c.workRequests, isNotNull);
     });
 
     test(
-      'hỏng → null (dự phòng); phần tử hỏng bị bỏ, mã trùng giữ mục đầu',
+      'hỏng → bản piano đóng sẵn; phần tử hỏng bị bỏ, mã trùng giữ mục đầu',
       () {
         expect(
           IndustryCatalogs.fromJson(const {
             'work_requests': 'dung',
           }).workRequests,
-          isNull,
+          IndustryCatalogs.piano.workRequests,
         );
         expect(
           IndustryCatalogs.fromJson(const {
@@ -112,7 +113,7 @@ void main() {
               {'label': 'Không mã'},
             ],
           }).workRequests,
-          isNull,
+          IndustryCatalogs.piano.workRequests,
         );
         final c = IndustryCatalogs.fromJson(const {
           'work_requests': [
@@ -131,7 +132,7 @@ void main() {
   });
 
   group('Lựa chọn và nhãn', () {
-    test('API cũ: đúng ba lựa chọn và nhãn cũ', () {
+    test('chưa có bản khai báo: đúng ba lựa chọn và nhãn cũ', () {
       expect(orderWorkRequests, _oldOptions);
       expect(parseOrderEpRequest('kall'), 'kall');
       expect(parseOrderEpRequest('lạ'), isNull);
@@ -196,57 +197,52 @@ void main() {
   });
 
   group('Đọc đơn', () {
-    test('ưu tiên work_request_default, dự phòng ep_request_default', () {
+    test('chỉ đọc work_request_default (ep_request_default bị bỏ qua)', () {
       expect(
         readOrderWorkRequestDefault(const {
           'work_request_default': {'kind': 'ep_refurb', 'value': 'k2'},
-          'ep_request_default': 'k2',
         }),
         'k2',
       );
       expect(
         readOrderWorkRequestDefault(const {'ep_request_default': 'kall'}),
-        'kall',
+        isNull,
       );
       expect(
-        readOrderWorkRequestDefault(const {
-          'work_request_default': null,
-          'ep_request_default': null,
-        }),
+        readOrderWorkRequestDefault(const {'work_request_default': null}),
         isNull,
       );
     });
 
-    test('summary: ưu tiên work_request, dự phòng ep', () {
+    test('summary: chỉ đọc work_request', () {
       expect(
         OrderEpSummary.fromSummary(const {
-          'work_request': {'dung': 1, 'none': 0},
-          'ep': {'dung': 9, 'none': 9},
-        })?.total,
-        1,
+          'work_request': {'dung': 2, 'k2': 0, 'kall': 0, 'none': 1},
+        })?.text,
+        '2 dựng đàn · 1 chưa chọn',
       );
       expect(
         OrderEpSummary.fromSummary(const {
           'ep': {'dung': 2, 'k2': 0, 'kall': 0, 'none': 1},
-        })?.text,
-        '2 dựng đàn · 1 chưa chọn',
+        }),
+        isNull,
       );
       expect(OrderEpSummary.fromSummary(const {'in_shop': 1}), isNull);
       expect(OrderEpSummary.fromSummary(null), isNull);
     });
 
-    test('API cũ: đơn chỉ có ep_request* vẫn đọc được qua OrdersApi', () async {
+    test('đơn đọc qua OrdersApi bằng work_request*', () async {
       final server = _Server(
         order: const {
           'code': 'DH-9',
           'customer_name': 'A',
           'status': 'processing',
-          'ep_request_default': 'kall',
+          'work_request_default': {'kind': 'ep_refurb', 'value': 'kall'},
         },
         units: const {
           'units': [],
           'summary': {
-            'ep': {'dung': 1, 'k2': 0, 'kall': 2, 'none': 0},
+            'work_request': {'dung': 1, 'k2': 0, 'kall': 2, 'none': 0},
           },
         },
       );
@@ -257,7 +253,7 @@ void main() {
   });
 
   group('Ghi đơn', () {
-    test('thân PATCH: work_request + ep_request cùng giá trị', () async {
+    test('thân PATCH: chỉ work_request', () async {
       final server = _Server();
       final api = OrdersApi(ApiClient(_dio(server)));
       await api.setEpRequestDefault('o1', 'k2');
@@ -268,9 +264,8 @@ void main() {
       ]);
       expect(server.patched[0].$2, {
         'work_request': {'value': 'k2'},
-        'ep_request': 'k2',
       });
-      expect(server.patched[1].$2, {'work_request': null, 'ep_request': null});
+      expect(server.patched[1].$2, {'work_request': null});
     });
   });
 
