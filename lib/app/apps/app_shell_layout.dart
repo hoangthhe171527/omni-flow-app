@@ -464,6 +464,16 @@ const appItemSpecs = <String, AppItemSpec>{
   // Hệ thống
   'channels': AppItemSpec('channels.list'),
   'staff': AppItemSpec('team.list'),
+  // Góp ý và báo lỗi (08-GOP-Y §2.1): mục riêng cờ `app_feedback` — cờ tắt
+  // thì bản khai báo bỏ mục. Quyền lấy từ route (`feedback.report` /
+  // `feedback.manage`).
+  'feedback': AppItemSpec(
+    'feedback.list',
+    label: 'Góp ý và báo lỗi',
+    icon: LucideIcons.messageSquareWarning,
+    selectedIcon: LucideIcons.messageSquareWarning,
+    capabilities: ['feedback.core'],
+  ),
   // Nhân sự (nhan-su-kpi/00 §8). `hr_payroll`, `hr_staff`, `hr_settings` là
   // màn web — app bỏ qua.
   'hr_clock': AppItemSpec('hr.clock'),
@@ -506,6 +516,7 @@ const tabLabels = <String, String>{
   'finance.summary': 'Tổng hợp',
   'finance.catalog': 'Danh mục',
   'channels.list': 'Kênh',
+  'feedback.list': 'Góp ý',
   'tasks.list': 'Việc',
   'plans.acoustic': 'Đàn cơ',
   'plans.teams': 'Dự án',

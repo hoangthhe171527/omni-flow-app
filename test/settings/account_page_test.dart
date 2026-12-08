@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omni_app/core/error/app_exception.dart';
+import 'package:omni_app/core/nav/reported_screen.dart';
 import 'package:omni_app/core/storage/preferences_store.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
@@ -21,9 +22,10 @@ import 'package:omni_app/security/session/session_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeSession extends SessionController {
-  _FakeSession(this.policy, this.deletionError);
+  _FakeSession(this.policy, this.deletionError, {this.capabilities = const {}});
 
   final AccessPolicy policy;
+  final Set<String> capabilities;
   final Object? deletionError;
   int chooseCalls = 0;
   int logoutCalls = 0;
@@ -39,6 +41,7 @@ class _FakeSession extends SessionController {
     ),
     tenant: const SessionTenant(id: 't-1', name: 'Xưởng đàn Hoàng Gia'),
     policy: policy,
+    apiCapabilities: capabilities,
   );
 
   @override
@@ -76,6 +79,8 @@ void main() {
     int tenants = 1,
     Object? deletionError,
     PasswordApi? passwordApi,
+    Set<String> capabilities = const {},
+    ReportedScreen? reported,
   }) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -83,7 +88,11 @@ void main() {
 
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final session = _FakeSession(policy, deletionError);
+    final session = _FakeSession(
+      policy,
+      deletionError,
+      capabilities: capabilities,
+    );
     router = GoRouter(
       routes: [
         GoRoute(path: '/', builder: (_, _) => const AccountPage()),
@@ -93,6 +102,7 @@ void main() {
           'settings.permissions',
           'settings.notifications',
           'settings.background',
+          'feedback.list',
         ])
           GoRoute(
             path: '/$name',
@@ -111,6 +121,7 @@ void main() {
             passwordApi ?? _FakePasswordApi(),
           ),
           sessionControllerProvider.overrideWith(() => session),
+          reportedScreenProvider.overrideWith((_) => reported),
           tenantOptionsProvider.overrideWith(
             (ref) async => [
               for (var i = 0; i < tenants; i++)
@@ -169,6 +180,45 @@ void main() {
     ]) {
       expect(find.text(gone), findsNothing, reason: gone);
     }
+  });
+
+  testWidgets('Góp ý: hai dòng khi có quyền + API; Báo lỗi màn này điền màn '
+      'vừa xem', (t) async {
+    await pump(
+      t,
+      policy: const AccessPolicy({'feedback.report'}),
+      capabilities: const {'feedback.core'},
+      reported: const ReportedScreen(
+        label: 'Kho hàng › Nhận hàng',
+        url: '/kho/in',
+      ),
+    );
+    expect(find.text('Góp ý và báo lỗi'), findsOneWidget);
+    expect(find.text('Báo lỗi màn này'), findsOneWidget);
+    expect(find.text('Kho hàng › Nhận hàng'), findsOneWidget);
+
+    await t.tap(find.text('Báo lỗi màn này'));
+    await t.pumpAndSettle();
+    expect(find.text('Gửi góp ý'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('feedback-screen')),
+        matching: find.text('Kho hàng › Nhận hàng'),
+      ),
+      findsOneWidget,
+    );
+    await t.tap(find.byTooltip('Đóng').first);
+    await t.pumpAndSettle();
+
+    await t.tap(find.text('Góp ý và báo lỗi'));
+    await t.pumpAndSettle();
+    expect(find.text('đích:feedback.list'), findsOneWidget);
+  });
+
+  testWidgets('Góp ý: thiếu khả năng API thì không có dòng', (t) async {
+    await pump(t, policy: const AccessPolicy({'feedback.report'}));
+    expect(find.text('Góp ý và báo lỗi'), findsNothing);
+    expect(find.text('Báo lỗi màn này'), findsNothing);
   });
 
   testWidgets('Quyền của tôi đi đúng route', (t) async {

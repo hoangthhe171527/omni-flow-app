@@ -78,6 +78,9 @@ const _permissions = <String>[
   'drive.write',
   'notifications.devices.manage',
   'system_options.read',
+  // Góp ý và báo lỗi (08-GOP-Y §2.1): người dùng demo là quản lý.
+  'feedback.report',
+  'feedback.manage',
   'system_options.write',
   'membership.members.read',
   'membership.members.create',
@@ -172,6 +175,7 @@ const _capabilities = <String>[
   'tasks.copy_options',
   'tasks.points',
   'sales.unpaid_hold_policy',
+  'feedback.core',
   'kpi.team',
   'kpi.core',
   'hr.attendance',
@@ -285,6 +289,7 @@ void registerAuthDemo(DemoRoutes r) {
         // `?shell=1` = bật khung ứng dụng (Bàn làm việc + màn Ứng dụng) để
         // chụp lối vào Nhắn tin; mặc định demo vẫn là khung cũ.
         'app_shell': _demoShell,
+        'app_feedback': true,
       },
       'api_capabilities': [
         ..._capabilities,
@@ -459,6 +464,7 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'settings'},
             {'key': 'audit_log'},
             {'key': 'staff'},
+            {'key': 'feedback'},
           ],
         },
       ],

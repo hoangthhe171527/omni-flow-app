@@ -17,6 +17,7 @@ import '../design/components/components.dart';
 import '../design/theme/omni_theme.dart';
 import '../modules/chat/chat.dart';
 import '../modules/customers/application/customers_providers.dart';
+import '../modules/feedback/routes.dart';
 import '../modules/hr/routes.dart';
 import '../modules/inbox/inbox_routes.dart';
 import '../modules/kpi/routes.dart';
@@ -278,6 +279,7 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
       }
       final route = switch (intent.target) {
         PushTarget.conversation => InboxRoutes.thread,
+        PushTarget.feedback => FeedbackRoutes.detail,
         _ => TasksModule.detail,
       };
       router.pushNamed(route, pathParameters: {'id': intent.id});

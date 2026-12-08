@@ -78,6 +78,7 @@ const tabIcons = <String, IconData>{
   'finance.catalog': OmniFillIcons.tag,
   // Hệ thống
   'channels.list': OmniFillIcons.plugsConnected,
+  'feedback.list': OmniFillIcons.chatCircleText,
   'team.list': OmniFillIcons.users,
   'settings.permissions': OmniFillIcons.shieldCheck,
   'settings.background': OmniFillIcons.image,
@@ -157,6 +158,7 @@ const tabIconsLine = <String, IconData>{
   'finance.catalog': OmniLineIcons.tag,
   // Hệ thống
   'channels.list': OmniLineIcons.plugsConnected,
+  'feedback.list': OmniLineIcons.chatCircleText,
   'team.list': OmniLineIcons.users,
   'settings.permissions': OmniLineIcons.shieldCheck,
   'settings.background': OmniLineIcons.image,
@@ -252,6 +254,8 @@ abstract final class OmniFillIcons {
   static const chartBarHorizontal = IconData(0xe152, fontFamily: _font);
   static const chartPieSlice = IconData(0xe15a, fontFamily: _font);
   static const chatCircleDots = IconData(0xe16c, fontFamily: _font);
+  // Góp ý và báo lỗi (08-GOP-Y).
+  static const chatCircleText = IconData(0xe16e, fontFamily: _font);
   // Phosphor "Chats" (hai bong bóng vuông) — tab Nhắn tin.
   static const chats = IconData(0xe17c, fontFamily: _font);
   static const checkCircle = IconData(0xe184, fontFamily: _font);
@@ -350,6 +354,8 @@ abstract final class OmniLineIcons {
   static const chartBarHorizontal = IconData(0xe152, fontFamily: _font);
   static const chartPieSlice = IconData(0xe15a, fontFamily: _font);
   static const chatCircleDots = IconData(0xe16c, fontFamily: _font);
+  // Góp ý và báo lỗi (08-GOP-Y).
+  static const chatCircleText = IconData(0xe16e, fontFamily: _font);
   static const chats = IconData(0xe17c, fontFamily: _font);
   static const checkCircle = IconData(0xe184, fontFamily: _font);
   static const checkSquare = IconData(0xe186, fontFamily: _font);
