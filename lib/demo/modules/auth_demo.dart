@@ -98,6 +98,8 @@ const _permissions = <String>[
   'work.services.manage',
   'work.deliveries',
   'work.deliveries.manage',
+  // Mốc thưởng xưởng (`PATCH /tenant/settings` nhánh `workshop`, VIEC-8).
+  'tenant.tenants.update',
   // Nhân sự: thợ + quản đốc (bản demo `?vai=tho` bỏ quyền quản đốc).
   ..._hrSelf,
   ..._hrManager,
@@ -118,6 +120,8 @@ const _hrManager = <String>[
   // KPI dùng chung: trưởng đội xem đội + ghi thưởng / phạt.
   'kpi.read',
   'kpi.manage',
+  // Phân bổ chi phí tân trang: xem kỳ lương + chốt / mở chốt (VIEC-8).
+  'hr.payroll.lock',
 ];
 
 /// Web demo: `?vai=tho` trên đường dẫn = xem như thợ (không quyền quản đốc),
@@ -250,7 +254,9 @@ void registerAuthDemo(DemoRoutes r) {
         'channels': true,
         'settings': true,
         'finance': true,
-        'kpi_team_v2': true,
+        // `?kpidoi=tat` = công ty chưa bật KPI đội: hiện KPI điểm (Tiến độ) và
+        // Mốc thưởng (Cài đặt công việc) — VIEC-8.
+        'kpi_team_v2': Uri.base.queryParameters['kpidoi'] != 'tat',
         // `?kpi=tat` = KPI dùng chung tắt (chụp "Thưởng đội" cũ).
         'kpi': Uri.base.queryParameters['kpi'] != 'tat',
         'hr_attendance': true,
@@ -282,6 +288,9 @@ void registerAuthDemo(DemoRoutes r) {
           'kho.deliveries',
           // Vật tư xưởng (VIEC-5).
           'kho.materials',
+          // Năng suất xưởng, Phân bổ chi phí tân trang (VIEC-8).
+          'kho.productivity',
+          'kho.allocation',
         ],
       ],
     }),

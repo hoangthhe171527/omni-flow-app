@@ -135,6 +135,14 @@ class ProjectActions {
     _orgChanged();
   }
 
+  /// Sửa nhóm làm việc (`PUT /org-units/{id}`, chỉ khoá đổi — Cài đặt công
+  /// việc › Nhóm làm việc, artifact viec-nhom-lv).
+  Future<OrgUnit> updateTeam(String unitId, Map<String, Object?> body) async {
+    final unit = await _org.update(unitId, body);
+    _orgChanged();
+    return unit;
+  }
+
   /// Xoá phòng ban (`DELETE /org-units/{id}`): còn team → 409, lời API.
   Future<void> deleteDepartment(String unitId) async {
     await _org.delete(unitId);

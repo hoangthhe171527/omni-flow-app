@@ -277,10 +277,6 @@ class _MonthBar extends StatelessWidget {
   );
 }
 
-/// Tiền thưởng đầy đủ (`3.000.000đ`, không `3 triệu`).
-///
-/// Bảng mốc trên web nhập theo đơn vị TRIỆU ("Bonus (millions)") nhưng có nơi
-/// đã nhập thẳng số đồng (1500000) → app từng hiện "thưởng 1500000 triệu".
-/// Dưới 1000 thì là triệu; từ 1000 trở lên coi là đã là đồng.
-String _bonusMoney(int bonus) =>
-    Formatters.vnd(bonus >= 1000 ? bonus : bonus * 1000000);
+/// Tiền thưởng đầy đủ (`3.000.000đ`, không `3 triệu`). [bonus] đã là ĐỒNG
+/// (D3: `WorkshopKpi` đọc `*_vnd`) — không nhân thêm.
+String _bonusMoney(int bonus) => Formatters.vnd(bonus);

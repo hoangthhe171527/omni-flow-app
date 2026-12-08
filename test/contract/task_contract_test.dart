@@ -161,10 +161,13 @@ void main() {
 
       // 35/40/50/55/60/65/70 cây → 3/6/10/13/17/21/25 triệu. Nếu config đổi
       // mà bài này không đổi, con số trên thẻ lệch với thứ khách đã chốt.
+      // Bản ghi cũ chỉ có `tiers` (triệu, chưa có `tiers_vnd`): app đổi ra
+      // ĐỒNG (D3) — 3 triệu là 3.000.000.
       expect(kpi.tiers.first.count, 35);
-      expect(kpi.tiers.first.bonus, 3);
+      expect(kpi.tiers.first.bonus, 3000000);
       expect(kpi.tiers.last.count, 70);
-      expect(kpi.tiers.last.bonus, 25);
+      expect(kpi.tiers.last.bonus, 25000000);
+      expect(kpi.nextTier?.bonus, 3000000);
     });
   });
 

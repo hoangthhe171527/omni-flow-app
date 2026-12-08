@@ -406,7 +406,37 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.folderOpen,
     selectedIcon: LucideIcons.folderOpen,
   ),
-  'work_reports': AppItemSpec('plans.timeline'),
+  // Nhóm Báo cáo + Cài đặt công việc (VIEC-8, artifact viec-bao-cao …
+  // viec-moc-thuong): Tiến độ mở màn Tổng hợp việc · KPI điểm như web (không
+  // còn Dòng việc — Dòng thời gian chỉ ở ⋯ Dự án, kiem-dinh A1/A29/B6).
+  // Năng suất / Phân bổ cần capability như web (`kho.productivity`,
+  // `kho.allocation`); quyền lấy từ route.
+  'work_reports': AppItemSpec(
+    'plans.workReports',
+    label: 'Tiến độ',
+    icon: LucideIcons.fileChartColumn,
+    selectedIcon: LucideIcons.fileChartColumn,
+  ),
+  'work_productivity': AppItemSpec(
+    'plans.productivity',
+    label: 'Năng suất xưởng',
+    icon: LucideIcons.gauge,
+    selectedIcon: LucideIcons.gauge,
+    capabilities: ['kho.productivity'],
+  ),
+  'work_allocation': AppItemSpec(
+    'plans.allocation',
+    label: 'Phân bổ chi phí tân trang',
+    icon: LucideIcons.scale,
+    selectedIcon: LucideIcons.scale,
+    capabilities: ['kho.allocation'],
+  ),
+  'work_settings': AppItemSpec(
+    'plans.workSettings',
+    label: 'Cài đặt công việc',
+    icon: LucideIcons.cog,
+    selectedIcon: LucideIcons.cog,
+  ),
   'archived_tasks': AppItemSpec(
     'plans.archived',
     label: 'Việc đã lưu trữ',
@@ -472,6 +502,10 @@ const tabLabels = <String, String>{
   'plans.deliveries': 'Giao lắp',
   'plans.materials': 'Vật tư',
   'plans.documents': 'Tài liệu',
+  'plans.workReports': 'Tiến độ',
+  'plans.productivity': 'Năng suất',
+  'plans.allocation': 'Phân bổ',
+  'plans.workSettings': 'Cài đặt',
   'settings.notifications': 'Thông báo',
   'settings.permissions': 'Quyền',
   // Nhân sự (spec 03 §5.1): "Chấm công", "Công", "Đơn từ", "Lương".
@@ -492,8 +526,10 @@ String tabLabelOf(ModuleNavEntry entry) =>
 
 /// Mục `group: settings` của bản khai báo mà app vẫn vẽ trong menu ứng dụng
 /// (web xếp vào nhóm, không phải dòng cài đặt cuối menu): Danh sách kho nằm ở
-/// nhóm Danh mục của Kho (`app-menu-sections.ts`). Mục cài đặt khác chỉ ở web.
-const settingsInAppMenu = {'kho_warehouses'};
+/// nhóm Danh mục của Kho (`app-menu-sections.ts`). Cài đặt công việc
+/// (VIEC-8, artifact viec-menu) là ô cuối cột nhóm, sau Báo cáo
+/// (`app_rail.dart`). Mục cài đặt khác chỉ ở web.
+const settingsInAppMenu = {'kho_warehouses', 'work_settings'};
 
 /// Khoá của Bàn làm việc — trang mở đầu, không phải ứng dụng trong bản khai báo.
 const homeAppKey = 'home';

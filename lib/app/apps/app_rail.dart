@@ -19,7 +19,8 @@ import 'app_shell_layout.dart';
 /// - Báo cáo: nhiều mục là nhóm "Báo cáo", một mục là ô lẻ; cả hai có vạch
 ///   kẻ phía trên.
 /// - Mục cài đặt riêng của ứng dụng chỉ ở web (khung app đã bỏ từ trước),
-///   trừ `settingsInAppMenu` (Danh sách kho).
+///   trừ `settingsInAppMenu`: Danh sách kho (trong nhóm Danh mục) và Cài đặt
+///   công việc (ô cuối, sau Báo cáo — VIEC-8).
 class RailEntry {
   const RailEntry({
     required this.key,
@@ -106,8 +107,9 @@ const _groupsByApp = <String, List<_Group>>{
     ]),
   ],
   // Công việc (artifact viec-menu): chép `APP_MENU_GROUPS.work` của web —
-  // Tân trang · Dịch vụ · Vật tư · Dự án và tài liệu; Báo cáo vẽ ở cuối.
-  // Mục chưa có màn app tự rơi khỏi nhóm (nhóm còn một trang thành ô lẻ).
+  // Tân trang · Dịch vụ · Vật tư · Dự án và tài liệu; Báo cáo (Tiến độ ·
+  // Năng suất xưởng · Phân bổ chi phí tân trang) rồi Cài đặt công việc vẽ ở
+  // cuối. Mục không thấy được tự rơi khỏi nhóm.
   'work': [
     _Group('refurb', 'Tân trang', LucideIcons.hammer, [
       'ap_refurb',
@@ -164,8 +166,13 @@ List<RailEntry> railEntriesOf(ShellApp app) {
   final groups = _groupsByApp[app.key] ?? const <_Group>[];
   final out = <RailEntry>[];
   final placed = <String>{};
+  // Cài đặt riêng của ứng dụng (Cài đặt công việc): ô cuối, sau Báo cáo.
+  final trailing = [
+    for (final item in app.items)
+      if (_trailingSettings.contains(item.key)) item,
+  ];
   for (final item in app.items) {
-    if (placed.contains(item.key)) continue;
+    if (placed.contains(item.key) || trailing.contains(item)) continue;
     final group = groups
         .where((g) => g.keys.any((k) => _matches(item, k)))
         .firstOrNull;
@@ -205,8 +212,15 @@ List<RailEntry> railEntriesOf(ShellApp app) {
   } else if (app.reports.length == 1) {
     out.add(_single(app.reports.single, divider: true));
   }
+  for (final item in trailing) {
+    out.add(_single(item, divider: true));
+  }
   return out;
 }
+
+/// Mục cài đặt của ứng dụng vẽ ở cuối cột nhóm, có vạch kẻ (artifact
+/// viec-menu: "Báo cáo" rồi "Cài đặt công việc").
+const _trailingSettings = {'work_settings'};
 
 RailEntry _single(ShellItem item, {bool divider = false}) => RailEntry(
   key: item.key,

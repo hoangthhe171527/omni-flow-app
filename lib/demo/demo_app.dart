@@ -25,6 +25,7 @@ import 'modules/kpi_demo.dart';
 import 'modules/work_demo.dart';
 import 'modules/work_documents_demo.dart';
 import 'modules/work_materials_demo.dart';
+import 'modules/work_reports_demo.dart';
 import 'modules/work_services_demo.dart';
 
 /// Toàn bộ "máy chủ" của bản demo.
@@ -43,6 +44,9 @@ DemoRoutes buildDemoRoutes() {
   registerEpDemo(routes);
   // Phiếu dịch vụ + Giao hàng và lắp đặt (VIEC-4): `/kho/services*`,
   // `/kho/deliveries*` trước các đường `/kho/*` khác.
+  // Báo cáo + Cài đặt công việc (VIEC-8): `/tasks/points/*` trước
+  // `/tasks/{id}`, `/kho/workshop/*` trước các đường `/kho/*` khác.
+  registerWorkReportsDemo(routes);
   registerWorkServicesDemo(routes);
   // Vật tư xưởng (VIEC-5): `/kho/materials*` trước các đường `/kho/*` khác.
   registerWorkMaterialsDemo(routes);

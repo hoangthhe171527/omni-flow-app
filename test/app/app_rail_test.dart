@@ -197,7 +197,7 @@ void main() {
     expect(byGroup.values.expand((x) => x).length, 19);
     expect(rail.last.divider, isTrue);
     // Mục cài đặt khác của bản khai báo vẫn không vào menu app.
-    expect(settingsInAppMenu, {'kho_warehouses'});
+    expect(settingsInAppMenu, {'kho_warehouses', 'work_settings'});
   });
 
   test('Nhân sự: ba nhóm Của tôi · Công · KPI và lương', () {

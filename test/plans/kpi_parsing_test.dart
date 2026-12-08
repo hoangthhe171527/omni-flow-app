@@ -43,9 +43,42 @@ void main() {
     expect(kpi.delivered, 12);
     expect(kpi.reachedBonus, 0);
     expect(kpi.nextTier?.count, 35);
-    expect(kpi.nextTier?.bonus, 3);
+    // API cũ (chỉ trường triệu): đổi ra ĐỒNG (D3).
+    expect(kpi.nextTier?.bonus, 3000000);
     expect(kpi.nextTier?.remaining, 23);
     expect(kpi.daysLeft, 18);
+  });
+
+  test('D3: đọc bảng ĐỒNG `tiers_vnd` / `*_bonus_vnd`, không nhân thêm', () {
+    final kpi = WorkshopKpi.fromJson({
+      ...payload(delivered: 36, reached: 3),
+      // Mốc lẻ triệu: trường cũ trả nguyên số đồng (`legacyAmount`).
+      'tiers': {'35': 3, '40': 6500000},
+      'tiers_vnd': {'40': 6500000, '35': 3000000},
+      'reached_bonus_vnd': 3000000,
+      'next_tier': {
+        'count': 40,
+        'bonus': 6500000,
+        'bonus_vnd': 6500000,
+        'remaining': 4,
+      },
+    });
+
+    expect([for (final t in kpi.tiers) t.count], [35, 40]);
+    expect([for (final t in kpi.tiers) t.bonus], [3000000, 6500000]);
+    expect(kpi.reachedBonus, 3000000);
+    expect(kpi.nextTier?.bonus, 6500000);
+  });
+
+  test('D3: API cũ — số < 1000 là triệu, từ 1000 là đồng', () {
+    expect(legacyBonusToVnd(3), 3000000);
+    expect(legacyBonusToVnd(1500000), 1500000);
+    expect(legacyBonusToVnd(0), 0);
+    final kpi = WorkshopKpi.fromJson(
+      payload(tiers: const {'25': 1500000, '35': 3}, reached: 1500000),
+    );
+    expect([for (final t in kpi.tiers) t.bonus], [1500000, 3000000]);
+    expect(kpi.reachedBonus, 1500000);
   });
 
   test('vượt mốc cao nhất là tin tốt, không phải lỗi', () {
@@ -133,6 +166,7 @@ void main() {
     );
 
     expect(kpi.tiers.map((t) => t.count), [35, 40, 50]);
-    expect(kpi.tiers.map((t) => t.bonus), [3, 6, 10]);
+    // Bảng cũ (triệu) đọc ra ĐỒNG (D3).
+    expect(kpi.tiers.map((t) => t.bonus), [3000000, 6000000, 10000000]);
   });
 }

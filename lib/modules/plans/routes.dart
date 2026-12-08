@@ -73,4 +73,19 @@ abstract final class PlanRoutes {
   static const docHistoryPath = 'lich-su';
   static const docTabsPath = 'tab';
   static const driveTrashPath = 'rac';
+
+  /// Nhóm Báo cáo (VIEC-8): Tiến độ (web `/work-reports`: Tổng hợp việc ·
+  /// KPI điểm), Năng suất xưởng (`/work/productivity`), Phân bổ chi phí tân
+  /// trang (`/work/allocation`).
+  static const workReports = 'plans.workReports';
+  static const productivity = 'plans.productivity';
+  static const allocation = 'plans.allocation';
+
+  /// Cài đặt công việc (VIEC-8, web `/work/settings`): Nhóm làm việc + Mốc
+  /// thưởng. Màn con: một nhóm (`nhom?id=`), sửa bảng mốc (`moc-thuong`).
+  static const workSettings = 'plans.workSettings';
+  static const workTeam = 'plans.workTeam';
+  static const bonusTiers = 'plans.bonusTiers';
+  static const workTeamPath = 'nhom';
+  static const bonusTiersPath = 'moc-thuong';
 }

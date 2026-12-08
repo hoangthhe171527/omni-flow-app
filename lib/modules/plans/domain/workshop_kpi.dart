@@ -1,13 +1,29 @@
 import '../../../core/utils/json.dart';
 
-/// Một mốc thưởng: bao nhiêu cây thì được bao nhiêu triệu.
+/// Một mốc thưởng: bao nhiêu việc xong thì được bao nhiêu tiền.
 class BonusTier {
   const BonusTier({required this.count, required this.bonus});
 
   final int count;
 
-  /// Triệu đồng. Đơn vị do tài liệu xưởng đặt (§1), không phải do app chọn.
+  /// ĐỒNG đủ số (D3 07/12/2026: `tiers_vnd` / `bonus_vnd` của `GET
+  /// /tasks/kpi`), không phải triệu.
   final int bonus;
+}
+
+/// Số đồng từ trường CŨ (`tiers`, `reached_bonus`, `next_tier.bonus`) của API
+/// chưa có `*_vnd`: API trả số triệu khi tròn triệu, nguyên số đồng khi lẻ
+/// (`BonusTiers::legacyAmount`) — dưới 1000 là triệu, từ 1000 là đồng.
+int legacyBonusToVnd(num value) {
+  final n = value.toInt();
+  return n >= 1000 ? n : n * 1000000;
+}
+
+int _vndOf(Map<String, dynamic> json, String vndKey, String legacyKey) {
+  final vnd = json[vndKey];
+  if (vnd is num) return vnd.toInt();
+  final legacy = json[legacyKey];
+  return legacy is num ? legacyBonusToVnd(legacy) : 0;
 }
 
 /// Mốc kế tiếp, kèm khoảng cách còn lại.
@@ -43,14 +59,21 @@ class WorkshopKpi {
   factory WorkshopKpi.fromJson(Map<String, dynamic> json) {
     final next = json.child('next_tier');
 
+    // D3: bảng ĐỒNG `tiers_vnd`; API cũ chưa có thì đổi bảng triệu `tiers`.
+    final inVnd = json['tiers_vnd'] is Map;
+    int bonusOf(Object? v) => v is! num
+        ? 0
+        : inVnd
+        ? v.toInt()
+        : legacyBonusToVnd(v);
     final tiers =
         json
-            .child('tiers')
+            .child(inVnd ? 'tiers_vnd' : 'tiers')
             .entries
             .map(
               (e) => BonusTier(
                 count: int.tryParse(e.key) ?? 0,
-                bonus: e.value is num ? (e.value as num).toInt() : 0,
+                bonus: bonusOf(e.value),
               ),
             )
             .where((t) => t.count > 0)
@@ -61,7 +84,7 @@ class WorkshopKpi {
 
     return WorkshopKpi(
       delivered: json.intOr('delivered'),
-      reachedBonus: json.intOr('reached_bonus'),
+      reachedBonus: _vndOf(json, 'reached_bonus_vnd', 'reached_bonus'),
       daysLeft: json.intOr('days_left'),
       tiers: tiers,
       // Rỗng nghĩa là chưa dự án nào đánh dấu cột đích, và `delivered` sẽ
@@ -73,7 +96,7 @@ class WorkshopKpi {
           ? null
           : NextTier(
               count: next.intOr('count'),
-              bonus: next.intOr('bonus'),
+              bonus: _vndOf(next, 'bonus_vnd', 'bonus'),
               remaining: next.intOr('remaining'),
             ),
     );
@@ -81,7 +104,7 @@ class WorkshopKpi {
 
   final int delivered;
 
-  /// Triệu đồng của mốc CAO NHẤT đã đạt. 0 khi chưa tới mốc đầu tiên.
+  /// Tiền thưởng (đồng) của mốc CAO NHẤT đã đạt. 0 khi chưa tới mốc đầu.
   final int reachedBonus;
 
   final int daysLeft;

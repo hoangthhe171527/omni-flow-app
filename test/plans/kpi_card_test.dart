@@ -142,4 +142,19 @@ void main() {
     await show(tester, kpi(rework: 0));
     expect(find.text('0 lần làm lại'), findsOneWidget);
   });
+
+  testWidgets('D3: tiền thưởng là ĐỒNG đủ số, không nhân thêm', (tester) async {
+    await show(
+      tester,
+      kpi(
+        next: const NextTier(count: 35, bonus: 5000000, remaining: 23),
+        tiers: const [
+          BonusTier(count: 20, bonus: 2000000),
+          BonusTier(count: 35, bonus: 5000000),
+        ],
+      ),
+    );
+    expect(find.text('5.000.000đ'), findsOneWidget);
+    expect(find.textContaining('000.000.000'), findsNothing);
+  });
 }
