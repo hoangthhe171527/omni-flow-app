@@ -173,6 +173,29 @@ final class KhoStockSort {
     KhoSortKind.date => desc ? 'Mới đến cũ' : 'Cũ đến mới',
   };
 
+  /// Nhãn theo ngoại tệ của lô ([FxMoney.commonSymbol]): ¥ (JPY / API cũ)
+  /// giữ "Giá Yên", "Giá Invoice (JPY)"; một mã khác → "Giá USD", "Giá
+  /// Invoice (USD)"; nhiều mã → "ngoại tệ". Cột khác giữ nguyên.
+  KhoStockSort forCurrency(String? symbol) {
+    if (symbol == FxMoney.symbol(FxMoney.legacy)) return this;
+    final cur = symbol ?? 'ngoại tệ';
+    return switch (wire) {
+      'yen' => KhoStockSort._(
+        wire,
+        'Giá $cur',
+        kind: kind,
+        needsCost: needsCost,
+      ),
+      'invYen' => KhoStockSort._(
+        wire,
+        'Giá Invoice ($cur)',
+        kind: kind,
+        needsCost: needsCost,
+      ),
+      _ => this,
+    };
+  }
+
   @override
   bool operator ==(Object other) => other is KhoStockSort && other.wire == wire;
 
@@ -288,7 +311,19 @@ List<KhoValueField> khoValueFields(List<KhoKind> kinds, {String? kindId}) {
 
 /// Cột sắp xếp của Tồn kho (Đợt 3c): cột cố định, thuộc tính `sortable` của
 /// cây đứng sau Serial (chỗ của Màu sắc · Size · Pedal).
-List<KhoStockSort> khoStockSorts(List<KhoKind> kinds, {String? kindId}) {
+///
+/// [currencies]: ngoại tệ của các lô — nhãn "Giá Yên" / "Giá Invoice (JPY)"
+/// theo mã ([KhoStockSort.forCurrency]); rỗng = ¥ như cũ.
+List<KhoStockSort> khoStockSorts(
+  List<KhoKind> kinds, {
+  String? kindId,
+  Iterable<String?> currencies = const [],
+}) {
+  final sym = FxMoney.commonSymbol(currencies);
+  return [for (final s in _khoStockSorts(kinds, kindId)) s.forCurrency(sym)];
+}
+
+List<KhoStockSort> _khoStockSorts(List<KhoKind> kinds, String? kindId) {
   final defs = _unitAttrs(kinds, kindId, (d) => d.sortable);
   if (defs == null) return KhoStockSort.values;
   final fixed = [
@@ -501,6 +536,15 @@ enum KhoStockCol {
   });
 
   final String label;
+
+  /// Nhãn theo ngoại tệ của lô: cột giá ngoại tệ của mã khác ¥ thành "Giá
+  /// USD · Invoice" (nhiều mã: "Giá ngoại tệ · Invoice"); còn lại [label].
+  String labelFor(Iterable<String?> currencies) {
+    if (this != KhoStockCol.yen) return label;
+    final sym = FxMoney.commonSymbol(currencies);
+    if (sym == FxMoney.symbol(FxMoney.legacy)) return label;
+    return 'Giá ${sym ?? 'ngoại tệ'} · Invoice';
+  }
 
   /// Mặc định bật.
   final bool on;

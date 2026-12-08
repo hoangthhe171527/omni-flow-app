@@ -129,7 +129,13 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
       case 'rate':
         await showOmniSheet<void>(
           context: context,
-          builder: (_) => _RateSheet(filter: _f, count: page?.total ?? 0),
+          builder: (_) => _RateSheet(
+            filter: _f,
+            count: page?.total ?? 0,
+            rateLabel: khoInvoiceRateLabel(
+              page?.kpiFx.keys ?? const <String>[],
+            ),
+          ),
         );
     }
   }
@@ -595,10 +601,17 @@ class _VatRow extends StatelessWidget {
 /// áp cho mọi cây đang lọc; trống = xoá, quay về tỉ lệ lô. "Chỉ điền cho cây
 /// chưa có tỉ giá" bật sẵn (artifact).
 class _RateSheet extends ConsumerStatefulWidget {
-  const _RateSheet({required this.filter, required this.count});
+  const _RateSheet({
+    required this.filter,
+    required this.count,
+    required this.rateLabel,
+  });
 
   final KhoInvoiceFilter filter;
   final int count;
+
+  /// [khoInvoiceRateLabel] của trang đang lọc.
+  final String rateLabel;
 
   @override
   ConsumerState<_RateSheet> createState() => _RateSheetState();
@@ -670,7 +683,7 @@ class _RateSheetState extends ConsumerState<_RateSheet> {
           dividerIndent: 14,
           children: [
             KhoTextField(
-              label: 'Tỉ giá (đ cho 1 ¥)',
+              label: widget.rateLabel,
               controller: _rate,
               fieldKey: const ValueKey('kho-vat-rate'),
               placeholder: 'Ví dụ 172,5',

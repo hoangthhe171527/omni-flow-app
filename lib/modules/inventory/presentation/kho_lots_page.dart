@@ -107,7 +107,7 @@ class _KhoLotsViewState extends ConsumerState<KhoLotsView> {
           options: [
             for (final s in KhoLotsSort.values)
               if (s != KhoLotsSort.due || widget.access.cost)
-                OmniFilterOption(s.name, s.label),
+                OmniFilterOption(s.name, s.labelFor(_all)),
           ],
         ),
       ],

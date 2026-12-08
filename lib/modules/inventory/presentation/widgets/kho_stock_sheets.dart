@@ -121,7 +121,11 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
     ].join(' · ');
     // Cột lọc / sắp theo thuộc tính của loại đang xét (Đợt 3c).
     final fields = khoValueFields(meta.kinds, kindId: _d.kindId);
-    final sorts = khoStockSorts(meta.kinds, kindId: _d.kindId);
+    final sorts = khoStockSorts(
+      meta.kinds,
+      kindId: _d.kindId,
+      currencies: lots.map((l) => l.fxCurrency),
+    );
 
     return OmniSheetBody(
       header: OmniFilterHeader(
@@ -551,6 +555,8 @@ class _ViewSheet extends ConsumerWidget {
     final view = ref.watch(khoStockViewProvider);
     final ctl = ref.read(khoStockViewProvider.notifier);
     final cols = view.available(cost: cost, multi: multi);
+    final lots = ref.watch(khoLotsProvider).valueOrNull ?? const <KhoLot>[];
+    final currencies = [for (final l in lots) l.fxCurrency];
     return OmniSheetBody(
       header: const OmniSheetHeader(title: 'Cột hiển thị'),
       footer: Row(
@@ -586,7 +592,7 @@ class _ViewSheet extends ConsumerWidget {
             for (final (i, c) in cols.indexed)
               OmniGroupRow(
                 key: ValueKey('kho-col-${c.name}'),
-                title: c.label,
+                title: c.labelFor(currencies),
                 chevron: false,
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
