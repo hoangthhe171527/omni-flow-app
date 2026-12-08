@@ -181,7 +181,7 @@ class _UnitPickerSheetState extends ConsumerState<_UnitPickerSheet> {
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          OmniSheetHeader(title: '${Vocab.unitCap} đàn'),
+          OmniSheetHeader(title: Vocab.unitNounCap),
           Padding(
             padding: const EdgeInsets.fromLTRB(
               OmniSpacing.md,

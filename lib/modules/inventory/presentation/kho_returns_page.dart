@@ -362,7 +362,7 @@ class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
             ),
             for (final l in d.lines)
               OmniGroupRow(
-                title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
+                title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
                 subtitle: l.serial.isEmpty ? null : l.serial,
                 value: l.price == null ? null : KhoUi.vnd(l.price),
                 chevron: false,
@@ -721,7 +721,7 @@ class _KhoReturnNewPageState extends ConsumerState<KhoReturnNewPage> {
       return OmniGroupRow(
         key: ValueKey('kho-ret-unit-${l.unitId}'),
         leading: OmniCheckMark(checked: on),
-        title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
+        title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
         subtitle: l.serial.isEmpty ? 'không serial' : l.serial,
         value: cost && l.price != null ? KhoUi.vnd(l.price) : null,
         chevron: false,
@@ -858,7 +858,7 @@ class _KhoReturnNewPageState extends ConsumerState<KhoReturnNewPage> {
             ),
           OmniGroupRow(
             key: const ValueKey('kho-ret-new-reset'),
-            title: 'Đưa đàn về "Chưa ${Vocab.refurb}"',
+            title: 'Đưa ${Vocab.goods} về "Chưa ${Vocab.refurb}"',
             chevron: false,
             trailing: Switch.adaptive(
               key: const ValueKey('kho-ret-new-reset-switch'),

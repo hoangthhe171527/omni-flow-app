@@ -764,7 +764,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
       if (c.lines.isEmpty)
         OmniGroupSection(
           children: [
-            InvMutedRow('Kho này không có ${Vocab.unit} đàn nào theo sổ.'),
+            InvMutedRow('Kho này không có ${Vocab.unitNoun} nào theo sổ.'),
           ],
         )
       else
@@ -775,7 +775,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
             for (final l in lines)
               OmniGroupRow(
                 key: ValueKey('kho-count-line-${l.unitId}'),
-                title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
+                title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
                 subtitle: [
                   l.serial.isEmpty ? 'không serial' : l.serial,
                   if ((l.lotText ?? '').isNotEmpty) l.lotText!,
@@ -887,7 +887,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
             for (final l in missing)
               OmniGroupRow(
                 key: ValueKey('kho-count-line-${l.unitId}'),
-                title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
+                title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
                 subtitle: [
                   l.serial.isEmpty ? 'không serial' : l.serial,
                   if ((l.lotText ?? '').isNotEmpty) l.lotText!,

@@ -1050,7 +1050,10 @@ class SupplierHistoryPage extends ConsumerWidget {
                       for (final r in list)
                         OmniGroupRow(
                           key: ValueKey('kho-sup-history-${r.id}'),
-                          title: khoSupplierAuditText(r),
+                          title: khoSupplierAuditText(
+                            r,
+                            currency: supplier.currency,
+                          ),
                           chevron: false,
                           trailing: Text(
                             _when(r.at),

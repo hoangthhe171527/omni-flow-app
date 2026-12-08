@@ -1117,11 +1117,11 @@ class KhoRefurbResult {
   String get reason => confirmed
       ? '${Vocab.unitCap} này đã ${Vocab.refurb} xong. Bấm Mở lại ${Vocab.refurb} để làm lại.'
       : notInStock
-      ? '${Vocab.unitCap} đã giao, không đưa vào ${Vocab.refurb} đàn điện được.'
+      ? '${Vocab.unitCap} đã giao, không đưa vào ${Vocab.checklistWork} được.'
       : noRefurb
       ? 'Mẫu của ${Vocab.unit} đặt Không ${Vocab.refurb}.'
       : notElectric
-      ? '${Vocab.unitCap} này không phải đàn điện.'
+      ? '${Vocab.unitCap} này ${Vocab.notChecklist}.'
       : '${Vocab.unitCap} này đã có việc ${Vocab.refurb}.';
 }
 

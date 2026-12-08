@@ -141,7 +141,7 @@ class KhoUnitPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: OmniAppBar(
-        title: u?.name ?? '${Vocab.unitCap} đàn',
+        title: u?.name ?? Vocab.unitNounCap,
         subtitle: u == null
             ? null
             : [?meta.kindName(u.kindId), u.sale.label].join(' · '),
@@ -582,7 +582,7 @@ class _UnitMore {
           OmniAnchoredMenuItem(
             key: const ValueKey('kho-unit-photos'),
             icon: LucideIcons.image,
-            label: 'Ảnh đàn',
+            label: 'Ảnh ${Vocab.goods}',
             trailing: photos == 0 ? null : Text('$photos'),
             onTap: () => Navigator.of(menu).pop('photos'),
           ),
@@ -718,7 +718,8 @@ class _UnitMore {
         if (order?.customerName case final name? when name.isNotEmpty)
           OmniGroupRow(title: 'Khách', value: name, chevron: false),
       ],
-      message: 'Tính 1 ${Vocab.unit} không đạt cho đội đàn điện tháng $month.',
+      message:
+          'Tính 1 ${Vocab.unit} không đạt cho đội ${Vocab.checklistNoun} tháng $month.',
       hint: 'Khách phản hồi gì',
       confirmLabel: 'Ghi lỗi',
       required: true,
@@ -730,7 +731,7 @@ class _UnitMore {
     if (done == true && context.mounted) {
       InvUi.toast(
         context,
-        'Đã ghi lỗi khách báo vào KPI đội đàn điện tháng $month.',
+        'Đã ghi lỗi khách báo vào KPI đội ${Vocab.checklistNoun} tháng $month.',
       );
     }
   }

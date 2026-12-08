@@ -159,7 +159,7 @@ class _KhoPurchasesPageState extends ConsumerState<KhoPurchasesPage> {
           tone: OmniEmptyTone.neutral,
           title: _q.isEmpty ? 'Chưa có phiếu mua' : 'Không có phiếu khớp "$_q"',
           message: _q.isEmpty
-              ? 'Mua của nhà cung cấp trong nước hoặc thu mua đàn cũ của khách '
+              ? 'Mua của nhà cung cấp trong nước hoặc thu mua ${Vocab.goods} cũ của khách '
                     'đều lập ở đây.'
               : null,
         ),
@@ -219,7 +219,7 @@ class KhoPurchaseRow extends StatelessWidget {
             tone: OmniTone.danger,
           )
         : p.returnedAt != null
-        ? const OmniStatusLabel(label: 'Đã trả lại đàn')
+        ? OmniStatusLabel(label: 'Đã trả lại ${Vocab.goods}')
         : (due ?? 0) > 0
         ? const OmniStatusLabel(label: 'Chưa trả hết', tone: OmniTone.warning)
         : const OmniStatusLabel(label: 'Đã trả đủ');
@@ -387,7 +387,7 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
         OmniBanner(
           key: const ValueKey('kho-purchase-returned'),
           message:
-              'Thu cũ đổi mới: đơn đã huỷ, đã trả lại đàn cho khách ngày '
+              'Thu cũ đổi mới: đơn đã huỷ, đã trả lại ${Vocab.goods} cho khách ngày '
               '${InventoryFormat.dmy(d)}.',
         ),
       if (t != null)

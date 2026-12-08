@@ -6,6 +6,12 @@ import '../../../core/utils/json.dart';
 import 'kho_moi_models.dart';
 import 'kho_stock.dart' show khoMonthLocked;
 
+/// Nhãn ô của sheet "Điền tỉ giá xuất hóa đơn" theo ngoại tệ các cây đang
+/// lọc (`kpi.fx`): một mã → "Tỉ giá (đ cho 1 USD)"; không có / chỉ JPY →
+/// chữ cũ "Tỉ giá (đ cho 1 ¥)"; nhiều mã → "đơn vị ngoại tệ".
+String khoInvoiceRateLabel(Iterable<String> currencies) =>
+    'Tỉ giá (đ cho 1 ${FxMoney.commonSymbol(currencies) ?? 'đơn vị ngoại tệ'})';
+
 /// Xuất hàng của Kho (KHO-6, artifact `kho.src.html` kho-out · kho-returns ·
 /// kho-doc-new · kho-vat; web `out-page.tsx`, `returns-page.tsx`,
 /// `vat-page.tsx`, `invoice-dialog.tsx`; API `modules/Kho`).

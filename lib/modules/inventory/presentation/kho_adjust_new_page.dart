@@ -204,7 +204,10 @@ class _KhoAdjustNewPageState extends ConsumerState<KhoAdjustNewPage> {
     final r = await showInvOptions<String>(
       context: context,
       title: 'Thêm hàng',
-      options: [('unit', 'Đàn từng ${Vocab.unit}'), ('item', 'Hàng mới')],
+      options: [
+        ('unit', '${Vocab.goodsCap} từng ${Vocab.unit}'),
+        ('item', 'Hàng mới'),
+      ],
     );
     if (!mounted) return;
     switch (r?.value) {
@@ -448,7 +451,7 @@ class _KhoAdjustNewPageState extends ConsumerState<KhoAdjustNewPage> {
           for (final u in _units)
             OmniGroupRow(
               key: ValueKey('kho-adj-new-unit-${u.id}'),
-              title: u.name.isEmpty ? '${Vocab.unitCap} đàn' : u.name,
+              title: u.name.isEmpty ? Vocab.unitNounCap : u.name,
               subtitle: u.serial.isEmpty ? 'không serial' : u.serial,
               chevron: false,
               trailing: IconButton(
@@ -718,7 +721,7 @@ class _UnitPickSheetState extends ConsumerState<_UnitPickSheet> {
               OmniGroupRow(
                 key: ValueKey('kho-adj-pick-${u.id}'),
                 leading: OmniCheckMark(checked: _has(u.id)),
-                title: u.name.isEmpty ? '${Vocab.unitCap} đàn' : u.name,
+                title: u.name.isEmpty ? Vocab.unitNounCap : u.name,
                 subtitle: [
                   if (u.serial.isNotEmpty) u.serial,
                   if ((u.lotText ?? '').isNotEmpty) u.lotText!,

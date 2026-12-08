@@ -88,13 +88,13 @@ class _PickOrderUnitsSheetState extends ConsumerState<_PickOrderUnitsSheet> {
     final n = _picked.length;
 
     return OmniSheetBody(
-      header: const OmniSheetHeader(title: 'Chọn đàn'),
+      header: OmniSheetHeader(title: 'Chọn ${Vocab.goods}'),
       footer: FilledButton(
         key: const ValueKey('pick-order-units-done'),
         onPressed: n == 0
             ? null
             : () => Navigator.of(context).pop(_picked.values.toList()),
-        child: Text(n == 0 ? 'Chọn đàn' : 'Thêm $n ${Vocab.unit}'),
+        child: Text(n == 0 ? 'Chọn ${Vocab.goods}' : 'Thêm $n ${Vocab.unit}'),
       ),
       children: [
         OmniSearchField(

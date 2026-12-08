@@ -449,6 +449,13 @@ const khoSupplierFieldLabels = <String, String>{
   'off': 'Ngừng giao dịch',
 };
 
-/// "Sửa Điện thoại, Ghi chú" (web `supplierHistory.edited`).
-String khoSupplierAuditText(KhoAuditEntry e) =>
-    'Sửa ${e.fields.map((f) => khoSupplierFieldLabels[f] ?? f).join(', ')}';
+/// "Sửa Điện thoại, Ghi chú" (web `supplierHistory.edited`). [currency] =
+/// tiền mua hàng của nhà cung cấp: nhãn `rate0` theo ngoại tệ đó như form
+/// ("(đ/USD)"); JPY / thiếu / VND giữ chữ cũ "(đ/¥)".
+String khoSupplierAuditText(KhoAuditEntry e, {String? currency}) {
+  String label(String f) => f == 'rate0'
+      ? 'Tỉ lệ tạm tính cho lô mới '
+            '(${FxMoney.rateUnitD(FxMoney.lotCode(currency))})'
+      : khoSupplierFieldLabels[f] ?? f;
+  return 'Sửa ${e.fields.map(label).join(', ')}';
+}

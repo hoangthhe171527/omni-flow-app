@@ -92,7 +92,7 @@ enum MaterialUse {
 
   /// Nhãn — getter vì có từ vựng ngành (Vocab), không để trong đối số hằng.
   String get label => switch (this) {
-    unit => '${Vocab.unitCap} đàn',
+    unit => Vocab.unitNounCap,
     service => 'Phiếu dịch vụ',
     other => 'Việc khác',
   };
@@ -387,7 +387,7 @@ Map<String, String> materialOutErrors({
         '${material.name} chỉ còn ${materialNum(material.qty)} '
         '${material.unit}.',
   if (use == MaterialUse.unit && unitId == null)
-    'unit_id': 'Chọn ${Vocab.unit} đàn trong kho.',
+    'unit_id': 'Chọn ${Vocab.unitNoun} trong kho.',
   if (use == MaterialUse.service && serviceId == null)
     'service_id': 'Chọn phiếu dịch vụ.',
 };

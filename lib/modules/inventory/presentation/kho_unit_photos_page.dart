@@ -155,7 +155,9 @@ class _KhoUnitPhotosPageState extends ConsumerState<KhoUnitPhotosPage> {
 
     return Scaffold(
       appBar: OmniAppBar(
-        title: photos.isEmpty ? 'Ảnh đàn' : 'Ảnh đàn · ${photos.length}',
+        title: photos.isEmpty
+            ? 'Ảnh ${Vocab.goods}'
+            : 'Ảnh ${Vocab.goods} · ${photos.length}',
         subtitle: u == null ? null : '${u.name} · tối đa ${KhoUnit.maxPhotos}',
       ),
       body: ListView(

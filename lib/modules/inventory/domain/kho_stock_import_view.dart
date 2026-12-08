@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart' show StringCharacters;
+
 import 'kho_stock_import.dart';
 
 /// Phép thuần của màn Nhập tồn (`kho_stock_import_page.dart`): nhóm dòng ở
@@ -42,8 +44,15 @@ List<KhoImportPreviewRow> khoImportOutRows(
       ];
 
 /// `file_name` gửi `POST /kho/imports`: tên tệp, mặc định "Dán từ Excel";
-/// tên dài quá 255 ký tự bị cắt.
-String khoImportFileName(String? fileName) =>
-    (fileName ?? 'Dán từ Excel').length > 255
-    ? (fileName ?? '').substring(0, 255)
-    : (fileName ?? 'Dán từ Excel');
+/// tên dài quá 255 đơn vị UTF-16 bị cắt theo cụm ký tự (emoji, chữ có dấu
+/// tổ hợp không bị chẻ đôi — chẻ đôi cặp UTF-16 thì JSON gửi đi hỏng).
+String khoImportFileName(String? fileName) {
+  final name = fileName ?? 'Dán từ Excel';
+  if (name.length <= 255) return name;
+  final out = StringBuffer();
+  for (final c in name.characters) {
+    if (out.length + c.length > 255) break;
+    out.write(c);
+  }
+  return out.toString();
+}

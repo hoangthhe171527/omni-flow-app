@@ -115,6 +115,14 @@ abstract final class FxMoney {
   /// "đ/¥" · "đ/USD" (chữ cũ của Nhập khẩu).
   static String rateUnitD(String? code) => 'đ/${symbol(code)}';
 
+  /// Ký hiệu chung của một nhóm mã (cây / lô đang lọc): mọi mã như nhau →
+  /// [symbol] của mã đó (rỗng, thiếu mã → `¥` như cũ); nhiều mã khác nhau →
+  /// `null`, bên gọi viết chữ chung.
+  static String? commonSymbol(Iterable<String?> codes) {
+    final set = {for (final c in codes) code(c)};
+    return set.length > 1 ? null : symbol(set.firstOrNull);
+  }
+
   /// ₫ chưa làm tròn của [minor] đơn vị nhỏ ở tỉ giá [rate] ₫ / đơn vị lớn.
   /// Exponent 0 = đúng biểu thức cũ `minor × rate` (API `Fx::vnd`).
   static num vndRaw(num minor, num rate, int exponent) =>

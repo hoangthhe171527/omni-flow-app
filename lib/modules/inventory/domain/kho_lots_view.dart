@@ -37,7 +37,17 @@ enum KhoLotsSort {
   code('Lô');
 
   const KhoLotsSort(this.label);
+
+  /// Nhãn khi chưa biết ngoại tệ của lô (chữ cũ, ¥).
   final String label;
+
+  /// Nhãn theo ngoại tệ của các lô đang có: một mã → "Còn phải trả (USD)"
+  /// (JPY / API cũ giữ "(¥)"); nhiều mã → "Còn phải trả (ngoại tệ)".
+  String labelFor(Iterable<KhoLot> lots) {
+    if (this != KhoLotsSort.due) return label;
+    final sym = FxMoney.commonSymbol(lots.map((l) => l.fxCurrency));
+    return 'Còn phải trả (${sym ?? 'ngoại tệ'})';
+  }
 }
 
 /// Mặc định của web (`defaultLotOrder`).
