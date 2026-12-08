@@ -889,14 +889,19 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
     super.dispose();
   }
 
-  /// Ô cũ + giá gửi ở gốc như trước; thuộc tính mới gửi `attrs` (vá khoá).
+  /// Giá gửi ở gốc; mọi thuộc tính (cả màu · size · pedal, ô giữ khoá cũ)
+  /// gửi qua `attrs`, vá từng khoá (Đợt 3c §3).
   Map<String, Object?> get _changes {
-    final attrs = khoAttrPatch(_attrs, KhoAttrOn.unit, {
-      for (final d in _attrs) d.key: _c['attrs.${d.key}']?.text ?? '',
+    final attrs = khoAttrPatch(_attrs, {
+      for (final d in _attrs)
+        d.key:
+            _c[khoAttrIsRoot(KhoAttrOn.unit, d.key) ? d.key : 'attrs.${d.key}']
+                ?.text ??
+            '',
     }, widget.unit.attr);
     return {
       for (final (k, _, _) in _fields)
-        if (!k.startsWith('attrs.') && _c[k]!.text.trim() != _now(k))
+        if (_money(k) && _c[k]!.text.trim() != _now(k))
           k: () {
             final raw = _c[k]!.text.trim();
             if (raw.isEmpty) return null;
@@ -930,7 +935,10 @@ class _QuickEditSheetState extends ConsumerState<_QuickEditSheet> {
         _saving = false;
         if (e is ValidationException) {
           for (final (k, _, _) in _fields) {
-            if (e.firstFor(k) case final m?) _errors[k] = m;
+            // Thuộc tính cũ gửi qua `attrs`: lỗi `attrs.color` về ô `color`.
+            if (e.firstFor(k) ?? e.firstFor('attrs.$k') case final m?) {
+              _errors[k] = m;
+            }
           }
         }
       });

@@ -32,6 +32,8 @@ void main() {
     color: 'Đen bóng',
     size: '121',
     pedal: '3',
+    // API phản chiếu thuộc tính cũ vào `attrs` (Đợt 3c §2); app chỉ đọc đây.
+    attrs: const {'color': 'Đen bóng', 'size': '121', 'pedal': '3'},
     rt: 38500000,
     ws: 32000000,
     floor: 30000000,
@@ -133,7 +135,7 @@ void main() {
     await t.pumpAndSettle();
     expect(s.puts.single.$1, '/kho/units/u2');
     expect(s.puts.single.$2, {
-      'color': 'Trắng',
+      'attrs': {'color': 'Trắng'},
       'rt': 39000000,
       'retail_only': true,
     });

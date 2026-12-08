@@ -589,7 +589,10 @@ void main() {
       await t.enterText(find.byKey(const ValueKey('kho-quick-size')), '125');
       await t.tap(find.byKey(const ValueKey('kho-quick-save')));
       await t.pumpAndSettle();
-      expect(server.writes.last.body, {'size': '125', 'rt': 30000000});
+      expect(server.writes.last.body, {
+        'attrs': {'size': '125'},
+        'rt': 30000000,
+      });
       expect(find.text('Đã lưu'), findsOneWidget);
     });
 

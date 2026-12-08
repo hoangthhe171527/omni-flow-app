@@ -198,7 +198,7 @@ void main() {
   });
 
   group('giá trị thuộc tính', () {
-    test('cây đọc attrs; thuộc tính cũ đọc trường gốc; giá trị lạ bỏ', () {
+    test('cây chỉ đọc attrs (cả thuộc tính cũ); giá trị lạ bỏ', () {
       final u = KhoUnit.fromJson(const {
         'id': 'u9',
         'kind_id': 'k-sofa',
@@ -219,17 +219,29 @@ void main() {
         khoAttrSpec(sofaKind.attrsOn(KhoAttrOn.unit), u.attr),
         'Xám · Da · 210 cm',
       );
-      // API cũ: không attrs.
-      final old = KhoUnit.fromJson(const {
+      // Thuộc tính cũ đọc ở `attrs` (API phản chiếu trường gốc), không đọc
+      // trường gốc nữa.
+      final piano = KhoUnit.fromJson(const {
+        'id': 'u1',
+        'color': 'Đen',
+        'size': '121',
+        'pedal': '3',
+        'attrs': {'color': 'Đen', 'size': '121', 'pedal': '3'},
+      });
+      expect(
+        khoAttrSpec(legacyKind.attrsOn(KhoAttrOn.unit), piano.attr),
+        'Đen · 121 · 3',
+      );
+      final rootOnly = KhoUnit.fromJson(const {
         'id': 'u1',
         'color': 'Đen',
         'size': '121',
         'pedal': '3',
       });
-      expect(old.attrs, isEmpty);
+      expect(rootOnly.attrs, isEmpty);
       expect(
-        khoAttrSpec(legacyKind.attrsOn(KhoAttrOn.unit), old.attr),
-        'Đen · 121 · 3',
+        khoAttrSpec(legacyKind.attrsOn(KhoAttrOn.unit), rootOnly.attr),
+        '',
       );
       expect(
         KhoUnit.fromJson(const {
@@ -260,29 +272,26 @@ void main() {
       expect(KhoItem.fromJson(const {'id': 'i2'}).attrs, isEmpty);
     });
 
-    test('vá attrs: chỉ thuộc tính mới đã đổi; số đọc thành số', () {
+    test('vá attrs: mọi thuộc tính đã đổi (cả màu); số đọc thành số', () {
       final u = KhoUnit.fromJson(const {
         'id': 'u9',
         'color': 'Xám',
-        'attrs': {'chat_lieu': 'Da', 'rong': 210},
+        'attrs': {'color': 'Xám', 'chat_lieu': 'Da', 'rong': 210},
       });
       final defs = sofaKind.attrsOn(KhoAttrOn.unit);
       expect(
-        khoAttrPatch(defs, KhoAttrOn.unit, {
+        khoAttrPatch(defs, {
           'color': 'Đen',
           'size': '',
           'chat_lieu': 'Nỉ',
           'rong': '210',
         }, u.attr),
-        {'chat_lieu': 'Nỉ'},
+        {'color': 'Đen', 'chat_lieu': 'Nỉ'},
       );
-      expect(
-        khoAttrPatch(defs, KhoAttrOn.unit, {
-          'chat_lieu': '',
-          'rong': '175,5',
-        }, u.attr),
-        {'chat_lieu': null, 'rong': 175.5},
-      );
+      expect(khoAttrPatch(defs, {'chat_lieu': '', 'rong': '175,5'}, u.attr), {
+        'chat_lieu': null,
+        'rong': 175.5,
+      });
     });
   });
 
@@ -350,6 +359,7 @@ void main() {
         'color': 'Đen',
         'size': '121',
         'pedal': '3',
+        'attrs': {'color': 'Đen', 'size': '121', 'pedal': '3'},
       });
       final old = khoStockExcelRows([u], kindName: (_) => null, cost: false);
       final piano = khoStockExcelRows(
@@ -365,7 +375,7 @@ void main() {
         'id': 'u9',
         'kind_id': 'k-sofa',
         'color': 'Xám',
-        'attrs': {'chat_lieu': 'Da', 'rong': 210},
+        'attrs': {'color': 'Xám', 'chat_lieu': 'Da', 'rong': 210},
       });
       final row = khoStockExcelRows(
         [sofa],
@@ -384,7 +394,7 @@ void main() {
   group('Danh mục ↔ Excel', () {
     const header = ['Loại hàng', 'Hãng', 'Mã hàng', 'Cao (cm)', 'Chất liệu'];
 
-    test('piano: không cột thêm, thân không có attrs', () {
+    test('piano: không cột thêm, cột cũ gửi qua attrs', () {
       final r = khoParseCatalogSheet(
         [
           header,
@@ -397,7 +407,7 @@ void main() {
         'kind_id': 'k-up',
         'brand': 'Yamaha',
         'model': 'U3H',
-        'size': '131',
+        'attrs': {'size': '131'},
       });
       expect(khoCatalogExtraAttrs([pianoKind]), isEmpty);
       expect(khoCatalogExtraAttrs([legacyKind]), isEmpty);
@@ -416,8 +426,7 @@ void main() {
         'kind_id': 'k-sofa',
         'brand': 'Hòa Phát',
         'model': 'S1',
-        'size': '80',
-        'attrs': {'chat_lieu': 'Da', 'rong': 210},
+        'attrs': {'size': '80', 'chat_lieu': 'Da', 'rong': 210},
       });
       final c = KhoCatalogEntry.fromJson(const {
         'id': 'c1',
@@ -549,7 +558,7 @@ void main() {
       return s;
     }
 
-    testWidgets('piano: ô, nhãn cũ; ghi trường gốc, không attrs', (t) async {
+    testWidgets('piano: ô, nhãn cũ; thuộc tính cũ gửi qua attrs', (t) async {
       final s = await pump(
         t,
         KhoUnit.fromJson(const {
@@ -574,7 +583,9 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('kho-edit-save')));
       await t.pumpAndSettle();
-      expect(s.puts.single.$2, {'color': 'Trắng'});
+      expect(s.puts.single.$2, {
+        'attrs': {'color': 'Trắng'},
+      });
     });
 
     testWidgets('loại tự khai: ô theo attrs; thuộc tính mới gửi attrs', (
@@ -616,8 +627,7 @@ void main() {
       await t.pumpAndSettle();
       expect(s.puts.single.$1, '/kho/units/u9');
       expect(s.puts.single.$2, {
-        'color': 'Đen',
-        'attrs': {'rong': 215},
+        'attrs': {'color': 'Đen', 'rong': 215},
       });
     });
   });

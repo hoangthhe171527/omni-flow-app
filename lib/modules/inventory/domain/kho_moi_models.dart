@@ -437,13 +437,11 @@ class KhoUnit {
   final double? looseCost;
 
   /// Giá trị thuộc tính (Đợt 3c): thuộc tính cũ phản chiếu trường gốc, thuộc
-  /// tính mới chỉ có ở đây. Rỗng khi API cũ.
+  /// tính mới chỉ có ở đây.
   final Map<String, Object> attrs;
 
-  /// Giá trị thuộc tính [key]: trường gốc (`color` · `size` · `pedal`) rồi
-  /// [attrs].
-  Object? attr(String key) =>
-      khoAttrOf(key, attrs, {'color': color, 'size': size, 'pedal': pedal});
+  /// Giá trị thuộc tính [key] — chỉ đọc [attrs].
+  Object? attr(String key) => khoAttrOf(key, attrs);
 
   /// Tân trang xong (web `isRefurbDone`): mã không tân trang, hoặc việc mới
   /// nhất xong và không có vấn đề (Đàn điện theo cờ duyệt).
@@ -916,12 +914,11 @@ class KhoItem {
   final String? photo;
   final String? note;
 
-  /// Giá trị thuộc tính (Đợt 3c; `color` phản chiếu trường gốc). Rỗng khi
-  /// API cũ.
+  /// Giá trị thuộc tính (Đợt 3c; `color` phản chiếu trường gốc).
   final Map<String, Object> attrs;
 
-  /// Giá trị thuộc tính [key]: trường gốc `color` rồi [attrs].
-  Object? attr(String key) => khoAttrOf(key, attrs, {'color': color});
+  /// Giá trị thuộc tính [key] — chỉ đọc [attrs].
+  Object? attr(String key) => khoAttrOf(key, attrs);
 
   /// Tên dòng: model (artifact "Ghế piano BC-1", "YAMAHA P-145").
   String get name => model.isNotEmpty ? model : code;

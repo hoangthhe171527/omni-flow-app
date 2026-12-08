@@ -132,10 +132,9 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
   /// Loại hàng lần dựng gần nhất (đọc trong lúc lưu, không `watch`).
   List<KhoKind> _kinds = const [];
 
-  /// Thuộc tính mới (không phải trường gốc) đã đổi so với mã đang sửa.
+  /// Thuộc tính đã đổi so với mã đang sửa.
   Map<String, Object?> _attrsPatch(List<KhoAttrDef> defs) => khoAttrPatch(
     defs,
-    KhoAttrOn.catalog,
     {for (final d in defs) d.key: _attr(d.key).text},
     (k) => _e?.attr(k),
   );
@@ -154,15 +153,11 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
     return v.isEmpty ? null : v;
   }
 
-  /// Thân `POST` / `PUT`: thuộc tính cũ của loại ở trường gốc như trước
-  /// (`size` · `keys` · `pedal`); thuộc tính mới gửi đủ ở `attrs` (Đợt 3c,
-  /// chỉ khi loại có).
+  /// Thân `POST` / `PUT`: mọi thuộc tính của loại gửi đủ ở `attrs`, cả
+  /// thuộc tính cũ `size` · `keys` · `pedal` (Đợt 3c §3 — API ghi vào trường
+  /// gốc); không gửi trường gốc.
   Map<String, Object?> _body(String? kindId) {
     final defs = _defs(kindId);
-    final extra = [
-      for (final d in defs)
-        if (!khoAttrIsRoot(KhoAttrOn.catalog, d.key)) d,
-    ];
     return {
       'kind_id': kindId,
       'brand': _text(_brand),
@@ -171,14 +166,12 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
       'rt': khoParseInt(_rt.text),
       'ws': khoParseInt(_ws.text),
       'floor': khoParseInt(_floor.text),
-      for (final d in defs)
-        if (khoAttrIsRoot(KhoAttrOn.catalog, d.key))
-          d.key: d.key == 'keys'
-              ? khoParseInt(_attr(d.key).text)
-              : _text(_attr(d.key)),
-      if (extra.isNotEmpty)
+      if (defs.isNotEmpty)
         'attrs': {
-          for (final d in extra) d.key: khoAttrInput(d, _attr(d.key).text),
+          for (final d in defs)
+            d.key: d.key == 'keys'
+                ? khoParseInt(_attr(d.key).text)
+                : khoAttrInput(d, _attr(d.key).text),
         },
       'refurb_tpl': _tpl,
       'desc': _text(_desc),
@@ -200,9 +193,6 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
       'rt': e.rt,
       'ws': e.ws,
       'floor': e.floor,
-      'size': e.size,
-      'keys': e.keys,
-      'pedal': e.pedal,
       'refurb_tpl': e.refurbTpl,
       'desc': e.desc,
       'note': e.note,
@@ -244,7 +234,7 @@ class _KhoCatalogCodePageState extends ConsumerState<KhoCatalogCodePage> {
       showOmniToast(null, 'Đã lưu', messenger: messenger);
     } on ValidationException catch (e) {
       if (!mounted) return;
-      final f = khoFieldErrors(e);
+      final f = khoAttrRootErrors(KhoAttrOn.catalog, khoFieldErrors(e));
       setState(() {
         _saving = false;
         _errors = f;

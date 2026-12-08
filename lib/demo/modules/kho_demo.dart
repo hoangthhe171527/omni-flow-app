@@ -392,6 +392,7 @@ Map<String, dynamic> _itemOut(Map<String, dynamic> i) {
     'retail_qty': retail,
     'value': qty * ((i['avg_cost'] as int?) ?? 0),
     'held_orders': held > 0 ? i['held_orders'] : const <String>[],
+    'attrs': _attrsView(i, const ['color']),
   };
 }
 
@@ -558,7 +559,38 @@ int _cmp(Object? a, Object? b) {
 Map<String, dynamic> _present(Map<String, dynamic> u) => {
   ...u,
   'supplier_id': _lotSupplier[u['lot_id']],
+  'attrs': _attrsView(u, const ['color', 'size', 'pedal']),
 };
+
+/// `attrs` trả client như API (`ItemAttrs::view`, Đợt 3c §2): thuộc tính cũ
+/// [roots] phản chiếu trường gốc, cộng khoá mới đã lưu; bỏ giá trị rỗng.
+Map<String, Object?> _attrsView(Map<String, dynamic> row, List<String> roots) {
+  bool has(Object? v) => v != null && '$v'.trim().isNotEmpty;
+  return {
+    for (final k in roots)
+      if (has(row[k])) k: row[k],
+    if (row['attrs'] case final Map stored)
+      for (final MapEntry(:key, :value) in stored.entries)
+        if (has(value) && !roots.contains(key)) key as String: value,
+  };
+}
+
+/// Ghi `attrs` của thân (vá từng khoá, null = xoá) như API (§3): thuộc tính
+/// cũ [roots] vào trường gốc, khoá mới vào `attrs` đã lưu.
+void _attrsWrite(Map<String, dynamic> row, Object? sent, List<String> roots) {
+  if (sent is! Map) return;
+  final stored = {...?(row['attrs'] as Map?)?.cast<String, Object?>()};
+  for (final MapEntry(:key, :value) in sent.entries) {
+    if (roots.contains(key)) {
+      row[key as String] = value;
+    } else if (value == null) {
+      stored.remove(key);
+    } else {
+      stored[key as String] = value;
+    }
+  }
+  row['attrs'] = stored;
+}
 
 DemoResponse _fieldError(String field, String message) => DemoResponse(422, {
   'success': false,
@@ -790,6 +822,7 @@ void registerKhoDemo(DemoRoutes r) {
     ]) {
       if (body.containsKey(f)) u[f] = body[f];
     }
+    _attrsWrite(u, body['attrs'], const ['color', 'size', 'pedal']);
     final extra = _unitExtra.putIfAbsent('${u['id']}', () => {});
     if (body['photos'] is List) extra['photos'] = body['photos'];
     if (body.containsKey('refurb_cost')) {
@@ -1451,6 +1484,8 @@ DemoResponse? _catalogInvalid(Map<String, dynamic> b, {String? selfId}) {
 }
 
 Map<String, dynamic> _catalogAttrs(Map<String, dynamic> b) {
+  b = {...b};
+  _attrsWrite(b, b['attrs'], const ['size', 'keys', 'pedal']);
   final brand = '${b['brand'] ?? ''}'.trim();
   final model = '${b['model']}'.trim();
   final name = '${b['name'] ?? ''}'.trim();
@@ -1472,8 +1507,15 @@ Map<String, dynamic> _catalogAttrs(Map<String, dynamic> b) {
     'brand': brand,
     'model': model,
     'name': name.isEmpty ? '$brand $model'.trim() : name,
+    'attrs': b['attrs'],
   };
 }
+
+/// Mã hàng trả client: `attrs` phản chiếu `size` · `keys` · `pedal` (§2).
+Map<String, dynamic> _catalogOut(Map<String, dynamic> c) => {
+  ...c,
+  'attrs': _attrsView(c, const ['size', 'keys', 'pedal']),
+};
 
 /// Danh mục hàng (KHO-3): đăng ký TRƯỚC demo Nhập khẩu để `GET /kho/catalog`
 /// đọc bảng có thể sửa ở đây.
@@ -1573,13 +1615,13 @@ void registerKhoCatalogDemo(DemoRoutes r) {
     _kindsFull.removeWhere((k) => k['id'] == id);
     return ok({'deleted': true});
   });
-  r.get('/kho/catalog', (_) => ok(_catalog));
+  r.get('/kho/catalog', (_) => ok([for (final c in _catalog) _catalogOut(c)]));
   r.post('/kho/catalog', (req) {
     if (_catalogInvalid(req.json) case final e?) return e;
     _catSeq++;
     final c = {'id': 'cat-$_catSeq', ..._catalogAttrs(req.json)};
     _catalog.add(c);
-    return created(c);
+    return created(_catalogOut(c));
   });
   r.put('/kho/catalog/{id}', (req) {
     final c = _catalog.where((x) => x['id'] == req.params['id']).firstOrNull;
@@ -1589,7 +1631,7 @@ void registerKhoCatalogDemo(DemoRoutes r) {
       return e;
     }
     c.addAll(_catalogAttrs(merged));
-    return ok(c);
+    return ok(_catalogOut(c));
   });
   r.delete('/kho/catalog/{id}', (req) {
     _catalog.removeWhere((c) => c['id'] == req.params['id']);

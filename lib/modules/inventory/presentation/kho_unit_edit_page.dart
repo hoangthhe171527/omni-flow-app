@@ -156,13 +156,6 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         KhoAttrOn.unit,
       );
 
-  /// Giá trị trường gốc của cây (so như trước Đợt 3c).
-  String? _root(String key) => switch (key) {
-    'color' => _u.color,
-    'size' => _u.size,
-    _ => _u.pedal,
-  };
-
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -195,14 +188,9 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
       text('model', _model, _u.model);
       text('serial', _serial, _u.serial);
     }
-    // Thuộc tính cũ ghi ở trường gốc như trước; thuộc tính mới qua `attrs`.
+    // Mọi thuộc tính (cả màu · cao · pedal) gửi qua `attrs` (Đợt 3c §3).
     final defs = _defs;
-    for (final d in defs) {
-      if (khoAttrIsRoot(KhoAttrOn.unit, d.key)) {
-        text(d.key, _attr(d.key), _root(d.key));
-      }
-    }
-    final attrs = khoAttrPatch(defs, KhoAttrOn.unit, {
+    final attrs = khoAttrPatch(defs, {
       for (final d in defs) d.key: _attr(d.key).text,
     }, _u.attr);
     if (attrs.isNotEmpty) m['attrs'] = attrs;
@@ -271,10 +259,10 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
       if (mounted) Navigator.of(context).pop(KhoUnitEditResult.saved);
     } on ValidationException catch (e) {
       if (!mounted) return;
-      final fields = <String, String>{
+      final fields = khoAttrRootErrors(KhoAttrOn.unit, {
         for (final MapEntry(:key, :value) in e.errors.entries)
           if (value.isNotEmpty) key: value.first,
-      };
+      });
       // Lỗi của khoá chung (đa ngành Đợt 4) hiện dưới ô giá ngoại tệ (ô giữ
       // mã `yen` / `invoice_yen`).
       for (final (fx, cell) in const [

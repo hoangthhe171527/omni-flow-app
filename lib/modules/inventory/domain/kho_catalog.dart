@@ -221,12 +221,11 @@ class KhoCatalogEntry {
   final String? photo;
 
   /// Giá trị thuộc tính (Đợt 3c; `size` · `keys` · `pedal` phản chiếu trường
-  /// gốc). Rỗng khi API cũ.
+  /// gốc).
   final Map<String, Object> attrs;
 
-  /// Giá trị thuộc tính [key]: trường gốc rồi [attrs].
-  Object? attr(String key) =>
-      khoAttrOf(key, attrs, {'size': size, 'keys': keys, 'pedal': pedal});
+  /// Giá trị thuộc tính [key] — chỉ đọc [attrs].
+  Object? attr(String key) => khoAttrOf(key, attrs);
 
   /// Tên hiện: tên hàng, không có thì hãng + mã.
   String get label {
@@ -600,6 +599,13 @@ List<List<Object?>> khoCatalogTemplateTable() => [
   [for (final c in KhoCatalogCol.values) _sample[c] ?? ''],
 ];
 
+/// Cột Excel cũ của thuộc tính mã hàng (Cao · Số phím · Số pedal) theo khoá.
+const _rootCol = {
+  'size': KhoCatalogCol.size,
+  'keys': KhoCatalogCol.keys,
+  'pedal': KhoCatalogCol.pedal,
+};
+
 /// Thuộc tính mã hàng MỚI (không phải cột cũ Cao · Số phím · Số pedal) của
 /// các loại [kinds] — thêm cột Excel theo nhãn (Đợt 3c). API cũ / gói piano
 /// → rỗng (đúng các cột cũ).
@@ -830,11 +836,16 @@ KhoCatalogImport khoParseCatalogSheet(
       continue;
     }
     seen[key] = line;
-    // Thuộc tính mới có cột trong tệp và loại của dòng có khai.
+    // Thuộc tính có cột trong tệp và loại của dòng có khai — cả cột cũ (Cao
+    // · Số phím · Số pedal) cũng gửi qua `attrs` (Đợt 3c §3).
     final attrs = <String, Object?>{
       for (final d in khoAttrsFor(kindById[kindId]?.attrs, KhoAttrOn.catalog))
         if (attrCol[d.key] case final i?)
-          d.key: khoAttrInput(d, str(i < row.length ? row[i] : null)),
+          d.key: khoAttrInput(d, str(i < row.length ? row[i] : null))
+        else if (_rootCol[d.key] case final c? when colOf.containsKey(c))
+          d.key: d.key == 'keys'
+              ? khoCatalogInt(get(c))
+              : khoAttrInput(d, str(get(c))),
     };
     // Chỉ ghi cột có trong tệp — cập nhật không xoá trường của cột vắng.
     final body = <String, Object?>{
@@ -849,12 +860,9 @@ KhoCatalogImport khoParseCatalogSheet(
         (KhoCatalogCol.rt, 'rt'),
         (KhoCatalogCol.ws, 'ws'),
         (KhoCatalogCol.floor, 'floor'),
-        (KhoCatalogCol.keys, 'keys'),
       ])
         if (colOf.containsKey(c)) k: khoCatalogInt(get(c)),
       for (final (c, k) in const [
-        (KhoCatalogCol.size, 'size'),
-        (KhoCatalogCol.pedal, 'pedal'),
         (KhoCatalogCol.desc, 'desc'),
         (KhoCatalogCol.note, 'note'),
       ])
