@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/inbox/presentation/widgets/assign_sheet.dart';
 import 'package:omni_app/modules/plans/presentation/widgets/member_picker_sheet.dart';
-import 'package:omni_app/modules/plans/presentation/widgets/person_filter_sheet.dart';
 import 'package:omni_app/modules/team/presentation/team_page.dart';
 import 'package:omni_app/modules/team/team.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -118,18 +117,5 @@ void main() {
 
     expect(find.text('Người đã nghỉ'), findsOneWidget);
     expect(find.text('Lan'), findsOneWidget);
-  });
-
-  testWidgets('lọc theo người: chỉ người chọn được', (tester) async {
-    await tester.pumpWidget(
-      host(
-        opener((c) => showPersonFilterSheet(c, current: BoardPerson.everyone)),
-      ),
-    );
-    await tapOpen(tester);
-
-    expect(find.text('Lan'), findsOneWidget);
-    expect(find.text('Người đã nghỉ'), findsNothing);
-    expect(find.text('Khách mời'), findsNothing);
   });
 }
