@@ -27,7 +27,6 @@ Future<FeedbackSheetResult?> showFeedbackCreateSheet(
 }) => showOmniSheet<FeedbackSheetResult>(
   context: context,
   guardInput: true,
-  expand: true,
   builder: (_) => FeedbackCreateSheet(
     screen: screen,
     editing: editing,

@@ -354,7 +354,10 @@ class _FeedbackDetailPageState extends ConsumerState<FeedbackDetailPage> {
           ),
         OmniGroupSection(
           key: const ValueKey('feedback-thread'),
-          title: 'Trao đổi · ${s.commentCount}',
+          // Đếm mọi dòng của luồng (trả lời + đổi trạng thái) — đúng số dòng
+          // người dùng thấy dưới tiêu đề.
+          title:
+              'Trao đổi · ${d.commentsTotal > thread.length ? d.commentsTotal : thread.length}',
           children: [
             if (thread.isEmpty)
               Padding(
