@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -144,10 +145,10 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
         context,
         [
           issued
-              ? 'Đã đánh dấu đã xuất hóa đơn ${r.updated} cây.'
-              : 'Đã bỏ đánh dấu hóa đơn ${r.updated} cây.',
+              ? 'Đã đánh dấu đã xuất hóa đơn ${r.updated} ${Vocab.unit}.'
+              : 'Đã bỏ đánh dấu hóa đơn ${r.updated} ${Vocab.unit}.',
           if (r.locked > 0)
-            '${r.locked} cây thuộc tháng đã khoá sổ, không đổi.',
+            '${r.locked} ${Vocab.unit} thuộc tháng đã khoá sổ, không đổi.',
         ].join(' '),
       );
       setState(() {
@@ -188,7 +189,7 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
               ? 'Chỉ người xem được giá vốn mới xem mục này'
               : 'Máy chủ chưa có mục Xuất hóa đơn VAT.',
           message: !perms.cost
-              ? 'Mục này có giá nhập trên Invoice của từng cây.'
+              ? 'Mục này có giá nhập trên Invoice của từng ${Vocab.unit}.'
               : null,
         ),
       );
@@ -339,16 +340,17 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
                     OmniBanner(
                       key: const ValueKey('kho-vat-locked'),
                       tone: OmniBannerTone.warning,
-                      message: '$locked cây thuộc tháng đã khoá sổ, không đổi',
+                      message:
+                          '$locked ${Vocab.unit} thuộc tháng đã khoá sổ, không đổi',
                     ),
                   ],
                   if (page?.truncated ?? false) ...[
                     const SizedBox(height: OmniGroupSection.gap),
-                    const OmniBanner(
-                      key: ValueKey('kho-vat-truncated'),
+                    OmniBanner(
+                      key: const ValueKey('kho-vat-truncated'),
                       tone: OmniBannerTone.warning,
                       message:
-                          'Số tổng tính trên 5.000 cây đầu. Lọc theo lô để '
+                          'Số tổng tính trên 5.000 ${Vocab.unit} đầu. Lọc theo lô để '
                           'xem đủ.',
                     ),
                   ],
@@ -380,7 +382,7 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
         loaded.isNotEmpty && loaded.every((r) => _picked.contains(r.id));
     return OmniTopBar(
       key: const ValueKey('kho-vat-selectbar'),
-      semanticsTitle: 'Đã chọn ${_picked.length} cây',
+      semanticsTitle: 'Đã chọn ${_picked.length} ${Vocab.unit}',
       onBack: _exitSelect,
       backIcon: LucideIcons.x,
       showBell: false,
@@ -411,7 +413,7 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
       label: 'Tổng giá Invoice',
       trailingLabel: p == null
           ? null
-          : '${InventoryFormat.number(c['all'] ?? 0)} cây đang lọc',
+          : '${InventoryFormat.number(c['all'] ?? 0)} ${Vocab.unit} đang lọc',
       amount: p == null ? '—' : KhoUi.vnd(k['vnd'] ?? 0),
       stats: [
         OmniTotalStat(
@@ -420,12 +422,14 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
         ),
         OmniTotalStat(
           value: KhoUi.vnd(k['none_vnd'] ?? 0),
-          label: 'Chưa xuất · ${InventoryFormat.number(c['none'] ?? 0)} cây',
+          label:
+              'Chưa xuất · ${InventoryFormat.number(c['none'] ?? 0)} ${Vocab.unit}',
           warning: (c['none'] ?? 0) > 0,
         ),
         OmniTotalStat(
           value: KhoUi.vnd(k['issued_price'] ?? 0),
-          label: 'Đã xuất · ${InventoryFormat.number(c['issued'] ?? 0)} cây',
+          label:
+              'Đã xuất · ${InventoryFormat.number(c['issued'] ?? 0)} ${Vocab.unit}',
         ),
       ],
     );
@@ -442,15 +446,16 @@ class _KhoVatPageState extends ConsumerState<KhoVatPage> {
         if (filtered)
           OmniEmptyState.filtered(
             key: const ValueKey('kho-vat-empty'),
-            title: 'Không có cây nào khớp.',
+            title: 'Không có ${Vocab.unit} nào khớp.',
           )
         else
-          const OmniEmptyState(
-            key: ValueKey('kho-vat-empty'),
+          OmniEmptyState(
+            key: const ValueKey('kho-vat-empty'),
             compact: true,
             icon: LucideIcons.receipt,
             tone: OmniEmptyTone.neutral,
-            title: 'Chưa có cây đàn nào. Cây vào đây khi lô được nhập kho.',
+            title:
+                'Chưa có ${Vocab.unit} đàn nào. ${Vocab.unitCap} vào đây khi lô được nhập kho.',
           ),
       ];
     }
@@ -624,7 +629,11 @@ class _RateSheetState extends ConsumerState<_RateSheet> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop();
-      showOmniToast(null, 'Đã điền tỉ giá cho $n cây.', messenger: messenger);
+      showOmniToast(
+        null,
+        'Đã điền tỉ giá cho $n ${Vocab.unit}.',
+        messenger: messenger,
+      );
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {
@@ -640,12 +649,15 @@ class _RateSheetState extends ConsumerState<_RateSheet> {
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Điền tỉ giá xuất hóa đơn',
-        subtitle: '$n cây đang lọc',
+        subtitle: '$n ${Vocab.unit} đang lọc',
       ),
       footer: FilledButton(
         key: const ValueKey('kho-vat-rate-apply'),
         onPressed: _saving ? null : _apply,
-        child: Text(_saving ? 'Đang lưu…' : 'Áp dụng · $n cây', maxLines: 1),
+        child: Text(
+          _saving ? 'Đang lưu…' : 'Áp dụng · $n ${Vocab.unit}',
+          maxLines: 1,
+        ),
       ),
       children: [
         OmniGroupSection(
@@ -667,7 +679,7 @@ class _RateSheetState extends ConsumerState<_RateSheet> {
             ),
             OmniGroupRow(
               key: const ValueKey('kho-vat-rate-only'),
-              title: 'Chỉ điền cho cây chưa có tỉ giá',
+              title: 'Chỉ điền cho ${Vocab.unit} chưa có tỉ giá',
               chevron: false,
               trailing: Switch.adaptive(
                 key: const ValueKey('kho-vat-rate-only-switch'),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
@@ -127,7 +128,7 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Text(
             [
-              'Xuất kho ${o.total} cây và hàng mới của đơn.',
+              'Xuất kho ${o.total} ${Vocab.unit} và hàng mới của đơn.',
               'Đơn thành Đã giao; thu đủ thì tự Hoàn tất'
                   '${o.remaining > 0 ? ' (còn ${OrderUi.vnd(o.remaining)})' : ''}.',
             ].join(' '),
@@ -141,7 +142,7 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
           OmniBanner(
             key: const ValueKey('deliver-in-shop'),
             tone: OmniBannerTone.warning,
-            title: '$inShop cây chưa tân trang xong',
+            title: '$inShop ${Vocab.unit} chưa ${Vocab.refurb} xong',
             message: [
               if (shopUnits.isNotEmpty) '${shopUnits.join(', ')}.',
               'Kiểm tra với xưởng trước khi giao.',

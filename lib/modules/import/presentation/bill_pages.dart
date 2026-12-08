@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/application/kho_moi_providers.dart';
@@ -326,7 +327,7 @@ class _NkBillFormPageState extends ConsumerState<NkBillFormPage> {
                             if (date != null) NkFormat.dayMonth(date),
                           ].join(' ')
                         : [
-                            '${NkFormat.number(nkLotAllUnits(l))} cây',
+                            '${NkFormat.number(nkLotAllUnits(l))} ${Vocab.unit}',
                             if (l.goodsYen != null) NkFormat.yen(l.goodsYen!),
                             if (_by == NkBillSplitBy.container)
                               '${nkContainerCount(l.container)} container',

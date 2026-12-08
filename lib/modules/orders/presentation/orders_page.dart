@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -400,8 +401,8 @@ class _OrderRowTile extends StatelessWidget {
     final String? units = u == null || u.total == 0
         ? _unitCount(o.product)
         : o.status.shipped || u.done >= u.total
-        ? '${u.total} cây'
-        : '${u.done}/${u.total} cây';
+        ? '${u.total} ${Vocab.unit}'
+        : '${u.done}/${u.total} ${Vocab.unit}';
     final String? when = o.status.shipped
         ? (o.deliveredOn == null ? null : 'giao ${OrderUi.dm(o.deliveredOn!)}')
         : (o.deliverOn == null ? null : 'hẹn ${OrderUi.dm(o.deliverOn!)}');

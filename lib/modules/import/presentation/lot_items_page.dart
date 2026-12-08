@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../design/components/components.dart';
@@ -130,7 +131,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
       if (items[n].hasPre) {
         showOmniToast(
           context,
-          'Cây này khách đã đặt trước: bỏ đặt trước ở trang lô rồi mới xoá.',
+          '${Vocab.unitCap} này khách đã đặt trước: bỏ đặt trước ở trang lô rồi mới xoá.',
         );
         return;
       }
@@ -179,8 +180,8 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
     final kind = await showInvOptions<String>(
       context: context,
       title: 'Thêm dòng',
-      options: const [
-        ('unit', 'Hàng cũ · theo từng cây'),
+      options: [
+        ('unit', 'Hàng cũ · theo từng ${Vocab.unit}'),
         ('qty', 'Hàng mới · theo số lượng'),
       ],
     );
@@ -384,11 +385,11 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
         ? ' · hàng mới ${m.newsAdded} model thêm, ${m.newsUpdated} cập nhật'
         : '';
     final noSerial = imp.noSerial > 0
-        ? ' · trong đó ${imp.noSerial} cây không có serial, ô serial để trống'
+        ? ' · trong đó ${imp.noSerial} ${Vocab.unit} không có serial, ô serial để trống'
         : '';
     showOmniToast(
       context,
-      'Đã đọc: ${m.added} cây mới, ${m.updated} cây cập nhật$news$noSerial. '
+      'Đã đọc: ${m.added} ${Vocab.unit} mới, ${m.updated} ${Vocab.unit} cập nhật$news$noSerial. '
       'Bấm “Lưu lô hàng” để ghi nhận.',
     );
   }
@@ -625,7 +626,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
     final readonly = (_lot?.arrived ?? false) || !perms.editItems;
     final subtitle = [
       if (code.isNotEmpty) code,
-      '${_d.keptItems.length} cây',
+      '${_d.keptItems.length} ${Vocab.unit}',
       if (_d.keptNews.isNotEmpty) '${_d.keptNews.length} hàng mới',
     ].join(' · ');
     return PopScope(
@@ -788,10 +789,10 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
           ],
           OmniGroupSection(
             key: const ValueKey('nk-items-units'),
-            title: 'Hàng cũ · theo từng cây',
+            title: 'Hàng cũ · theo từng ${Vocab.unit}',
             dividerIndent: 16,
             trailingTitle: Text(
-              '${_d.keptItems.length} cây',
+              '${_d.keptItems.length} ${Vocab.unit}',
               style: OmniType.caption.copyWith(
                 color: muted,
                 fontFeatures: OmniType.tabular,
@@ -812,8 +813,8 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
               if (shown.isEmpty)
                 OmniGroupRow(
                   title: items.isEmpty
-                      ? 'Lô chưa có danh sách cây'
-                      : 'Không có cây khớp',
+                      ? 'Lô chưa có danh sách ${Vocab.unit}'
+                      : 'Không có ${Vocab.unit} khớp',
                   subtitle: items.isEmpty && !readonly
                       ? 'Thêm từ Excel hoặc Thêm dòng.'
                       : null,
@@ -825,7 +826,7 @@ class _NkLotItemsPageState extends ConsumerState<NkLotItemsPage> {
             Padding(
               padding: const EdgeInsets.only(top: OmniSpacing.xs),
               child: Text(
-                'Đang hiện ${shown.length} trên ${items.length} cây · các cây '
+                'Đang hiện ${shown.length} trên ${items.length} ${Vocab.unit} · các ${Vocab.unit} '
                 'đang ẩn vẫn được lưu',
                 style: OmniType.caption.copyWith(color: muted),
               ),
@@ -1015,7 +1016,7 @@ class _ItemSheetState extends State<_ItemSheet> {
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: widget.isNew
-            ? 'Cây mới'
+            ? '${Vocab.unitCap} mới'
             : (_r.name.isEmpty ? '(Chưa có model)' : _r.name),
         subtitle: ['Dòng ${widget.index + 1}', ?dupNote].join(' · '),
       ),
@@ -1090,7 +1091,7 @@ class _ItemSheetState extends State<_ItemSheet> {
               value: _r.model.isEmpty ? null : _r.model,
               trailing: add(_r.model.isEmpty),
               error: _r.model.trim().isEmpty && _r.filled
-                  ? 'Mỗi cây cần có Model'
+                  ? 'Mỗi ${Vocab.unit} cần có Model'
                   : null,
               onTap: () async {
                 final v = await _text('Model', _r.model, 120);

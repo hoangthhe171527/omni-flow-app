@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/application/kho_moi_providers.dart';
@@ -476,8 +477,11 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
   Future<void> _pickAlloc() async {
     final v = await showInvOptions<String>(
       context: context,
-      title: 'Chia vào giá vốn cây',
-      options: const [('yen', 'Theo giá ¥'), ('per_unit', 'Chia đều theo cây')],
+      title: 'Chia vào giá vốn ${Vocab.unit}',
+      options: [
+        ('yen', 'Theo giá ¥'),
+        ('per_unit', 'Chia đều theo ${Vocab.unit}'),
+      ],
       selected: _alloc,
     );
     if (v != null && mounted) setState(() => _alloc = v.value ?? 'yen');
@@ -785,13 +789,13 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
                 ),
               OmniGroupRow(
                 key: const ValueKey('nk-cost-alloc'),
-                title: 'Chia vào giá vốn cây',
+                title: 'Chia vào giá vốn ${Vocab.unit}',
                 subtitle: _yen && _jpy > 0
                     ? 'Khoản có tiền Yên (tiền hàng) chia theo giá ¥.'
                     : null,
                 value: _yen && _jpy > 0 || _alloc == 'yen'
                     ? 'Theo giá ¥'
-                    : 'Chia đều theo cây',
+                    : 'Chia đều theo ${Vocab.unit}',
                 error: _errors['alloc'],
                 chevron: !(ro || (_yen && _jpy > 0)),
                 onTap: ro || (_yen && _jpy > 0) ? null : _pickAlloc,

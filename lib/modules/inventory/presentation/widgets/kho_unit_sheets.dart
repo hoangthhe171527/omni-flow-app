@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/inventory_providers.dart';
@@ -130,7 +131,7 @@ class _CostSheet extends StatelessWidget {
               chevron: false,
             ),
             OmniGroupRow(
-              title: 'Chi phí tân trang',
+              title: 'Chi phí ${Vocab.refurb}',
               value: refurb == null ? '—' : KhoUi.vnd(refurb),
               chevron: false,
             ),
@@ -148,7 +149,7 @@ class _CostSheet extends StatelessWidget {
               ),
             if (alloc > 0)
               OmniGroupRow(
-                title: 'Phân bổ tân trang',
+                title: 'Phân bổ ${Vocab.refurb}',
                 value: KhoUi.vnd(alloc),
                 chevron: false,
               ),
@@ -215,7 +216,7 @@ class _RefurbSheetState extends ConsumerState<_RefurbSheet> {
         Navigator.of(context).pop(true);
         showOmniToast(
           null,
-          'Đã đưa ${u.name} vào danh sách tân trang đàn điện · $req.',
+          'Đã đưa ${u.name} vào danh sách ${Vocab.refurb} đàn điện · $req.',
           messenger: messenger,
         );
       } else {
@@ -240,19 +241,19 @@ class _RefurbSheetState extends ConsumerState<_RefurbSheet> {
     final scheme = Theme.of(context).colorScheme;
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: 'Đưa vào tân trang',
+        title: 'Đưa vào ${Vocab.refurb}',
         subtitle: [u.name, if (u.serial.isNotEmpty) u.serial].join(' · '),
       ),
       footer: FilledButton(
         key: const ValueKey('kho-refurb-save'),
         onPressed: _busy ? null : _save,
-        child: const Text('Đưa vào tân trang'),
+        child: Text('Đưa vào ${Vocab.refurb}'),
       ),
       children: [
         Semantics(
           header: true,
           child: Text(
-            'Yêu cầu với cây này',
+            'Yêu cầu với ${Vocab.unit} này',
             style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
           ),
         ),
@@ -277,8 +278,8 @@ class _RefurbSheetState extends ConsumerState<_RefurbSheet> {
               icon: LucideIcons.ban,
               title: 'Không đưa được khi',
               subtitle:
-                  'đã tân trang xong · đã giao · không phải đàn điện · mẫu '
-                  'Không tân trang · đã có việc',
+                  'đã ${Vocab.refurb} xong · đã giao · không phải đàn điện · mẫu '
+                  'Không ${Vocab.refurb} · đã có việc',
               error: _error,
               chevron: false,
             ),
@@ -301,12 +302,12 @@ Future<bool> showKhoReopenSheet(
   final done = await showKhoNoteSheet(
     context,
     title: 'Mở lại để sửa',
-    subtitle: '${unit.name} · đã tân trang xong',
+    subtitle: '${unit.name} · đã ${Vocab.refurb} xong',
     message:
-        'Cây quay về danh sách cần làm với tình trạng Chờ làm, yêu cầu giữ '
+        '${Vocab.unitCap} quay về danh sách cần làm với tình trạng Chờ làm, yêu cầu giữ '
         'nguyên.',
     hint: 'Cần sửa lại gì (không bắt buộc) · Ví dụ: khách báo rè loa trái',
-    confirmLabel: 'Mở lại tân trang',
+    confirmLabel: 'Mở lại ${Vocab.refurb}',
     fieldKey: const ValueKey('kho-reopen-note'),
     confirmKey: const ValueKey('kho-reopen-save'),
     onSubmit: (note) => ref.read(khoUnitActionsProvider).reopen(taskId, note),
@@ -314,7 +315,7 @@ Future<bool> showKhoReopenSheet(
   if (done == true && context.mounted) {
     InvUi.toast(
       context,
-      'Đã mở lại ${unit.name}. Cây nằm đầu danh sách cần làm.',
+      'Đã mở lại ${unit.name}. ${Vocab.unitCap} nằm đầu danh sách cần làm.',
     );
   }
   return done == true;
@@ -436,7 +437,7 @@ class _RemoveSheetState extends ConsumerState<_RemoveSheet> {
                 dividerIndent: 14,
                 children: [
                   OmniGroupRow(
-                    title: 'Giá cây bị trừ',
+                    title: 'Giá ${Vocab.unit} bị trừ',
                     value: '−${KhoUi.vnd(p.price)}',
                     chevron: false,
                   ),
@@ -460,7 +461,7 @@ class _RemoveSheetState extends ConsumerState<_RemoveSheet> {
                   tone: OmniBannerTone.warning,
                   message:
                       'Cọc ${KhoUi.vnd(p.deposit)} lớn hơn giá trị mới. Cọc '
-                      'giữ nguyên trên đơn, không chia lại theo cây.',
+                      'giữ nguyên trên đơn, không chia lại theo ${Vocab.unit}.',
                 ),
               if (blocked != null)
                 OmniBanner(
@@ -476,7 +477,7 @@ class _RemoveSheetState extends ConsumerState<_RemoveSheet> {
                 message: e,
               ),
             Text(
-              'Cây về Còn bán ở Tồn kho. Việc xưởng của cây giữ nguyên.',
+              '${Vocab.unitCap} về Còn bán ở Tồn kho. Việc xưởng của ${Vocab.unit} giữ nguyên.',
               style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
@@ -580,7 +581,7 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
       Navigator.of(context).pop(e.taskId);
       showOmniToast(
         null,
-        'Đã tạo việc nhưng chưa lưu được cây đàn. Mở việc để sửa lại.',
+        'Đã tạo việc nhưng chưa lưu được ${Vocab.unit} đàn. Mở việc để sửa lại.',
         messenger: messenger,
       );
     } catch (e) {
@@ -631,7 +632,7 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
               ),
             ),
             OmniGroupRow(
-              title: 'Cây đàn',
+              title: '${Vocab.unitCap} đàn',
               value: [u.name, if (u.serial.isNotEmpty) u.serial].join(' · '),
               chevron: false,
             ),
@@ -665,7 +666,7 @@ class _TaskSheetState extends ConsumerState<_TaskSheet> {
             OmniGroupRow(
               key: const ValueKey('kho-task-cost'),
               title: 'Chi phí vật tư, thuê ngoài',
-              subtitle: 'Tự cộng vào chi phí tân trang của cây',
+              subtitle: 'Tự cộng vào chi phí ${Vocab.refurb} của ${Vocab.unit}',
               value: _cost == null ? 'Thêm' : KhoUi.vnd(_cost),
               onTap: _busy ? null : _pickCost,
             ),

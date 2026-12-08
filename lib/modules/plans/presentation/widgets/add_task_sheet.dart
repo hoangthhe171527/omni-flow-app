@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../../security/session/session_controller.dart';
@@ -124,7 +125,7 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
                 context,
               ).pop(AddUnitTasks(_picked.keys.toList())),
         child: Text(
-          n == 0 ? 'Thêm cây' : 'Thêm $n cây',
+          n == 0 ? 'Thêm ${Vocab.unit}' : 'Thêm $n ${Vocab.unit}',
           style: const TextStyle(fontFeatures: OmniType.tabular),
         ),
       ),
@@ -166,10 +167,10 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
             children: [OmniGroupRow(title: 'Đang tìm…', chevron: false)],
           )
         else if (_error != null)
-          const OmniGroupSection(
+          OmniGroupSection(
             children: [
               OmniGroupRow(
-                title: 'Không tìm được cây. Thử lại sau.',
+                title: 'Không tìm được ${Vocab.unit}. Thử lại sau.',
                 chevron: false,
               ),
             ],
@@ -178,15 +179,15 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'Gõ ít nhất 2 ký tự để tìm cây đang trong kho.',
+              'Gõ ít nhất 2 ký tự để tìm ${Vocab.unit} đang trong kho.',
               style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
             ),
           )
         else
-          const OmniGroupSection(
+          OmniGroupSection(
             children: [
               OmniGroupRow(
-                title: 'Không có cây khớp trong kho.',
+                title: 'Không có ${Vocab.unit} khớp trong kho.',
                 chevron: false,
               ),
             ],
@@ -196,7 +197,7 @@ class _AddTaskSheetState extends ConsumerState<_AddTaskSheet> {
             children: [
               OmniGroupRow(
                 key: const Key('add-task-by-title'),
-                title: 'Không có cây? Tạo việc tên “$_q”',
+                title: 'Không có ${Vocab.unit}? Tạo việc tên “$_q”',
                 chevron: false,
                 trailing: Text(
                   'Tạo',

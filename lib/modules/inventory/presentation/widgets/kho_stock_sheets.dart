@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/search/omni_fold.dart';
 import '../../../../design/components/components.dart';
@@ -135,8 +136,8 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
           count == null
               ? 'Xem kết quả'
               : count == 0
-              ? 'Không có cây'
-              : 'Xem ${InventoryFormat.number(count)} cây',
+              ? 'Không có ${Vocab.unit}'
+              : 'Xem ${InventoryFormat.number(count)} ${Vocab.unit}',
         ),
       ),
       children: [
@@ -150,7 +151,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
           'kind',
         ),
         _chips<KhoWork>(
-          'Tân trang',
+          Vocab.refurbCap,
           [for (final w in KhoWork.values) (w, w.label)],
           _d.work,
           'work',
@@ -389,7 +390,7 @@ class _ValueSheetState extends ConsumerState<_ValueSheet> {
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Lọc cột ${_field.label}',
-        subtitle: 'Chọn giá trị cần hiện; số bên phải là số cây.',
+        subtitle: 'Chọn giá trị cần hiện; số bên phải là số ${Vocab.unit}.',
       ),
       footer: Row(
         children: [
@@ -425,7 +426,7 @@ class _ValueSheetState extends ConsumerState<_ValueSheet> {
                 fit: BoxFit.scaleDown,
                 child: Text(
                   n > 0
-                      ? 'Áp dụng · ${InventoryFormat.number(n)} cây'
+                      ? 'Áp dụng · ${InventoryFormat.number(n)} ${Vocab.unit}'
                       : 'Áp dụng',
                   maxLines: 1,
                 ),
@@ -684,7 +685,7 @@ class _TransferSheetState extends ConsumerState<_TransferSheet> {
     final scheme = Theme.of(context).colorScheme;
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: 'Chuyển ${units.length} cây',
+        title: 'Chuyển ${units.length} ${Vocab.unit}',
         subtitle: 'sang kho khác',
       ),
       footer: FilledButton(
@@ -717,7 +718,7 @@ class _TransferSheetState extends ConsumerState<_TransferSheet> {
                   title: w.name,
                   subtitle: [
                     if (w.addr case final a? when a.trim().isNotEmpty) a,
-                    if (here > 0) '$here cây đã ở kho này',
+                    if (here > 0) '$here ${Vocab.unit} đã ở kho này',
                   ].join(' · '),
                   chevron: false,
                   error: _to == w.id ? _toErr : null,

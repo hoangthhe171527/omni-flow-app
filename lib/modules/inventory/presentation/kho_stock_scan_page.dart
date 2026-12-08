@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -103,7 +104,7 @@ class _KhoStockScanPageState extends ConsumerState<KhoStockScanPage> {
                 action: FilledButton(
                   key: const ValueKey('kho-scan-open'),
                   onPressed: () => _open(pick),
-                  child: const Text('Mở cây', maxLines: 1),
+                  child: Text('Mở ${Vocab.unit}', maxLines: 1),
                 ),
               ),
         body: ListView(
@@ -169,7 +170,7 @@ class _KhoStockScanPageState extends ConsumerState<KhoStockScanPage> {
                 compact: true,
                 icon: LucideIcons.searchX,
                 tone: OmniEmptyTone.neutral,
-                title: 'Không có cây mang serial $_serial',
+                title: 'Không có ${Vocab.unit} mang serial $_serial',
               )
             else if (found != null)
               OmniGroupSection(

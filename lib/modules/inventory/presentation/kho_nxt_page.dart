@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -566,7 +567,7 @@ class _KhoNxtDocsPageState extends ConsumerState<KhoNxtDocsPage> {
     final perms = ref.watch(khoMoiPermsProvider);
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final col = _query.col;
-    final word = p['qty'] == '1' ? 'chiếc' : 'cây';
+    final word = p['qty'] == '1' ? 'chiếc' : Vocab.unit;
     final rowLabel = p['label'] ?? '';
     // Loại phiếu của ô: đọc lại từ NXT cùng bộ lọc (đã có trong bộ nhớ khi mở
     // từ màn NXT).

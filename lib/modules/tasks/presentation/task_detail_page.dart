@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/web_links.dart';
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/utils/copy_link.dart';
 import '../../../core/utils/formatters.dart';
@@ -533,12 +534,12 @@ class _Loaded extends ConsumerWidget {
     final unit = task.unit;
     final unitLabel = task.subject != null
         ? (unit == null
-              ? 'Cây không còn trong Kho'
+              ? '${Vocab.unitCap} không còn trong Kho'
               : canSeeStock
-              ? 'Mở cây'
+              ? 'Mở ${Vocab.unit}'
               : [unit.name, ?unit.serial].join(' · '))
         : canLinkUnit
-        ? 'Gắn cây'
+        ? 'Gắn ${Vocab.unit}'
         : null;
 
     // Điểm KPI (viec-diem): khả năng `tasks.points` + khoá `points` trong

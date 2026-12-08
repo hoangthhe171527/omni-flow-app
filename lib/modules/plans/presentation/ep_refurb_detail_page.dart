@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../tasks/application/tasks_providers.dart';
@@ -231,7 +232,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
       context,
       title: 'Mở lại ${row.name}',
       subtitle: [?row.serial, 'Sẵn sàng${_dm(row.confirmedAt)}'].join(' · '),
-      lead: 'Cây về danh sách cần làm, rời số đã duyệt tháng này',
+      lead: '${Vocab.unitCap} về danh sách cần làm, rời số đã duyệt tháng này',
       fieldLabel: 'Cần sửa lại gì (không bắt buộc)',
       hint: 'Ví dụ: khách báo rè loa trái',
       submitLabel: 'Mở lại',
@@ -309,10 +310,10 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             for (final g in group) g.id,
           ], firstOut?.position),
           ok: row.order != null
-              ? 'Đã đưa ${group.length} cây của đơn $groupName lên đầu.'
+              ? 'Đã đưa ${group.length} ${Vocab.unit} của đơn $groupName lên đầu.'
               : groupName.isEmpty
-              ? 'Đã đưa ${group.length} cây cùng khách lên đầu.'
-              : 'Đã đưa ${group.length} cây của khách $groupName lên đầu.',
+              ? 'Đã đưa ${group.length} ${Vocab.unit} cùng khách lên đầu.'
+              : 'Đã đưa ${group.length} ${Vocab.unit} của khách $groupName lên đầu.',
         );
       case EpPickCopySerial():
         await Clipboard.setData(ClipboardData(text: row.serial ?? ''));
@@ -327,7 +328,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         if (!ok) return;
         showOmniToast(
           null,
-          'Đã bỏ ${row.name} khỏi danh sách tân trang.',
+          'Đã bỏ ${row.name} khỏi danh sách ${Vocab.refurb}.',
           messenger: messenger,
           persist: true,
           actionLabel: 'Hoàn tác',
@@ -388,7 +389,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         appBar: const OmniAppBar(title: 'Đàn điện', showAccount: false),
         body: OmniEmptyState(
           icon: LucideIcons.piano,
-          title: 'Cây này không còn trong danh sách',
+          title: '${Vocab.unitCap} này không còn trong danh sách',
           actionLabel: 'Về danh sách',
           onAction: () => context.pop(),
         ),
@@ -478,7 +479,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
               OmniGroupRow(
                 icon: LucideIcons.receiptText,
                 title: 'Đơn ${o.code ?? '—'}',
-                value: '${o.ready}/${o.total} cây đã sẵn sàng',
+                value: '${o.ready}/${o.total} ${Vocab.unit} đã sẵn sàng',
                 chevron: false,
               ),
           ],
@@ -668,7 +669,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
                     child: OutlinedButton(
                       key: const ValueKey('ep-next'),
                       onPressed: () => _go(rows, i + 1),
-                      child: const Text('Cây sau', maxLines: 1),
+                      child: Text('${Vocab.unitCap} sau', maxLines: 1),
                     ),
                   ),
                 if (next != null && main != null)
@@ -685,13 +686,13 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         actions: [
           IconButton(
             key: const ValueKey('ep-prev'),
-            tooltip: 'Cây trước',
+            tooltip: '${Vocab.unitCap} trước',
             onPressed: i > 0 ? () => _go(rows, i - 1) : null,
             icon: const Icon(LucideIcons.chevronUp),
           ),
           IconButton(
             key: const ValueKey('ep-more'),
-            tooltip: 'Tuỳ chọn cây',
+            tooltip: 'Tuỳ chọn ${Vocab.unit}',
             onPressed: () => _more(row, open, manager),
             icon: const Icon(LucideIcons.ellipsis),
           ),

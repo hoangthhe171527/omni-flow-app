@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -21,7 +22,7 @@ import 'widgets/work_report_table.dart';
 class WorkAllocationPage extends ConsumerStatefulWidget {
   const WorkAllocationPage({super.key});
 
-  static const title = 'Phân bổ chi phí tân trang';
+  static String get title => 'Phân bổ chi phí ${Vocab.refurb}';
 
   @override
   ConsumerState<WorkAllocationPage> createState() => _WorkAllocationPageState();
@@ -35,10 +36,10 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
     final label = ymLabel(v.month);
     final ok = await showOmniConfirm(
       context: context,
-      title: 'Chốt phân bổ chi phí tân trang tháng $label?',
+      title: 'Chốt phân bổ chi phí ${Vocab.refurb} tháng $label?',
       message:
-          '${Formatters.vnd(v.total)} cộng vào chi phí tân trang của '
-          '${v.doneUnits} cây. Không tạo phiếu chi, không đổi dòng tiền và '
+          '${Formatters.vnd(v.total)} cộng vào chi phí ${Vocab.refurb} của '
+          '${v.doneUnits} ${Vocab.unit}. Không tạo phiếu chi, không đổi dòng tiền và '
           'Lãi lỗ.',
       confirmLabel: 'Chốt phân bổ',
     );
@@ -54,7 +55,7 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
       context: context,
       title: 'Mở chốt phân bổ tháng ${ymLabel(v.month)}?',
       message:
-          'Cách chia và số chia của ${v.doneUnits} cây đổi được cho tới khi '
+          'Cách chia và số chia của ${v.doneUnits} ${Vocab.unit} đổi được cho tới khi '
           'chốt lại.',
       confirmLabel: 'Mở chốt',
       destructive: true,
@@ -89,9 +90,9 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
   Widget build(BuildContext context) {
     final perms = ref.watch(workReportPermsProvider);
     if (!perms.allocation) {
-      return const Scaffold(
+      return Scaffold(
         appBar: OmniAppBar(title: WorkAllocationPage.title),
-        body: OmniEmptyState(
+        body: const OmniEmptyState(
           key: ValueKey('alloc-denied'),
           icon: LucideIcons.lock,
           tone: OmniEmptyTone.neutral,
@@ -208,23 +209,25 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
   List<Widget> _content(BuildContext context, AllocView v) {
     final scheme = Theme.of(context).colorScheme;
     String avg(AllocSide s) =>
-        s.avg == null ? '' : ' · TB ${Formatters.vnd(s.avg)} / cây';
+        s.avg == null ? '' : ' · TB ${Formatters.vnd(s.avg)} / ${Vocab.unit}';
     return [
       _pad(
         OmniTotalCard(
           key: const ValueKey('alloc-total'),
-          label: 'Tổng chi phí tân trang tháng',
+          label: 'Tổng chi phí ${Vocab.refurb} tháng',
           amount: Formatters.vnd(v.total),
           stats: [
             OmniTotalStat(
               key: const ValueKey('alloc-stat-acoustic'),
               value: Formatters.vnd(v.acoustic.pool),
-              label: 'Đàn cơ · ${v.acoustic.n} cây xong${avg(v.acoustic)}',
+              label:
+                  'Đàn cơ · ${v.acoustic.n} ${Vocab.unit} xong${avg(v.acoustic)}',
             ),
             OmniTotalStat(
               key: const ValueKey('alloc-stat-electric'),
               value: Formatters.vnd(v.electric.pool),
-              label: 'Đàn điện · ${v.electric.n} cây xong${avg(v.electric)}',
+              label:
+                  'Đàn điện · ${v.electric.n} ${Vocab.unit} xong${avg(v.electric)}',
             ),
           ],
           child: Align(
@@ -331,7 +334,7 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
         ? (v.opt.co == 'eq' ? 'chia đều' : 'theo điểm KPI')
         : 'chia đều';
     final title =
-        '${acoustic ? 'Đàn cơ' : 'Đàn điện'} · ${side.n} cây xong tháng '
+        '${acoustic ? 'Đàn cơ' : 'Đàn điện'} · ${side.n} ${Vocab.unit} xong tháng '
         '${ymLabel(v.month)} · $how';
     return [
       _pad(OmniGroupHeader(title: title), top: OmniSpacing.lg),
@@ -339,8 +342,8 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
         _pad(
           Text(
             acoustic
-                ? 'Chưa có cây nào nghiệm thu đạt trong tháng này.'
-                : 'Chưa có cây nào được admin xác nhận xong trong tháng này.',
+                ? 'Chưa có ${Vocab.unit} nào nghiệm thu đạt trong tháng này.'
+                : 'Chưa có ${Vocab.unit} nào được admin xác nhận xong trong tháng này.',
             key: ValueKey('alloc-empty-$kind'),
             style: OmniType.caption.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -374,7 +377,7 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
                 ),
                 semanticsLabel:
                     '${it.title}, phần chia ${Formatters.vnd(it.share)}, '
-                    '$sub, chi phí tân trang sau chia '
+                    '$sub, chi phí ${Vocab.refurb} sau chia '
                     '${Formatters.vnd(it.cost)}',
               );
             },
@@ -473,12 +476,15 @@ class _AllocOptionsSheetState extends ConsumerState<AllocOptionsSheet> {
         OmniChoiceTiles(
           key: const ValueKey('alloc-opt-co'),
           columns: 1,
-          tiles: const [
+          tiles: [
             OmniChoiceTile(
-              'Theo điểm KPI của cây',
-              key: ValueKey('alloc-co-pts'),
+              'Theo điểm KPI của ${Vocab.unit}',
+              key: const ValueKey('alloc-co-pts'),
             ),
-            OmniChoiceTile('Chia đều mỗi cây', key: ValueKey('alloc-co-eq')),
+            OmniChoiceTile(
+              'Chia đều mỗi ${Vocab.unit}',
+              key: const ValueKey('alloc-co-eq'),
+            ),
           ],
           selected: _co == 'eq' ? 1 : 0,
           onSelected: edit
@@ -486,7 +492,7 @@ class _AllocOptionsSheetState extends ConsumerState<AllocOptionsSheet> {
               : null,
         ),
         Text(
-          'Đàn điện: chia đều mỗi cây xác nhận xong trong tháng',
+          'Đàn điện: chia đều mỗi ${Vocab.unit} xác nhận xong trong tháng',
           style: muted,
         ),
         Text(

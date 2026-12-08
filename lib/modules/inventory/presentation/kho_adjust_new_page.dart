@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -203,7 +204,7 @@ class _KhoAdjustNewPageState extends ConsumerState<KhoAdjustNewPage> {
     final r = await showInvOptions<String>(
       context: context,
       title: 'Thêm hàng',
-      options: const [('unit', 'Đàn từng cây'), ('item', 'Hàng mới')],
+      options: [('unit', 'Đàn từng ${Vocab.unit}'), ('item', 'Hàng mới')],
     );
     if (!mounted) return;
     switch (r?.value) {
@@ -437,16 +438,17 @@ class _KhoAdjustNewPageState extends ConsumerState<KhoAdjustNewPage> {
         title: 'Hàng · $pieces món',
         trailingTitle: KhoGroupAction(
           key: const ValueKey('kho-adj-new-add'),
-          label: '+ Cây · Hàng mới',
+          label: '+ ${Vocab.unitCap} · Hàng mới',
           onPressed: _saving ? null : () => _add(meta),
         ),
         dividerIndent: 14,
-        footer: 'Chỉ cây còn bán; cây đang giữ cho đơn không điều chỉnh được.',
+        footer:
+            'Chỉ ${Vocab.unit} còn bán; ${Vocab.unit} đang giữ cho đơn không điều chỉnh được.',
         children: [
           for (final u in _units)
             OmniGroupRow(
               key: ValueKey('kho-adj-new-unit-${u.id}'),
-              title: u.name.isEmpty ? 'Cây đàn' : u.name,
+              title: u.name.isEmpty ? '${Vocab.unitCap} đàn' : u.name,
               subtitle: u.serial.isEmpty ? 'không serial' : u.serial,
               chevron: false,
               trailing: IconButton(
@@ -690,8 +692,8 @@ class _UnitPickSheetState extends ConsumerState<_UnitPickSheet> {
     final units = res.valueOrNull ?? const <KhoUnit>[];
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: 'Chọn cây',
-        subtitle: 'Chỉ cây còn bán · đã chọn ${_picked.length}',
+        title: 'Chọn ${Vocab.unit}',
+        subtitle: 'Chỉ ${Vocab.unit} còn bán · đã chọn ${_picked.length}',
       ),
       footer: FilledButton(
         key: const ValueKey('kho-adj-pick-done'),
@@ -711,12 +713,12 @@ class _UnitPickSheetState extends ConsumerState<_UnitPickSheet> {
             if (res.isLoading && units.isEmpty)
               const InvMutedRow('Đang tải…')
             else if (units.isEmpty)
-              const InvMutedRow('Không có cây nào khớp'),
+              InvMutedRow('Không có ${Vocab.unit} nào khớp'),
             for (final u in units)
               OmniGroupRow(
                 key: ValueKey('kho-adj-pick-${u.id}'),
                 leading: OmniCheckMark(checked: _has(u.id)),
-                title: u.name.isEmpty ? 'Cây đàn' : u.name,
+                title: u.name.isEmpty ? '${Vocab.unitCap} đàn' : u.name,
                 subtitle: [
                   if (u.serial.isNotEmpty) u.serial,
                   if ((u.lotText ?? '').isNotEmpty) u.lotText!,

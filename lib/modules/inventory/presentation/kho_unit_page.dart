@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -140,7 +141,7 @@ class KhoUnitPage extends ConsumerWidget {
 
     return Scaffold(
       appBar: OmniAppBar(
-        title: u?.name ?? 'Cây đàn',
+        title: u?.name ?? '${Vocab.unitCap} đàn',
         subtitle: u == null
             ? null
             : [?meta.kindName(u.kindId), u.sale.label].join(' · '),
@@ -402,7 +403,7 @@ class KhoUnitPage extends ConsumerWidget {
       children: [
         OmniGroupRow(
           key: const ValueKey('kho-unit-refurb'),
-          title: 'Tân trang',
+          title: Vocab.refurbCap,
           subtitle: sub == null || sub.isEmpty ? null : sub,
           trailing: OmniStatusLabel(
             label: canPut ? 'Chưa tạo' : state.label,
@@ -419,7 +420,7 @@ class KhoUnitPage extends ConsumerWidget {
           OmniGroupRow(
             key: const ValueKey('kho-unit-reopen'),
             icon: LucideIcons.rotateCcw,
-            title: 'Mở lại tân trang',
+            title: 'Mở lại ${Vocab.refurb}',
             accent: true,
             chevron: false,
             onTap: () => showKhoReopenSheet(context, ref, u, ep.taskId),
@@ -496,7 +497,7 @@ Future<void> _openEdit(
     case KhoUnitEditResult.deleted:
       showOmniToast(
         null,
-        'Đã xoá cây ${khoUnitLabel(u)}.',
+        'Đã xoá ${Vocab.unit} ${khoUnitLabel(u)}.',
         messenger: messenger,
       );
       router?.goNamed(InventoryRoutes.khoStock);
@@ -711,7 +712,7 @@ class _UnitMore {
         if (order?.customerName case final name? when name.isNotEmpty)
           OmniGroupRow(title: 'Khách', value: name, chevron: false),
       ],
-      message: 'Tính 1 cây không đạt cho đội đàn điện tháng $month.',
+      message: 'Tính 1 ${Vocab.unit} không đạt cho đội đàn điện tháng $month.',
       hint: 'Khách phản hồi gì',
       confirmLabel: 'Ghi lỗi',
       required: true,

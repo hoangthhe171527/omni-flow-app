@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../tasks/application/tasks_providers.dart';
@@ -41,9 +42,9 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
   Future<void> _scan(List<EpCandidate> all) async {
     final code = await showOmniBarcodeScanner(
       context,
-      title: 'Quét serial cây',
+      title: 'Quét serial ${Vocab.unit}',
       manualTitle: 'Nhập serial',
-      manualHint: 'Serial cây đàn',
+      manualHint: 'Serial ${Vocab.unit} đàn',
     );
     if (code == null || code.trim().isEmpty || !mounted) return;
     final s = code.trim();
@@ -102,7 +103,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
       showOmniToast(
         null,
         [
-          'Đã tạo việc cho ${res.created} cây.',
+          'Đã tạo việc cho ${res.created} ${Vocab.unit}.',
           if (res.extra.isNotEmpty) res.extra,
         ].join(' '),
         messenger: messenger,
@@ -230,7 +231,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
             key: const ValueKey('ep-create-submit'),
             onPressed: _busy || n == 0 ? null : _submit,
             child: Text(
-              n == 0 ? 'Tạo việc' : 'Tạo việc cho $n cây',
+              n == 0 ? 'Tạo việc' : 'Tạo việc cho $n ${Vocab.unit}',
               maxLines: 1,
             ),
           ),
@@ -299,10 +300,10 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
       if (orders.isEmpty) {
         return [
           const SizedBox(height: OmniSpacing.lg),
-          const OmniEmptyState(
+          OmniEmptyState(
             compact: true,
             icon: LucideIcons.receiptText,
-            title: 'Không có đơn nào còn cây chưa tạo việc.',
+            title: 'Không có đơn nào còn ${Vocab.unit} chưa tạo việc.',
           ),
         ];
       }
@@ -356,10 +357,10 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
     if (all.isEmpty) {
       return [
         const SizedBox(height: OmniSpacing.lg),
-        const OmniEmptyState(
+        OmniEmptyState(
           compact: true,
           icon: LucideIcons.package,
-          title: 'Không có cây nào trong kho khớp.',
+          title: 'Không có ${Vocab.unit} nào trong kho khớp.',
         ),
       ];
     }

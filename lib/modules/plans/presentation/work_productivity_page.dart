@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/work_reports_providers.dart';
@@ -33,7 +34,10 @@ class WorkProductivityPage extends ConsumerWidget {
                 title: label,
                 dividerIndent: 16,
                 children: [
-                  OmniGroupRow(title: 'Số cây xong', value: '${c.done} cây'),
+                  OmniGroupRow(
+                    title: 'Số ${Vocab.unit} xong',
+                    value: '${c.done} ${Vocab.unit}',
+                  ),
                   OmniGroupRow(
                     title: 'Số ngày trung bình',
                     value: c.avgDays == null ? '—' : formatDays(c.avgDays!),
@@ -68,7 +72,7 @@ class WorkProductivityPage extends ConsumerWidget {
     final async = ref.watch(productivityProvider);
     final data = async.valueOrNull;
     final cur = data?.current;
-    String units(int? n) => n == null ? '—' : '$n cây';
+    String units(int? n) => n == null ? '—' : '$n ${Vocab.unit}';
     final pad = const EdgeInsets.fromLTRB(
       OmniSpacing.lg,
       OmniSpacing.md,
@@ -109,7 +113,7 @@ class WorkProductivityPage extends ConsumerWidget {
                       ),
                     OmniGridStat(
                       key: const ValueKey('prod-tile-waiting'),
-                      label: 'Đang chờ tân trang',
+                      label: 'Đang chờ ${Vocab.refurb}',
                       value: units(data?.waiting),
                       tone: (data?.waiting ?? 0) > 0
                           ? OmniTone.warning

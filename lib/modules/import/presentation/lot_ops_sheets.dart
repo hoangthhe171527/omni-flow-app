@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/domain/kho_lot_models.dart';
@@ -161,7 +162,7 @@ class _ReceivedAtSheetState extends ConsumerState<_ReceivedAtSheet> {
         title: 'Sửa ngày nhận hàng',
         subtitle: [
           l.code,
-          '${NkFormat.number(l.totals.units)} cây',
+          '${NkFormat.number(l.totals.units)} ${Vocab.unit}',
           if (_old.isNotEmpty) 'về ${NkFormat.dayMonth(_old)}',
         ].join(' · '),
       ),
@@ -291,7 +292,10 @@ class _ReopenSheetState extends ConsumerState<_ReopenSheet> {
             ),
           ],
         ),
-        _hint(context, 'Cây giữ giá vốn đang có tới lần chốt sau.'),
+        _hint(
+          context,
+          '${Vocab.unitCap} giữ giá vốn đang có tới lần chốt sau.',
+        ),
       ],
     );
   }
@@ -402,7 +406,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
         title: 'Chốt giá vốn',
         subtitle: [
           l.code,
-          '${NkFormat.number(t.received)} cây',
+          '${NkFormat.number(t.received)} ${Vocab.unit}',
           if (l.newsReceived > 0) '${NkFormat.number(l.newsReceived)} hàng mới',
           NkFormat.yen(calc.recYen),
         ].join(' · '),
@@ -459,7 +463,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
             ),
             if (calc.perUnit != 0)
               OmniGroupRow(
-                title: 'Trong đó chia đều theo cây',
+                title: 'Trong đó chia đều theo ${Vocab.unit}',
                 value: vnd(calc.perUnit),
                 chevron: false,
               ),
@@ -518,7 +522,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
         ],
         _hint(
           context,
-          'Phần chênh giữa giá tạm và giá chốt ghi vào sổ ngày hôm nay; cây đã '
+          'Phần chênh giữa giá tạm và giá chốt ghi vào sổ ngày hôm nay; ${Vocab.unit} đã '
           'giao tính vào giá vốn hàng bán của kỳ này. Tháng đã khoá sổ không '
           'bị đụng.',
         ),
@@ -543,7 +547,7 @@ Future<bool> confirmNkUnreceive(
     context: context,
     title: 'Bỏ nhập kho lô ${lot.code}?',
     message:
-        '${n > 0 ? '${NkFormat.number(n)} cây' : 'Các cây'} của lô bị xoá khỏi '
+        '${n > 0 ? '${NkFormat.number(n)} ${Vocab.unit}' : 'Các ${Vocab.unit}'} của lô bị xoá khỏi '
         'tồn kho, phiếu nhận và phiếu chốt giá vốn bị huỷ.',
     confirmLabel: 'Bỏ nhập kho',
     destructive: true,
@@ -582,8 +586,8 @@ class _PresaleSheet extends ConsumerStatefulWidget {
 class _PresaleSheetState extends ConsumerState<_PresaleSheet> {
   static const _modes = ['none', 'admin', 'sales'];
   static const _labels = ['Không mở', 'Chỉ admin', 'Admin và sale'];
-  static const _help = {
-    'none': 'Cây chưa về không hiện cho người bán.',
+  static Map<String, String> get _help => {
+    'none': '${Vocab.unitCap} chưa về không hiện cho người bán.',
     'admin': 'Chỉ admin thấy lô ở Hàng sắp về và lên đơn đặt trước.',
     'sales': 'Admin và các sale được tích thấy lô ở Hàng sắp về.',
   };
@@ -651,7 +655,8 @@ class _PresaleSheetState extends ConsumerState<_PresaleSheet> {
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Mở bán trước khi hàng về',
-        subtitle: '${l.code} · ${NkFormat.number(open)} cây chưa có khách',
+        subtitle:
+            '${l.code} · ${NkFormat.number(open)} ${Vocab.unit} chưa có khách',
       ),
       children: [
         OmniSegmented(
@@ -806,7 +811,8 @@ class _PreEditSheetState extends ConsumerState<_PreEditSheet> {
     }
     if (o == null || line == null) {
       setState(
-        () => _banner = 'Không tìm thấy dòng của cây trong đơn. Mở đơn để sửa.',
+        () => _banner =
+            'Không tìm thấy dòng của ${Vocab.unit} trong đơn. Mở đơn để sửa.',
       );
       return;
     }
@@ -844,7 +850,7 @@ class _PreEditSheetState extends ConsumerState<_PreEditSheet> {
   Future<void> _release(NkPreOrder? o, NkPendingLine? line) async {
     final ok = await showOmniConfirm(
       context: context,
-      title: 'Bỏ đặt trước cây này?',
+      title: 'Bỏ đặt trước ${Vocab.unit} này?',
       message: '$_label rời khỏi đơn ${o?.code ?? '—'} và mở bán lại trong lô.',
       confirmLabel: 'Bỏ đặt trước',
       destructive: true,
@@ -863,7 +869,9 @@ class _PreEditSheetState extends ConsumerState<_PreEditSheet> {
             order: o,
             line: line,
           );
-      if (mounted) _doneWith(context, 'Đã bỏ đặt trước. Cây mở bán lại.');
+      if (mounted) {
+        _doneWith(context, 'Đã bỏ đặt trước. ${Vocab.unitCap} mở bán lại.');
+      }
     } on Object catch (e) {
       if (!mounted) return;
       setState(() {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/sheet/sheet_file.dart';
@@ -121,7 +122,7 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
     final fab = canManage && _view != BoardView.overview
         ? OmniLiquidFab(
             key: const Key('board-add'),
-            tooltip: 'Thêm cây hoặc việc',
+            tooltip: 'Thêm ${Vocab.unit} hoặc việc',
             onPressed: (_) => _add(plan),
           )
         : null;
@@ -527,9 +528,9 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
           showOmniToast(
             null,
             res.created == 0
-                ? 'Không thêm việc nào: $s cây đang có việc tân trang.'
+                ? 'Không thêm việc nào: $s ${Vocab.unit} đang có việc ${Vocab.refurb}.'
                 : s > 0
-                ? 'Đã thêm ${res.created} việc, bỏ qua $s cây đang có việc tân trang.'
+                ? 'Đã thêm ${res.created} việc, bỏ qua $s ${Vocab.unit} đang có việc ${Vocab.refurb}.'
                 : 'Đã thêm ${res.created} việc.',
             messenger: messenger,
           );

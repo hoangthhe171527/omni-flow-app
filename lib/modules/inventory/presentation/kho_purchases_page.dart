@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -314,7 +315,7 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
       context: context,
       title: 'Xoá phiếu ${p.code}?',
       message: [
-        'Các cây của phiếu bị xoá khỏi tồn kho: $names.',
+        'Các ${Vocab.unit} của phiếu bị xoá khỏi tồn kho: $names.',
         if (p.orderId != null)
           'Khoản trừ vào đơn hàng cũng bị gỡ khỏi sổ thu của đơn.',
       ].join(' '),

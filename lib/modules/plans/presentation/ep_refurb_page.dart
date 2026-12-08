@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -95,7 +96,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
       ], picked);
       showOmniToast(
         null,
-        'Đã đổi yêu cầu ${rows.length} cây.',
+        'Đã đổi yêu cầu ${rows.length} ${Vocab.unit}.',
         messenger: messenger,
       );
       if (mounted) _endSelect();
@@ -156,7 +157,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                   onPressed: _busy || selOk == 0
                       ? null
                       : () => _approve(selRows),
-                  child: Text('Duyệt $selOk cây', maxLines: 1),
+                  child: Text('Duyệt $selOk ${Vocab.unit}', maxLines: 1),
                 ),
               ),
           ],
@@ -169,7 +170,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
         extra: [
           if (readyRows.isNotEmpty && noPhoto > 0)
             Text(
-              '$noPhoto cây cần ảnh, sẽ bỏ qua',
+              '$noPhoto ${Vocab.unit} cần ảnh, sẽ bỏ qua',
               key: const ValueKey('ep-dock-hint'),
               textAlign: TextAlign.center,
               style: OmniType.caption.copyWith(
@@ -196,7 +197,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                   onPressed: _busy || readyOk == 0
                       ? null
                       : () => _approve(readyRows),
-                  child: Text('Duyệt cả $readyOk cây', maxLines: 1),
+                  child: Text('Duyệt cả $readyOk ${Vocab.unit}', maxLines: 1),
                 ),
               ),
             ],
@@ -349,7 +350,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                 ],
                 bottom: OmniSearchBottom(
                   fieldKey: const ValueKey('ep-search'),
-                  hint: 'Tìm cây, serial, khách, đơn',
+                  hint: 'Tìm ${Vocab.unit}, serial, khách, đơn',
                   debounce: const Duration(milliseconds: 200),
                   onChanged: (v) => setState(() => _q = v),
                   filterKey: const ValueKey('ep-col-filter'),
@@ -380,14 +381,14 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
               ? OmniEmptyState(
                   icon: LucideIcons.piano,
                   title: _done
-                      ? 'Tháng này chưa có cây nào được duyệt.'
-                      : 'Chưa có cây đàn điện nào cần làm',
+                      ? 'Tháng này chưa có ${Vocab.unit} nào được duyệt.'
+                      : 'Chưa có ${Vocab.unit} đàn điện nào cần làm',
                   message: _done
                       ? null
-                      : 'Tạo việc từ đơn hàng hoặc chọn cây trong tồn kho.',
+                      : 'Tạo việc từ đơn hàng hoặc chọn ${Vocab.unit} trong tồn kho.',
                 )
               : OmniEmptyState.filtered(
-                  title: 'Không có cây nào khớp bộ lọc',
+                  title: 'Không có ${Vocab.unit} nào khớp bộ lọc',
                   actionLabel: 'Bỏ lọc',
                   onAction: () => setState(() {
                     _cols = const EpColView();
@@ -524,7 +525,7 @@ class _SelectBar extends StatelessWidget implements PreferredSizeWidget {
           onPressed: onCancel,
         ),
         middle: Text(
-          '$count cây',
+          '$count ${Vocab.unit}',
           key: const ValueKey('ep-sel-count'),
           style: OmniType.navTitle,
           maxLines: 1,
@@ -621,7 +622,7 @@ class _KpiCard extends StatelessWidget {
                         style: OmniType.moneyHero,
                       ),
                       TextSpan(
-                        text: ' cây',
+                        text: ' ${Vocab.unit}',
                         style: OmniType.bodySm.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -682,7 +683,9 @@ class _KpiCard extends StatelessWidget {
                 style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
                 children: [
                   if (next != null)
-                    TextSpan(text: 'Còn ${next.need} cây tới mốc ${next.at}'),
+                    TextSpan(
+                      text: 'Còn ${next.need} ${Vocab.unit} tới mốc ${next.at}',
+                    ),
                   if (next?.gain != null)
                     TextSpan(
                       text: '  +${Formatters.vnd(next!.gain)}',

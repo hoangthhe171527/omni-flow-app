@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -292,8 +293,8 @@ class _LooseTaskCreatePageState extends ConsumerState<LooseTaskCreatePage> {
             if (canSeeStock || _unit != null)
               OmniGroupRow(
                 key: const ValueKey('loose-new-unit'),
-                title: 'Cây đàn',
-                value: _unit?.label ?? '— Không gắn với cây nào —',
+                title: '${Vocab.unitCap} đàn',
+                value: _unit?.label ?? '— Không gắn với ${Vocab.unit} nào —',
                 error: _errors['unit_id'],
                 onTap: _busy || !canSeeStock ? null : _pickUnit,
               ),
@@ -314,7 +315,7 @@ class _LooseTaskCreatePageState extends ConsumerState<LooseTaskCreatePage> {
             OmniGroupRow(
               key: const ValueKey('loose-new-cost'),
               title: 'Chi phí vật tư, thuê ngoài',
-              subtitle: 'Tự cộng vào chi phí tân trang của cây',
+              subtitle: 'Tự cộng vào chi phí ${Vocab.refurb} của ${Vocab.unit}',
               value: _cost == null ? 'Thêm' : Formatters.vnd(_cost),
               error: _errors['cost'],
               onTap: _busy ? null : _pickCost,

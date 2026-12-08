@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../application/board_actions.dart';
@@ -128,10 +129,10 @@ class _SendSheetState extends ConsumerState<_SendSheet> {
       showOmniToast(
         null,
         res.created == 0
-            ? 'Không tạo việc nào: $s cây đang có việc tân trang.'
+            ? 'Không tạo việc nào: $s ${Vocab.unit} đang có việc ${Vocab.refurb}.'
             : s > 0
-            ? 'Đã tạo ${res.created} việc xưởng, bỏ qua $s cây đang có việc tân trang.'
-            : 'Đã tạo ${res.created} việc xưởng. Mỗi việc nối với một cây.',
+            ? 'Đã tạo ${res.created} việc xưởng, bỏ qua $s ${Vocab.unit} đang có việc ${Vocab.refurb}.'
+            : 'Đã tạo ${res.created} việc xưởng. Mỗi việc nối với một ${Vocab.unit}.',
         messenger: messenger,
       );
       navigator.pop(res.created > 0);
@@ -170,7 +171,8 @@ class _SendSheetState extends ConsumerState<_SendSheet> {
       semanticsLabel: 'Đưa vào xưởng',
       header: OmniSheetHeader(
         title: 'Đưa vào xưởng',
-        subtitle: '${widget.units.length} cây · mỗi cây một việc',
+        subtitle:
+            '${widget.units.length} ${Vocab.unit} · mỗi ${Vocab.unit} một việc',
       ),
       footer: FilledButton(
         key: const Key('workshop-submit'),

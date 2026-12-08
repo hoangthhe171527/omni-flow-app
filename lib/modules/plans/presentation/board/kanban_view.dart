@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
@@ -83,7 +84,8 @@ class BoardKanbanView {
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                       TextSpan(
-                        text: ' · ${tasks.length} ${units ? 'cây' : 'việc'}',
+                        text:
+                            ' · ${tasks.length} ${units ? Vocab.unit : 'việc'}',
                       ),
                     ],
                   ),
@@ -101,10 +103,11 @@ class BoardKanbanView {
         ),
       ),
       if (section.isDelivered)
-        const SliverToBoxAdapter(
+        SliverToBoxAdapter(
           child: BoardHint(
             icon: LucideIcons.lock,
-            text: 'Theo Kho: việc tự vào đây khi cây được giao cho khách.',
+            text:
+                'Theo Kho: việc tự vào đây khi ${Vocab.unit} được giao cho khách.',
           ),
         ),
       if (tasks.isEmpty)

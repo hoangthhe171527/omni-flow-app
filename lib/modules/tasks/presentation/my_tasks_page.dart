@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/error/crash_reporting.dart';
 import '../../../core/files/file_io.dart';
@@ -104,7 +105,7 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
             // ngồi duyệt menu.
             OmniTopBarAction(
               icon: LucideIcons.search,
-              tooltip: 'Tìm cây đàn',
+              tooltip: 'Tìm ${Vocab.unit} đàn',
               onPressed: () => context.pushNamed(TaskRoutes.search),
             ),
           OmniTopBarAction(

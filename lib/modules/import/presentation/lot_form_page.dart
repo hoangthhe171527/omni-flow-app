@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
 
 import '../../../core/error/app_exception.dart';
@@ -713,7 +714,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
 
   Widget _itemsSection(NkPerms perms, int kept, int newsN, int dups) {
     final sum = [
-      '$kept cây',
+      '$kept ${Vocab.unit}',
       if (perms.cost && _d.sumYen > 0) NkFormat.yen(_d.sumYen),
     ].join(' · ');
     if (_received) {
@@ -722,8 +723,8 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
         footer: 'Lô đã về kho: không sửa danh sách hàng được nữa.',
         children: [
           OmniGroupRow(
-            title: 'Hàng cũ · theo từng cây',
-            value: '$kept cây',
+            title: 'Hàng cũ · theo từng ${Vocab.unit}',
+            value: '$kept ${Vocab.unit}',
             chevron: false,
           ),
           OmniGroupRow(
@@ -748,16 +749,16 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
       footer: perms.editItems
           ? null
           : 'Cần thêm quyền “Xem giá Yên, giá vốn” để sửa danh sách hàng: '
-                'máy chủ ghi lại giá Yên của mọi cây khi lưu.',
+                'máy chủ ghi lại giá Yên của mọi ${Vocab.unit} khi lưu.',
       children: [
         OmniGroupRow(
           key: const ValueKey('nk-lot-items'),
-          title: 'Hàng cũ · theo từng cây',
-          value: '$kept cây',
+          title: 'Hàng cũ · theo từng ${Vocab.unit}',
+          value: '$kept ${Vocab.unit}',
           error: dups > 0
               ? '$dups serial trùng'
               : (_errors.keys.any((k) => k.startsWith('items'))
-                    ? (_errors['items'] ?? 'Có cây cần sửa')
+                    ? (_errors['items'] ?? 'Có ${Vocab.unit} cần sửa')
                     : null),
           onTap: editable ? _openItems : null,
           chevron: editable,

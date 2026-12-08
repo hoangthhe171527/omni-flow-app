@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/application/kho_moi_providers.dart';
@@ -631,7 +632,7 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
                     key: ValueKey('nk-split-lot-${l.id}'),
                     title: l.code,
                     subtitle: [
-                      '${NkFormat.yen(yen)} · ${NkFormat.number(nkLotUnits(l))} cây',
+                      '${NkFormat.yen(yen)} · ${NkFormat.number(nkLotUnits(l))} ${Vocab.unit}',
                       if (part > 0 && yen > 0)
                         '+${NkFormat.rate(part / yen)} đ/¥',
                       if (l.closed) 'Lô đã chốt: chốt lại để tính lại giá vốn',

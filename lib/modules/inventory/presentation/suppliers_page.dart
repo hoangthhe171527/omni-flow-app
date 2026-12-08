@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/nav/shell_bar_inset.dart';
@@ -291,7 +292,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
       OmniTotalStat(
         key: const ValueKey('kho-sup-units'),
         value: KhoUi.units(all.units),
-        label: 'Số cây theo các lô',
+        label: 'Số ${Vocab.unit} theo các lô',
       ),
       OmniTotalStat(
         key: const ValueKey('kho-sup-transit'),

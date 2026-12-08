@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/json.dart';
 import 'inventory_format.dart';
@@ -13,16 +14,16 @@ import 'kho_moi_models.dart';
 // ---------------------------------------------------------------- loại hàng
 
 /// Tân trang mặc định / quy trình mẫu (web `catalog.tpl.*`).
-const khoRefurbTpls = <String, String>{
+Map<String, String> get khoRefurbTpls => <String, String>{
   'acoustic': 'Piano cơ · 10 việc',
   'electric': 'Piano điện · 3 khâu',
-  'none': 'Không tân trang',
+  'none': 'Không ${Vocab.refurb}',
 };
 
 /// Chữ ngắn của quy trình trên dòng loại hàng (artifact kho-catalog-kinds).
 String khoTplShort(String? tpl) => switch (tpl) {
   'electric' => '3 khâu',
-  'none' => 'không tân trang',
+  'none' => 'không ${Vocab.refurb}',
   _ => '10 việc',
 };
 
@@ -84,7 +85,7 @@ int khoAgedDaysOf(List<KhoKind> kinds, String id) {
 /// Chữ phụ của một loại (artifact kho-catalog-kinds): cách quản lý · quy
 /// trình · tồn lâu · bảo hành.
 String khoKindSummary(KhoKind k) => [
-  if (k.byQty) 'theo số lượng' else 'theo từng cây',
+  if (k.byQty) 'theo số lượng' else 'theo từng ${Vocab.unit}',
   if (!k.byQty) khoTplShort(k.refurbTpl),
   if (!k.byQty && k.agedDays != null) 'tồn lâu ${k.agedDays} ngày',
   if (k.warrantyMonths != null && k.warrantyMonths! > 0)
@@ -123,9 +124,9 @@ class KhoKindUsage {
 
   /// Câu web `catalog.kindUsage` / `catalog.kindUnused`.
   String get text => used
-      ? 'Đang dùng ở $catalog mã hàng, $units cây đàn, $items model hàng mới, '
+      ? 'Đang dùng ở $catalog mã hàng, $units ${Vocab.unit} đàn, $items model hàng mới, '
             '$lots lô. Đổi tên thì các mục này đổi theo; đơn hàng cũ giữ tên cũ.'
-      : 'Chưa có mã hàng, cây đàn hay lô nào dùng loại này.';
+      : 'Chưa có mã hàng, ${Vocab.unit} đàn hay lô nào dùng loại này.';
 }
 
 // ---------------------------------------------------------------- mã hàng

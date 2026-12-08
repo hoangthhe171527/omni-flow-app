@@ -1,3 +1,4 @@
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/domain/kho_files.dart';
 import 'nk_customs.dart';
@@ -354,12 +355,12 @@ class NkReclose {
   final String? at;
   final double? closedRate;
 
-  static const _labels = {
+  static Map<String, String> get _labels => {
     'cost': 'Khoản chi của lô vừa đổi',
     'deposit': 'Hoàn cược vỏ container bị trừ',
     'bill': 'Bảng kê phí đại lý vừa đổi',
     'split': 'Khoản chi chia nhiều lô vừa đổi',
-    'receive': 'Vừa nhận bổ sung cây',
+    'receive': 'Vừa nhận bổ sung ${Vocab.unit}',
     'manual': 'Đã mở chốt giá vốn',
     'regroup': 'Khoản chi vừa được xếp lại nhóm (thuế NK / VAT)',
   };

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -121,12 +122,12 @@ class _KhoFlowPageState extends ConsumerState<KhoFlowPage> {
                         today: ref.watch(khoTodayProvider),
                         onTap: () => _pickFilter(meta),
                       ),
-                      items: const [
+                      items: [
                         OmniPillFilterItem(
-                          'Cây',
-                          key: ValueKey('kho-flow-units'),
+                          Vocab.unitCap,
+                          key: const ValueKey('kho-flow-units'),
                         ),
-                        OmniPillFilterItem(
+                        const OmniPillFilterItem(
                           'Hàng mới',
                           key: ValueKey('kho-flow-pieces'),
                         ),
@@ -150,7 +151,7 @@ class _KhoFlowPageState extends ConsumerState<KhoFlowPage> {
 
   List<Widget> _content(KhoFlow d, bool cost, KhoMeta meta) {
     final side = _pieces ? d.pieces : d.units;
-    final word = _pieces ? 'chiếc' : 'cây';
+    final word = _pieces ? 'chiếc' : Vocab.unit;
     final money = cost && side.closing.value != null;
     final work = _pieces ? null : ref.watch(khoWorkSummaryProvider).valueOrNull;
     final stock = ref
@@ -202,7 +203,7 @@ class _KhoFlowPageState extends ConsumerState<KhoFlowPage> {
           'Mua hàng',
           n(d.incomingUnits),
           '${d.incomingLots} lô đang về · '
-              '${d.incomingPre} cây đã có khách đặt',
+              '${d.incomingPre} ${Vocab.unit} đã có khách đặt',
           link: 'Lô hàng',
           onTap: () => _go(InventoryRoutes.khoLots),
         ),
@@ -219,7 +220,7 @@ class _KhoFlowPageState extends ConsumerState<KhoFlowPage> {
       if (!_pieces)
         step(
           'refurb',
-          'Tân trang',
+          Vocab.refurbCap,
           work == null ? '—' : n(work.doing + work.issue),
           work == null
               ? 'đang làm'
@@ -335,7 +336,7 @@ class _KhoFlowPageState extends ConsumerState<KhoFlowPage> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              'Không có lô nào đang về hoặc còn cây trong kho.',
+              'Không có lô nào đang về hoặc còn ${Vocab.unit} trong kho.',
               style: OmniType.caption.copyWith(color: muted),
             ),
           ),
@@ -351,7 +352,7 @@ class _KhoFlowPageState extends ConsumerState<KhoFlowPage> {
             return OmniMoneyRow(
               key: ValueKey('kho-flow-lot-${l.id}'),
               title: l.code,
-              amount: '${InventoryFormat.number(l.units)} cây',
+              amount: '${InventoryFormat.number(l.units)} ${Vocab.unit}',
               subtitle: Text(l.line),
               subtitleMaxLines: 2,
               onTap: () => GoRouter.maybeOf(context)?.pushNamed(

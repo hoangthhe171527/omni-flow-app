@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/search/omni_fold.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
@@ -180,7 +181,7 @@ class _UnitPickerSheetState extends ConsumerState<_UnitPickerSheet> {
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const OmniSheetHeader(title: 'Cây đàn'),
+          OmniSheetHeader(title: '${Vocab.unitCap} đàn'),
           Padding(
             padding: const EdgeInsets.fromLTRB(
               OmniSpacing.md,
@@ -212,7 +213,7 @@ class _UnitPickerSheetState extends ConsumerState<_UnitPickerSheet> {
               OmniGroupRow(
                 key: const ValueKey('work-unit-unlink'),
                 icon: LucideIcons.unlink,
-                title: 'Gỡ cây',
+                title: 'Gỡ ${Vocab.unit}',
                 destructive: true,
                 onTap: () =>
                     Navigator.of(context).pop(const WorkUnitPick(null)),
@@ -235,10 +236,10 @@ class _UnitPickerSheetState extends ConsumerState<_UnitPickerSheet> {
               ),
             ],
             AsyncData(:final value) when value.isEmpty => [
-              const OmniEmptyState(
+              OmniEmptyState(
                 compact: true,
                 icon: LucideIcons.searchX,
-                title: 'Không có cây nào khớp',
+                title: 'Không có ${Vocab.unit} nào khớp',
               ),
             ],
             AsyncData(:final value) => [

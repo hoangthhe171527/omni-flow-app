@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../inventory/inventory.dart';
@@ -100,7 +101,7 @@ class _SplitOrderSheetState extends ConsumerState<SplitOrderSheet> {
       OrderLineKind.lot => 'Đặt trước theo lô · nguyên chiếc',
       OrderLineKind.lotItem => ['Hàng mới chờ lô', ?each].join(' · '),
       OrderLineKind.sku => ['Hàng mới', ?each].join(' · '),
-      OrderLineKind.pick => 'Chưa chọn cây',
+      OrderLineKind.pick => 'Chưa chọn ${Vocab.unit}',
       OrderLineKind.free => [?each].join(),
     };
   }
@@ -159,7 +160,7 @@ class _SplitOrderSheetState extends ConsumerState<SplitOrderSheet> {
     final d = widget.order;
     final danger = OmniColors.dangerTextOf(context);
     final groups = <(String, List<OrderLine>)>[
-      ('Cây', [...p.lines.where((l) => l.kind == OrderLineKind.unit)]),
+      (Vocab.unitCap, [...p.lines.where((l) => l.kind == OrderLineKind.unit)]),
       ('Hàng mới', [...p.lines.where((l) => l.kind == OrderLineKind.sku)]),
       ('Chờ hàng', [...p.lines.where((l) => l.kind.waiting)]),
       ('Khác', [...p.lines.where((l) => l.kind == OrderLineKind.free)]),

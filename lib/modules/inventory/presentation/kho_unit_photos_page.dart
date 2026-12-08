@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -55,7 +56,10 @@ class _KhoUnitPhotosPageState extends ConsumerState<KhoUnitPhotosPage> {
   Future<void> _add(List<KhoFile> photos, KhoPickSource source) async {
     if (_busy) return;
     if (photos.length >= KhoUnit.maxPhotos) {
-      InvUi.toast(context, 'Mỗi cây tối đa ${KhoUnit.maxPhotos} ảnh.');
+      InvUi.toast(
+        context,
+        'Mỗi ${Vocab.unit} tối đa ${KhoUnit.maxPhotos} ảnh.',
+      );
       return;
     }
     final picked = await pickKhoFile(context, ref, source);

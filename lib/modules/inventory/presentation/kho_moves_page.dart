@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -510,7 +511,7 @@ class _KhoMoveNewPageState extends ConsumerState<KhoMoveNewPage> {
       final row = OmniGroupRow(
         key: ValueKey('kho-move-unit-${u.id}'),
         leading: OmniCheckMark(checked: picked && !there),
-        title: u.name.isEmpty ? 'Cây đàn' : u.name,
+        title: u.name.isEmpty ? '${Vocab.unitCap} đàn' : u.name,
         subtitle: [
           if (u.serial.isNotEmpty) u.serial,
           there ? 'đã ở kho này' : (meta.warehouseName(u.warehouseId) ?? ''),
@@ -567,7 +568,7 @@ class _KhoMoveNewPageState extends ConsumerState<KhoMoveNewPage> {
         ),
       OmniGroupSection(
         key: const ValueKey('kho-move-units'),
-        title: 'Cây cần chuyển · ${_picked.length}',
+        title: '${Vocab.unitCap} cần chuyển · ${_picked.length}',
         trailingTitle: KhoGroupAction(
           key: const ValueKey('kho-move-scan'),
           label: 'Quét',
@@ -587,7 +588,7 @@ class _KhoMoveNewPageState extends ConsumerState<KhoMoveNewPage> {
           for (final u in _picked) unitRow(u, true),
           for (final u in others) unitRow(u, false),
           if (_picked.isEmpty && others.isEmpty)
-            const InvMutedRow('Không có cây nào khớp'),
+            InvMutedRow('Không có ${Vocab.unit} nào khớp'),
         ],
       ),
       OmniGroupSection(

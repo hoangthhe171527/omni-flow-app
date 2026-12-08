@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/domain/kho_lot_models.dart';
@@ -203,7 +204,8 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
         final leave = await showOmniConfirm(
           context: context,
           title: 'Bỏ lượt nhập kho này?',
-          message: 'Các cây đã tích, cây thừa vừa thêm chưa được lưu.',
+          message:
+              'Các ${Vocab.unit} đã tích, ${Vocab.unit} thừa vừa thêm chưa được lưu.',
           confirmLabel: 'Bỏ',
           destructive: true,
         );
@@ -215,7 +217,8 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
       child: Scaffold(
         appBar: OmniAppBar(
           title: 'Nhập kho',
-          subtitle: '${lot.code} · ${NkFormat.number(lot.items.length)} cây',
+          subtitle:
+              '${lot.code} · ${NkFormat.number(lot.items.length)} ${Vocab.unit}',
           close: true,
         ),
         body: _body(context, lot, meta, kinds),
@@ -380,7 +383,7 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
             OmniGroupSection(
               key: const ValueKey('nk-recv-items'),
               title:
-                  'Đã xác nhận $chosen / ${open.length} cây'
+                  'Đã xác nhận $chosen / ${open.length} ${Vocab.unit}'
                   '${missing > 0 ? ' · báo thiếu $missing' : ''}',
               trailingTitle: TextButton(
                 key: const ValueKey('nk-recv-all'),
@@ -390,7 +393,7 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
               children: [
                 OmniGroupRow(
                   key: const ValueKey('nk-recv-only-open'),
-                  title: 'Chỉ hiện cây chưa xác nhận',
+                  title: 'Chỉ hiện ${Vocab.unit} chưa xác nhận',
                   chevron: false,
                   trailing: Switch.adaptive(
                     value: _onlyOpen,
@@ -411,8 +414,8 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                     onTap: _busy ? null : () => _editItem(i),
                   ),
                 if (shown.isEmpty)
-                  const OmniGroupRow(
-                    title: 'Không có cây khớp.',
+                  OmniGroupRow(
+                    title: 'Không có ${Vocab.unit} khớp.',
                     chevron: false,
                   ),
               ],
@@ -421,13 +424,13 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
           const SizedBox(height: OmniGroupSection.gap),
           OmniGroupSection(
             key: const ValueKey('nk-recv-extras'),
-            title: 'Cây thừa ngoài list',
+            title: '${Vocab.unitCap} thừa ngoài list',
             trailingTitle: TextButton(
               key: const ValueKey('nk-recv-extra-add'),
               onPressed: _busy || _extras.length >= 100
                   ? null
                   : () => _editExtra(null, kinds),
-              child: const Text('Thêm cây thừa'),
+              child: Text('Thêm ${Vocab.unit} thừa'),
             ),
             children: [
               for (final (n, x) in _extras.indexed)
@@ -451,9 +454,9 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                         _errors['extras.$n.model'] ??
                         _errors['extras.$n.yen'] ??
                         (_tried && x.modelMissing
-                            ? 'Nhập model cây thừa'
+                            ? 'Nhập model ${Vocab.unit} thừa'
                             : _tried && x.yenMissing
-                            ? 'Nhập giá yên thoả thuận cho cây thừa'
+                            ? 'Nhập giá yên thoả thuận cho ${Vocab.unit} thừa'
                             : null);
                     return err == null
                         ? null
@@ -465,7 +468,7 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                 OmniGroupRow(
                   title: 'Không có',
                   subtitle:
-                      'Cây có trong container nhưng không có trong packing '
+                      '${Vocab.unitCap} có trong container nhưng không có trong packing '
                       'list. Nhập giá yên thoả thuận với nhà cung cấp.',
                   chevron: false,
                 ),
@@ -477,8 +480,8 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
               [
                 if (newsLeft > 0)
                   '$newsLeft model hàng mới đi chung lô vào Hàng mới.',
-                'Cây được chọn vào Tồn kho với giá vốn tạm tính = giá Yên × '
-                    'tỉ lệ tạm của lô. Cây không chọn ghi "Báo thiếu", nhận '
+                '${Vocab.unitCap} được chọn vào Tồn kho với giá vốn tạm tính = giá Yên × '
+                    'tỉ lệ tạm của lô. ${Vocab.unitCap} không chọn ghi "Báo thiếu", nhận '
                     'bổ sung sau.',
               ].join(' '),
               style: OmniType.caption.copyWith(color: muted),
@@ -595,7 +598,7 @@ class _ActualSheetState extends State<_ActualSheet> {
           children: [
             OmniGroupRow(
               key: const ValueKey('nk-recv-actual-on'),
-              title: 'Nhận cây này',
+              title: 'Nhận ${Vocab.unit} này',
               subtitle: _p.on ? null : 'Không nhận = báo thiếu',
               chevron: false,
               trailing: Switch.adaptive(
@@ -681,18 +684,21 @@ class _ExtraSheetState extends State<_ExtraSheet> {
     final kindName = {for (final k in widget.kinds.unit) k.id: k.label};
     final danger = OmniColors.dangerTextOf(context);
     final modelErr =
-        (_tried && _r.modelMissing ? 'Nhập model cây thừa' : null) ??
+        (_tried && _r.modelMissing ? 'Nhập model ${Vocab.unit} thừa' : null) ??
         (_r.model == widget.row.model ? widget.errors['model'] : null);
     final yenErr =
         (_tried && _r.yenMissing
-            ? 'Nhập giá yên thoả thuận cho cây thừa'
+            ? 'Nhập giá yên thoả thuận cho ${Vocab.unit} thừa'
             : null) ??
         (_r.yen == widget.row.yen ? widget.errors['yen'] : null);
     Widget? add(bool empty) => empty ? const NkAddText() : null;
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: widget.isNew ? 'Thêm cây thừa' : 'Cây thừa ngoài list',
-        subtitle: 'Cây có trong container nhưng không có trong packing list',
+        title: widget.isNew
+            ? 'Thêm ${Vocab.unit} thừa'
+            : '${Vocab.unitCap} thừa ngoài list',
+        subtitle:
+            '${Vocab.unitCap} có trong container nhưng không có trong packing list',
       ),
       footer: Row(
         children: [

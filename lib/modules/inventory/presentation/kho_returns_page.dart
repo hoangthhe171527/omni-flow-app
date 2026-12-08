@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -361,7 +362,7 @@ class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
             ),
             for (final l in d.lines)
               OmniGroupRow(
-                title: l.name.isEmpty ? 'Cây đàn' : l.name,
+                title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
                 subtitle: l.serial.isEmpty ? null : l.serial,
                 value: l.price == null ? null : KhoUi.vnd(l.price),
                 chevron: false,
@@ -720,7 +721,7 @@ class _KhoReturnNewPageState extends ConsumerState<KhoReturnNewPage> {
       return OmniGroupRow(
         key: ValueKey('kho-ret-unit-${l.unitId}'),
         leading: OmniCheckMark(checked: on),
-        title: l.name.isEmpty ? 'Cây đàn' : l.name,
+        title: l.name.isEmpty ? '${Vocab.unitCap} đàn' : l.name,
         subtitle: l.serial.isEmpty ? 'không serial' : l.serial,
         value: cost && l.price != null ? KhoUi.vnd(l.price) : null,
         chevron: false,
@@ -857,7 +858,7 @@ class _KhoReturnNewPageState extends ConsumerState<KhoReturnNewPage> {
             ),
           OmniGroupRow(
             key: const ValueKey('kho-ret-new-reset'),
-            title: 'Đưa đàn về "Chưa tân trang"',
+            title: 'Đưa đàn về "Chưa ${Vocab.refurb}"',
             chevron: false,
             trailing: Switch.adaptive(
               key: const ValueKey('kho-ret-new-reset-switch'),

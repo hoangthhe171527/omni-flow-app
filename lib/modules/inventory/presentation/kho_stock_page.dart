@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/files/file_io.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../core/utils/formatters.dart';
@@ -276,7 +277,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         _item('export', LucideIcons.fileDown, 'Xuất Excel', enabled: !_busy),
       ],
       menuKey: const Key('kho-stock-actions-menu'),
-      label: 'Thao tác với cây đã chọn',
+      label: 'Thao tác với ${Vocab.unit} đã chọn',
     );
     if (pick == null || !mounted) return;
     switch (pick) {
@@ -329,7 +330,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
 
   Future<void> _retail(List<KhoUnit> picked, bool on) async {
     if (picked.length > khoRetailMax) {
-      showOmniToast(context, 'Mỗi lần đổi tối đa $khoRetailMax cây.');
+      showOmniToast(context, 'Mỗi lần đổi tối đa $khoRetailMax ${Vocab.unit}.');
       return;
     }
     setState(() => _busy = true);
@@ -415,7 +416,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         SliverToBoxAdapter(
           child: OmniBanner(
             key: const ValueKey('kho-stock-held'),
-            message: '$held cây đang giữ cho đơn sẽ được bỏ qua.',
+            message: '$held ${Vocab.unit} đang giữ cho đơn sẽ được bỏ qua.',
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
@@ -806,7 +807,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     if (_q.filterCount > 0 || _q.q.trim().isNotEmpty) {
       return OmniEmptyState.filtered(
         key: const ValueKey('kho-stock-nomatch'),
-        title: 'Không có cây nào khớp bộ lọc.',
+        title: 'Không có ${Vocab.unit} nào khớp bộ lọc.',
         onAction: () => _setQuery(_q.clearFilters().copyWith(q: '')),
       );
     }
@@ -815,7 +816,8 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         key: const ValueKey('kho-stock-empty'),
         icon: LucideIcons.box,
         title: 'Tồn kho đang trống',
-        message: 'Cây vào đây khi nhận một lô, lập phiếu mua hoặc nhập lẻ.',
+        message:
+            '${Vocab.unitCap} vào đây khi nhận một lô, lập phiếu mua hoặc nhập lẻ.',
         actionLabel: 'Xem lô hàng',
         onAction: () =>
             GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoLots),
@@ -825,7 +827,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
       key: const ValueKey('kho-stock-tab-empty'),
       compact: true,
       icon: LucideIcons.box,
-      title: 'Không có cây ở mục ${_q.tab.label}',
+      title: 'Không có ${Vocab.unit} ở mục ${_q.tab.label}',
     );
   }
 
@@ -1001,9 +1003,9 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
           padding: const EdgeInsets.only(bottom: OmniSpacing.sm),
           child: Text(
             [
-              'Đang gom ${state.items.length} cây thành ${groups.length} mã.',
+              'Đang gom ${state.items.length} ${Vocab.unit} thành ${groups.length} mã.',
               if (state.total > state.items.length)
-                'Tính trên các cây đã tải (${state.total} cây khớp lọc).',
+                'Tính trên các ${Vocab.unit} đã tải (${state.total} ${Vocab.unit} khớp lọc).',
             ].join(' '),
             key: const ValueKey('kho-group-caption'),
             style: OmniType.caption.copyWith(color: muted),
@@ -1072,7 +1074,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         child: Padding(
           padding: const EdgeInsets.only(top: OmniSpacing.sm),
           child: Text(
-            'Chạm một mã để xem từng cây',
+            'Chạm một mã để xem từng ${Vocab.unit}',
             style: OmniType.caption.copyWith(color: muted),
           ),
         ),

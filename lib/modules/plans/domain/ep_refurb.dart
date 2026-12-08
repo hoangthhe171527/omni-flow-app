@@ -2,6 +2,7 @@
 /// cho màn "Đàn điện" của app. Cùng luật với web (`omni-flow/src/modules/tasks/domain/ep-refurb.ts`).
 library;
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 
 enum EpRequest { dung, k2, kall }
@@ -496,7 +497,7 @@ enum EpCol { unit, lot, customer, request, due, status }
 
 extension EpColLabel on EpCol {
   String get label => switch (this) {
-    EpCol.unit => 'Cây đàn',
+    EpCol.unit => '${Vocab.unitCap} đàn',
     EpCol.lot => 'Lô',
     EpCol.customer => 'Khách hàng',
     EpCol.request => 'Yêu cầu',
@@ -730,12 +731,13 @@ class EpCreateResult {
 
   /// Câu phụ của toast (chữ web `ep.createDlg.*`).
   String get extra => [
-    if (notElectric > 0) '$notElectric cây đàn cơ bị bỏ qua.',
-    if (noRefurb > 0) '$noRefurb cây không cần tân trang bị bỏ qua.',
-    if (notInStock > 0) '$notInStock cây đã giao bị bỏ qua.',
-    if (skipped > 0) '$skipped cây đã có việc.',
+    if (notElectric > 0) '$notElectric ${Vocab.unit} đàn cơ bị bỏ qua.',
+    if (noRefurb > 0)
+      '$noRefurb ${Vocab.unit} không cần ${Vocab.refurb} bị bỏ qua.',
+    if (notInStock > 0) '$notInStock ${Vocab.unit} đã giao bị bỏ qua.',
+    if (skipped > 0) '$skipped ${Vocab.unit} đã có việc.',
     if (confirmed > 0)
-      '$confirmed cây đã duyệt: mở lại việc cũ thay vì tạo việc mới.',
+      '$confirmed ${Vocab.unit} đã duyệt: mở lại việc cũ thay vì tạo việc mới.',
   ].join(' ');
 }
 

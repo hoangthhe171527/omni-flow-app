@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
 import '../../application/kho_moi_providers.dart';
@@ -93,7 +94,7 @@ class _PickOrderUnitsSheetState extends ConsumerState<_PickOrderUnitsSheet> {
         onPressed: n == 0
             ? null
             : () => Navigator.of(context).pop(_picked.values.toList()),
-        child: Text(n == 0 ? 'Chọn đàn' : 'Thêm $n cây'),
+        child: Text(n == 0 ? 'Chọn đàn' : 'Thêm $n ${Vocab.unit}'),
       ),
       children: [
         OmniSearchField(
@@ -137,8 +138,8 @@ class _PickOrderUnitsSheetState extends ConsumerState<_PickOrderUnitsSheet> {
             onRetry: () => unawaited(_load(_q)),
           )
         else
-          const OmniGroupSection(
-            children: [OmniGroupRow(title: 'Không có cây khớp')],
+          OmniGroupSection(
+            children: [OmniGroupRow(title: 'Không có ${Vocab.unit} khớp')],
           ),
       ],
     );

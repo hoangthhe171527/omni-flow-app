@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/search/omni_fold.dart';
 import '../../../../design/components/components.dart';
@@ -119,7 +120,9 @@ class _RequestSheetState extends State<_RequestSheet> {
     key: const ValueKey('ep-request-sheet'),
     header: OmniSheetHeader(
       title: 'Đổi yêu cầu',
-      subtitle: widget.count == 1 ? null : '${widget.count} cây đã chọn',
+      subtitle: widget.count == 1
+          ? null
+          : '${widget.count} ${Vocab.unit} đã chọn',
     ),
     footer: FilledButton(
       key: const ValueKey('ep-request-apply'),
@@ -127,7 +130,9 @@ class _RequestSheetState extends State<_RequestSheet> {
           ? null
           : () => Navigator.of(context).pop(_pick),
       child: Text(
-        widget.count == 1 ? 'Đổi yêu cầu' : 'Đổi cho ${widget.count} cây',
+        widget.count == 1
+            ? 'Đổi yêu cầu'
+            : 'Đổi cho ${widget.count} ${Vocab.unit}',
         maxLines: 1,
       ),
     ),
@@ -282,7 +287,7 @@ Future<EpMenuPick?> showEpMenuSheet(
             ),
           ],
           if (manager && row.done) ...[
-            const OmniGroupHeader(title: 'Khi cây đã duyệt'),
+            OmniGroupHeader(title: 'Khi ${Vocab.unit} đã duyệt'),
             OmniGroupSection(
               children: [
                 OmniGroupRow(
@@ -529,7 +534,7 @@ class _ColSheetState extends State<_ColSheet> {
       footer: FilledButton(
         key: const ValueKey('ep-col-apply'),
         onPressed: () => Navigator.of(context).pop((view: _view, show: _show)),
-        child: Text('Xem $result cây', maxLines: 1),
+        child: Text('Xem $result ${Vocab.unit}', maxLines: 1),
       ),
       children: [
         SizedBox(
@@ -657,9 +662,11 @@ Future<bool> epApprove(
       showOmniToast(null, epFailText(e), messenger: messenger);
       return false;
     }
-    if (res.confirmed > 0) parts.add('Đã duyệt ${res.confirmed} cây.');
+    if (res.confirmed > 0) {
+      parts.add('Đã duyệt ${res.confirmed} ${Vocab.unit}.');
+    }
     if (res.flagConfirmed > 0) {
-      parts.add('Đã xác nhận tình trạng ${res.flagConfirmed} cây.');
+      parts.add('Đã xác nhận tình trạng ${res.flagConfirmed} ${Vocab.unit}.');
     }
     if (res.confirmed > 0 && res.kpiCounted == false) {
       parts.add(
@@ -671,13 +678,15 @@ Future<bool> epApprove(
     final others = res.skippedReasons.where((r) => r != 'no_photo').toList();
     if (others.isNotEmpty) {
       parts.add(
-        '${others.length} cây chưa duyệt được: '
+        '${others.length} ${Vocab.unit} chưa duyệt được: '
         '${others.map(epSkipReason).toSet().join(', ')}.',
       );
     }
   }
   if (noPhoto > 0) {
-    parts.add('$noPhoto cây bỏ qua vì chưa có ảnh (cần ít nhất 1 ảnh).');
+    parts.add(
+      '$noPhoto ${Vocab.unit} bỏ qua vì chưa có ảnh (cần ít nhất 1 ảnh).',
+    );
   }
   if (parts.isNotEmpty) {
     showOmniToast(null, parts.join(' '), messenger: messenger);

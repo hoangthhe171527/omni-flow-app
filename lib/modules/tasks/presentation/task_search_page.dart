@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/tasks_providers.dart';
@@ -49,11 +50,11 @@ class _TaskSearchPageState extends ConsumerState<TaskSearchPage> {
       // Màn con kính (viomni-apple-uiux.html "Tìm cây đàn"): nút quay lại,
       // tiêu đề giữa; ô tìm trong viên kính ngay dưới.
       appBar: OmniAppBar(
-        title: 'Tìm cây đàn',
+        title: 'Tìm ${Vocab.unit} đàn',
         fallbackBack: () => context.go('/tasks'),
         bottom: OmniSearchBottom(
           fieldKey: const Key('task-search-flat'),
-          hint: 'Tên cây đàn, số máy, tên khách',
+          hint: 'Tên ${Vocab.unit} đàn, số máy, tên khách',
           debounce: kTaskSearchDebounce,
           autofocus: true,
           onChanged: (value) {
@@ -67,11 +68,11 @@ class _TaskSearchPageState extends ConsumerState<TaskSearchPage> {
         ),
       ),
       body: query.isEmpty
-          ? const OmniEmptyState(
+          ? OmniEmptyState(
               icon: LucideIcons.search,
-              title: 'Tìm một cây đàn',
+              title: 'Tìm một ${Vocab.unit} đàn',
               // Một câu gợi ý, không câu giải thích (05-noi-dung · Trống).
-              message: 'Gõ số máy, tên cây đàn hoặc tên khách.',
+              message: 'Gõ số máy, tên ${Vocab.unit} đàn hoặc tên khách.',
             )
           : OmniAsyncView(
               value: results,

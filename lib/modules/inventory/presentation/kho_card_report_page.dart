@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -72,7 +73,7 @@ class _KhoCardReportPageState extends ConsumerState<KhoCardReportPage> {
         khoMenuEntry(
           'pick',
           LucideIcons.arrowLeftRight,
-          item ? 'Đổi hàng' : 'Đổi cây',
+          item ? 'Đổi hàng' : 'Đổi ${Vocab.unit}',
         ),
         khoMenuEntry(
           'export',
@@ -179,14 +180,15 @@ class _KhoCardReportPageState extends ConsumerState<KhoCardReportPage> {
           icon: LucideIcons.notebookTabs,
           tone: OmniEmptyTone.neutral,
           title: 'Chưa chọn hàng',
-          message: 'Chọn một cây hoặc một mã hàng mới để xem thẻ kho.',
+          message:
+              'Chọn một ${Vocab.unit} hoặc một mã hàng mới để xem thẻ kho.',
           actionLabel: 'Chọn hàng',
           onAction: _pick,
         ),
       );
     }
     final cost = perms.cost;
-    final word = subject.isItem ? 'chiếc' : 'cây';
+    final word = subject.isItem ? 'chiếc' : Vocab.unit;
     final rows = card?.rows.reversed.toList();
 
     final List<Widget> body = switch (res!) {
@@ -339,7 +341,7 @@ class _KhoCardPickSheetState extends ConsumerState<_KhoCardPickSheet> {
       children: [
         OmniSegmented(
           key: const ValueKey('kho-card-pick-type'),
-          labels: const ['Cây', 'Hàng mới'],
+          labels: [Vocab.unitCap, 'Hàng mới'],
           index: _items ? 1 : 0,
           onChanged: (i) => setState(() => _items = i == 1),
         ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -170,7 +171,7 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
                       ),
                       items: [
                         OmniPillFilterItem(
-                          'Cây',
+                          Vocab.unitCap,
                           key: const ValueKey('kho-aged-tab-units'),
                           count: data?.unitsTotal,
                         ),
@@ -210,7 +211,9 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
       SliverToBoxAdapter(
         child: OmniTotalCard(
           key: const ValueKey('kho-aged-hero'),
-          label: value != null ? 'Vốn quá ngưỡng' : 'Cây quá ngưỡng',
+          label: value != null
+              ? 'Vốn quá ngưỡng'
+              : '${Vocab.unitCap} quá ngưỡng',
           trailingLabel: a.avgDays == null
               ? (value != null ? KhoUi.units(a.over.qty) : null)
               : 'tuổi tồn TB ${a.avgDays} ngày',
@@ -229,19 +232,19 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
       const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
       if (!_items)
         if (a.units.isEmpty)
-          const SliverToBoxAdapter(
+          SliverToBoxAdapter(
             child: OmniEmptyState(
-              key: ValueKey('kho-aged-empty'),
+              key: const ValueKey('kho-aged-empty'),
               compact: true,
               icon: LucideIcons.check,
               tone: OmniEmptyTone.neutral,
-              title: 'Không có cây nào quá ngưỡng của loại.',
+              title: 'Không có ${Vocab.unit} nào quá ngưỡng của loại.',
             ),
           )
         else
           OmniSliverGroup(
             key: const ValueKey('kho-aged-units'),
-            title: 'Cây quá ngưỡng',
+            title: '${Vocab.unitCap} quá ngưỡng',
             dividerIndent: 16,
             itemCount: a.units.length,
             itemBuilder: (context, i) => _unitRow(context, a.units[i], cost),
@@ -270,7 +273,7 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
             padding: const EdgeInsets.only(top: 12),
             child: Text(
               '${InventoryFormat.number(a.units.length)}/'
-              '${InventoryFormat.number(a.unitsTotal)} cây',
+              '${InventoryFormat.number(a.unitsTotal)} ${Vocab.unit}',
               textAlign: TextAlign.center,
               style: OmniType.caption.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,

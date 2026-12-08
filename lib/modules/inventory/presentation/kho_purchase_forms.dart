@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -40,7 +41,7 @@ Future<void> showKhoInboundMenu(
         khoMenuEntry('buyback', LucideIcons.users, 'Thu mua của khách'),
       ],
       if (perms.adjust)
-        khoMenuEntry('manual', LucideIcons.fileText, 'Nhập lẻ 1 cây'),
+        khoMenuEntry('manual', LucideIcons.fileText, 'Nhập lẻ 1 ${Vocab.unit}'),
       if (perms.write) khoMenuEntry('new', LucideIcons.plus, 'Nhập hàng mới'),
     ],
     menuKey: const Key('kho-inbound-menu'),
@@ -343,7 +344,7 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
     final v = await showMoneyKeypad(
       context: context,
       title: _tradeIn ? 'Phí vận chuyển' : 'Phí vận chuyển, bốc xếp',
-      subtitle: 'Chia đều vào giá vốn từng cây',
+      subtitle: 'Chia đều vào giá vốn từng ${Vocab.unit}',
       initial: _fee,
     );
     if (v != null && mounted) setState(() => _fee = v);
@@ -599,16 +600,16 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
           onPressed: _busy || _lines.length >= 100
               ? null
               : () => _editLine(kinds, null),
-          child: Text(_buyback ? '+ Thêm cây' : '+ Thêm dòng'),
+          child: Text(_buyback ? '+ Thêm ${Vocab.unit}' : '+ Thêm dòng'),
         ),
-        footer: unpriced ? 'Nhập giá mua của từng cây (từ 1đ)' : null,
+        footer: unpriced ? 'Nhập giá mua của từng ${Vocab.unit} (từ 1đ)' : null,
         dividerIndent: 16,
         children: [
           for (var i = 0; i < _lines.length; i++) lineRow(i),
           if (_lines.isEmpty)
             OmniGroupRow.add(
               key: const ValueKey('kho-pf-line-first'),
-              title: 'Thêm cây',
+              title: 'Thêm ${Vocab.unit}',
               onTap: () => _editLine(kinds, null),
             ),
         ],
@@ -617,7 +618,8 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
         key: const ValueKey('kho-pf-pay'),
         title: o == null && _buyback ? 'Trả tiền' : null,
         dividerIndent: 14,
-        footer: 'Phí chia đều vào giá vốn từng cây; cây cuối nhận phần dư',
+        footer:
+            'Phí chia đều vào giá vốn từng ${Vocab.unit}; ${Vocab.unit} cuối nhận phần dư',
         children: [
           OmniGroupRow(
             key: const ValueKey('kho-pf-fee'),
@@ -838,7 +840,7 @@ class _PurchaseLineSheetState extends State<_PurchaseLineSheet> {
     final kind = widget.kinds.where((k) => k.id == _kindId).firstOrNull;
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: widget.line == null ? 'Thêm cây' : 'Sửa cây',
+        title: widget.line == null ? 'Thêm ${Vocab.unit}' : 'Sửa ${Vocab.unit}',
       ),
       footer: Row(
         children: [
@@ -1172,7 +1174,11 @@ class _KhoManualUnitPageState extends ConsumerState<KhoManualUnitPage> {
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       Navigator.of(context).pop(unit);
-      showOmniToast(null, 'Đã nhập cây vào kho', messenger: messenger);
+      showOmniToast(
+        null,
+        'Đã nhập ${Vocab.unit} vào kho',
+        messenger: messenger,
+      );
     } on ValidationException catch (e) {
       if (!mounted) return;
       final f = khoFieldErrors(e);
@@ -1216,8 +1222,8 @@ class _KhoManualUnitPageState extends ConsumerState<KhoManualUnitPage> {
     final ok = _model.text.trim().isNotEmpty && kindId != null && !_busy;
     if (!perms.adjust) {
       return Scaffold(
-        appBar: const OmniAppBar(
-          title: 'Nhập lẻ 1 cây',
+        appBar: OmniAppBar(
+          title: 'Nhập lẻ 1 ${Vocab.unit}',
           close: true,
           showAccount: false,
         ),
@@ -1232,8 +1238,8 @@ class _KhoManualUnitPageState extends ConsumerState<KhoManualUnitPage> {
       );
     }
     return Scaffold(
-      appBar: const OmniAppBar(
-        title: 'Nhập lẻ 1 cây',
+      appBar: OmniAppBar(
+        title: 'Nhập lẻ 1 ${Vocab.unit}',
         close: true,
         showAccount: false,
       ),

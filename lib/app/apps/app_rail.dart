@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../core/domain/industry_vocabulary.dart';
 import 'app_shell_layout.dart';
 
 /// Cột nhóm của ngăn menu (duyệt 05/12/2026, artifact "Menu app theo web"):
@@ -51,15 +52,24 @@ class RailEntry {
 }
 
 class _Group {
-  const _Group(this.id, this.label, this.icon, this.keys);
+  const _Group(this.id, this._label, this.icon, this.keys) : _labelOf = null;
+
+  /// Nhóm có nhãn theo từ vựng ngành (Vocab): [_groupsByApp] là hằng nên giữ
+  /// hàm dựng nhãn, gọi lại mỗi lần đọc.
+  const _Group.vocab(this.id, this._labelOf, this.icon, this.keys)
+    : _label = '';
 
   final String id;
-  final String label;
+  final String _label;
+  final String Function()? _labelOf;
+  String get label => _labelOf?.call() ?? _label;
   final IconData icon;
 
   /// Khoá mục theo thứ tự trang trong nhóm (khoá web).
   final List<String> keys;
 }
+
+String _refurbLabel() => Vocab.refurbCap;
 
 /// Nhóm theo ứng dụng. Kho chép `STOCK_GROUPS` của web.
 const _groupsByApp = <String, List<_Group>>{
@@ -111,7 +121,7 @@ const _groupsByApp = <String, List<_Group>>{
   // Năng suất xưởng · Phân bổ chi phí tân trang) rồi Cài đặt công việc vẽ ở
   // cuối. Mục không thấy được tự rơi khỏi nhóm.
   'work': [
-    _Group('refurb', 'Tân trang', LucideIcons.hammer, [
+    _Group.vocab('refurb', _refurbLabel, LucideIcons.hammer, [
       'ap_refurb',
       'ep_refurb',
       'loose_tasks',
