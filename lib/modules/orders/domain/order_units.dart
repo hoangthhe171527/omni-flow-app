@@ -141,18 +141,18 @@ List<(String, String)> get orderWorkRequests {
 String _fallbackLabel(String key) =>
     orderEpRequestsFallback.where((r) => r.$1 == key).firstOrNull?.$2 ?? key;
 
-/// Mã yêu cầu (`ep_request_default`, `work_request.value`) → mã hợp lệ theo
+/// Mã yêu cầu (`work_request.value`) → mã hợp lệ theo
 /// [orderWorkRequests], hoặc null (chưa đặt / lạ).
 String? parseOrderEpRequest(Object? raw) =>
     raw is String && orderWorkRequests.any((r) => r.$1 == raw) ? raw : null;
 
-/// Đọc yêu cầu mặc định của đơn: ưu tiên `work_request_default {kind, value}`
-/// (API Đợt 3a), dự phòng `ep_request_default` (API cũ). Kết quả qua
+/// Đọc yêu cầu mặc định của đơn: `work_request_default {kind, value}` (Đợt
+/// 3a); `ep_request_default` cũ không đọc nữa. Kết quả qua
 /// [parseOrderEpRequest].
 String? readOrderWorkRequestDefault(Map<String, dynamic> order) =>
     parseOrderEpRequest(switch (order['work_request_default']) {
       {'value': final String v} when v.isNotEmpty => v,
-      _ => order['ep_request_default'],
+      _ => null,
     });
 
 /// Nhãn của một yêu cầu; null → "Chưa chọn".
@@ -162,7 +162,7 @@ String orderEpRequestLabel(String? key) => key == null
           'Chưa chọn';
 
 /// "Yêu cầu với đàn điện" của đơn: số cây theo mã yêu cầu
-/// (`summary.work_request ?? summary.ep`, DD-22 / Đợt 3a) + `none`.
+/// (`summary.work_request`, DD-22 / Đợt 3a) + `none`.
 class OrderEpSummary {
   const OrderEpSummary({this.counts = const {}, this.none = 0});
 
@@ -181,11 +181,11 @@ class OrderEpSummary {
     );
   }
 
-  /// `summary` của `GET /orders/{id}/units`: ưu tiên `work_request` (API Đợt
-  /// 3a), dự phòng `ep` (API cũ).
+  /// `summary.work_request` của `GET /orders/{id}/units` (Đợt 3a); `summary.ep`
+  /// cũ không đọc nữa.
   static OrderEpSummary? fromSummary(Object? summary) {
     if (summary is! Map) return null;
-    return parse(summary['work_request']) ?? parse(summary['ep']);
+    return parse(summary['work_request']);
   }
 
   /// Số cây theo mã (mã ngoài danh mục — công ty đổi gói — vẫn được đếm).
@@ -374,13 +374,13 @@ class OrderUnits {
   /// `summary.in_shop` của `GET /orders/{id}/units`; null khi API không gửi.
   final int? inShopSummary;
 
-  /// "Yêu cầu với đàn điện" (`summary.work_request ?? summary.ep`, Đợt 3b
-  /// DD-22 / Đợt 3a): số cây theo yêu cầu hiệu lực, kể cả dòng lô chưa về.
-  /// null = API cũ.
+  /// "Yêu cầu với đàn điện" (`summary.work_request`, Đợt 3b DD-22 / Đợt 3a):
+  /// số cây theo yêu cầu hiệu lực, kể cả dòng lô chưa về. null = phản hồi
+  /// không có `summary.work_request`.
   final OrderEpSummary? epSummary;
 
-  /// Yêu cầu mặc định cả đơn (`work_request_default.value ??
-  /// ep_request_default`, DD-22 / Đợt 3a): cây không đặt riêng đi theo.
+  /// Yêu cầu mặc định cả đơn (`work_request_default.value`, DD-22 / Đợt 3a):
+  /// cây không đặt riêng đi theo.
   /// null = chưa chọn.
   final String? epRequestDefault;
 

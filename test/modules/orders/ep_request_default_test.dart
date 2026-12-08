@@ -51,13 +51,16 @@ OrderUnits _order({String? def, OrderStatus status = OrderStatus.processing}) =>
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
-  test('ep_request_default: chỉ nhận ba khoá; nhãn "Chưa chọn" khi trống', () {
-    expect(parseOrderEpRequest('kall'), 'kall');
-    expect(parseOrderEpRequest('lạ'), isNull);
-    expect(parseOrderEpRequest(null), isNull);
-    expect(orderEpRequestLabel('k2'), 'Đóng kiện 2 đầu');
-    expect(orderEpRequestLabel(null), 'Chưa chọn');
-  });
+  test(
+    'work_request_default: chỉ nhận ba khoá; nhãn "Chưa chọn" khi trống',
+    () {
+      expect(parseOrderEpRequest('kall'), 'kall');
+      expect(parseOrderEpRequest('lạ'), isNull);
+      expect(parseOrderEpRequest(null), isNull);
+      expect(orderEpRequestLabel('k2'), 'Đóng kiện 2 đầu');
+      expect(orderEpRequestLabel(null), 'Chưa chọn');
+    },
+  );
 
   Future<_Api> pump(
     WidgetTester t,
@@ -140,7 +143,7 @@ void main() {
         error: const ValidationException(
           msg,
           errors: {
-            'ep_request': [msg],
+            'work_request': [msg],
           },
         ),
       ),
