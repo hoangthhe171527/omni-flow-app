@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import 'kho_files.dart';
 
@@ -90,7 +91,8 @@ class KhoLotItem {
       brand: j.strOr('brand', ''),
       model: j.strOr('model', ''),
       serial: j.strOr('serial', ''),
-      yen: j.dbl('yen'),
+      // Đa ngành Đợt 4: khoá chung `fx` thắng, thiếu thì khoá ¥ cũ.
+      yen: j.dbl('fx') ?? j.dbl('yen'),
       rt: j.dbl('rt'),
       status: KhoLotItemStatus.parse(j['status']),
       unitId: j.str('unit_id'),
@@ -103,7 +105,7 @@ class KhoLotItem {
       color: j['color']?.toString(),
       size: j['size']?.toString(),
       pedal: j['pedal']?.toString(),
-      invoiceYen: j.dbl('invoice_yen'),
+      invoiceYen: j.dbl('invoice_fx') ?? j.dbl('invoice_yen'),
       ws: j.dbl('ws'),
       retailOnly: j.flag('retail_only'),
       actualModel: actual?.str('model'),
@@ -117,7 +119,8 @@ class KhoLotItem {
   final String model;
   final String serial;
 
-  /// Giá Yên — vắng khi thiếu `kho.cost`.
+  /// Giá ngoại tệ (đơn vị nhỏ của [KhoLot.fxCurrency]; lô JPY = giá Yên) —
+  /// vắng khi thiếu `kho.cost`.
   final double? yen;
   final double? rt;
   final KhoLotItemStatus status;
@@ -141,7 +144,8 @@ class KhoLotItem {
   final String? size;
   final String? pedal;
 
-  /// Giá trên invoice ¥ của cây — vắng khi thiếu `kho.cost`.
+  /// Giá trên invoice của cây (đơn vị nhỏ ngoại tệ của lô) — vắng khi thiếu
+  /// `kho.cost`.
   final double? invoiceYen;
 
   /// Giá sỉ ₫ (giá lẻ là [rt]).
@@ -186,7 +190,7 @@ class KhoLotNews {
     color: j.strOr('color', ''),
     qty: j.intOr('qty'),
     receivedQty: j.intOr('received_qty'),
-    yen: j.dbl('yen'),
+    yen: j.dbl('fx') ?? j.dbl('yen'),
     kindId: j.strOr('kind_id', ''),
     ws: j.dbl('ws'),
     rt: j.dbl('rt'),
@@ -245,7 +249,7 @@ class KhoLotCost {
   factory KhoLotCost.fromJson(Map<String, dynamic> j) => KhoLotCost(
     cid: j.strOr('cid', ''),
     name: j.strOr('name', ''),
-    jpy: j.dbl('jpy') ?? 0,
+    jpy: j.dbl('fx') ?? j.dbl('jpy') ?? 0,
     vnd: j.dbl('vnd') ?? 0,
     date: j.str('date'),
     status: KhoCostStatus.parse(j['status']),
@@ -259,6 +263,8 @@ class KhoLotCost {
 
   final String cid;
   final String name;
+
+  /// Số ngoại tệ (đơn vị nhỏ của lô; `fx`, thiếu thì `jpy`); 0 = khoản ₫.
   final double jpy;
   final double vnd;
   final String? date;
@@ -308,6 +314,8 @@ class KhoLotTotals {
     this.paidVnd,
     this.diffVnd,
     this.readyToClose = false,
+    this.fxCurrency,
+    this.fxExponent,
   });
 
   factory KhoLotTotals.fromJson(Map<String, dynamic> j) => KhoLotTotals(
@@ -318,9 +326,10 @@ class KhoLotTotals {
     pre: j.intOr('pre'),
     plannedCosts: j.intOr('planned_costs'),
     presaleOpen: j.intOr('presale_open'),
-    goodsYen: j.dbl('goods_yen'),
-    paidYen: j.dbl('paid_yen'),
-    dueYen: j.dbl('due_yen'),
+    // Đa ngành Đợt 4: `*_fx` thắng, thiếu thì `*_yen` (cùng đơn vị nhỏ).
+    goodsYen: j.dbl('goods_fx') ?? j.dbl('goods_yen'),
+    paidYen: j.dbl('paid_fx') ?? j.dbl('paid_yen'),
+    dueYen: j.dbl('due_fx') ?? j.dbl('due_yen'),
     costBasisVnd: j.dbl('cost_basis_vnd'),
     vatDeductibleVnd: j.dbl('vat_deductible_vnd'),
     vatIntoCost: j.flag('vat_into_cost'),
@@ -328,12 +337,18 @@ class KhoLotTotals {
     perUnitVnd: j.dbl('per_unit_vnd'),
     plannedVnd: j.dbl('planned_vnd'),
     nextDue: j.str('next_due'),
-    receivedYen: j.dbl('received_yen'),
+    receivedYen: j.dbl('received_fx') ?? j.dbl('received_yen'),
     perUnitShare: j.dbl('per_unit_share'),
-    yenWithoutVnd: j.intOr('yen_without_vnd'),
+    yenWithoutVnd: j['fx_without_vnd'] != null
+        ? j.intOr('fx_without_vnd')
+        : j.intOr('yen_without_vnd'),
     paidVnd: j.dbl('paid_vnd'),
     diffVnd: j.dbl('diff_vnd'),
     readyToClose: j.flag('ready_to_close'),
+    fxCurrency: FxMoney.iso(j['fx_currency']),
+    fxExponent: j['fx_exponent'] is num
+        ? (j['fx_exponent'] as num).toInt()
+        : null,
   );
 
   final int units;
@@ -377,6 +392,10 @@ class KhoLotTotals {
 
   /// Về kho, trả đủ, không khoản dự kiến, chưa chốt: chốt giá vốn được ngay.
   final bool readyToClose;
+
+  /// `totals.fx_currency` / `fx_exponent` (đa ngành Đợt 4) — null ở API cũ.
+  final String? fxCurrency;
+  final int? fxExponent;
 }
 
 /// Một lô (`GET /kho/lots`, `/kho/lots/{id}`).
@@ -417,11 +436,13 @@ class KhoLot {
     this.reclose = false,
     this.forwarderName,
     this.presaleSales = const [],
+    this.fxCurrency = FxMoney.legacy,
   });
 
   factory KhoLot.fromJson(Map<String, dynamic> j) {
     final ship = j.child('ship');
     final ovr = j['close_override'] is Map ? j.child('close_override') : null;
+    final totals = KhoLotTotals.fromJson(j.child('totals'));
     return KhoLot(
       id: j.strOr('id', ''),
       code: j.strOr('code', ''),
@@ -452,11 +473,13 @@ class KhoLot {
       costs: j['costs'] is List
           ? j.mapList('costs').map(KhoLotCost.fromJson).toList()
           : null,
-      totals: KhoLotTotals.fromJson(j.child('totals')),
+      totals: totals,
       files: khoFilesOf(j['files']),
       supplierId: j.str('supplier_id'),
       deliveredAt: j.str('delivered_at'),
-      invoiceYen: j['invoice_yen'] is num
+      invoiceYen: j['invoice_fx'] is num
+          ? (j['invoice_fx'] as num).round()
+          : j['invoice_yen'] is num
           ? (j['invoice_yen'] as num).round()
           : null,
       presaleMode: j.str('presale_mode'),
@@ -469,6 +492,8 @@ class KhoLot {
                 : const [])
           if (x is String && x.isNotEmpty) x,
       ],
+      // Thiếu `fx_currency` (API cũ, lô trước Đợt 4) = JPY.
+      fxCurrency: FxMoney.code(j['fx_currency'] ?? totals.fxCurrency),
     );
   }
 
@@ -486,7 +511,8 @@ class KhoLot {
   final String? ata;
   final String? receivedAt;
 
-  /// Tỉ lệ tạm (₫/¥) — vắng khi thiếu `kho.cost`.
+  /// Tỉ lệ tạm (₫ / 1 đơn vị lớn của [fxCurrency]; lô JPY = ₫/¥) — vắng khi
+  /// thiếu `kho.cost`.
   final double? rate;
   final double? appliedRate;
   final bool closed;
@@ -519,7 +545,8 @@ class KhoLot {
   /// Ngày giao hàng (NCC giao cho bên vận chuyển), `YYYY-MM-DD`.
   final String? deliveredAt;
 
-  /// Giá trên invoice ¥ của cả lô (NK-22) — vắng khi thiếu `kho.cost`.
+  /// Giá trên invoice của cả lô (NK-22; đơn vị nhỏ của [fxCurrency]) — vắng
+  /// khi thiếu `kho.cost`.
   final int? invoiceYen;
 
   /// Mở bán trước theo người: `none` · `admin` · `sales` (null = API cũ).
@@ -533,6 +560,18 @@ class KhoLot {
 
   /// Sale được bán trước lô (membership id); rỗng = mọi sale (mức `sales`).
   final List<String> presaleSales;
+
+  /// Ngoại tệ của lô (đa ngành Đợt 4, ISO 4217; thiếu = JPY). Mọi số "yen"
+  /// của lô ([KhoLotItem.yen], [KhoLotCost.jpy], [KhoLotTotals.goodsYen]…) là
+  /// đơn vị nhỏ của mã này.
+  final String fxCurrency;
+
+  /// Số chữ số lẻ của đơn vị nhỏ: `totals.fx_exponent`, thiếu thì theo mã.
+  int get fxExponent => FxMoney.exponent(fxCurrency, totals.fxExponent);
+
+  /// ₫ = round(fx × rate ÷ 10^exponent) theo ngoại tệ của lô.
+  int toVnd(num fx, num rate) =>
+      FxMoney.toVnd(fx, rate, code: fxCurrency, exponent: fxExponent);
 
   /// Chặng: API trả `stage`; bản cũ chưa có thì suy từ trạng thái (web
   /// `lotStage`).
@@ -659,7 +698,7 @@ class KhoSupplier {
     code: j.strOr('code', ''),
     name: j.strOr('name', ''),
     type: j.strOr('type', 'import'),
-    currency: j.strOr('currency', 'JPY'),
+    currency: FxMoney.iso(j['currency']) ?? 'JPY',
     country: j.str('country'),
     contact: j.str('contact'),
     phone: j.str('phone'),
@@ -682,6 +721,9 @@ class KhoSupplier {
 
   /// `import` (nhập khẩu) · `domestic` (trong nước).
   final String type;
+
+  /// Tiền mua hàng: mã ISO của API (`JPY`, `USD`, `CNY`… hoặc `VND`) — giữ
+  /// nguyên mã, không ép về JPY (đa ngành Đợt 4).
   final String currency;
   final String? country;
   final String? contact;

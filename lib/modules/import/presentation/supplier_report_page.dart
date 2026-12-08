@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../core/nav/shell_tab_routes.dart';
 import '../../../design/components/components.dart';
 import '../application/nk_providers.dart';
@@ -122,7 +123,13 @@ class _NkSupplierReportPageState extends ConsumerState<NkSupplierReportPage> {
               children: [
                 for (final s in rows)
                   _SupplierRow(
-                    key: ValueKey('nk-sup-${s.supplierId}'),
+                    // API gom theo NCC + ngoại tệ (Đợt 4): một NCC có thể có
+                    // hai dòng — khoá thêm mã khi không phải JPY.
+                    key: ValueKey(
+                      FxMoney.isLegacy(s.currency)
+                          ? 'nk-sup-${s.supplierId}'
+                          : 'nk-sup-${s.supplierId}-${s.currency}',
+                    ),
                     s: s,
                     onTap: s.supplierId.isEmpty
                         ? null
@@ -156,9 +163,11 @@ class _SupplierRow extends StatelessWidget {
       '${Vocab.unitCap} lỗi ${nkSupBad(s)} · ${Vocab.unitCap} thiếu ${nkSupMissing(s)}',
       if (s.newsQty > 0) 'Hàng mới ${nkSupNews(s)}',
       for (final (i, m) in s.topModels.take(3).indexed)
-        i == 0 ? 'Model nhập nhiều: ${nkTopModelLine(m)}' : nkTopModelLine(m),
+        i == 0
+            ? 'Model nhập nhiều: ${nkTopModelLine(m, s.currency)}'
+            : nkTopModelLine(m, s.currency),
     ];
-    final yen = s.avgYen == null ? '—' : NkFormat.yen(s.avgYen!);
+    final yen = s.avgYen == null ? '—' : NkFormat.fx(s.avgYen!, s.currency);
     return OmniMoneyRow(
       title: s.label,
       amount: yen,
@@ -167,7 +176,11 @@ class _SupplierRow extends StatelessWidget {
       status: s.badPct == null
           ? null
           : OmniStatusLabel(
-              key: ValueKey('nk-sup-bad-${s.supplierId}'),
+              key: ValueKey(
+                FxMoney.isLegacy(s.currency)
+                    ? 'nk-sup-bad-${s.supplierId}'
+                    : 'nk-sup-bad-${s.supplierId}-${s.currency}',
+              ),
               label: 'Lỗi ${nkSupPct(s.badPct!)}',
               tone: s.badAlert ? OmniTone.danger : OmniTone.neutral,
             ),

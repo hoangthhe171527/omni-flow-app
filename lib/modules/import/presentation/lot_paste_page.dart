@@ -15,6 +15,7 @@ Future<bool> showNkPastePreview(
   required NkMerge merge,
   int noSerial = 0,
   Set<String> taken = const {},
+  String currency = 'JPY',
 }) async =>
     await Navigator.of(context).push<bool>(
       omniPageRoute(
@@ -26,6 +27,7 @@ Future<bool> showNkPastePreview(
           merge: merge,
           noSerial: noSerial,
           taken: taken,
+          currency: currency,
         ),
       ),
     ) ??
@@ -43,6 +45,7 @@ class NkLotPastePage extends StatefulWidget {
     required this.merge,
     this.noSerial = 0,
     this.taken = const {},
+    this.currency = 'JPY',
   });
 
   /// Tên tệp, hoặc "Dán từ bảng tính".
@@ -51,6 +54,9 @@ class NkLotPastePage extends StatefulWidget {
   final NkMerge merge;
   final int noSerial;
   final Set<String> taken;
+
+  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
+  final String currency;
 
   @override
   State<NkLotPastePage> createState() => _NkLotPastePageState();
@@ -99,13 +105,15 @@ class _NkLotPastePageState extends State<NkLotPastePage> {
               dupOf == null ? 'đã có trong tồn kho' : 'trùng dòng ${dupOf + 1}',
             ].join(' · ')
           : showUpdate && old != null && old.yen != it.yen
-          ? '${it.serial} · ${old.yen == null ? '—' : NkFormat.yen(old.yen!)} thành '
-                '${it.yen == null ? '—' : NkFormat.yen(it.yen!)}'
+          ? '${it.serial} · ${old.yen == null ? '—' : NkFormat.fx(old.yen!, widget.currency)} thành '
+                '${it.yen == null ? '—' : NkFormat.fx(it.yen!, widget.currency)}'
           : [it.serial ?? 'Chưa có serial', ?it.color].join(' · ');
       return OmniMoneyRow(
         key: ValueKey('nk-paste-row-$n'),
         title: it.name.isEmpty ? '(Chưa có model)' : it.name,
-        amount: showUpdate || it.yen == null ? null : NkFormat.yen(it.yen!),
+        amount: showUpdate || it.yen == null
+            ? null
+            : NkFormat.fx(it.yen!, widget.currency),
         subtitle: Text(
           sub,
           maxLines: 2,
@@ -226,7 +234,9 @@ class _NkLotPastePageState extends State<NkLotPastePage> {
                       amount: '× ${NkFormat.number(n.qty)}',
                       subtitle: n.yen == null
                           ? null
-                          : Text('${NkFormat.yen(n.yen!)} / chiếc'),
+                          : Text(
+                              '${NkFormat.fx(n.yen!, widget.currency)} / chiếc',
+                            ),
                     ),
                   if (m.newsUpdated > 0)
                     OmniGroupRow(

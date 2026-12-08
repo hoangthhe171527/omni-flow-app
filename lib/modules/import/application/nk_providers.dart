@@ -302,10 +302,15 @@ final nkLockedThroughProvider = Provider.autoDispose<String?>(
 
 /// D4: tỉ giá lần trả ¥ gần nhất của MỌI lô — ước ₫ cho khoản ¥ Dự kiến. Lỗi
 /// / không quyền → null (màn rơi về lần trả gần nhất của chính lô).
-final nkFxRateProvider = FutureProvider.autoDispose<double?>((ref) async {
+/// Đa ngành Đợt 4: theo ngoại tệ của lô (khoá = mã ISO, `?currency=`), không
+/// lấy tỉ giá của mã khác.
+final nkFxRateProvider = FutureProvider.autoDispose.family<double?, String>((
+  ref,
+  currency,
+) async {
   if (!ref.watch(nkPermsProvider).fx) return null;
   try {
-    return await ref.watch(nkApiProvider).lastFxRate();
+    return await ref.watch(nkApiProvider).lastFxRate(currency: currency);
   } on Object {
     return null;
   }

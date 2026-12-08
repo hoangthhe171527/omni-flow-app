@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/search/omni_fold.dart';
 import '../../../core/sheet/sheet_file.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 
 /// Hàng của lô — phần thuần, chép web `src/modules/kho/domain/lot-grid.ts` +
@@ -116,7 +117,8 @@ class NkItemRow {
   );
 
   /// Dòng gửi `items[]` (`SaveLotRequest`). Không gửi `pre`, `presale`: API
-  /// giữ giá trị đang lưu khi vắng khoá.
+  /// giữ giá trị đang lưu khi vắng khoá. Đa ngành Đợt 4: giá ngoại tệ gửi cả
+  /// khoá chung (`fx`, `invoice_fx`) lẫn khoá ¥ cũ, luôn cùng số đơn vị nhỏ.
   Map<String, Object?> toJson(String fallbackKind) => {
     'iid': ?iid,
     'kind_id': kindId.isEmpty ? fallbackKind : kindId,
@@ -128,6 +130,8 @@ class NkItemRow {
     'pedal': pedal,
     'yen': yen,
     'invoice_yen': invoiceYen,
+    'fx': yen,
+    'invoice_fx': invoiceYen,
     'ws': ws,
     'rt': rt,
     'retail_only': retailOnly,
@@ -215,6 +219,7 @@ class NkNewsRow {
     'color': color,
     'qty': qty,
     'yen': yen,
+    'fx': yen,
     'ws': ws,
     'rt': rt,
   };
@@ -247,6 +252,15 @@ enum NkGridCol {
 
   const NkGridCol(this.label);
   final String label;
+
+  /// Nhãn theo ngoại tệ của lô (đa ngành Đợt 4): JPY / thiếu mã giữ chữ cũ
+  /// ("Giá Yên thực tế", "Giá Invoice (JPY)"); mã khác "Giá thực tế (USD)",
+  /// "Giá Invoice (USD)".
+  String labelFor(String? currency) => switch (this) {
+    yen => nkFxColLabel('yen', label, currency),
+    invoiceYen => nkFxColLabel('invoice_yen', label, currency),
+    _ => label,
+  };
 
   bool get money =>
       this == yen || this == invoiceYen || this == ws || this == rt;
@@ -343,6 +357,34 @@ int? nkCellMoney(Object? v) {
   return int.tryParse(digits);
 }
 
+/// Ô giá ngoại tệ dán / nhập tệp (đa ngành Đợt 4): số theo đơn vị LỚN →
+/// số nguyên đơn vị nhỏ ([exponent] của lô). Exponent 0 (JPY) = [nkCellMoney]
+/// y như cũ; mã khác `12,34` / `12.34` / 12.34 → 1234.
+int? nkCellFx(Object? v, int exponent) {
+  if (exponent <= 0) return nkCellMoney(v);
+  if (v == null) return null;
+  if (v is num) {
+    if (!v.isFinite) return null;
+    var p = 1;
+    for (var i = 0; i < exponent; i++) {
+      p *= 10;
+    }
+    return (v * p).round();
+  }
+  return FxMoney.parse('$v', null, exponent: exponent);
+}
+
+/// Nhãn cột tiền ngoại tệ (`yen` · `invoice_yen`) theo mã của lô; JPY / thiếu
+/// mã → [fallback] (chữ cũ).
+String nkFxColLabel(String key, String fallback, String? currency) {
+  if (FxMoney.isLegacy(currency)) return fallback;
+  return switch (key) {
+    'yen' => 'Giá thực tế ($currency)',
+    'invoice_yen' => 'Giá Invoice ($currency)',
+    _ => fallback,
+  };
+}
+
 const _trueWords = {
   'x',
   'co',
@@ -374,8 +416,9 @@ NkItemRow nkSetCell(
   NkItemRow row,
   NkGridCol col,
   Object? v,
-  List<NkKindRef> unitKinds,
-) {
+  List<NkKindRef> unitKinds, {
+  int fxExponent = 0,
+}) {
   switch (col) {
     case NkGridCol.kind:
       final id = _findKind(unitKinds, _text(v));
@@ -383,9 +426,9 @@ NkItemRow nkSetCell(
     case NkGridCol.retailOnly:
       return row.copyWith(retailOnly: nkCellBool(v));
     case NkGridCol.yen:
-      return row.copyWith(yen: () => nkCellMoney(v));
+      return row.copyWith(yen: () => nkCellFx(v, fxExponent));
     case NkGridCol.invoiceYen:
-      return row.copyWith(invoiceYen: () => nkCellMoney(v));
+      return row.copyWith(invoiceYen: () => nkCellFx(v, fxExponent));
     case NkGridCol.ws:
       return row.copyWith(ws: () => nkCellMoney(v));
     case NkGridCol.rt:
@@ -432,8 +475,9 @@ NkItemRow nkBlankItem(String kindId) => NkItemRow(kindId: kindId);
   int row,
   int col,
   List<NkKindRef> unitKinds,
-  String defaultKind,
-) {
+  String defaultKind, {
+  int fxExponent = 0,
+}) {
   final out = [...items];
   var added = 0;
   for (var r = 0; r < table.length; r++) {
@@ -446,7 +490,13 @@ NkItemRow nkBlankItem(String kindId) => NkItemRow(kindId: kindId);
     for (var c = 0; c < table[r].length; c++) {
       final i = col + c;
       if (i < NkGridCol.values.length) {
-        next = nkSetCell(next, NkGridCol.values[i], table[r][c], unitKinds);
+        next = nkSetCell(
+          next,
+          NkGridCol.values[i],
+          table[r][c],
+          unitKinds,
+          fxExponent: fxExponent,
+        );
       }
     }
     out[at] = next;
@@ -472,7 +522,13 @@ typedef NkColumnMatch = ({int? headerIndex, List<String?> mapping});
 NkColumnMatch nkMatchColumns(List<List<Object?>> rows) {
   final names = <String, String>{};
   for (final c in nkLotImportColumns) {
-    for (final n in [c.label, c.key, ...c.aliases]) {
+    for (final n in [
+      c.label,
+      c.key,
+      ...c.aliases,
+      // Tiêu đề theo ngoại tệ của lô (tệp mẫu của lô USD…, đa ngành Đợt 4).
+      for (final cur in FxMoney.codes) nkFxColLabel(c.key, c.label, cur),
+    ]) {
       final k = nkNormHeader(n);
       if (k.isNotEmpty) names.putIfAbsent(k, () => c.key);
     }
@@ -529,8 +585,9 @@ NkImported? nkRowsFromSheet(
   List<List<Object?>> rows,
   List<NkKindRef> unitKinds,
   List<NkKindRef> qtyKinds,
-  String defaultKind,
-) {
+  String defaultKind, {
+  int fxExponent = 0,
+}) {
   final match = nkMatchColumns(rows);
   final header = match.headerIndex;
   if (header == null || !match.mapping.contains('model')) return null;
@@ -558,7 +615,7 @@ NkImported? nkRowsFromSheet(
           model: model,
           color: _orNull(_text(r['color'])),
           qty: q < 1 ? 1 : q,
-          yen: nkCellMoney(r['yen']),
+          yen: nkCellFx(r['yen'], fxExponent),
           ws: nkCellMoney(r['ws']),
           rt: nkCellMoney(r['rt']),
         ),
@@ -572,7 +629,7 @@ NkImported? nkRowsFromSheet(
       if (col == NkGridCol.kind) continue;
       final key = _importKey(col);
       if (!r.containsKey(key)) continue;
-      row = nkSetCell(row, col, r[key], unitKinds);
+      row = nkSetCell(row, col, r[key], unitKinds, fxExponent: fxExponent);
     }
     if ((row.serial ?? '').isEmpty) noSerial++;
     units.add(row);
@@ -867,8 +924,9 @@ String? nkDuplicateNews(List<NkNewsRow> news) {
 }
 
 /// Bảng tệp mẫu: tiêu đề theo [nkLotImportColumns] + ba dòng ví dụ như thiết
-/// kế (web `templateRows`).
-List<List<Object?>> nkTemplateTable() {
+/// kế (web `templateRows`). [currency] = ngoại tệ của lô (nhãn cột giá; JPY
+/// như cũ).
+List<List<Object?>> nkTemplateTable({String? currency}) {
   const examples = <Map<String, Object>>[
     {
       'kind': 'Piano Upright cũ',
@@ -906,7 +964,10 @@ List<List<Object?>> nkTemplateTable() {
     },
   ];
   return [
-    [for (final c in nkLotImportColumns) c.label],
+    [
+      for (final c in nkLotImportColumns)
+        nkFxColLabel(c.key, c.label, currency),
+    ],
     for (final ex in examples) [for (final c in nkLotImportColumns) ex[c.key]],
   ];
 }
@@ -918,10 +979,12 @@ NkImported? nkRowsFromFile(
   List<int> bytes,
   List<NkKindRef> unitKinds,
   List<NkKindRef> qtyKinds,
-  String defaultKind,
-) => nkRowsFromSheet(
+  String defaultKind, {
+  int fxExponent = 0,
+}) => nkRowsFromSheet(
   readSheetFile(name, bytes).rows,
   unitKinds,
   qtyKinds,
   defaultKind,
+  fxExponent: fxExponent,
 );

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/utils/decimal_input.dart';
+import '../../../core/utils/fx_money.dart';
 
 import '../../../core/utils/json.dart';
 import 'kho_lot_models.dart';
@@ -23,15 +24,28 @@ const khoSupplierTypes = <String, String>{
 };
 
 /// "mua bằng yên" / "mua bằng tiền Việt" (web `suppliers.buyYen|buyVnd`).
-String khoSupplierBuyText(String currency) =>
-    currency == 'JPY' ? 'mua bằng yên' : 'mua bằng tiền Việt';
+/// Đa ngành Đợt 4: ngoại tệ khác "mua bằng USD"; `VND` / mã lạ = tiền Việt.
+String khoSupplierBuyText(String currency) {
+  if (currency == 'JPY') return 'mua bằng yên';
+  final c = FxMoney.lotCode(currency);
+  return c == null ? 'mua bằng tiền Việt' : 'mua bằng $c';
+}
+
+/// Ô chọn "Tiền mua hàng" của NCC (đa ngành Đợt 4): mọi ngoại tệ API nhận
+/// (`config/currencies.php`) + `VND`; mã đang lưu mà app chưa biết vẫn có
+/// mặt để không bị ghi đè khi lưu.
+List<(String, String)> khoSupplierCurrencyOptions([String? current]) => [
+  for (final c in FxMoney.supplierCodes) (c, c),
+  if (current != null && !FxMoney.supplierCodes.contains(current))
+    (current, current),
+];
 
 /// "Nhập khẩu · mua bằng yên" (web `typeLine`).
 String khoSupplierTypeLine(KhoSupplier s) =>
     '${khoSupplierTypes[s.type] ?? s.type} · ${khoSupplierBuyText(s.currency)}';
 
 /// Tiền hàng ¥ của lô: theo danh sách đặt (`goods_yen`), chưa có thì giá
-/// invoice (web `lotYen`).
+/// invoice (web `lotYen`). Đa ngành Đợt 4: đơn vị nhỏ của [KhoLot.fxCurrency].
 double khoLotYen(KhoLot l) =>
     l.totals.goodsYen ?? l.invoiceYen?.toDouble() ?? 0;
 
@@ -49,18 +63,33 @@ class KhoSupStat {
     this.prepaid = 0,
     this.transit = 0,
     this.ordered = 0,
+    this.yenFx = const {},
+    this.dueFx = const {},
+    this.prepaidFx = const {},
   });
 
   factory KhoSupStat.of(Iterable<KhoLot> lots) {
     var n = 0, units = 0, transit = 0, ordered = 0;
     double yen = 0, due = 0, prepaid = 0;
+    final yenFx = <String, double>{};
+    final dueFx = <String, double>{};
+    final prepaidFx = <String, double>{};
     for (final l in lots) {
       n++;
       units += l.totals.units;
-      yen += khoLotYen(l);
+      final cur = l.fxCurrency;
+      final y = khoLotYen(l);
+      yen += y;
+      yenFx[cur] = (yenFx[cur] ?? 0.0) + y;
       final d = l.totals.dueYen ?? 0;
-      if (d > 0) due += d;
-      if (d < 0) prepaid += -d;
+      if (d > 0) {
+        due += d;
+        dueFx[cur] = (dueFx[cur] ?? 0.0) + d;
+      }
+      if (d < 0) {
+        prepaid += -d;
+        prepaidFx[cur] = (prepaidFx[cur] ?? 0.0) - d;
+      }
       if (l.status == 'in_transit') transit++;
       if (l.status == 'ordered') ordered++;
     }
@@ -72,16 +101,29 @@ class KhoSupStat {
       prepaid: prepaid,
       transit: transit,
       ordered: ordered,
+      yenFx: yenFx,
+      dueFx: dueFx,
+      prepaidFx: prepaidFx,
     );
   }
 
   final int lots;
   final int units;
+
+  /// Tổng số đơn vị nhỏ của mọi lô — CHỈ để so > 0 (có nợ / có trả trước);
+  /// hiện số luôn dùng bản theo mã ([yenFx], [dueFx], [prepaidFx]): không
+  /// cộng lẫn hai ngoại tệ (đa ngành Đợt 4). Toàn lô ¥ thì bằng đúng số ¥.
   final double yen;
   final double due;
   final double prepaid;
   final int transit;
   final int ordered;
+
+  /// Tiền hàng / còn phải trả / trả trước theo từng ngoại tệ (mã → đơn vị
+  /// nhỏ); [yenFx] có mọi mã của lô, hai map kia chỉ mã có số.
+  final Map<String, double> yenFx;
+  final Map<String, double> dueFx;
+  final Map<String, double> prepaidFx;
 
   /// "2 đang về · 1 đã chốt đơn" (web `openText`, nối bằng " · "); rỗng khi
   /// không có lô đang mở.
@@ -217,7 +259,9 @@ class KhoSupplierDraft {
     code: s.code,
     name: s.name,
     type: s.type == 'domestic' ? 'domestic' : 'import',
-    currency: s.currency == 'VND' ? 'VND' : 'JPY',
+    // Đa ngành Đợt 4: giữ nguyên mã của NCC (USD, CNY…). Trước đây mọi mã
+    // khác VND bị ép thành JPY → sửa NCC USD trên app ghi lặng thành JPY.
+    currency: FxMoney.iso(s.currency) ?? 'JPY',
     country: s.country ?? '',
     rate0: s.rate0 == null ? '' : khoRateInput(s.rate0!),
     inco0: khoIncoterms.containsKey(s.inco0) ? s.inco0 : null,
@@ -239,7 +283,7 @@ class KhoSupplierDraft {
   /// `import` · `domestic`.
   final String type;
 
-  /// `JPY` · `VND`.
+  /// Mã ISO API nhận: ngoại tệ (`JPY`, `USD`, `CNY`…) hoặc `VND`.
   final String currency;
   final String country;
 
@@ -256,8 +300,11 @@ class KhoSupplierDraft {
   final List<KhoAcctDraft> accts;
 
   /// Đổi loại → tiền mặc định (web: Nhập khẩu → JPY, Trong nước → VND).
-  KhoSupplierDraft withType(String t) =>
-      copyWith(type: t, currency: t == 'import' ? 'JPY' : 'VND');
+  /// Đa ngành Đợt 4: sang Nhập khẩu mà đang là ngoại tệ (USD…) thì giữ.
+  KhoSupplierDraft withType(String t) => copyWith(
+    type: t,
+    currency: t == 'import' ? (FxMoney.lotCode(currency) ?? 'JPY') : 'VND',
+  );
 
   KhoSupplierDraft copyWith({
     String? code,

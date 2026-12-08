@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/application/kho_moi_providers.dart';
@@ -181,9 +182,15 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
 
   String get _effectiveCat => _cat ?? nkGuessCat(_name, _yen ? _jpy : 0);
 
+  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
+  String get _cur => _ready ? _lot.fxCurrency : 'JPY';
+
+  // Đa ngành Đợt 4: số ngoại tệ gửi bằng khoá chung `fx` kèm `jpy` cũ, luôn
+  // cùng số (API cũ đọc `jpy`, API mới nhận cả hai khi bằng nhau).
   Map<String, Object?> _current() => {
     'name': _name.trim(),
     if (_yen) 'jpy': _jpy,
+    if (_yen) 'fx': _jpy,
     'vnd': _vnd,
     'status': _paid ? 'paid' : 'planned',
     'date': _paid ? _date : _orig?.date,
@@ -200,6 +207,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
   Map<String, Object?> _original(NkCost c) => {
     'name': c.name,
     if (_yen) 'jpy': c.jpy,
+    if (_yen) 'fx': c.jpy,
     'vnd': c.vnd,
     'status': c.paid ? 'paid' : 'planned',
     'date': c.date,
@@ -321,7 +329,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
 
   Future<void> _delete() async {
     final c = _orig!;
-    final amount = _amountText(c.jpy, c.vnd, _yen);
+    final amount = _amountText(c.jpy, c.vnd, _yen, _cur);
     final ok = await showOmniConfirm(
       context: context,
       title: c.paid
@@ -352,15 +360,16 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
     }
   }
 
-  static String _amountText(int jpy, int vnd, bool yen) =>
-      yen && jpy > 0 ? NkFormat.yen(jpy) : NkFormat.vnd(vnd);
+  static String _amountText(int jpy, int vnd, bool yen, String cur) =>
+      yen && jpy > 0 ? NkFormat.fx(jpy, cur) : NkFormat.vnd(vnd);
 
   Future<void> _pickAmount() async {
     final v = await showMoneyKeypad(
       context: context,
-      title: _yen ? 'Số tiền (¥)' : 'Số tiền (₫)',
+      title: _yen ? 'Số tiền (${NkFormat.fxSymbol(_cur)})' : 'Số tiền (₫)',
       initial: _yen ? _jpy : _vnd,
-      unit: _yen ? ' ¥' : 'đ',
+      unit: _yen ? NkFormat.fxUnit(_cur) : 'đ',
+      decimals: _yen && _ready ? _lot.fxExponent : 0,
     );
     if (v == null || !mounted) return;
     setState(() => _yen ? _jpy = v : _vnd = v);
@@ -370,7 +379,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
     final v = await showMoneyKeypad(
       context: context,
       title: 'Số tiền (₫)',
-      subtitle: _jpy > 0 ? NkFormat.yen(_jpy) : null,
+      subtitle: _jpy > 0 ? NkFormat.fx(_jpy, _cur) : null,
       initial: _vnd,
     );
     if (v != null && mounted) setState(() => _vnd = v);
@@ -479,7 +488,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
       context: context,
       title: 'Chia vào giá vốn ${Vocab.unit}',
       options: [
-        ('yen', 'Theo giá ¥'),
+        ('yen', 'Theo giá ${NkFormat.fxSymbol(_cur)}'),
         ('per_unit', 'Chia đều theo ${Vocab.unit}'),
       ],
       selected: _alloc,
@@ -607,13 +616,21 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
     final lockedMonth = o != null && o.lockedBy(locked);
     final ro = (o?.lock != null) || lockedMonth || _busy;
     final canEdit = o?.lock == null && !lockedMonth;
-    final fx = ref.watch(nkFxRateProvider).valueOrNull;
+    final fx = ref.watch(nkFxRateProvider(lot.fxCurrency)).valueOrNull;
     final rate = fx ?? lastYenPayRate(lot.costs);
     final est = _yen
-        ? estVnd(jpy: _jpy, vnd: _vnd, paid: _paid, refund: _refund, rate: rate)
+        ? estVnd(
+            jpy: _jpy,
+            vnd: _vnd,
+            paid: _paid,
+            refund: _refund,
+            rate: rate,
+            exponent: lot.fxExponent,
+          )
         : null;
+    final sym = NkFormat.fxSymbol(lot.fxCurrency);
     final amount = _yen ? _jpy : _vnd;
-    final amountText = _amountText(_jpy, _vnd, _yen);
+    final amountText = _amountText(_jpy, _vnd, _yen, lot.fxCurrency);
     final count = _filled.length;
     final showVnd = _yen && (_paid || _refund);
     final dirty = _dirty;
@@ -683,13 +700,15 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
             text: amount == 0 ? 'Nhập số tiền' : amountText,
             empty: amount == 0,
             caption: [
-              _yen ? 'Số tiền (¥) · chạm để sửa' : 'Số tiền (₫) · chạm để sửa',
+              _yen
+                  ? 'Số tiền ($sym) · chạm để sửa'
+                  : 'Số tiền (₫) · chạm để sửa',
               if (est != null)
                 '≈ ${NkFormat.vnd(est)} theo tỉ giá lần trả gần nhất '
                     '${NkFormat.rate(rate!)}',
             ].join('\n'),
             semanticsLabel: 'Số tiền $amountText',
-            error: _yen ? _errors['jpy'] : _errors['vnd'],
+            error: _yen ? _errors['jpy'] ?? _errors['fx'] : _errors['vnd'],
             onTap: ro ? null : _pickAmount,
           ),
           OmniSegmented(
@@ -791,10 +810,12 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
                 key: const ValueKey('nk-cost-alloc'),
                 title: 'Chia vào giá vốn ${Vocab.unit}',
                 subtitle: _yen && _jpy > 0
-                    ? 'Khoản có tiền Yên (tiền hàng) chia theo giá ¥.'
+                    ? (FxMoney.isLegacy(lot.fxCurrency)
+                          ? 'Khoản có tiền Yên (tiền hàng) chia theo giá ¥.'
+                          : 'Khoản có tiền $sym (tiền hàng) chia theo giá $sym.')
                     : null,
                 value: _yen && _jpy > 0 || _alloc == 'yen'
-                    ? 'Theo giá ¥'
+                    ? 'Theo giá $sym'
                     : 'Chia đều theo ${Vocab.unit}',
                 error: _errors['alloc'],
                 chevron: !(ro || (_yen && _jpy > 0)),

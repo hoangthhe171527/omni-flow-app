@@ -11,10 +11,12 @@ Future<int?> showMoneyKeypad({
   String? subtitle,
   num? initial,
   String unit = 'đ',
+  int decimals = 0,
 }) => showOmniMoneyKeypad(
   context: context,
   title: title,
   subtitle: subtitle,
   initial: initial,
   unit: unit,
+  decimals: decimals,
 );

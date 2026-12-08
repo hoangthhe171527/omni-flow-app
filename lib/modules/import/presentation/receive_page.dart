@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/domain/kho_lot_models.dart';
@@ -85,11 +86,16 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
         isNew: n == null,
         kinds: kinds,
         tried: _tried,
+        currency: _lot?.fxCurrency ?? 'JPY',
         errors: n == null
             ? const {}
             : {
                 for (final f in const ['model', 'yen'])
                   f: ?_errors['extras.$n.$f'],
+                // Đa ngành Đợt 4: lỗi có thể nằm ở khoá chung `fx`.
+                if (_errors['extras.$n.yen'] == null &&
+                    _errors['extras.$n.fx'] != null)
+                  'yen': _errors['extras.$n.fx']!,
               },
       ),
     );
@@ -440,10 +446,12 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                     x.name.isEmpty ? '(Chưa có model)' : x.name,
                     if (x.serial.trim().isNotEmpty) x.serial.trim(),
                   ].join(' · '),
-                  amount: x.yen == null ? null : NkFormat.yen(x.yen!),
+                  amount: x.yen == null
+                      ? null
+                      : NkFormat.fx(x.yen!, lot.fxCurrency),
                   subtitle: Text(
                     [
-                      'Giá yên thoả thuận',
+                      nkAgreedPriceLabel(lot.fxCurrency),
                       if (x.note.trim().isNotEmpty) 'Ghi chú: ${x.note.trim()}',
                     ].join(' · '),
                     maxLines: 2,
@@ -453,10 +461,12 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                     final err =
                         _errors['extras.$n.model'] ??
                         _errors['extras.$n.yen'] ??
+                        _errors['extras.$n.fx'] ??
                         (_tried && x.modelMissing
                             ? 'Nhập model ${Vocab.unit} thừa'
                             : _tried && x.yenMissing
-                            ? 'Nhập giá yên thoả thuận cho ${Vocab.unit} thừa'
+                            ? 'Nhập ${nkAgreedPrice(lot.fxCurrency)} '
+                                  'cho ${Vocab.unit} thừa'
                             : null);
                     return err == null
                         ? null
@@ -469,7 +479,8 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                   title: 'Không có',
                   subtitle:
                       '${Vocab.unitCap} có trong container nhưng không có trong packing '
-                      'list. Nhập giá yên thoả thuận với nhà cung cấp.',
+                      'list. Nhập ${nkAgreedPrice(lot.fxCurrency)} '
+                      'với nhà cung cấp.',
                   chevron: false,
                 ),
             ],
@@ -480,7 +491,8 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
               [
                 if (newsLeft > 0)
                   '$newsLeft model hàng mới đi chung lô vào Hàng mới.',
-                '${Vocab.unitCap} được chọn vào Tồn kho với giá vốn tạm tính = giá Yên × '
+                '${Vocab.unitCap} được chọn vào Tồn kho với giá vốn tạm tính = '
+                    '${FxMoney.isLegacy(lot.fxCurrency) ? 'giá Yên' : 'giá ${lot.fxCurrency}'} × '
                     'tỉ lệ tạm của lô. ${Vocab.unitCap} không chọn ghi "Báo thiếu", nhận '
                     'bổ sung sau.',
               ].join(' '),
@@ -648,12 +660,16 @@ class _ExtraSheet extends StatefulWidget {
     required this.kinds,
     required this.tried,
     required this.errors,
+    this.currency = 'JPY',
   });
 
   final NkReceiveExtra row;
   final bool isNew;
   final NkKinds kinds;
   final bool tried;
+
+  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
+  final String currency;
 
   /// Lỗi 422 của dòng (`model`, `yen`).
   final Map<String, String> errors;
@@ -688,7 +704,8 @@ class _ExtraSheetState extends State<_ExtraSheet> {
         (_r.model == widget.row.model ? widget.errors['model'] : null);
     final yenErr =
         (_tried && _r.yenMissing
-            ? 'Nhập giá yên thoả thuận cho ${Vocab.unit} thừa'
+            ? 'Nhập ${nkAgreedPrice(widget.currency)} '
+                  'cho ${Vocab.unit} thừa'
             : null) ??
         (_r.yen == widget.row.yen ? widget.errors['yen'] : null);
     Widget? add(bool empty) => empty ? const NkAddText() : null;
@@ -785,16 +802,19 @@ class _ExtraSheetState extends State<_ExtraSheet> {
             ),
             OmniGroupRow(
               key: const ValueKey('nk-extra-yen'),
-              title: 'Giá yên thoả thuận',
-              value: _r.yen == null ? null : NkFormat.yen(_r.yen!),
+              title: nkAgreedPriceLabel(widget.currency),
+              value: _r.yen == null
+                  ? null
+                  : NkFormat.fx(_r.yen!, widget.currency),
               trailing: add(_r.yen == null),
               error: yenErr,
               onTap: () async {
                 final v = await showMoneyKeypad(
                   context: context,
-                  title: 'Giá yên thoả thuận',
+                  title: nkAgreedPriceLabel(widget.currency),
                   initial: _r.yen,
-                  unit: ' ¥',
+                  unit: NkFormat.fxUnit(widget.currency),
+                  decimals: FxMoney.exponent(widget.currency),
                 );
                 if (v != null) _put(_r.copyWith(yen: () => v > 0 ? v : null));
               },

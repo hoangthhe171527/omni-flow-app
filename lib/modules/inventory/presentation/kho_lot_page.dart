@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
+import '../../../core/utils/fx_money.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
@@ -206,15 +207,23 @@ class KhoLotPage extends ConsumerWidget {
         OmniTotalCard(
           key: const ValueKey('kho-lot-hero'),
           label: 'Tiền hàng',
-          amount: KhoUi.yen(t.goodsYen),
+          amount: KhoUi.fx(t.goodsYen, l.fxCurrency),
           stats: [
-            OmniTotalStat(value: KhoUi.yen(t.paidYen), label: 'Đã trả'),
+            OmniTotalStat(
+              value: KhoUi.fx(t.paidYen, l.fxCurrency),
+              label: 'Đã trả',
+            ),
             if (l.closed)
-              OmniTotalStat(value: KhoUi.rate(l.closedRate), label: 'Chốt ₫/¥')
+              OmniTotalStat(
+                value: KhoUi.rate(l.closedRate),
+                label: 'Chốt ${FxMoney.rateUnit(l.fxCurrency)}',
+              )
             else
               OmniTotalStat(
                 value: KhoUi.rate(t.suggestedRate ?? l.rateInUse),
-                label: t.suggestedRate != null ? 'Gợi ý ₫/¥' : 'Tạm ₫/¥',
+                label: t.suggestedRate != null
+                    ? 'Gợi ý ${FxMoney.rateUnit(l.fxCurrency)}'
+                    : 'Tạm ${FxMoney.rateUnit(l.fxCurrency)}',
               ),
           ],
         )
@@ -483,7 +492,7 @@ class _Blocking extends StatelessWidget {
         OmniMoneyRow(
           key: const ValueKey('kho-lot-owe'),
           title: 'Tiền hàng còn nợ',
-          amount: KhoUi.yen(due),
+          amount: KhoUi.fx(due, lot.fxCurrency),
           subtitle: Text(lot.supplierName ?? 'Nhà cung cấp'),
           status: const OmniStatusLabel(
             label: 'Còn nợ',
@@ -494,7 +503,9 @@ class _Blocking extends StatelessWidget {
         OmniMoneyRow(
           key: ValueKey('kho-lot-block-${c.cid}'),
           title: c.name,
-          amount: c.jpy > 0 ? KhoUi.yen(c.jpy) : KhoUi.vnd(c.vnd),
+          amount: c.jpy > 0
+              ? KhoUi.fx(c.jpy, lot.fxCurrency)
+              : KhoUi.vnd(c.vnd),
           subtitle: Text(
             [
               if (c.dueDate != null)
@@ -659,7 +670,7 @@ class KhoLotPartPage extends ConsumerWidget {
             OmniMoneyRow(
               key: ValueKey('kho-lot-item-${i.iid}'),
               title: i.name,
-              amount: i.yen == null ? null : KhoUi.yen(i.yen),
+              amount: i.yen == null ? null : KhoUi.fx(i.yen, l.fxCurrency),
               subtitle: Text(
                 [
                   if (i.serial.isEmpty) 'Chưa có serial' else i.serial,
@@ -702,7 +713,7 @@ class KhoLotPartPage extends ConsumerWidget {
                 if (n.brand.isNotEmpty) n.brand,
                 if (n.color.isNotEmpty) n.color,
                 'đã nhận ${n.receivedQty}',
-                if (n.yen != null) '${KhoUi.yen(n.yen)}/chiếc',
+                if (n.yen != null) '${KhoUi.fx(n.yen, l.fxCurrency)}/chiếc',
               ].join(' · '),
             ),
           ),
@@ -742,7 +753,7 @@ class KhoLotPartPage extends ConsumerWidget {
               amount: KhoUi.vnd(c.refund ? -c.vnd : c.vnd),
               subtitle: Text(
                 [
-                  if (c.jpy > 0) KhoUi.yen(c.jpy),
+                  if (c.jpy > 0) KhoUi.fx(c.jpy, l.fxCurrency),
                   if (c.status == KhoCostStatus.paid && c.date != null)
                     InventoryFormat.dmy(c.date)
                   else if (c.dueDate != null)
@@ -871,13 +882,15 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
     ].fold<double>(0, (s, v) => s + v);
     final perUnit = t.perUnitVnd ?? 0;
     final applied = l.appliedRate ?? l.rate ?? 0;
-    final prov = (recYen * applied).round() + perUnit;
+    // Đa ngành Đợt 4: ₫ = round(fx × tỉ lệ ÷ 10^exponent) (JPY như cũ).
+    final exp = l.fxExponent;
+    final prov = FxMoney.vndRaw(recYen, applied, exp).round() + perUnit;
     final v = _value ?? 0;
     final atSuggested =
         t.suggestedRate != null && (v - t.suggestedRate!).abs() < 0.005;
     final next = atSuggested
         ? (t.costBasisVnd ?? 0)
-        : (recYen * v).round() + perUnit;
+        : FxMoney.vndRaw(recYen, v, exp).round() + perUnit;
     final diff = next - prov;
 
     return OmniSheetBody(
@@ -885,7 +898,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
         title: 'Chốt giá vốn · ${l.code}',
         subtitle:
             '${KhoUi.units(t.received)} + ${l.newsReceived} hàng mới · '
-            '${KhoUi.yen(recYen)}',
+            '${KhoUi.fx(recYen, l.fxCurrency)}',
       ),
       footer: FilledButton(
         key: const ValueKey('kho-close-save'),
@@ -907,20 +920,21 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
             title: 'Chưa đủ điều kiện chốt',
             message: [
               if (due > 0)
-                'Còn nợ ${l.supplierName ?? 'NCC'} ${KhoUi.yen(due)}'
+                'Còn nợ ${l.supplierName ?? 'NCC'} ${KhoUi.fx(due, l.fxCurrency)}'
                     '${goodsDue == null ? '' : ' · hạn ${InventoryFormat.dmy(goodsDue)}'}',
               if (t.plannedCosts > 0)
                 '${t.plannedCosts} khoản dự kiến · ${KhoUi.vnd(t.plannedVnd)}',
               // Web `lots.closeBlock.yenNoVnd`.
               if (t.yenWithoutVnd > 0)
-                '${t.yenWithoutVnd} khoản đã trả có ¥ nhưng chưa ghi số ₫',
+                '${t.yenWithoutVnd} khoản đã trả có '
+                    '${FxMoney.symbol(l.fxCurrency)} nhưng chưa ghi số ₫',
             ].join('\n'),
           ),
         OmniGroupSection(
           dividerIndent: 14,
           children: [
             OmniGroupField(
-              label: 'Tỉ lệ chốt (₫/¥)',
+              label: 'Tỉ lệ chốt (${FxMoney.rateUnit(l.fxCurrency)})',
               required: true,
               error: _rateErr,
               child: TextField(
@@ -957,7 +971,7 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
               ),
             OmniGroupRow(
               title: '÷ Tiền hàng đã nhận',
-              value: KhoUi.yen(recYen),
+              value: KhoUi.fx(recYen, l.fxCurrency),
               chevron: false,
             ),
             OmniGroupRow(

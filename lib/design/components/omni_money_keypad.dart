@@ -10,12 +10,17 @@ import 'omni_inputs.dart';
 /// Bàn phím số cho một khoản tiền (giá chốt, cọc, giá ¥, số ₫, cước, phí
 /// dịch vụ). Trả số nguyên đã nhập, null khi đóng không lưu. Số luôn hiện đủ
 /// chữ số. Dùng chung nhiều module (Kho, Nhập khẩu, Công việc) nên ở đây.
+///
+/// [decimals] > 0 (ngoại tệ có đơn vị nhỏ, vd USD 2 — đa ngành Đợt 4): số gõ
+/// và số trả là ĐƠN VỊ NHỎ (gõ `1234` hiện `12,34`), như máy tính tiền.
+/// Mặc định 0: y như trước.
 Future<int?> showOmniMoneyKeypad({
   required BuildContext context,
   required String title,
   String? subtitle,
   num? initial,
   String unit = 'đ',
+  int decimals = 0,
 }) {
   return showOmniSheet<int>(
     context: context,
@@ -24,6 +29,7 @@ Future<int?> showOmniMoneyKeypad({
       subtitle: subtitle,
       initial: initial == null || initial <= 0 ? '' : '${initial.round()}',
       unit: unit,
+      decimals: decimals,
     ),
   );
 }
@@ -34,12 +40,14 @@ class _MoneyKeypad extends StatefulWidget {
     required this.subtitle,
     required this.initial,
     required this.unit,
+    this.decimals = 0,
   });
 
   final String title;
   final String? subtitle;
   final String initial;
   final String unit;
+  final int decimals;
 
   @override
   State<_MoneyKeypad> createState() => _MoneyKeypadState();
@@ -47,6 +55,17 @@ class _MoneyKeypad extends StatefulWidget {
 
 /// Số đủ chữ số, dấu chấm hàng nghìn (`1.850.000`) — không rút gọn.
 final _group = NumberFormat('#,##0', 'vi_VN');
+
+/// [n] đơn vị nhỏ có [decimals] chữ số lẻ → `1.234,56` (0 → `1.234` như cũ).
+String _amount(int n, int decimals) {
+  if (decimals <= 0) return _group.format(n);
+  var p = 1;
+  for (var i = 0; i < decimals; i++) {
+    p *= 10;
+  }
+  final frac = (n % p).toString().padLeft(decimals, '0');
+  return '${_group.format(n ~/ p)},$frac';
+}
 
 class _MoneyKeypadState extends State<_MoneyKeypad> {
   late String _v = widget.initial;
@@ -93,7 +112,7 @@ class _MoneyKeypadState extends State<_MoneyKeypad> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(
-              '${_group.format(n)} ${widget.unit}',
+              '${_amount(n, widget.decimals)} ${widget.unit}',
               key: const ValueKey('inv-keypad-amount'),
               textAlign: TextAlign.center,
               style: OmniType.moneyHero.copyWith(

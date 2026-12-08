@@ -328,7 +328,8 @@ class _NkBillFormPageState extends ConsumerState<NkBillFormPage> {
                           ].join(' ')
                         : [
                             '${NkFormat.number(nkLotAllUnits(l))} ${Vocab.unit}',
-                            if (l.goodsYen != null) NkFormat.yen(l.goodsYen!),
+                            if (l.goodsYen != null)
+                              NkFormat.fx(l.goodsYen!, l.fxCurrency),
                             if (_by == NkBillSplitBy.container)
                               '${nkContainerCount(l.container)} container',
                             if ((fee?.estimate ?? 0) > 0)

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/utils/decimal_input.dart';
+import '../../../../core/utils/fx_money.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/kho_moi_providers.dart';
@@ -26,6 +27,7 @@ class KhoInvoiceTarget {
     this.rate,
     this.lotRate,
     this.hasJpy = true,
+    this.fxCurrency,
   });
 
   final String unitId;
@@ -44,6 +46,9 @@ class KhoInvoiceTarget {
 
   /// Cây có giá Invoice / giá Yên — không có thì không có ô tỉ giá (web).
   final bool hasJpy;
+
+  /// Ngoại tệ của giá cây (đa ngành Đợt 4; null = ¥): đơn vị của tỉ giá.
+  final String? fxCurrency;
 }
 
 /// Mở sheet; `true` khi đã lưu.
@@ -284,7 +289,7 @@ class _InvoiceSheetState extends ConsumerState<_InvoiceSheet> {
                 placeholder: ratePlaceholder,
                 hint: 'Để trống: theo tỉ lệ của lô',
                 decimal: true,
-                suffix: 'đ/¥',
+                suffix: FxMoney.rateUnitD(t.fxCurrency),
                 error: _errors['rate'],
                 maxLength: 16,
                 enabled: !_saving,

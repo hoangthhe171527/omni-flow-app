@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/nav/shell_tab_routes.dart';
+import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
@@ -36,9 +37,15 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
     final perms = ref.watch(nkPermsProvider);
     final view = ref.watch(nkFxViewProvider);
     final subPage = !ShellTabRoutes.reachable(context, ImportRoutes.fx);
+    // Đa ngành Đợt 4: báo cáo một ngoại tệ (của gói ngành khi không chọn;
+    // piano ¥ như cũ) — chữ theo mã API trả.
+    final v0 = view.valueOrNull;
+    final fxCur =
+        v0?.months.firstOrNull?.currency ?? v0?.pays?.currency ?? 'JPY';
+    final legacy = FxMoney.isLegacy(fxCur);
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Tỉ giá yên',
+        title: legacy ? 'Tỉ giá yên' : 'Tỉ giá $fxCur',
         showAccount: !subPage,
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(ImportRoutes.trackPath)
@@ -64,13 +71,21 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
                 onRetry: () => ref.invalidate(nkFxViewProvider),
                 loading: const OmniSkeletonList(count: 6, height: 72),
                 isEmpty: (v) => v.months.isEmpty,
-                empty: const OmniEmptyState(
-                  icon: LucideIcons.japaneseYen,
-                  title: 'Chưa có lần trả tiền yên nào',
-                  message:
-                      'Tỉ giá lấy từ các khoản trả tiền hàng có cả số yên và '
-                      'số đồng ở Chi phí nhập hàng.',
-                ),
+                empty: legacy
+                    ? const OmniEmptyState(
+                        icon: LucideIcons.japaneseYen,
+                        title: 'Chưa có lần trả tiền yên nào',
+                        message:
+                            'Tỉ giá lấy từ các khoản trả tiền hàng có cả số yên '
+                            'và số đồng ở Chi phí nhập hàng.',
+                      )
+                    : OmniEmptyState(
+                        icon: LucideIcons.banknote,
+                        title: 'Chưa có lần trả tiền $fxCur nào',
+                        message:
+                            'Tỉ giá lấy từ các khoản trả tiền hàng có cả số '
+                            '$fxCur và số đồng ở Chi phí nhập hàng.',
+                      ),
                 data: (v) => _body(context, v),
               ),
       ),
@@ -123,11 +138,11 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
       key: const ValueKey('nk-fx-total'),
       label: 'Bình quân mọi lần trả',
       trailingLabel: '${NkFormat.number(p.count)} lần trả',
-      amount: p.average == null ? '—' : nkRatePerYen(p.average!),
+      amount: p.average == null ? '—' : nkRatePerYen(p.average!, p.currency),
       stats: [
         OmniTotalStat(
           key: const ValueKey('nk-fx-last'),
-          value: last == null ? '—' : nkRatePerYen(last.rate),
+          value: last == null ? '—' : nkRatePerYen(last.rate, last.currency),
           label: last == null
               ? 'Lần trả gần nhất'
               : 'Lần trả gần nhất · ${nkPayDay(last.date, today)} · '
@@ -156,16 +171,17 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
       key: const ValueKey('nk-fx-total'),
       label: 'Tỉ giá tháng gần nhất',
       trailingLabel: nkMonthLabel(cur.month),
-      amount: nkRatePerYen(cur.rate),
+      amount: nkRatePerYen(cur.rate, cur.currency),
       stats: [
         OmniTotalStat(
           value:
-              '${NkFormat.number(cur.count)} khoản · ${NkFormat.yen(cur.jpy)}',
+              '${NkFormat.number(cur.count)} khoản · '
+              '${NkFormat.fx(cur.jpy, cur.currency)}',
           label: nkMonthLabel(cur.month),
         ),
         if (prev != null)
           OmniTotalStat(
-            value: nkRatePerYen(prev.rate),
+            value: nkRatePerYen(prev.rate, prev.currency),
             label: 'Tháng trước · ${nkMonthLabel(prev.month)}',
           ),
         if (prev != null && cur.change != null)
@@ -193,7 +209,7 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
               subtitle: Text(
                 [
                   '${NkFormat.number(m.count)} lần',
-                  NkFormat.yen(m.jpy),
+                  NkFormat.fx(m.jpy, m.currency),
                   NkFormat.vnd(m.vnd),
                 ].join(' · '),
               ),
@@ -211,7 +227,7 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
                     ),
               semanticsLabel: [
                 'Tháng ${nkMonthLabel(m.month)}',
-                'tỉ giá bình quân ${nkRatePerYen(m.rate)}',
+                'tỉ giá bình quân ${nkRatePerYen(m.rate, m.currency)}',
                 '${m.count} lần trả',
                 if (m.change case final c?) 'so với tháng trước ${nkFxPct(c)}',
               ].join(', '),
@@ -225,11 +241,17 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
     Map<String, String> accounts,
   ) {
     if (p.payments.isEmpty) {
-      return const OmniEmptyState(
-        compact: true,
-        icon: LucideIcons.japaneseYen,
-        title: 'Chưa có lần trả tiền yên nào',
-      );
+      return FxMoney.isLegacy(p.currency)
+          ? const OmniEmptyState(
+              compact: true,
+              icon: LucideIcons.japaneseYen,
+              title: 'Chưa có lần trả tiền yên nào',
+            )
+          : OmniEmptyState(
+              compact: true,
+              icon: LucideIcons.banknote,
+              title: 'Chưa có lần trả tiền ${p.currency} nào',
+            );
     }
     final today = ref.watch(nkTodayProvider);
     return OmniGroupSection(
@@ -245,7 +267,7 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
             amount: NkFormat.rate(x.rate),
             subtitle: Text(
               [
-                NkFormat.yen(x.jpy),
+                NkFormat.fx(x.jpy, x.currency),
                 NkFormat.vnd(x.vnd),
                 ?accounts[x.accountId],
               ].join(' · '),
@@ -254,9 +276,9 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
             semanticsLabel: [
               NkFormat.date(x.date),
               'lô ${x.lotCode}',
-              NkFormat.yen(x.jpy),
+              NkFormat.fx(x.jpy, x.currency),
               NkFormat.vnd(x.vnd),
-              'tỉ giá ${nkRatePerYen(x.rate)}',
+              'tỉ giá ${nkRatePerYen(x.rate, x.currency)}',
               ?accounts[x.accountId],
             ].join(', '),
             onTap: x.lotId.isEmpty

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/decimal_input.dart';
+import '../../../core/utils/fx_money.dart';
 
 import '../../../core/utils/json.dart';
 import '../../../core/utils/text_search.dart';
@@ -85,10 +86,23 @@ class NkReceiveExtra {
     'brand': brand.trim().isEmpty ? null : brand.trim(),
     'model': model.trim(),
     'serial': serial.trim().isEmpty ? null : serial.trim(),
+    // Đa ngành Đợt 4: khoá chung `fx` kèm `yen` cũ, cùng số đơn vị nhỏ.
     'yen': yen ?? 0,
+    'fx': yen ?? 0,
     'note': note.trim().isEmpty ? null : note.trim(),
   };
 }
+
+/// "Giá yên thoả thuận" của cây thừa (đa ngành Đợt 4): JPY giữ chữ cũ, mã
+/// khác "Giá USD thoả thuận".
+String nkAgreedPriceLabel(String? currency) => FxMoney.isLegacy(currency)
+    ? 'Giá yên thoả thuận'
+    : 'Giá $currency thoả thuận';
+
+/// Như [nkAgreedPriceLabel], viết thường đầu câu: "giá yên thoả thuận".
+String nkAgreedPrice(String? currency) => FxMoney.isLegacy(currency)
+    ? 'giá yên thoả thuận'
+    : 'giá $currency thoả thuận';
 
 /// Cây còn mở để nhận: chưa nhận (chờ về, báo thiếu) — web `open`.
 List<KhoLotItem> nkReceiveOpen(KhoLot lot) => [
@@ -266,7 +280,11 @@ class NkCloseCalc {
   int get diff => next - provisional;
 }
 
+/// Đa ngành Đợt 4: số ngoại tệ là đơn vị nhỏ của lô, tỉ lệ ₫ / đơn vị lớn —
+/// ₫ = round(fx × tỉ lệ ÷ 10^exponent) như API `LotCosting` (`$exponent`);
+/// lô JPY (exponent 0) đúng biểu thức cũ.
 NkCloseCalc nkCloseCalc(KhoLot l, double rate) {
+  final exp = l.fxExponent;
   final recYen = nkReceivedYen(l);
   final perUnit = l.totals.perUnitVnd ?? 0;
   final basis = l.totals.costBasisVnd ?? 0;
@@ -284,24 +302,28 @@ NkCloseCalc nkCloseCalc(KhoLot l, double rate) {
   final share = count > 0 ? perUnit / count : 0.0;
   final newsCost = news.fold<int>(
     0,
-    (s, n) => s + n.receivedQty * ((n.yen ?? 0) * rate + share).round(),
+    (s, n) =>
+        s +
+        n.receivedQty * (FxMoney.vndRaw(n.yen ?? 0, rate, exp) + share).round(),
   );
   final int next;
   if (received.isEmpty || recYen <= 0) {
     next = newsCost;
   } else {
     final byYen = basis - perUnit;
-    final atClose = byYen > 0 ? (byYen / recYen * 100).round() / 100 : null;
+    final atClose = byYen > 0
+        ? (FxMoney.perMajor(byYen, recYen, exponent: exp) * 100).round() / 100
+        : null;
     next = atClose != null && (atClose - rate).abs() < 0.005
         ? basis.round()
-        : (recYen * rate).round() + perUnit.round();
+        : FxMoney.vndRaw(recYen, rate, exp).round() + perUnit.round();
   }
   return NkCloseCalc(
     recYen: recYen,
     basis: basis,
     perUnit: perUnit,
     applied: applied,
-    provisional: (recYen * applied).round() + perUnit.round(),
+    provisional: FxMoney.vndRaw(recYen, applied, exp).round() + perUnit.round(),
     next: next,
     suggested: l.totals.suggestedRate,
   );
@@ -382,7 +404,8 @@ class NkPreOrder {
 int? nkEstimateCost(KhoLot l, double? yen) {
   final r = l.rateInUse;
   if (yen == null || r == null) return null;
-  return (yen * r + (l.totals.perUnitShare ?? 0)).round();
+  return (FxMoney.vndRaw(yen, r, l.fxExponent) + (l.totals.perUnitShare ?? 0))
+      .round();
 }
 
 // ---------------------------------------------------------------- mở bán trước
