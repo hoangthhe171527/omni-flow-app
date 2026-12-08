@@ -708,8 +708,7 @@ AppShellLayout buildAppShellLayout({
   final visibleRoutes = {for (final e in visible) e.routeName};
   final manifestLabels = <String, String>{
     for (final a in manifest.apps)
-      for (final i in a.items)
-        if (i.label case final label?) i.key: label,
+      for (final i in a.items) i.key: ?i.label,
   };
 
   ShellItem? baseItemFor(String key) {

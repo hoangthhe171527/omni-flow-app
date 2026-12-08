@@ -312,7 +312,8 @@ void main() {
       final b = before.items.last.entry;
       expect(a.routeName, b.routeName);
       expect(a.icon, b.icon);
-      expect(a.access, b.access);
+      expect(a.access.permissions, b.access.permissions);
+      expect(a.access.requireAll, b.access.requireAll);
       expect(a.area, b.area);
     });
   });
