@@ -274,7 +274,7 @@ void main() {
       expect(body['container'], isNull);
       expect(body.containsKey('presale_mode'), isFalse);
       expect(body.containsKey('vat_into_cost'), isFalse);
-      expect(body.containsKey('invoice_yen'), isFalse);
+      expect(body.containsKey('invoice_fx'), isFalse);
       expect(body.containsKey('rate'), isFalse);
       final items = body['items']! as List;
       expect(items.length, 1);
@@ -291,7 +291,8 @@ void main() {
       expect(off['vat_into_cost'], isNull);
       expect(off.containsKey('vat_into_cost'), isTrue);
       expect(off['presale_mode'], 'sales');
-      expect(off.containsKey('invoice_yen'), isTrue);
+      expect(off.containsKey('invoice_fx'), isTrue);
+      expect(off.containsKey('invoice_yen'), isFalse);
       expect(off.containsKey('items'), isFalse);
     });
 
@@ -540,7 +541,8 @@ void main() {
       final items = api.lotUpdates.single.$2['items']! as List;
       expect(items.length, 4);
       expect((items.first as Map)['iid'], 'i1');
-      expect((items.first as Map)['yen'], 130000);
+      expect((items.first as Map)['fx'], 130000);
+      expect((items.first as Map).containsKey('yen'), isFalse);
       expect((items.last as Map)['kind_id'], 'k-up');
     });
 

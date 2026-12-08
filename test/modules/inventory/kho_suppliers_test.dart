@@ -36,7 +36,7 @@ void main() {
         KhoLot.fromJson(_lot('l2', 's1', 'ordered', 30, 2000000, -120000)),
         KhoLot.fromJson({
           ..._lot('l3', 's1', 'received', 10, null, 0),
-          'invoice_yen': 900000,
+          'invoice_fx': 900000,
         }),
       ]);
       expect(st.lots, 3);
@@ -519,7 +519,7 @@ Map<String, Object?> _lot(
   'supplier_name': 'Tanaka Gakki',
   'status': status,
   'rate': 210.0,
-  'totals': {'units': units, 'goods_yen': ?goodsYen, 'due_yen': dueYen},
+  'totals': {'units': units, 'goods_fx': ?goodsYen, 'due_fx': dueYen},
 };
 
 const _tanaka = {

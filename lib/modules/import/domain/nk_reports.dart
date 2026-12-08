@@ -155,7 +155,7 @@ class NkFxMonth {
   factory NkFxMonth.fromJson(Map<String, dynamic> j) => NkFxMonth(
     month: j.strOr('month', ''),
     count: j.intOr('count'),
-    jpy: j['fx'] != null ? j.intOr('fx') : j.intOr('jpy'),
+    jpy: j.intOr('fx'),
     vnd: j.intOr('vnd'),
     rate: j.dbl('rate') ?? 0,
     change: j.dbl('change'),
@@ -195,7 +195,7 @@ class NkFxPayment {
     lotId: j.strOr('lot_id', ''),
     lotCode: j.strOr('lot_code', ''),
     name: j.str('name'),
-    jpy: j['fx'] != null ? j.intOr('fx') : j.intOr('jpy'),
+    jpy: j.intOr('fx'),
     vnd: j.intOr('vnd'),
     rate: j.dbl('rate') ?? 0,
     accountId: j.str('account_id'),

@@ -506,8 +506,7 @@ void main() {
       await t.pumpAndSettle();
       expect(s.puts.single.$2, {
         'kind_id': 'k-up',
-        'invoice_yen': 85000,
-        // Đa ngành Đợt 4: khoá chung đi kèm, cùng số.
+        // Đa ngành Đợt 4: chỉ khoá chung.
         'invoice_fx': 85000,
         'refurb_cost': 1500000,
         'cost': 7500000,
@@ -582,8 +581,8 @@ Map<String, dynamic> _unit(String id) => switch (id) {
     'ws': 26500000,
     'rt': 28900000,
     'floor': 25000000,
-    'yen': 98000,
-    'invoice_yen': 85000,
+    'fx': 98000,
+    'invoice_fx': 85000,
     'refurb_cost': 2100000,
     'days': 193,
     'aged_days': 180,

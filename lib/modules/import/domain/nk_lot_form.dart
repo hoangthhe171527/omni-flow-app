@@ -289,10 +289,7 @@ Map<String, Object?> nkLotBody(
   if (d.vatDirty) 'vat_into_cost': d.vatOn ? true : null,
   if (origCurrency == null || d.fxCurrency != origCurrency)
     'fx_currency': d.fxCurrency,
-  if (withInvoiceYen) ...{
-    'invoice_yen': d.invoiceYen,
-    'invoice_fx': d.invoiceYen,
-  },
+  if (withInvoiceYen) 'invoice_fx': d.invoiceYen,
   if (withItems) ...{
     'items': [for (final i in d.keptItems) i.toJson(unitKind)],
     'news': [for (final n in d.keptNews) n.toJson(qtyKind)],

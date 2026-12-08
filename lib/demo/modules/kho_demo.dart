@@ -58,8 +58,10 @@ Map<String, dynamic> _u(
   'cost_final': costFinal,
   'ws': ws,
   'rt': rt,
-  'yen': yen,
-  'invoice_yen': invoiceYen,
+  // Đa ngành Đợt 4: chỉ khoá chung (số đơn vị nhỏ của `fx_currency`).
+  'fx': yen,
+  'invoice_fx': invoiceYen,
+  'fx_currency': yen != null || invoiceYen != null ? 'JPY' : null,
   'days': days,
   'aged_days': agedDays,
   'order_id': orderId,
@@ -540,7 +542,8 @@ Object? _sortValue(Map<String, dynamic> u, String key) => switch (key) {
   'name' => '${u['brand']} ${u['model']}',
   'lot' => u['lot_text'] ?? '',
   'received' => u['received_at'] ?? '',
-  'invYen' => u['invoice_yen'],
+  'invYen' => u['invoice_fx'],
+  'yen' => u['fx'],
   _ => u[key],
 };
 
@@ -781,8 +784,8 @@ void registerKhoDemo(DemoRoutes r) {
       'note',
       'received_at',
       'retail_only',
-      'yen',
-      'invoice_yen',
+      'fx',
+      'invoice_fx',
       'cost',
     ]) {
       if (body.containsKey(f)) u[f] = body[f];
@@ -3645,7 +3648,7 @@ Map<String, dynamic> _invoiceRow(Map<String, dynamic> u) {
   final status = inv['status'] == 'created' || inv['status'] == 'issued'
       ? inv['status'] as String
       : 'none';
-  final jpy = (u['invoice_yen'] ?? u['yen']) as int?;
+  final jpy = (u['invoice_fx'] ?? u['fx']) as int?;
   final rateSet = inv['rate'] is num && (inv['rate'] as num) > 0;
   final lotRate = _lotRates[u['lot_id']];
   final rate = rateSet ? (inv['rate'] as num).toDouble() : lotRate;
@@ -3666,8 +3669,9 @@ Map<String, dynamic> _invoiceRow(Map<String, dynamic> u) {
     'order_id': u['order_id'],
     'customer_id': u['customer_id'],
     'customer_name': order?['customer_name'],
-    'invoice_jpy': jpy,
-    'by_yen': u['invoice_yen'] == null && u['yen'] != null,
+    'invoice_fx': jpy,
+    'by_fx': u['invoice_fx'] == null && u['fx'] != null,
+    'fx_currency': jpy == null ? null : 'JPY',
     'rate': rate,
     'rate_set': rateSet,
     'lot_rate': lotRate,
@@ -3855,14 +3859,14 @@ void registerKhoOutDemo(DemoRoutes r) {
       'none_vnd': 0,
       'created_price': 0,
       'issued_price': 0,
-      'jpy': 0,
       'vnd': 0,
     };
+    var jpy = 0;
     for (final x in base) {
       final inv = x['invoice'] as Map;
       final st = inv['status'] as String;
       counts[st] = counts[st]! + 1;
-      kpi['jpy'] = kpi['jpy']! + ((x['invoice_jpy'] as int?) ?? 0);
+      jpy += (x['invoice_fx'] as int?) ?? 0;
       kpi['vnd'] = kpi['vnd']! + ((x['invoice_vnd'] as int?) ?? 0);
       if (st == 'none') {
         kpi['none_vnd'] = kpi['none_vnd']! + ((x['invoice_vnd'] as int?) ?? 0);
@@ -3884,7 +3888,10 @@ void registerKhoOutDemo(DemoRoutes r) {
         'page': page,
         'per_page': perPage,
         'counts': counts,
-        'kpi': kpi,
+        'kpi': {
+          ...kpi,
+          'fx': {if (jpy > 0) 'JPY': jpy},
+        },
         'truncated': false,
       },
     });

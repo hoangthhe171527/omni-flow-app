@@ -53,7 +53,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
     } on Object catch (e) {
       if (!mounted) return;
       final errs = nkFieldErrors(e);
-      final field = errs['invoice_yen'] ?? errs['invoice_fx'];
+      final field = errs['invoice_fx'];
       showOmniToast(context, field ?? nkErrorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);

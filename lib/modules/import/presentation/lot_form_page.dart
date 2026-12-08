@@ -310,7 +310,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
       decimals: _d.fxExponent,
     );
     if (v != null && mounted) {
-      _set(_d.copyWith(invoiceYen: () => v > 0 ? v : null), 'invoice_yen');
+      _set(_d.copyWith(invoiceYen: () => v > 0 ? v : null), 'invoice_fx');
     }
   }
 
@@ -629,7 +629,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
                       ? null
                       : NkFormat.fx(_d.invoiceYen!, _d.fxCurrency),
                   trailing: add(_d.invoiceYen == null),
-                  error: _errors['invoice_yen'] ?? _errors['invoice_fx'],
+                  error: _errors['invoice_fx'],
                   onTap: ro ? null : _pickInvoiceYen,
                 ),
             ],

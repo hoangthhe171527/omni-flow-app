@@ -102,21 +102,21 @@ void main() {
         'id': 'x',
         'code': 'EP 1',
         'items': [
-          {'invoice_yen': 100000, 'yen': 120000},
-          {'yen': 50000},
+          {'invoice_fx': 100000, 'fx': 120000},
+          {'fx': 50000},
         ],
         'news': [
-          {'qty': 10, 'yen': 4500},
+          {'qty': 10, 'fx': 4500},
         ],
-        'totals': {'goods_yen': 999},
+        'totals': {'goods_fx': 999},
       });
       expect(nkCustomsInvoiceYen(fromItems), 195000);
       final withInvoice = NkLot.fromJson({
         'id': 'x',
         'code': 'EP 1',
-        'invoice_yen': 300000,
+        'invoice_fx': 300000,
         'items': [
-          {'yen': 50000},
+          {'fx': 50000},
         ],
       });
       expect(nkCustomsInvoiceYen(withInvoice), 300000);
@@ -125,7 +125,7 @@ void main() {
           NkLot.fromJson({
             'id': 'x',
             'code': 'EP 1',
-            'totals': {'goods_yen': 777},
+            'totals': {'goods_fx': 777},
           }),
         ),
         777,

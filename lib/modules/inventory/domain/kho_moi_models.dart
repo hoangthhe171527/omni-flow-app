@@ -336,8 +336,8 @@ class KhoUnit {
         : KhoWork.of(j.mapList('work').firstOrNull),
     note: j.str('note'),
     // Đa ngành Đợt 4: khoá chung thắng, thiếu thì khoá ¥ cũ (cùng số).
-    yen: j.dbl('fx') ?? j.dbl('yen'),
-    invoiceYen: j.dbl('invoice_fx') ?? j.dbl('invoice_yen'),
+    yen: j.dbl('fx'),
+    invoiceYen: j.dbl('invoice_fx'),
     fxCurrency: FxMoney.iso(j['fx_currency']),
     refurbTpl: j.str('refurb_tpl'),
     epDone: j['work'] is Map && j.child('work')['ep'] is Map

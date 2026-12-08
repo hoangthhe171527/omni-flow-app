@@ -10,9 +10,9 @@ import 'package:omni_app/modules/import/domain/nk_pay.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/kho_moi_ui.dart';
 
-/// Đa ngành Đợt 4 — app dùng ngoại tệ chung (06-NGOAI-TE.md §6): đọc khoá
-/// `fx*` (thiếu thì khoá ¥), hiện theo mã + exponent, ghi khoá `fx` cùng số
-/// với khoá ¥. Lô JPY / API cũ ra y như trước.
+/// Đa ngành Đợt 4 — app dùng ngoại tệ chung (06-NGOAI-TE.md §6, bước contract
+/// §9): chỉ đọc khoá `fx*` (khoá ¥ bị bỏ qua), hiện theo mã + exponent, chỉ
+/// ghi khoá `fx`. Lô JPY ra y như trước.
 void main() {
   // Thân cũ chép nguyên văn: NkFormat.yen, KhoUi.yen.
   final decimal = NumberFormat.decimalPattern('vi_VN');
@@ -103,7 +103,7 @@ void main() {
     });
   });
 
-  group('đọc lô: khoá chung thắng, thiếu thì khoá ¥', () {
+  group('đọc lô: chỉ khoá chung, khoá ¥ bị bỏ qua', () {
     test('KhoLot USD đọc fx*, fx_currency, fx_exponent', () {
       final l = usdLot();
       expect(l.fxCurrency, 'USD');
@@ -121,10 +121,10 @@ void main() {
       expect(l.toVnd(123456, 25400), 31357824);
     });
 
-    test('lô API cũ (chỉ khoá ¥) = JPY, số như trước', () {
+    test('lô chỉ có khoá ¥ (API cũ): không đọc số nào', () {
       final l = KhoLot.fromJson({
-        'id': 'j1',
-        'code': 'EP 1',
+        'id': 'j0',
+        'code': 'EP 0',
         'invoice_yen': 900000,
         'items': [
           {'iid': 'a', 'yen': 126000, 'invoice_yen': 100000},
@@ -132,11 +132,27 @@ void main() {
         'costs': [
           {'cid': 'c1', 'jpy': 560000},
         ],
-        'totals': {
-          'goods_yen': 560000,
-          'due_yen': 378000,
-          'yen_without_vnd': 2,
-        },
+        'totals': {'goods_yen': 560000, 'due_yen': 378000},
+      });
+      expect(l.invoiceYen, isNull);
+      expect(l.items.single.yen, isNull);
+      expect(l.items.single.invoiceYen, isNull);
+      expect(l.costs!.single.jpy, 0);
+      expect(l.totals.dueYen, isNull);
+    });
+
+    test('lô JPY (thiếu fx_currency) = JPY, số như trước', () {
+      final l = KhoLot.fromJson({
+        'id': 'j1',
+        'code': 'EP 1',
+        'invoice_fx': 900000,
+        'items': [
+          {'iid': 'a', 'fx': 126000, 'invoice_fx': 100000},
+        ],
+        'costs': [
+          {'cid': 'c1', 'fx': 560000},
+        ],
+        'totals': {'goods_fx': 560000, 'due_fx': 378000, 'fx_without_vnd': 2},
       });
       expect(l.fxCurrency, 'JPY');
       expect(l.fxExponent, 0);
@@ -206,12 +222,12 @@ void main() {
           {
             'cid': 'c1',
             'name': 'Tiền hàng',
-            'jpy': 400000,
+            'fx': 400000,
             'vnd': 76000000,
             'status': 'paid',
           },
         ],
-        'totals': {'due_yen': 378000, 'goods_yen': 778000},
+        'totals': {'due_fx': 378000, 'goods_fx': 778000},
       });
       expect(l.fxCurrency, 'JPY');
       expect(l.fxExponent, 0);
@@ -255,7 +271,7 @@ void main() {
         'status': 'received',
         'rate': 200,
         'items': [
-          {'iid': 'a', 'status': 'received', 'yen': 123456},
+          {'iid': 'a', 'status': 'received', 'fx': 123456},
         ],
         'totals': {'cost_basis_vnd': 40000000, 'per_unit_vnd': 0},
       });
@@ -265,18 +281,18 @@ void main() {
     });
   });
 
-  group('ghi: khoá fx cùng số với khoá ¥', () {
+  group('ghi: chỉ khoá fx', () {
     test('dòng hàng, hàng mới, cây thừa gửi fx / invoice_fx', () {
       const row = NkItemRow(model: 'P1', yen: 123456, invoiceYen: 100000);
       final j = row.toJson('k-up');
-      expect(j['yen'], 123456);
       expect(j['fx'], 123456);
-      expect(j['invoice_yen'], 100000);
       expect(j['invoice_fx'], 100000);
+      expect(j.containsKey('yen'), isFalse);
+      expect(j.containsKey('invoice_yen'), isFalse);
       final n = const NkNewsRow(model: 'Ghế', qty: 2, yen: 2550).toJson('k');
-      expect((n['yen'], n['fx']), (2550, 2550));
+      expect((n['fx'], n.containsKey('yen')), (2550, false));
       final x = const NkReceiveExtra(model: 'UX3', yen: 135000).toJson('k');
-      expect((x['yen'], x['fx']), (135000, 135000));
+      expect((x['fx'], x.containsKey('yen')), (135000, false));
     });
 
     test('lô mới gửi fx_currency; sửa lô chỉ gửi khi đổi mã', () {
@@ -289,7 +305,7 @@ void main() {
         qtyKind: '',
       );
       expect(body['fx_currency'], 'USD');
-      expect(body['invoice_yen'], 123456);
+      expect(body.containsKey('invoice_yen'), isFalse);
       expect(body['invoice_fx'], 123456);
       final same = nkLotBody(
         d,

@@ -220,12 +220,12 @@ void main() {
         'id': 'x',
         'code': 'NK1',
         'stage': 'at_port',
-        'invoice_yen': 3360000,
+        'invoice_fx': 3360000,
         'inco': 'FOB',
         'ordered_at': '2026-10-20T00:00:00Z',
         'reclose': {'reason': 'bill', 'at': '2026-12-01', 'closed_rate': 212.5},
         'pay_rows': [
-          {'name': 'Phí LCC', 'yen': false},
+          {'name': 'Phí LCC', 'fx': false},
         ],
         'ship': {
           'note': 'Ghi chú',

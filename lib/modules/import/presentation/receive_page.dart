@@ -90,12 +90,9 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
         errors: n == null
             ? const {}
             : {
-                for (final f in const ['model', 'yen'])
-                  f: ?_errors['extras.$n.$f'],
-                // Đa ngành Đợt 4: lỗi có thể nằm ở khoá chung `fx`.
-                if (_errors['extras.$n.yen'] == null &&
-                    _errors['extras.$n.fx'] != null)
-                  'yen': _errors['extras.$n.fx']!,
+                'model': ?_errors['extras.$n.model'],
+                // Đa ngành Đợt 4: giá gửi bằng khoá chung `fx`.
+                'yen': ?_errors['extras.$n.fx'],
               },
       ),
     );
@@ -460,7 +457,6 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                   status: () {
                     final err =
                         _errors['extras.$n.model'] ??
-                        _errors['extras.$n.yen'] ??
                         _errors['extras.$n.fx'] ??
                         (_tried && x.modelMissing
                             ? 'Nhập model ${Vocab.unit} thừa'

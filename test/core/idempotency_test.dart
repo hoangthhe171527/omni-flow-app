@@ -91,7 +91,6 @@ void main() {
         'costs': [
           {'cid': 'c1'},
         ],
-        'invoice_yen': null,
         'invoice_fx': null,
       });
     },

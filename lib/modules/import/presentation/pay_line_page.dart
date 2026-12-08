@@ -185,11 +185,11 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
   /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
   String get _cur => _ready ? _lot.fxCurrency : 'JPY';
 
-  // Đa ngành Đợt 4: số ngoại tệ gửi bằng khoá chung `fx` kèm `jpy` cũ, luôn
-  // cùng số (API cũ đọc `jpy`, API mới nhận cả hai khi bằng nhau).
+  // Đa ngành Đợt 4: số ngoại tệ chỉ gửi bằng khoá chung `fx` (không `jpy`).
+  // Cách chia theo giá ngoại tệ giữ mã `yen` trong màn (API đọc trả `yen`),
+  // lên dây đổi thành `fx` ở [_changes].
   Map<String, Object?> _current() => {
     'name': _name.trim(),
-    if (_yen) 'jpy': _jpy,
     if (_yen) 'fx': _jpy,
     'vnd': _vnd,
     'status': _paid ? 'paid' : 'planned',
@@ -206,7 +206,6 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
 
   Map<String, Object?> _original(NkCost c) => {
     'name': c.name,
-    if (_yen) 'jpy': c.jpy,
     if (_yen) 'fx': c.jpy,
     'vnd': c.vnd,
     'status': c.paid ? 'paid' : 'planned',
@@ -225,20 +224,24 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
     final cur = _current();
     final c = _orig;
     if (c == null) {
-      return {
+      return _wire({
         for (final e in cur.entries)
           if (_sendNew(e.key, e.value)) e.key: e.value,
-      };
+      });
     }
     final old = _original(c);
     String norm(Object? v) => v is List
         ? v.map((f) => (f as Map)['url']).join('|')
         : (v ?? '').toString();
-    return {
+    return _wire({
       for (final e in cur.entries)
         if (norm(e.value) != norm(old[e.key])) e.key: e.value,
-    };
+    });
   }
+
+  /// Cách chia `yen` (mã API trả) gửi bằng giá trị chung `fx` (Đợt 4 §2).
+  static Map<String, Object?> _wire(Map<String, Object?> m) =>
+      m['alloc'] == 'yen' ? {...m, 'alloc': 'fx'} : m;
 
   /// Khoản mới chỉ gửi trường có giá trị (nhóm khi đã chọn / điền sẵn).
   bool _sendNew(String key, Object? v) => switch (key) {
@@ -708,7 +711,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
                     '${NkFormat.rate(rate!)}',
             ].join('\n'),
             semanticsLabel: 'Số tiền $amountText',
-            error: _yen ? _errors['jpy'] ?? _errors['fx'] : _errors['vnd'],
+            error: _yen ? _errors['fx'] : _errors['vnd'],
             onTap: ro ? null : _pickAmount,
           ),
           OmniSegmented(

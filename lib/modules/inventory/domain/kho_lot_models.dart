@@ -91,8 +91,8 @@ class KhoLotItem {
       brand: j.strOr('brand', ''),
       model: j.strOr('model', ''),
       serial: j.strOr('serial', ''),
-      // Đa ngành Đợt 4: khoá chung `fx` thắng, thiếu thì khoá ¥ cũ.
-      yen: j.dbl('fx') ?? j.dbl('yen'),
+      // Đa ngành Đợt 4: chỉ đọc khoá chung `fx`.
+      yen: j.dbl('fx'),
       rt: j.dbl('rt'),
       status: KhoLotItemStatus.parse(j['status']),
       unitId: j.str('unit_id'),
@@ -105,7 +105,7 @@ class KhoLotItem {
       color: j['color']?.toString(),
       size: j['size']?.toString(),
       pedal: j['pedal']?.toString(),
-      invoiceYen: j.dbl('invoice_fx') ?? j.dbl('invoice_yen'),
+      invoiceYen: j.dbl('invoice_fx'),
       ws: j.dbl('ws'),
       retailOnly: j.flag('retail_only'),
       actualModel: actual?.str('model'),
@@ -190,7 +190,7 @@ class KhoLotNews {
     color: j.strOr('color', ''),
     qty: j.intOr('qty'),
     receivedQty: j.intOr('received_qty'),
-    yen: j.dbl('fx') ?? j.dbl('yen'),
+    yen: j.dbl('fx'),
     kindId: j.strOr('kind_id', ''),
     ws: j.dbl('ws'),
     rt: j.dbl('rt'),
@@ -249,7 +249,7 @@ class KhoLotCost {
   factory KhoLotCost.fromJson(Map<String, dynamic> j) => KhoLotCost(
     cid: j.strOr('cid', ''),
     name: j.strOr('name', ''),
-    jpy: j.dbl('fx') ?? j.dbl('jpy') ?? 0,
+    jpy: j.dbl('fx') ?? 0,
     vnd: j.dbl('vnd') ?? 0,
     date: j.str('date'),
     status: KhoCostStatus.parse(j['status']),
@@ -326,10 +326,10 @@ class KhoLotTotals {
     pre: j.intOr('pre'),
     plannedCosts: j.intOr('planned_costs'),
     presaleOpen: j.intOr('presale_open'),
-    // Đa ngành Đợt 4: `*_fx` thắng, thiếu thì `*_yen` (cùng đơn vị nhỏ).
-    goodsYen: j.dbl('goods_fx') ?? j.dbl('goods_yen'),
-    paidYen: j.dbl('paid_fx') ?? j.dbl('paid_yen'),
-    dueYen: j.dbl('due_fx') ?? j.dbl('due_yen'),
+    // Đa ngành Đợt 4: chỉ đọc `*_fx` (số đơn vị nhỏ của `fx_currency`).
+    goodsYen: j.dbl('goods_fx'),
+    paidYen: j.dbl('paid_fx'),
+    dueYen: j.dbl('due_fx'),
     costBasisVnd: j.dbl('cost_basis_vnd'),
     vatDeductibleVnd: j.dbl('vat_deductible_vnd'),
     vatIntoCost: j.flag('vat_into_cost'),
@@ -337,7 +337,7 @@ class KhoLotTotals {
     perUnitVnd: j.dbl('per_unit_vnd'),
     plannedVnd: j.dbl('planned_vnd'),
     nextDue: j.str('next_due'),
-    receivedYen: j.dbl('received_fx') ?? j.dbl('received_yen'),
+    receivedYen: j.dbl('received_fx'),
     perUnitShare: j.dbl('per_unit_share'),
     yenWithoutVnd: j['fx_without_vnd'] != null
         ? j.intOr('fx_without_vnd')
@@ -479,8 +479,6 @@ class KhoLot {
       deliveredAt: j.str('delivered_at'),
       invoiceYen: j['invoice_fx'] is num
           ? (j['invoice_fx'] as num).round()
-          : j['invoice_yen'] is num
-          ? (j['invoice_yen'] as num).round()
           : null,
       presaleMode: j.str('presale_mode'),
       reclose: j['reclose'] is Map,

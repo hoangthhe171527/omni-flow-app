@@ -216,17 +216,14 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     }
     text('note', _note, _u.note);
     if (_showCost) {
-      // Đa ngành Đợt 4: giá ngoại tệ gửi khoá chung kèm khoá ¥ cũ, cùng số.
-      void fx(String key, String fxKey, TextEditingController c, double? was) {
+      // Đa ngành Đợt 4: giá ngoại tệ chỉ gửi khoá chung (số đơn vị nhỏ).
+      void fx(String key, TextEditingController c, double? was) {
         final v = _fxParse(c.text);
-        if (v != was?.round()) {
-          m[key] = v;
-          m[fxKey] = v;
-        }
+        if (v != was?.round()) m[key] = v;
       }
 
-      fx('yen', 'fx', _yen, _u.yen);
-      fx('invoice_yen', 'invoice_fx', _invoiceYen, _u.invoiceYen);
+      fx('fx', _yen, _u.yen);
+      fx('invoice_fx', _invoiceYen, _u.invoiceYen);
       money('refurb_cost', _refurbCost, _u.refurbCost);
       if (_costChanged) {
         m['cost'] = _parse(_cost.text);
@@ -249,8 +246,6 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     'rt',
     'ws',
     'retail_only',
-    'yen',
-    'invoice_yen',
     'fx',
     'invoice_fx',
     'refurb_cost',
@@ -280,14 +275,13 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         for (final MapEntry(:key, :value) in e.errors.entries)
           if (value.isNotEmpty) key: value.first,
       };
-      // Lỗi trên khoá chung hiện dưới ô giá ngoại tệ (đa ngành Đợt 4).
-      for (final (fx, yen) in const [
+      // Lỗi của khoá chung (đa ngành Đợt 4) hiện dưới ô giá ngoại tệ (ô giữ
+      // mã `yen` / `invoice_yen`).
+      for (final (fx, cell) in const [
         ('fx', 'yen'),
         ('invoice_fx', 'invoice_yen'),
       ]) {
-        if (fields[fx] case final v? when !fields.containsKey(yen)) {
-          fields[yen] = v;
-        }
+        if (fields[fx] case final v?) fields[cell] = v;
       }
       setState(() {
         _saving = false;

@@ -117,8 +117,8 @@ class NkItemRow {
   );
 
   /// Dòng gửi `items[]` (`SaveLotRequest`). Không gửi `pre`, `presale`: API
-  /// giữ giá trị đang lưu khi vắng khoá. Đa ngành Đợt 4: giá ngoại tệ gửi cả
-  /// khoá chung (`fx`, `invoice_fx`) lẫn khoá ¥ cũ, luôn cùng số đơn vị nhỏ.
+  /// giữ giá trị đang lưu khi vắng khoá. Đa ngành Đợt 4: giá ngoại tệ chỉ gửi
+  /// khoá chung (`fx`, `invoice_fx`, số đơn vị nhỏ), không gửi khoá ¥ cũ.
   Map<String, Object?> toJson(String fallbackKind) => {
     'iid': ?iid,
     'kind_id': kindId.isEmpty ? fallbackKind : kindId,
@@ -128,8 +128,6 @@ class NkItemRow {
     'color': color,
     'size': size,
     'pedal': pedal,
-    'yen': yen,
-    'invoice_yen': invoiceYen,
     'fx': yen,
     'invoice_fx': invoiceYen,
     'ws': ws,
@@ -218,7 +216,6 @@ class NkNewsRow {
     'model': model.trim(),
     'color': color,
     'qty': qty,
-    'yen': yen,
     'fx': yen,
     'ws': ws,
     'rt': rt,

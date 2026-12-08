@@ -86,8 +86,7 @@ class NkReceiveExtra {
     'brand': brand.trim().isEmpty ? null : brand.trim(),
     'model': model.trim(),
     'serial': serial.trim().isEmpty ? null : serial.trim(),
-    // Đa ngành Đợt 4: khoá chung `fx` kèm `yen` cũ, cùng số đơn vị nhỏ.
-    'yen': yen ?? 0,
+    // Đa ngành Đợt 4: chỉ khoá chung `fx` (số đơn vị nhỏ).
     'fx': yen ?? 0,
     'note': note.trim().isEmpty ? null : note.trim(),
   };

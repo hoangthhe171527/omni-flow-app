@@ -449,10 +449,10 @@ Map<String, dynamic> _lot({
     'news_qty': newsQty,
     'pre': pre,
     'planned_costs': planned,
-    'goods_yen': 800000,
-    'paid_yen': 800000 - due,
-    'due_yen': due,
-    'prepaid_yen': due < 0 ? -due : 0,
+    'goods_fx': 800000,
+    'paid_fx': 800000 - due,
+    'due_fx': due,
+    'prepaid_fx': due < 0 ? -due : 0,
     'cost_basis_vnd': 165336000,
     'vat_vnd': 16040000,
     'vat_deductible_vnd': 16040000,
@@ -481,7 +481,7 @@ final _ep63 = _lot(
       'brand': 'YAMAHA',
       'model': 'U1H',
       'serial': '3156821',
-      'yen': 50000,
+      'fx': 50000,
       'status': 'received',
       'unit_id': 'u1',
       'pre': {'order_id': 'o1', 'price': 48000000},
@@ -492,7 +492,7 @@ final _ep63 = _lot(
       'brand': 'KAWAI',
       'model': 'KU2',
       'serial': '8812',
-      'yen': 40000,
+      'fx': 40000,
       'status': 'missing',
     },
   ],
@@ -505,14 +505,14 @@ final _ep63 = _lot(
       'color': 'Đen',
       'qty': 2,
       'received_qty': 2,
-      'yen': 20000,
+      'fx': 20000,
     },
   ],
   costs: [
     {
       'cid': 'c1',
       'name': 'Tiền hàng đợt 1',
-      'jpy': 240000,
+      'fx': 240000,
       'vnd': 45600000,
       'date': '2026-11-01',
       'status': 'paid',
@@ -521,7 +521,7 @@ final _ep63 = _lot(
     {
       'cid': 'c3',
       'name': 'Vận chuyển nội địa',
-      'jpy': 0,
+      'fx': 0,
       'vnd': 4578000,
       'status': 'planned',
       'refund': false,
@@ -530,7 +530,7 @@ final _ep63 = _lot(
     {
       'cid': 'c2',
       'name': 'Tiền hàng đợt 2',
-      'jpy': 560000,
+      'fx': 560000,
       'vnd': 106400000,
       'status': 'planned',
       'refund': false,
@@ -625,10 +625,10 @@ final _ep62b = _lot(
 /// Bỏ tiền như `KhoPresenter::lot` khi thiếu `kho.cost`.
 Map<String, dynamic> _strip(Map<String, dynamic> l) {
   const money = {
-    'goods_yen',
-    'paid_yen',
-    'due_yen',
-    'prepaid_yen',
+    'goods_fx',
+    'paid_fx',
+    'due_fx',
+    'prepaid_fx',
     'costs_vnd',
     'cost_basis_vnd',
     'vat_vnd',
@@ -638,7 +638,7 @@ Map<String, dynamic> _strip(Map<String, dynamic> l) {
     'per_unit_share',
     'paid_vnd',
     'planned_vnd',
-    'planned_yen',
+    'planned_fx',
   };
   return {
     for (final e in l.entries)
@@ -658,7 +658,7 @@ Map<String, dynamic> _strip(Map<String, dynamic> l) {
             for (final i in e.value as List)
               {
                 for (final f in (i as Map<String, dynamic>).entries)
-                  if (!{'yen', 'invoice_yen', 'pre'}.contains(f.key))
+                  if (!{'fx', 'invoice_fx', 'pre'}.contains(f.key))
                     f.key: f.value,
               },
           ],
@@ -666,7 +666,7 @@ Map<String, dynamic> _strip(Map<String, dynamic> l) {
             for (final i in e.value as List)
               {
                 for (final f in (i as Map<String, dynamic>).entries)
-                  if (f.key != 'yen') f.key: f.value,
+                  if (f.key != 'fx') f.key: f.value,
               },
           ],
           _ => e.value,

@@ -796,9 +796,9 @@ class KhoInvoiceRow {
     sale: j.strOr('sale', ''),
     orderId: j.str('order_id'),
     customerName: j.str('customer_name'),
-    // Đa ngành Đợt 4: `invoice_fx` / `by_fx` thắng, thiếu thì khoá ¥ cũ.
-    invoiceJpy: (j.dbl('invoice_fx') ?? j.dbl('invoice_jpy'))?.round(),
-    byYen: j.containsKey('by_fx') ? j.flag('by_fx') : j.flag('by_yen'),
+    // Đa ngành Đợt 4: chỉ đọc `invoice_fx` / `by_fx`.
+    invoiceJpy: j.dbl('invoice_fx')?.round(),
+    byYen: j.flag('by_fx'),
     rate: j.dbl('rate'),
     rateSet: j.flag('rate_set'),
     lotRate: j.dbl('lot_rate'),
