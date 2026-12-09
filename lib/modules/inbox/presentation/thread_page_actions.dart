@@ -171,60 +171,6 @@ extension _ThreadActions on _ThreadPageState {
     return row.lastMessage;
   }
 
-  /// Tải từng tệp lên `POST /inbox/media` rồi gửi tin. Dùng cho cả composer
-  /// (chữ + ảnh + tệp) lẫn ghi âm (một tệp `voice`, không chữ). `type` của
-  /// tệp là cái server trả từ upload (MIME dò được), không đoán theo đuôi —
-  /// bản ghi WAV về thành `audio`.
-  Future<void> _sendWithAttachments(
-    String text,
-    List<PendingAttachment> attachments,
-    Message? replyTo,
-  ) async {
-    final controller = ref.read(threadProvider(widget.conversationId).notifier);
-    final api = ref.read(inboxApiProvider);
-    if (_sendError != null) _setState(() => _sendError = null);
-    try {
-      final upload = Future.wait(
-        attachments.map((a) => api.uploadMedia(a.path, filename: a.name)),
-      );
-      final sending = controller.sendAfterUpload(
-        text,
-        attachments: upload,
-        replyTo: replyTo,
-      );
-      // Tự gửi → xuống đáy NGAY (bong bóng "Đang gửi…" đã vào luồng).
-      _unseen = 0;
-      if (ref
-              .read(threadProvider(widget.conversationId))
-              .valueOrNull
-              ?.hasNewer ??
-          false) {
-        unawaited(controller.backToLatest().catchError((Object _) {}));
-      }
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _scrollToBottom();
-      });
-      await sending;
-    } on AppException catch (error) {
-      if (error is ValidationException &&
-          error.reason == kChannelSendUnsupported) {
-        // Server không tạo tin: báo NGAY trong composer, nháp giữ nguyên
-        // (composer giữ khi onSend ném).
-        if (mounted) _setState(() => _sendError = error.message);
-      } else {
-        _toast(error.message);
-      }
-      rethrow;
-    } on Object {
-      // Lỗi ngoài API (đọc tệp hỏng…): vẫn báo, và ném lại để composer giữ
-      // chữ và khay ảnh (INB-I22).
-      _toast('Không tải tệp lên được. Vui lòng thử lại.');
-      rethrow;
-    }
-    if (mounted) _setState(() => _replyingTo = null);
-    _scrollToBottom();
-  }
-
   void _pruneMessageKeys(ThreadState state) {
     _messageKeys.prune({
       for (final message in state.visible) message.id,
