@@ -4,8 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../../inventory/application/kho_providers.dart';
-import '../../../inventory/domain/inventory_models.dart';
+import '../../../inventory/inventory.dart';
 import '../../domain/nk_format.dart';
 
 /// Dòng dùng chung của các khay Nhập khẩu (cược, khoản thanh toán).

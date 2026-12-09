@@ -3,7 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../../tasks/domain/task.dart';
+import '../../../tasks/tasks.dart';
 import '../../domain/board_filter.dart';
 
 /// Tông nhãn trạng thái việc (artifact viec-bang-bieu, viec-lich): Cần làm

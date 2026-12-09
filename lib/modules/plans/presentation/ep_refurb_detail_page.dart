@@ -10,7 +10,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../tasks/application/tasks_providers.dart';
+import '../../tasks/tasks.dart';
 import '../application/ep_refurb_providers.dart';
 import '../domain/ep_refurb.dart';
 import 'widgets/ep_sheets.dart';

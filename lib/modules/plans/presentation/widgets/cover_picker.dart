@@ -180,9 +180,7 @@ class _CoverPickerState extends State<CoverPicker> {
             children: [
               OmniGroupRow(
                 key: const Key('cover-pick'),
-                icon: _hasImage
-                    ? LucideIcons.wallpaper
-                    : LucideIcons.imagePlus,
+                icon: _hasImage ? LucideIcons.wallpaper : LucideIcons.imagePlus,
                 title: _hasImage ? 'Thay ảnh' : 'Chọn ảnh',
                 chevron: false,
                 onTap: busy ? null : _pick,

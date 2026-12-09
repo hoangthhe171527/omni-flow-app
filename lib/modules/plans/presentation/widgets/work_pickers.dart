@@ -6,8 +6,7 @@ import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/search/omni_fold.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../../tasks/application/tasks_providers.dart';
-import '../../../tasks/domain/task_unit_option.dart';
+import '../../../tasks/tasks.dart';
 
 /// Một lựa chọn trong [showWorkPicker].
 class WorkOption<T> {

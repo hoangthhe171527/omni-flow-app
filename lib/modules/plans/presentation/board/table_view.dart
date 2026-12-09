@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
-import '../../../tasks/domain/task.dart';
+import '../../../tasks/tasks.dart';
 import '../../application/plans_providers.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../domain/board_filter.dart';

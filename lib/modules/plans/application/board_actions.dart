@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../tasks/application/tasks_providers.dart';
-import '../../tasks/domain/task.dart';
 import '../../tasks/tasks.dart';
 import '../data/plans_api.dart';
 import '../domain/board_unit.dart';

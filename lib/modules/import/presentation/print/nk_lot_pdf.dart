@@ -5,7 +5,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../../../../design/print/print_paper.dart';
 import '../../../../design/tokens/omni_print_type.dart';
-import '../../../inventory/domain/kho_lot_models.dart';
+import '../../../inventory/inventory.dart';
 import '../../domain/nk_format.dart';
 import '../../domain/nk_lot_ops.dart';
 
