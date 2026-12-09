@@ -1,5 +1,6 @@
 import '../demo_backend.dart';
 import '../demo_seed.dart';
+import 'mcp_demo.dart' show DemoMcpIds;
 
 /// Dữ liệu mẫu: hộp thư, kênh kết nối, thông báo.
 ///
@@ -855,6 +856,7 @@ class _N {
     this.content, {
     this.read = false,
     this.conv,
+    this.mcp,
   });
 
   final String type;
@@ -865,9 +867,26 @@ class _N {
 
   /// Số thứ tự hội thoại (`_S.n`) khi là thông báo tin nhắn.
   final int? conv;
+
+  /// Id đề xuất Kết nối Claude (`MCP_PROPOSAL`, `mcp_demo.dart`).
+  final String? mcp;
 }
 
 const _notifSeeds = <_N>[
+  _N(
+    'MCP_PROPOSAL',
+    2,
+    'Claude đề xuất ghi chi 2.450.000đ',
+    'Lô NK2612-04 · khoá Script nhập lô · còn 68 giờ',
+    mcp: DemoMcpIds.expense,
+  ),
+  _N(
+    'MCP_PROPOSAL',
+    60,
+    'Claude đề xuất gửi tin cho Lê Thu Hà',
+    'Hộp thư · khoá Khách chờ trả lời',
+    mcp: DemoMcpIds.message,
+  ),
   _N(
     'INBOX_MESSAGE',
     3,
@@ -1120,8 +1139,18 @@ class _InboxDemo {
         'read_at': n.read ? _iso(at.add(const Duration(minutes: 2))) : null,
         // Thông báo việc không gắn id: việc mẫu nằm ở module khác, bấm vào
         // chỉ đánh dấu đã đọc thay vì mở một việc không có.
-        'related_entity_type': n.conv != null ? 'conversation' : null,
-        'related_entity_id': n.conv != null ? _convId(n.conv!) : null,
+        'related_entity_type': n.conv != null
+            ? 'conversation'
+            : n.mcp != null
+            ? 'mcp_de_xuat'
+            : null,
+        'related_entity_id': n.conv != null ? _convId(n.conv!) : n.mcp,
+        if (n.mcp != null)
+          'metadata': {
+            'type': 'mcp_de_xuat',
+            'de_xuat_id': n.mcp,
+            'kind': 'de_xuat_moi',
+          },
       });
     }
   }
