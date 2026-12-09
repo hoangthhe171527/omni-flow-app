@@ -481,25 +481,25 @@ class _DriveViewState extends ConsumerState<DriveView> {
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: OmniSpacing.lg),
             sliver: SliverToBoxAdapter(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OmniSearchField(
-                      fieldKey: const ValueKey('drive-search'),
-                      hint: 'Tìm tệp',
-                      onChanged: (v) => setState(() => _q = v.trim()),
-                    ),
+              // Sắp xếp nằm TRONG ô tìm (header gọn, duyệt 09/12/2026).
+              child: OmniSearchField(
+                fieldKey: const ValueKey('drive-search'),
+                hint: 'Tìm tệp',
+                onChanged: (v) => setState(() => _q = v.trim()),
+                filter: IconButton(
+                  key: const ValueKey('drive-sort'),
+                  tooltip: 'Sắp xếp: ${_sort.label}',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
                   ),
-                  IconButton(
-                    key: const ValueKey('drive-sort'),
-                    tooltip: 'Sắp xếp: ${_sort.label}',
-                    onPressed: _pickSort,
-                    icon: const Icon(
-                      LucideIcons.arrowUpDown,
-                      size: OmniIconSize.md,
-                    ),
+                  onPressed: _pickSort,
+                  icon: const Icon(
+                    LucideIcons.arrowUpDown,
+                    size: OmniIconSize.md,
                   ),
-                ],
+                ),
               ),
             ),
           ),

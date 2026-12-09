@@ -209,18 +209,16 @@ class AppShell extends ConsumerWidget {
                     : (ref.read(sessionProvider).tenant?.name ?? app.name),
                 title: title,
                 onOpen: openDrawer,
-                menu: hideTabs
-                    ? _ShellMenuButton(
-                        badges: [
-                          for (final item in [
-                            ...app.all,
-                            ...?layout.byKey(homeAppKey)?.all,
-                          ])
-                            ?item.entry.badge,
-                        ],
-                        onTap: openDrawer,
-                      )
-                    : null,
+                // Thanh tab ẩn: chấm "cần xử lý" của ngăn nằm trên ô màu.
+                alerts: hideTabs
+                    ? [
+                        for (final item in [
+                          ...app.all,
+                          ...?layout.byKey(homeAppKey)?.all,
+                        ])
+                          ?item.entry.badge,
+                      ]
+                    : const [],
               ),
               // Bọc LÀM TỔ TIÊN, không phủ lớp lên trên: kéo ngang của widget
               // con (chip cuộn, PageView, dòng vuốt) thắng trước, chỉ vuốt vào
@@ -381,57 +379,6 @@ class _SwipeOpenerState extends State<_SwipeOpener> {
 
 /// Khoá cờ công ty bật thanh tab dưới (API `app_tab_bar`, mặc định tắt).
 const tabBarFeature = 'app_tab_bar';
-
-/// Nút ☰ đầu màn gốc khi thanh tab ẩn (artifact app-0412): mở ngăn chức năng,
-/// chấm đỏ khi một mục bất kỳ của ứng dụng (hoặc lối tắt Bàn làm việc) có huy
-/// hiệu — thay chấm trên thanh tab.
-class _ShellMenuButton extends ConsumerWidget {
-  const _ShellMenuButton({required this.badges, required this.onTap});
-
-  final List<ProviderListenable<int>> badges;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final alert = badges.any((b) => ref.watch(b) > 0);
-    return Semantics(
-      button: true,
-      label: alert ? 'Mở menu, có mục cần xử lý' : 'Mở menu',
-      excludeSemantics: true,
-      child: InkResponse(
-        key: const ValueKey('shell-menu-button'),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        radius: 22,
-        child: SizedBox(
-          width: 44,
-          height: 44,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Icon(
-                LucideIcons.menu,
-                size: OmniIconSize.md,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-              if (alert)
-                const Positioned(
-                  top: 9,
-                  right: 8,
-                  child: OmniUnreadDot(
-                    key: ValueKey('shell-menu-dot'),
-                    excludeSemantics: true,
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 /// Huy hiệu số trên một mục điều hướng, đúng giọng của mục đó.
 ///

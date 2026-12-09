@@ -199,19 +199,27 @@ class _WorkMaterialsPageState extends ConsumerState<WorkMaterialsPage> {
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Vật tư xưởng',
-        actions: [
-          if (_tab != MaterialsTab.recent)
-            IconButton(
-              key: const ValueKey('mat-sort'),
-              tooltip: 'Sắp xếp',
-              onPressed: () => _pickSort(perms),
-              icon: const Icon(LucideIcons.arrowUpDown, size: OmniIconSize.md),
-            ),
-        ],
+        // Sắp xếp nằm TRONG ô tìm (header gọn, duyệt 09/12/2026).
         bottom: OmniSearchBottom(
           fieldKey: const ValueKey('mat-search'),
           hint: 'Tìm vật tư',
           onChanged: (v) => setState(() => _q = v.trim()),
+          trailing: _tab == MaterialsTab.recent
+              ? null
+              : IconButton(
+                  key: const ValueKey('mat-sort'),
+                  tooltip: 'Sắp xếp',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  onPressed: () => _pickSort(perms),
+                  icon: const Icon(
+                    LucideIcons.arrowUpDown,
+                    size: OmniIconSize.md,
+                  ),
+                ),
         ),
       ),
       body: OmniDockLayer(body: body, dock: dock),

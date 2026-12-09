@@ -64,6 +64,39 @@ class OmniTopBarLeading extends InheritedWidget {
       builder != oldWidget.builder;
 }
 
+/// Đánh dấu nút của màn đang đứng cạnh ô tìm hoặc hàng điều khiển đầu màn
+/// (header gọn, duyệt 09/12/2026) — [OmniMoreIcon] bên dưới thành ⋮.
+class OmniBesideSearch extends InheritedWidget {
+  const OmniBesideSearch({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<OmniBesideSearch>() != null;
+
+  @override
+  bool updateShouldNotify(OmniBesideSearch oldWidget) => false;
+}
+
+/// Biểu tượng "Thêm thao tác" của màn: ⋮ khi đứng cạnh ô tìm / hàng điều
+/// khiển ([OmniBesideSearch] hoặc [vertical]), ⋯ ở thanh trên và màn con.
+class OmniMoreIcon extends StatelessWidget {
+  const OmniMoreIcon({super.key, this.size, this.color, this.vertical});
+
+  final double? size;
+  final Color? color;
+
+  /// Ép kiểu; null = theo chỗ đứng.
+  final bool? vertical;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    (vertical ?? OmniBesideSearch.of(context))
+        ? LucideIcons.ellipsisVertical
+        : LucideIcons.ellipsis,
+    size: size ?? OmniIconSize.md,
+    color: color,
+  );
+}
+
 /// Thanh trên kiểu "nút kính rời" (`viomni-apple-uiux.html`, duyệt 07/11):
 /// tiêu đề lớn của màn bên trái, các nút là viên kính tròn 44 rời nhau (thêm
 /// của màn → chuông → tài khoản), ô tìm của màn ([bottom]) đặt trên một viên
@@ -319,6 +352,14 @@ class _OmniTopBarState extends State<OmniTopBar>
     final leading = subPage || showBack
         ? null
         : OmniTopBarLeading.maybeOf(context);
+    // Header gọn (duyệt 09/12/2026): màn gốc có ô tìm thì nút riêng của màn
+    // (⋮, lọc…) đứng ngay cạnh ô tìm; hàng trên chỉ còn chuông + tài khoản.
+    final besideSearch =
+        !subPage &&
+        !showBack &&
+        widget.searchBottom &&
+        bottom != null &&
+        widget.actions.isNotEmpty;
 
     final row = SizedBox(
       height: OmniTopBar._rowHeight,
@@ -462,10 +503,11 @@ class _OmniTopBarState extends State<OmniTopBar>
                 action,
               ],
           ] else ...[
-            for (final action in widget.actions) ...[
-              action,
-              const SizedBox(width: 8),
-            ],
+            if (!besideSearch)
+              for (final action in widget.actions) ...[
+                action,
+                const SizedBox(width: 8),
+              ],
             if (widget.showBell)
               OmniGlassCircle(
                 // Không có slot (bài kiểm một màn lẻ) thì không cần Riverpod.
@@ -566,6 +608,33 @@ class _OmniTopBarState extends State<OmniTopBar>
                             child: child!,
                           ),
                         ),
+                        // Nút của màn cạnh ô tìm: thu lại khi "Huỷ" hiện.
+                        if (besideSearch && eased < 1)
+                          ClipRect(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              widthFactor: 1 - eased,
+                              child: Opacity(
+                                opacity: 1 - eased,
+                                child: OmniBesideSearch(
+                                  child: Row(
+                                    key: const ValueKey(
+                                      'omni-top-bar-search-actions',
+                                    ),
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const SizedBox(width: 4),
+                                      for (final (i, action)
+                                          in widget.actions.indexed) ...[
+                                        if (i > 0) const SizedBox(width: 4),
+                                        action,
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         if (cancelW > 0)
                           SizedBox(
                             width: cancelW,

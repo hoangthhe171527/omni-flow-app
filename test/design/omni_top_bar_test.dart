@@ -192,6 +192,79 @@ void main() {
     expect(back, 1);
   });
 
+  // Header gọn (duyệt 09/12/2026): màn gốc có ô tìm → nút của màn đứng cạnh
+  // ô tìm, icon "Thêm" thành ⋮; hàng trên chỉ còn chuông + tài khoản.
+  testWidgets('màn gốc có ô tìm: nút của màn cạnh ô tìm, ⋮', (t) async {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: OmniTopBarSlot(
+            unreadOf: (_) => 0,
+            onBell: (_, _) {},
+            child: Scaffold(
+              appBar: OmniTopBar(
+                semanticsTitle: 'Tồn kho',
+                bottom: OmniSearchBottom(hint: 'Tìm', onChanged: (_) {}),
+                actions: [
+                  IconButton(
+                    key: const ValueKey('more'),
+                    tooltip: 'Thêm',
+                    onPressed: () {},
+                    icon: const OmniMoreIcon(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    final more = t.getRect(find.byKey(const ValueKey('more')));
+    final bell = t.getRect(find.byIcon(LucideIcons.bell));
+    final pill = t.getRect(find.byKey(const ValueKey('omni-search-pill')));
+    expect(more.center.dy, closeTo(pill.center.dy, 4));
+    expect(more.top, greaterThan(bell.bottom));
+    expect(more.left, greaterThan(pill.right));
+    expect(find.byIcon(LucideIcons.ellipsisVertical), findsOneWidget);
+    expect(find.byIcon(LucideIcons.ellipsis), findsNothing);
+  });
+
+  testWidgets('màn con có ô tìm: nút giữ ở hàng trên, ⋯', (t) async {
+    final c = ProviderContainer();
+    addTearDown(c.dispose);
+    await t.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          home: Scaffold(
+            appBar: OmniTopBar(
+              semanticsTitle: 'Hàng của lô',
+              onBack: () {},
+              bottom: OmniSearchBottom(hint: 'Tìm', onChanged: (_) {}),
+              actions: [
+                IconButton(
+                  key: const ValueKey('more'),
+                  tooltip: 'Thêm',
+                  onPressed: () {},
+                  icon: const OmniMoreIcon(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump();
+    final more = t.getRect(find.byKey(const ValueKey('more')));
+    final pill = t.getRect(find.byKey(const ValueKey('omni-search-pill')));
+    expect(more.bottom, lessThan(pill.top));
+    expect(find.byIcon(LucideIcons.ellipsis), findsOneWidget);
+  });
+
   testWidgets('chạm ô tìm: bật chế độ tìm, hiện Huỷ; Huỷ thì thoát', (
     tester,
   ) async {

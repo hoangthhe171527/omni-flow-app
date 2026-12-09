@@ -129,7 +129,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
                   height: 44,
                 ),
                 onPressed: _busy ? null : () => _more(btn, c),
-                icon: const Icon(LucideIcons.ellipsis, size: OmniIconSize.md),
+                icon: const OmniMoreIcon(),
               ),
             ),
         ],
