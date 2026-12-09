@@ -764,6 +764,61 @@ class OmniSheetCloseButton extends StatelessWidget {
   }
 }
 
+/// Nút ‹ của trang con trong cùng khay (Chọn màn của Góp ý): cùng dáng
+/// [OmniSheetCloseButton] — tròn 32 nền xám, vùng chạm 44 — đặt vào
+/// [OmniSheetHeader.closeButton]. [label] là nơi quay về (đọc màn hình).
+class OmniSheetBackButton extends StatelessWidget {
+  const OmniSheetBackButton({
+    super.key,
+    required this.onPressed,
+    required this.label,
+  });
+
+  final VoidCallback onPressed;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: 'Quay lại $label',
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onPressed();
+          },
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: scheme.onSurface.withValues(alpha: dark ? .14 : .07),
+                ),
+                child: SizedBox.square(
+                  dimension: 32,
+                  child: Icon(
+                    LucideIcons.chevronLeft,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Thân sheet liquid: các nhóm cách mép sheet 10, cách nhau
 /// [OmniGroupSection.sheetGap], đáy 14. Cuộn khi dài.
 class OmniSheetBody extends StatelessWidget {

@@ -161,6 +161,8 @@ class OmniSheetGuard extends StatefulWidget {
     this.draftScope,
     this.summary,
     this.discardPrompt,
+    this.innerPage,
+    this.onInnerBack,
   }) : assert(
          !keepDraft || (toDraft != null && onRestore != null),
          'Giữ nháp thì phải có toDraft và onRestore.',
@@ -192,6 +194,11 @@ class OmniSheetGuard extends StatefulWidget {
 
   /// Câu hỏi trên ba lựa chọn của sheet ngắn; mặc định "Bỏ nội dung đang nhập?".
   final String? discardPrompt;
+
+  /// Sheet đang ở trang con trong cùng khay (vd "Chọn màn" của Góp ý): Back
+  /// / vuốt đóng gọi [onInnerBack] (về trang chính) thay cho đóng sheet.
+  final bool Function()? innerPage;
+  final VoidCallback? onInnerBack;
   final Widget child;
 
   /// Trạng thái gác của sheet đang chứa [context] (null nếu sheet không gác).
@@ -328,8 +335,14 @@ class OmniSheetGuardState extends State<OmniSheetGuard> {
   /// Lựa chọn "Tiếp tục sửa".
   void keepEditing() => setState(() => _confirming = false);
 
+  bool get _inner => widget.innerPage?.call() ?? false;
+
   void _onPop(bool didPop, Object? result) {
     if (_released) return;
+    if (!didPop && _inner) {
+      widget.onInnerBack?.call();
+      return;
+    }
     if (didPop) {
       // Sheet đã bị đóng thẳng (`Navigator.pop`), không qua gác.
       if (result != null) {
@@ -369,7 +382,7 @@ class OmniSheetGuardState extends State<OmniSheetGuard> {
   Widget build(BuildContext context) {
     _dirty = _isDirty;
     return PopScope<Object?>(
-      canPop: !_dirty && !_confirming,
+      canPop: !_dirty && !_confirming && !_inner,
       onPopInvokedWithResult: _onPop,
       child: _OmniSheetGuardScope(
         state: this,

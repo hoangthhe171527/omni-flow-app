@@ -69,6 +69,7 @@ class _AccountMenuButtonState extends ConsumerState<AccountMenuButton> {
           url: url,
         ),
         url: url,
+        title: title,
       );
     } on Object {
       // Không đọc được màn hiện tại: "Báo lỗi màn này" để trống ô Màn hình.

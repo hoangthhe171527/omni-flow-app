@@ -4,19 +4,25 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/nav/reported_screen.dart';
+import '../../../core/nav/screen_menu.dart';
 import '../../../core/network/api_client.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/feedback_providers.dart';
 import '../domain/feedback_models.dart';
+import '../domain/feedback_screen.dart';
+import 'widgets/feedback_screen_ui.dart';
 import 'widgets/feedback_ui.dart';
 
 /// Kết quả sheet: góp ý vừa gửi / vừa sửa.
 typedef FeedbackSheetResult = ({String id, int number, bool created});
 
-/// Sheet "Gửi góp ý" (artifact Góp ý app › Gửi mới): Tiêu đề + Mô tả · Màn
-/// hình · Ảnh (chụp / thư viện) · Ưu tiên; người gửi, ngày, phiên bản app tự
-/// ghi (`context`). [screen] điền sẵn từ "Báo lỗi màn này".
+/// Sheet "Gửi góp ý" (artifact Góp ý app › Gửi mới; chọn màn theo menu duyệt
+/// 09/12/2026): Tiêu đề + Mô tả · Màn hình (chọn theo menu, đẩy vào trong
+/// cùng khay; không bắt buộc) + Bản ghi · Ảnh · Ưu tiên · Chi tiết (link);
+/// người gửi, ngày, phiên bản app tự ghi (`context`). [screen] điền sẵn từ
+/// "Báo lỗi màn này": màn đang mở đổi theo menu (tiền tố dài nhất), không
+/// khớp thì giữ nhãn cũ + link như phiếu cũ.
 ///
 /// [editing]: sửa góp ý của mình khi còn Mới (`PUT`, chỉ gửi khoá đã đổi).
 Future<FeedbackSheetResult?> showFeedbackCreateSheet(
@@ -27,12 +33,26 @@ Future<FeedbackSheetResult?> showFeedbackCreateSheet(
 }) => showOmniSheet<FeedbackSheetResult>(
   context: context,
   guardInput: true,
+  expand: true,
   builder: (_) => FeedbackCreateSheet(
     screen: screen,
     editing: editing,
     priorities: editing?.priorities ?? priorities,
   ),
 );
+
+/// Ô "Màn hình" của sheet: lựa chọn theo menu, mã bản ghi, nhãn rời (phiếu
+/// cũ / màn ngoài menu).
+typedef _ScreenDraft = ({
+  FeedbackScreenPick? pick,
+  String? record,
+  String? loose,
+});
+
+const _ScreenDraft _noScreen = (pick: null, record: null, loose: null);
+
+/// Trang của khay: form, hoặc bộ chọn màn (gốc / một ứng dụng).
+enum _Page { form, picker }
 
 class FeedbackCreateSheet extends ConsumerStatefulWidget {
   const FeedbackCreateSheet({
@@ -58,10 +78,24 @@ class _FeedbackCreateSheetState extends ConsumerState<FeedbackCreateSheet> {
   late final _description = TextEditingController(
     text: widget.editing?.description ?? '',
   );
-  late String? _screenLabel =
-      widget.editing?.summary.screen?.label ?? widget.screen?.label;
-  late final String? _screenUrl =
-      widget.editing?.summary.screen?.url ?? widget.screen?.url;
+  late final _link = TextEditingController(
+    text: widget.editing?.summary.screen?.url ?? widget.screen?.url ?? '',
+  );
+
+  /// Link do "Báo lỗi màn này" tự ghi.
+  late final bool _autoLink = (widget.screen?.url ?? '').isNotEmpty;
+
+  /// null = chưa ai sửa ô Màn hình: suy lại từ cây màn mỗi lần dựng (cây tải
+  /// xong sau khi mở sheet vẫn điền đúng).
+  _ScreenDraft? _screenEdit;
+  late bool _detailsOpen =
+      widget.editing != null &&
+      widget.editing!.summary.screen?.kind == null &&
+      _link.text.isNotEmpty;
+  _Page _page = _Page.form;
+  String? _pickerApp;
+  String _pickerQuery = '';
+
   late String _priority =
       widget.editing?.summary.priority ?? FeedbackPriority.binhThuong;
   final _images = <UploadSource>[];
@@ -71,12 +105,58 @@ class _FeedbackCreateSheetState extends ConsumerState<FeedbackCreateSheet> {
 
   bool get _editing => widget.editing != null;
 
+  ScreenMenu get _menu => ref.read(screenMenuProvider);
+
   @override
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _link.dispose();
     super.dispose();
   }
+
+  _ScreenDraft _initialScreen(ScreenMenu menu) {
+    if (widget.editing case final e?) {
+      final saved = e.summary.screen;
+      final pick = feedbackPickOf(saved);
+      return (
+        pick: pick,
+        record: pick == null ? null : saved?.record,
+        loose: pick == null ? saved?.label : null,
+      );
+    }
+    final open = widget.screen;
+    if (open == null) return _noScreen;
+    final found = feedbackScreenForPath(menu, open.url);
+    if (found == null) return (pick: null, record: null, loose: open.label);
+    return (
+      pick: found.pick,
+      record: found.detail
+          ? feedbackRecordOf(open.url, found.item, open.title)
+          : null,
+      loose: null,
+    );
+  }
+
+  _ScreenDraft _screen(ScreenMenu menu) => _screenEdit ?? _initialScreen(menu);
+
+  FeedbackScreen? _payload(ScreenMenu menu) {
+    final s = _screen(menu);
+    return feedbackScreenPayload(
+      pick: s.pick,
+      menu: menu,
+      url: _link.text,
+      record: s.record,
+      looseLabel: s.loose,
+    );
+  }
+
+  void _editScreen(_ScreenDraft next) => setState(() {
+    _screenEdit = next;
+    _errors = {..._errors}
+      ..remove('screen')
+      ..remove('record');
+  });
 
   bool _dirty() {
     final e = widget.editing;
@@ -88,35 +168,57 @@ class _FeedbackCreateSheetState extends ConsumerState<FeedbackCreateSheet> {
     return _changes().isNotEmpty || _images.isNotEmpty;
   }
 
-  /// Khoá đã đổi so với góp ý đang sửa.
+  /// Khoá đã đổi so với góp ý đang sửa; `screen` chỉ khi đổi.
   Map<String, dynamic> _changes() {
     final e = widget.editing!;
     final title = _title.text.trim();
     final description = _description.text.trim();
-    final label = _screenLabel?.trim() ?? '';
+    final screen = _payload(_menu);
     return {
       if (title != e.summary.title) 'title': title,
       if (description != (e.description ?? '')) 'description': description,
-      if (label != (e.summary.screen?.label ?? ''))
-        'screen': label.isEmpty
-            ? null
-            : {'label': label, 'url': ?e.summary.screen?.url},
+      if (!feedbackSameScreen(screen, e.summary.screen))
+        'screen': screen?.toJson(),
       if (_priority != e.summary.priority) 'priority': _priority,
     };
   }
 
-  Future<void> _editScreen() async {
-    final v = await showOmniPrompt(
-      context: context,
-      title: 'Màn hình',
-      confirmLabel: 'Xong',
-      hintText: 'Ví dụ: Kho › Nhận hàng',
-      initialValue: _screenLabel ?? '',
-      maxLength: 200,
-      optional: true,
-      fieldKey: const ValueKey('feedback-screen-field'),
-    );
-    if (v != null && mounted) setState(() => _screenLabel = v.trim());
+  void _openPicker() => setState(() {
+    _page = _Page.picker;
+    final pick = _screen(_menu).pick;
+    // Mở thẳng ứng dụng của màn đang chọn: chọn màn bên cạnh chỉ một chạm.
+    _pickerApp = switch (pick) {
+      PickScreenItem(:final app) ||
+      PickScreenApp(:final app) when _menu.app(app) != null => app,
+      _ => null,
+    };
+    _pickerQuery = '';
+  });
+
+  void _pickerBack() => setState(() {
+    if (_pickerApp != null) {
+      _pickerApp = null;
+    } else {
+      _page = _Page.form;
+    }
+  });
+
+  void _choose(FeedbackScreenPick pick) {
+    final cur = _screen(_menu);
+    setState(() {
+      _screenEdit = (
+        pick: pick,
+        // Mã bản ghi chỉ còn đúng khi vẫn là màn đó.
+        record: pick == cur.pick ? cur.record : null,
+        loose: null,
+      );
+      _errors = {..._errors}
+        ..remove('screen')
+        ..remove('record');
+      _page = _Page.form;
+      _pickerApp = null;
+      _pickerQuery = '';
+    });
   }
 
   Future<void> _addImage(Rect anchor) async {
@@ -186,8 +288,7 @@ class _FeedbackCreateSheetState extends ConsumerState<FeedbackCreateSheet> {
         final body = feedbackCreateBody(
           title: title,
           description: _description.text,
-          screenLabel: _screenLabel,
-          screenUrl: _screenUrl,
+          screen: _payload(_menu),
           priority: _priority,
           context: feedbackDeviceContext(context),
         );
@@ -209,17 +310,15 @@ class _FeedbackCreateSheetState extends ConsumerState<FeedbackCreateSheet> {
       if (mounted) Navigator.of(context).pop(result);
     } on Object catch (e) {
       if (!mounted) return;
-      final fields = e is ValidationException
-          ? e.errors
-          : const <String, List<String>>{};
+      final errors = feedbackFieldErrors(e);
       setState(() {
         _busy = false;
-        _errors = {
-          for (final k in const ['title', 'description', 'priority', 'screen'])
-            if (fields[k] case final v? when v.isNotEmpty) k: v.first,
-        };
+        _errors = errors;
+        if (errors.containsKey('link')) _detailsOpen = true;
       });
-      if (_errors.isEmpty) showOmniToast(context, _message(e));
+      // Màn bị từ chối (không còn trong menu): tải lại cây để bộ chọn bỏ nó.
+      if (errors.containsKey('screen')) _menu.retry?.call();
+      if (errors.isEmpty) showOmniToast(context, _message(e));
     }
   }
 
@@ -228,195 +327,322 @@ class _FeedbackCreateSheetState extends ConsumerState<FeedbackCreateSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final menu = ref.watch(screenMenuProvider);
+    return OmniSheetGuard(
+      draftKind: 'feedback.create',
+      isDirty: _dirty,
+      keepDraft: false,
+      listenable: Listenable.merge([_title, _description, _link]),
+      innerPage: () => _page != _Page.form,
+      onInnerBack: _pickerBack,
+      child: _page == _Page.picker
+          ? FeedbackScreenPicker(
+              key: const ValueKey('feedback-screen-picker'),
+              menu: menu,
+              pick: _screen(menu).pick,
+              app: _pickerApp,
+              query: _pickerQuery,
+              backLabel: _editing ? 'Sửa góp ý' : 'Gửi góp ý',
+              onQuery: (q) => setState(() => _pickerQuery = q),
+              onOpenApp: (app) => setState(() => _pickerApp = app),
+              onPick: _choose,
+              onBack: () => setState(() => _page = _Page.form),
+            )
+          : _form(context, menu),
+    );
+  }
+
+  Widget _form(BuildContext context, ScreenMenu menu) {
     final scheme = Theme.of(context).colorScheme;
     final muted = scheme.onSurfaceVariant;
     final titleError =
         _errors['title'] ??
         (_tried && _title.text.trim().isEmpty ? 'Nhập tiêu đề.' : null);
-    return OmniSheetGuard(
-      draftKind: 'feedback.create',
-      isDirty: _dirty,
-      keepDraft: false,
-      listenable: Listenable.merge([_title, _description]),
-      child: OmniSheetBody(
-        header: OmniSheetHeader(title: _editing ? 'Sửa góp ý' : 'Gửi góp ý'),
-        footer: FilledButton(
-          key: const ValueKey('feedback-submit'),
-          onPressed: _busy ? null : _save,
-          child: Text(
-            _busy
-                ? (_editing ? 'Đang lưu…' : 'Đang gửi…')
-                : (_editing ? 'Lưu' : 'Gửi'),
-          ),
+    final screen = _screen(menu);
+    final pick = screen.pick;
+    final linkSet = _link.text.trim().isNotEmpty;
+    return OmniSheetBody(
+      fill: true,
+      header: OmniSheetHeader(title: _editing ? 'Sửa góp ý' : 'Gửi góp ý'),
+      footer: FilledButton(
+        key: const ValueKey('feedback-submit'),
+        onPressed: _busy ? null : _save,
+        child: Text(
+          _busy
+              ? (_editing ? 'Đang lưu…' : 'Đang gửi…')
+              : (_editing ? 'Lưu' : 'Gửi'),
         ),
-        children: [
-          OmniGroupSection(
-            children: [
-              OmniGroupField(
-                label: 'Tiêu đề',
-                required: true,
-                error: titleError,
-                child: TextField(
-                  key: const ValueKey('feedback-title'),
-                  controller: _title,
-                  enabled: !_busy,
-                  maxLength: 200,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) {
-                    if (_tried) setState(() {});
-                  },
-                  decoration: omniBareDecoration(
-                    const InputDecoration(
-                      counterText: '',
-                      hintText: 'Ví dụ: Nút Lưu bị che khi mở bàn phím',
-                    ),
+      ),
+      children: [
+        OmniGroupSection(
+          children: [
+            OmniGroupField(
+              label: 'Tiêu đề',
+              required: true,
+              error: titleError,
+              child: TextField(
+                key: const ValueKey('feedback-title'),
+                controller: _title,
+                enabled: !_busy,
+                maxLength: 200,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) {
+                  if (_tried) setState(() {});
+                },
+                decoration: omniBareDecoration(
+                  const InputDecoration(
+                    counterText: '',
+                    hintText: 'Ví dụ: Nút Lưu bị che khi mở bàn phím',
                   ),
                 ),
               ),
-              OmniGroupField(
-                label: 'Mô tả',
-                error: _errors['description'],
-                child: TextField(
-                  key: const ValueKey('feedback-description'),
-                  controller: _description,
-                  enabled: !_busy,
-                  maxLength: 5000,
-                  minLines: 3,
-                  maxLines: 8,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: omniBareDecoration(
-                    const InputDecoration(
-                      counterText: '',
-                      hintText: 'Làm gì thì gặp, mong muốn ra sao',
-                    ),
+            ),
+            OmniGroupField(
+              label: 'Mô tả',
+              error: _errors['description'],
+              child: TextField(
+                key: const ValueKey('feedback-description'),
+                controller: _description,
+                enabled: !_busy,
+                maxLength: 5000,
+                minLines: 3,
+                maxLines: 8,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: omniBareDecoration(
+                  const InputDecoration(
+                    counterText: '',
+                    hintText: 'Làm gì thì gặp, mong muốn ra sao',
                   ),
                 ),
               ),
-            ],
-          ),
-          OmniGroupSection(
-            children: [
+            ),
+          ],
+        ),
+        OmniGroupSection(
+          dividerIndent: 14,
+          children: [
+            if (pick == null && (screen.loose ?? '').trim().isEmpty)
               OmniGroupRow(
                 key: const ValueKey('feedback-screen'),
                 title: 'Màn hình',
-                value: (_screenLabel ?? '').isEmpty ? 'Chọn' : _screenLabel,
+                value: 'Chọn màn',
                 error: _errors['screen'],
-                onTap: _busy ? null : _editScreen,
+                onTap: _busy ? null : _openPicker,
+              )
+            else
+              FeedbackValueRow(
+                key: const ValueKey('feedback-screen'),
+                title: 'Màn hình',
+                text: pick == null
+                    ? screen.loose!.trim()
+                    : feedbackPickLabel(
+                        pick,
+                        menu,
+                        fallback: feedbackGoneScreenLabel,
+                      ),
+                lead: switch (pick) {
+                  PickScreenItem(:final app) || PickScreenApp(:final app)
+                      when menu.app(app) != null =>
+                    FeedbackAppTile(menu: menu, appKey: app, size: 20),
+                  _ => null,
+                },
+                error: _errors['screen'],
+                onTap: _busy ? null : _openPicker,
+                clearKey: const ValueKey('feedback-screen-clear'),
+                clearLabel: 'Bỏ màn',
+                onClear: _busy ? null : () => _editScreen(_noScreen),
               ),
-            ],
-          ),
-          OmniGroupSection(
-            title: 'Ảnh',
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(OmniSpacing.md),
-                child: Wrap(
-                  spacing: OmniSpacing.sm,
-                  runSpacing: OmniSpacing.sm,
-                  children: [
-                    for (final (i, img) in _images.indexed)
-                      Stack(
-                        key: ValueKey('feedback-image-$i'),
-                        clipBehavior: Clip.none,
-                        children: [
-                          FeedbackThumb(
-                            semanticsLabel: 'Ảnh ${i + 1}',
-                            child: img.bytes == null
-                                ? Icon(LucideIcons.image, color: muted)
-                                : Image.memory(img.bytes!, fit: BoxFit.cover),
-                          ),
-                          Positioned(
-                            top: -11,
-                            right: -11,
-                            child: Semantics(
-                              button: true,
-                              label: 'Bỏ ảnh ${i + 1}',
-                              excludeSemantics: true,
-                              child: GestureDetector(
-                                key: ValueKey('feedback-image-remove-$i'),
-                                behavior: HitTestBehavior.opaque,
-                                onTap: _busy
-                                    ? null
-                                    : () => setState(() => _images.removeAt(i)),
-                                // Vùng chạm 44, hình 22.
-                                child: SizedBox.square(
-                                  dimension: 44,
-                                  child: Center(
-                                    child: Container(
-                                      width: 22,
-                                      height: 22,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: scheme.inverseSurface,
-                                      ),
-                                      child: Icon(
-                                        LucideIcons.x,
-                                        size: 14,
-                                        color: scheme.onInverseSurface,
-                                      ),
+            if (pick != null && (screen.record ?? '').isNotEmpty)
+              FeedbackValueRow(
+                key: const ValueKey('feedback-record'),
+                title: 'Bản ghi',
+                text: screen.record!,
+                lead: Icon(LucideIcons.box, size: 16, color: muted),
+                error: _errors['record'],
+                clearKey: const ValueKey('feedback-record-clear'),
+                clearLabel: 'Bỏ bản ghi ${screen.record}',
+                onClear: _busy
+                    ? null
+                    : () => _editScreen((
+                        pick: screen.pick,
+                        record: null,
+                        loose: screen.loose,
+                      )),
+              ),
+          ],
+        ),
+        OmniGroupSection(
+          title: 'Ảnh',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(OmniSpacing.md),
+              child: Wrap(
+                spacing: OmniSpacing.sm,
+                runSpacing: OmniSpacing.sm,
+                children: [
+                  for (final (i, img) in _images.indexed)
+                    Stack(
+                      key: ValueKey('feedback-image-$i'),
+                      clipBehavior: Clip.none,
+                      children: [
+                        FeedbackThumb(
+                          semanticsLabel: 'Ảnh ${i + 1}',
+                          child: img.bytes == null
+                              ? Icon(LucideIcons.image, color: muted)
+                              : Image.memory(img.bytes!, fit: BoxFit.cover),
+                        ),
+                        Positioned(
+                          top: -11,
+                          right: -11,
+                          child: Semantics(
+                            button: true,
+                            label: 'Bỏ ảnh ${i + 1}',
+                            excludeSemantics: true,
+                            child: GestureDetector(
+                              key: ValueKey('feedback-image-remove-$i'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _busy
+                                  ? null
+                                  : () => setState(() => _images.removeAt(i)),
+                              // Vùng chạm 44, hình 22.
+                              child: SizedBox.square(
+                                dimension: 44,
+                                child: Center(
+                                  child: Container(
+                                    width: 22,
+                                    height: 22,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: scheme.inverseSurface,
+                                    ),
+                                    child: Icon(
+                                      LucideIcons.x,
+                                      size: 14,
+                                      color: scheme.onInverseSurface,
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ],
-                      ),
-                    Builder(
-                      builder: (tile) => FeedbackThumb(
-                        key: const ValueKey('feedback-image-add'),
-                        semanticsLabel: 'Thêm ảnh',
-                        onTap: _busy
-                            ? null
-                            : () {
-                                final box =
-                                    tile.findRenderObject() as RenderBox?;
-                                if (box == null || !box.hasSize) return;
-                                _addImage(
-                                  box.localToGlobal(Offset.zero) & box.size,
-                                );
-                              },
-                        child: Icon(LucideIcons.camera, color: muted),
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          OmniGroupSection(
-            title: 'Ưu tiên',
-            footer: _editing ? null : 'Người gửi, ngày, phiên bản app tự ghi.',
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(OmniSpacing.md),
-                child: Wrap(
-                  spacing: OmniSpacing.sm,
-                  runSpacing: OmniSpacing.sm,
-                  children: [
-                    for (final p in widget.priorities)
-                      OmniChoicePill(
-                        key: ValueKey('feedback-priority-${p.key}'),
-                        label: p.label,
-                        selected: _priority == p.key,
-                        onTap: _busy
-                            ? null
-                            : () => setState(() => _priority = p.key),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          if (_errors['priority'] case final err?)
-            Text(
-              err,
-              style: OmniType.caption.copyWith(
-                color: OmniColors.dangerTextOf(context),
+                  Builder(
+                    builder: (tile) => FeedbackThumb(
+                      key: const ValueKey('feedback-image-add'),
+                      semanticsLabel: 'Thêm ảnh',
+                      onTap: _busy
+                          ? null
+                          : () {
+                              final box = tile.findRenderObject() as RenderBox?;
+                              if (box == null || !box.hasSize) return;
+                              _addImage(
+                                box.localToGlobal(Offset.zero) & box.size,
+                              );
+                            },
+                      child: Icon(LucideIcons.camera, color: muted),
+                    ),
+                  ),
+                ],
               ),
             ),
-        ],
-      ),
+          ],
+        ),
+        OmniGroupSection(
+          title: 'Ưu tiên',
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(OmniSpacing.md),
+              child: Wrap(
+                spacing: OmniSpacing.sm,
+                runSpacing: OmniSpacing.sm,
+                children: [
+                  for (final p in widget.priorities)
+                    // Viên mực khi chọn (D12), cùng kiểu sheet Lọc.
+                    OmniFilterPill(
+                      key: ValueKey('feedback-priority-${p.key}'),
+                      label: p.label,
+                      selected: _priority == p.key,
+                      onTap: () {
+                        if (!_busy) setState(() => _priority = p.key);
+                      },
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (_errors['priority'] case final err?)
+          Text(
+            err,
+            style: OmniType.caption.copyWith(
+              color: OmniColors.dangerTextOf(context),
+            ),
+          ),
+        OmniGroupSection(
+          dividerIndent: 14,
+          footer: _editing ? null : 'Người gửi, ngày, phiên bản app tự ghi.',
+          children: [
+            OmniGroupRow(
+              key: const ValueKey('feedback-details'),
+              title: 'Chi tiết',
+              value: linkSet ? (_autoLink ? 'Đã ghi link' : 'Có link') : 'Link',
+              semanticsLabel: _detailsOpen ? 'Thu gọn chi tiết' : null,
+              trailing: Icon(
+                _detailsOpen ? LucideIcons.chevronUp : LucideIcons.chevronDown,
+                size: 18,
+                color: muted,
+              ),
+              onTap: () => setState(() => _detailsOpen = !_detailsOpen),
+            ),
+            if (_detailsOpen)
+              OmniGroupField(
+                label: 'Link',
+                error: _errors['link'],
+                child: TextField(
+                  key: const ValueKey('feedback-link'),
+                  controller: _link,
+                  enabled: !_busy,
+                  maxLength: 1000,
+                  keyboardType: TextInputType.url,
+                  decoration: omniBareDecoration(
+                    const InputDecoration(
+                      counterText: '',
+                      hintText: 'Link (không bắt buộc)',
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
+}
+
+/// Lỗi 422 theo ô của sheet: `title`, `description`, `priority`; mọi lỗi
+/// `screen.*` về một câu dưới ô Màn hình (màn không còn trong menu), trừ
+/// `screen.url` (dưới ô Link) và `screen.record` (dưới dòng Bản ghi).
+Map<String, String> feedbackFieldErrors(Object e) {
+  if (e is! ValidationException) return const {};
+  String? first(String k) => switch (e.errors[k]) {
+    final v? when v.isNotEmpty => v.first,
+    _ => null,
+  };
+  final screenKeys = e.errors.keys.where(
+    (k) =>
+        (k == 'screen' || k.startsWith('screen.')) &&
+        k != 'screen.url' &&
+        k != 'screen.record',
+  );
+  return {
+    for (final k in const ['title', 'description', 'priority']) k: ?first(k),
+    if (screenKeys.isNotEmpty)
+      'screen':
+          'Màn này không còn trong menu của bạn. Chọn màn khác hoặc '
+          '“$feedbackOtherScreenLabel”.',
+    'link': ?first('screen.url'),
+    'record': ?first('screen.record'),
+  };
 }
