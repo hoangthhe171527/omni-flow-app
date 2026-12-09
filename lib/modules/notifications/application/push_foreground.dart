@@ -63,6 +63,11 @@ extension _PushForeground on PushNotifications {
     final conversationId =
         message.data['conversation_id']?.toString().trim() ?? '';
     final isGroup = message.data['is_group']?.toString() == '1';
+    // Ảnh xem trước (duyệt 09/12, 2B). Android đang mở app: app tự vẽ thông
+    // báo nên phải tự tải ảnh; tải hỏng thì vẫn hiện chữ.
+    final picture = platform == 'android' && !isTask
+        ? await _downloadPreviewImage(message.data['image_url']?.toString())
+        : null;
     final messagingStyle = senderName.isEmpty
         ? null
         : MessagingStyleInformation(
@@ -113,7 +118,12 @@ extension _PushForeground on PushNotifications {
                           AudioAttributesUsage.notificationEvent,
                       category: AndroidNotificationCategory.message,
                       fullScreenIntent: false,
-                      styleInformation: messagingStyle,
+                      styleInformation: picture != null
+                          ? BigPictureStyleInformation(
+                              ByteArrayAndroidBitmap(picture),
+                              hideExpandedLargeIcon: true,
+                            )
+                          : messagingStyle,
                       actions: (intent?.chat?.missedCall ?? false)
                           ? const [
                               AndroidNotificationAction(
@@ -143,19 +153,28 @@ extension _PushForeground on PushNotifications {
     );
   }
 
-  /// One slot per thing, so a second update about the same task replaces the
-  /// first instead of stacking. Six rows about one piano is how a worker learns
-  /// to swipe the whole shade away without reading it.
-  int _notificationId(PushIntent? intent, RemoteMessage message) {
-    if (intent != null && intent.target.isHr) {
-      return '${intent.target.name}:${intent.id}'.hashCode & 0x7fffffff;
-    }
-    // Nhắn tin: một chỗ mỗi phòng (khoá gộp của server), push sau thay trước.
-    final collapse = intent?.chat?.collapseKey;
-    if (collapse != null) return collapse.hashCode & 0x7fffffff;
-    if (intent != null) return intent.id.hashCode & 0x7fffffff;
+  int _notificationId(PushIntent? intent, RemoteMessage message) =>
+      pushNotificationSlot(message.data, message.messageId);
 
-    return message.messageId?.hashCode ?? DateTime.now().microsecondsSinceEpoch;
+  /// Ảnh https ≤ 1 MB, chờ tối đa 4 giây. Lỗi gì cũng trả null: thông báo
+  /// không được chết vì một ảnh.
+  Future<Uint8List?> _downloadPreviewImage(String? url) async {
+    if (url == null || !url.startsWith('https://')) return null;
+    try {
+      final response = await Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 4),
+          receiveTimeout: const Duration(seconds: 4),
+          responseType: ResponseType.bytes,
+        ),
+      ).get<List<int>>(url);
+      final bytes = response.data;
+      if (bytes == null || bytes.isEmpty || bytes.length > 1000000) return null;
+      return Uint8List.fromList(bytes);
+    } catch (error) {
+      if (kDebugMode) debugPrint('Push image skipped: $error');
+      return null;
+    }
   }
 
   void _openFromLocalNotificationPayload(String? payload, {String? action}) {
