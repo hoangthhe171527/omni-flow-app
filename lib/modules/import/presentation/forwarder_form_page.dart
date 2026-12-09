@@ -8,7 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../inventory/domain/kho_suppliers.dart' show KhoAcctDraft;
+import '../../inventory/inventory.dart';
 import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_forwarders.dart';

@@ -6,7 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/utils/client_id.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../tasks/domain/custom_field.dart';
+import '../../tasks/tasks.dart';
 import '../application/plans_providers.dart';
 import '../data/plans_api.dart';
 import '../domain/plan.dart';

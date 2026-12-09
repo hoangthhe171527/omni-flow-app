@@ -2,9 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/utils/formatters.dart';
 import '../../../security/session/session_controller.dart';
-import '../../inventory/application/kho_moi_providers.dart';
+import '../../inventory/application/kho_providers.dart';
 import '../../inventory/domain/kho_lot_models.dart';
-import '../../inventory/domain/kho_moi_models.dart';
+import '../../inventory/domain/kho_models.dart';
 import '../domain/nk_lot_grid.dart';
 import '../../inventory/inventory.dart' show watchInventoryUnits;
 import '../data/nk_api.dart';
@@ -185,7 +185,7 @@ final nkKhoLotsProvider = FutureProvider.autoDispose<List<KhoLot>>((ref) async {
   ref.watch(nkRevisionProvider);
   watchInventoryUnits(ref);
   if (!ref.watch(nkPermsProvider).lotsRead) return const [];
-  return ref.watch(khoMoiApiProvider).lots();
+  return ref.watch(khoApiProvider).lots();
 });
 
 /// Một lô dạng Kho đủ cây + hàng mới (form lô, Hàng của lô).
@@ -195,14 +195,14 @@ final nkKhoLotProvider = FutureProvider.autoDispose.family<KhoLot, String>((
 ) async {
   ref.watch(nkRevisionProvider);
   watchInventoryUnits(ref);
-  return ref.watch(khoMoiApiProvider).lot(id);
+  return ref.watch(khoApiProvider).lot(id);
 });
 
 /// Loại hàng của công ty (`GET /kho/meta` → `kinds`) cho lưới cây của lô.
 /// Gác theo quyền Nhập khẩu (không theo khả năng `kho` của màn Kho).
 final nkKhoMetaProvider = FutureProvider.autoDispose<KhoMeta>((ref) async {
   if (!ref.watch(nkPermsProvider).lotsRead) return const KhoMeta();
-  return ref.watch(khoMoiApiProvider).meta();
+  return ref.watch(khoApiProvider).meta();
 });
 
 /// Loại theo từng cây / theo số lượng (thứ tự của API) + loại mặc định: loại
@@ -249,7 +249,7 @@ final nkSuppliersProvider = FutureProvider.autoDispose<List<KhoSupplier>>((
   ref,
 ) async {
   if (!ref.watch(nkPermsProvider).lotsRead) return const [];
-  return ref.watch(khoMoiApiProvider).suppliers();
+  return ref.watch(khoApiProvider).suppliers();
 });
 
 final nkLotsProvider = FutureProvider.autoDispose<List<NkLot>>((ref) async {
@@ -353,7 +353,7 @@ final nkFxViewProvider = FutureProvider.autoDispose.family<NkFxView, String?>((
   var accounts = const <String, String>{};
   if (perms.fx) {
     try {
-      final all = await ref.watch(khoMoiApiProvider).moneyAccounts();
+      final all = await ref.watch(khoApiProvider).moneyAccounts();
       accounts = {for (final a in all) a.id: a.name};
     } on Object {
       accounts = const {};

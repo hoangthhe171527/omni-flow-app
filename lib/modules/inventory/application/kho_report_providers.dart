@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_report_models.dart';
 import '../domain/kho_reports.dart';
 import 'inventory_providers.dart';
 import 'kho_catalog_providers.dart';
-import 'kho_moi_providers.dart';
+import 'kho_providers.dart';
 
 export '../domain/kho_reports.dart';
 
@@ -22,20 +22,20 @@ final khoNxtProvider = FutureProvider.autoDispose.family<KhoNxt, KhoNxtQuery>((
   q,
 ) async {
   watchInventoryUnits(ref);
-  return ref.watch(khoMoiApiProvider).nxt(q.filter, byItem: q.byItem);
+  return ref.watch(khoApiProvider).nxt(q.filter, byItem: q.byItem);
 });
 
 /// Một trang phiếu của ô NXT (trang đánh từ 1).
 final khoNxtDocsProvider = FutureProvider.autoDispose
     .family<KhoNxtDocsResult, (KhoNxtDocsQuery, int)>((ref, arg) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).nxtDocs(arg.$1, page: arg.$2);
+      return ref.watch(khoApiProvider).nxtDocs(arg.$1, page: arg.$2);
     });
 
 final khoFlowProvider = FutureProvider.autoDispose
     .family<KhoFlow, KhoReportFilter>((ref, f) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).flow(f);
+      return ref.watch(khoApiProvider).flow(f);
     });
 
 /// Tình trạng tân trang của cây trong kho; lỗi → null (bước Tân trang ghi
@@ -45,7 +45,7 @@ final khoWorkSummaryProvider = FutureProvider.autoDispose<KhoWorkSummary?>((
 ) async {
   watchInventoryUnits(ref);
   try {
-    return await ref.watch(khoMoiApiProvider).workSummary();
+    return await ref.watch(khoApiProvider).workSummary();
   } on Object {
     return null;
   }
@@ -79,7 +79,7 @@ final khoCardReportProvider = FutureProvider.autoDispose
     .family<KhoCard, KhoCardReportQuery>((ref, q) async {
       watchInventoryUnits(ref);
       return ref
-          .watch(khoMoiApiProvider)
+          .watch(khoApiProvider)
           .card(
             unitId: q.subject.isItem ? null : q.subject.id,
             itemId: q.subject.isItem ? q.subject.id : null,
@@ -101,7 +101,7 @@ typedef KhoCardPickRow = ({
 
 final khoCardPickProvider = FutureProvider.autoDispose
     .family<List<KhoCardPickRow>, KhoCardPickQuery>((ref, q) async {
-      final api = ref.watch(khoMoiApiProvider);
+      final api = ref.watch(khoApiProvider);
       if (q.items) {
         final list = await api.items(q: q.q);
         return [
@@ -139,8 +139,8 @@ final khoWarehousesProvider = FutureProvider.autoDispose<List<KhoWarehouse>>((
   ref,
 ) async {
   watchInventoryUnits(ref);
-  if (!ref.watch(khoMoiPermsProvider).read) return const [];
-  return ref.watch(khoMoiApiProvider).warehouses();
+  if (!ref.watch(khoPermsProvider).read) return const [];
+  return ref.watch(khoApiProvider).warehouses();
 });
 
 /// Kho người bán được bán (membership → kho); chỉ người có `kho.settings`.
@@ -148,7 +148,7 @@ final khoSellerWarehousesProvider =
     FutureProvider.autoDispose<Map<String, List<String>>>((ref) async {
       watchInventoryUnits(ref);
       if (!ref.watch(khoSettingsPermProvider)) return const {};
-      return ref.watch(khoMoiApiProvider).sellerWarehouses();
+      return ref.watch(khoApiProvider).sellerWarehouses();
     });
 
 class KhoWarehouseActions {
@@ -162,30 +162,26 @@ class KhoWarehouseActions {
     return out;
   }
 
-  Future<KhoWarehouse> create({required String name, String? addr}) => _bump(
-    _ref.read(khoMoiApiProvider).createWarehouse(name: name, addr: addr),
-  );
+  Future<KhoWarehouse> create({required String name, String? addr}) =>
+      _bump(_ref.read(khoApiProvider).createWarehouse(name: name, addr: addr));
 
   Future<KhoWarehouse> rename(
     String id, {
     required String name,
     String? addr,
   }) => _bump(
-    _ref.read(khoMoiApiProvider).updateWarehouse(id, {
-      'name': name,
-      'addr': addr,
-    }),
+    _ref.read(khoApiProvider).updateWarehouse(id, {'name': name, 'addr': addr}),
   );
 
   Future<KhoWarehouse> setOff(String id, {required bool off}) =>
-      _bump(_ref.read(khoMoiApiProvider).updateWarehouse(id, {'off': off}));
+      _bump(_ref.read(khoApiProvider).updateWarehouse(id, {'off': off}));
 
   Future<void> delete(String id) =>
-      _bump(_ref.read(khoMoiApiProvider).deleteWarehouse(id));
+      _bump(_ref.read(khoApiProvider).deleteWarehouse(id));
 
   /// Lưu cả bảng người bán × kho (như web: gửi cả map sau mỗi lần đổi).
   Future<void> saveSellers(Map<String, List<String>> map) =>
-      _bump(_ref.read(khoMoiApiProvider).saveSellerWarehouses(map));
+      _bump(_ref.read(khoApiProvider).saveSellerWarehouses(map));
 }
 
 final khoWarehouseActionsProvider = Provider<KhoWarehouseActions>(

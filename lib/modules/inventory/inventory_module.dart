@@ -6,7 +6,7 @@ import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/inventory_permissions.dart';
-import 'application/kho_moi_providers.dart';
+import 'application/kho_providers.dart';
 import 'presentation/kho_adjust_page.dart';
 import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_card_report_page.dart';
@@ -65,7 +65,7 @@ class InventoryModule extends OmniModule {
     ModuleRoute(
       path: InventoryRoutes.khoStockPath,
       name: InventoryRoutes.khoStock,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, state) =>
           KhoStockPage(lotId: state.uri.queryParameters['lot']),
     ),
@@ -74,14 +74,14 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoStockLotPath,
       name: InventoryRoutes.khoStockLot,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, state) => KhoStockPage(lotId: state.pathParameters['lotId']),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoStockScanPath,
       name: InventoryRoutes.khoStockScan,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoStockScanPage(),
     ),
     // Nhập tồn từ Excel (KHO-4): ⋯ của Tồn kho › Nhập từ Excel. Màn tự gác
@@ -90,7 +90,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoStockImportPath,
       name: InventoryRoutes.khoStockImport,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoStockImportPage(),
     ),
     // Nhập kho + Mua trong nước (KHO-4): Kho › Nhập hàng. Chi tiết phiếu mua
@@ -99,7 +99,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoInPath,
       name: InventoryRoutes.khoIn,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoInPage(),
       children: [_purchaseRoute(InventoryRoutes.khoInPurchase, inPath: true)],
     ),
@@ -107,7 +107,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoPurchasesPath,
       name: InventoryRoutes.khoPurchases,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoPurchasesPage(),
       children: [_purchaseRoute(InventoryRoutes.khoPurchase)],
     ),
@@ -118,20 +118,20 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoNewGoodsPath,
       name: InventoryRoutes.khoNewGoods,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoNewGoodsPage(),
       children: [
         ModuleRoute(
           path: InventoryRoutes.khoNewGoodsItemPath,
           name: InventoryRoutes.khoNewGoodsItem,
-          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          access: const AccessRequirement.all([KhoReadAccess.read]),
           builder: (_, state) =>
               KhoNewGoodsItemPage(itemId: state.pathParameters['itemId'] ?? ''),
           children: [
             ModuleRoute(
               path: InventoryRoutes.khoNewGoodsCardPath,
               name: InventoryRoutes.khoNewGoodsCard,
-              access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+              access: const AccessRequirement.all([KhoReadAccess.read]),
               builder: (_, state) =>
                   KhoItemCardPage(itemId: state.pathParameters['itemId'] ?? ''),
             ),
@@ -146,13 +146,13 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoCatalogPath,
       name: InventoryRoutes.khoCatalog,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoCatalogPage(),
       children: [
         ModuleRoute(
           path: InventoryRoutes.khoCatalogKindsPath,
           name: InventoryRoutes.khoCatalogKinds,
-          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          access: const AccessRequirement.all([KhoReadAccess.read]),
           builder: (_, _) => const KhoCatalogKindsPage(),
         ),
       ],
@@ -161,7 +161,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoUnitPath,
       name: InventoryRoutes.khoUnit,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, state) =>
           KhoUnitPage(unitId: state.pathParameters['unitId']!),
     ),
@@ -169,7 +169,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoUnitCardPath,
       name: InventoryRoutes.khoUnitCard,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, state) =>
           KhoUnitCardPage(unitId: state.pathParameters['unitId']!),
     ),
@@ -179,7 +179,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoAgedPath,
       name: InventoryRoutes.khoAged,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoAgedPage(),
     ),
     // Báo cáo kho (KHO-7, web `/kho/reports/*`): Nhập–xuất–tồn (phiếu của một
@@ -189,13 +189,13 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoNxtPath,
       name: InventoryRoutes.khoNxt,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoNxtPage(),
       children: [
         ModuleRoute(
           path: InventoryRoutes.khoNxtDocsPath,
           name: InventoryRoutes.khoNxtDocs,
-          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          access: const AccessRequirement.all([KhoReadAccess.read]),
           builder: (_, state) =>
               KhoNxtDocsPage(params: state.uri.queryParameters),
         ),
@@ -205,7 +205,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoCardPath,
       name: InventoryRoutes.khoCard,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, state) => KhoCardReportPage(
         unitId: state.uri.queryParameters['unit'],
         itemId: state.uri.queryParameters['item'],
@@ -215,7 +215,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoFlowPath,
       name: InventoryRoutes.khoFlow,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoFlowPage(),
     ),
     // Danh sách kho (KHO-7, web `/kho/warehouses`): Kho › Danh mục. Thêm /
@@ -224,20 +224,20 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoWarehousesPath,
       name: InventoryRoutes.khoWarehouses,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoWarehousesPage(),
     ),
     // Kiểm kê (KHO-5): một phiếu là màn con — mở tương đối, giữ tab.
     ModuleRoute(
       path: InventoryRoutes.khoCountsPath,
       name: InventoryRoutes.khoCounts,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoCountsPage(),
       children: [
         ModuleRoute(
           path: InventoryRoutes.khoCountPath,
           name: InventoryRoutes.khoCount,
-          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          access: const AccessRequirement.all([KhoReadAccess.read]),
           builder: (_, state) =>
               KhoCountPage(countId: state.pathParameters['countId']!),
         ),
@@ -249,27 +249,27 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoMovesPath,
       name: InventoryRoutes.khoMoves,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoMovesPage(),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoLotsPath,
       name: InventoryRoutes.khoLots,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoLotsPage(),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoLotPath,
       name: InventoryRoutes.khoLot,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, state) => KhoLotPage(lotId: state.pathParameters['lotId']!),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoLotPartPath,
       name: InventoryRoutes.khoLotPart,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, state) => KhoLotPartPage(
         lotId: state.pathParameters['lotId']!,
         part: KhoLotPart.parse(state.pathParameters['part']),
@@ -281,14 +281,14 @@ class InventoryModule extends OmniModule {
     ModuleRoute(
       path: InventoryRoutes.khoOutPath,
       name: InventoryRoutes.khoOut,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoOutPage(),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoReturnsPath,
       name: InventoryRoutes.khoReturns,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoReturnsPage(),
     ),
     // Màn VAT có giá Invoice: route đòi thêm `kho.cost` (mục menu ẩn theo
@@ -297,7 +297,7 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoVatPath,
       name: InventoryRoutes.khoVat,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read, 'kho.cost']),
+      access: const AccessRequirement.all([KhoReadAccess.read, 'kho.cost']),
       builder: (_, _) => const KhoVatPage(),
     ),
     // Phiếu điều chỉnh (Đợt 3a KH-16, artifact `artifact-app-3ab`): Kho ›
@@ -308,13 +308,13 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoAdjustPath,
       name: InventoryRoutes.khoAdjust,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoAdjustPage(),
       children: [
         ModuleRoute(
           path: InventoryRoutes.khoAdjustDocPath,
           name: InventoryRoutes.khoAdjustDoc,
-          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          access: const AccessRequirement.all([KhoReadAccess.read]),
           builder: (_, state) =>
               KhoAdjustDocPage(docId: state.pathParameters['docId']!),
         ),
@@ -326,13 +326,13 @@ class InventoryModule extends OmniModule {
       path: InventoryRoutes.khoSuppliersPath,
       name: InventoryRoutes.khoSuppliers,
       rootNavigator: true,
-      access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+      access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const SuppliersPage(),
       children: [
         ModuleRoute(
           path: InventoryRoutes.khoSupplierPath,
           name: InventoryRoutes.khoSupplier,
-          access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+          access: const AccessRequirement.all([KhoReadAccess.read]),
           builder: (_, state) => SupplierDetailPage(
             supplierId: state.pathParameters['supplierId']!,
             startNewLot: state.uri.queryParameters['newLot'] == '1',
@@ -356,14 +356,14 @@ class InventoryModule extends OmniModule {
             ? InventoryRoutes.khoInPurchasePath
             : InventoryRoutes.khoPurchasePath,
         name: name,
-        access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+        access: const AccessRequirement.all([KhoReadAccess.read]),
         builder: (_, state) =>
             KhoPurchasePage(purchaseId: state.pathParameters['purchaseId']!),
         children: [
           ModuleRoute(
             path: InventoryRoutes.khoPurchasePaperPath,
             name: '$name.paper',
-            access: const AccessRequirement.all([KhoMoiReadAccess.read]),
+            access: const AccessRequirement.all([KhoReadAccess.read]),
             builder: (_, state) => KhoPurchasePaperPage(
               purchaseId: state.pathParameters['purchaseId']!,
             ),

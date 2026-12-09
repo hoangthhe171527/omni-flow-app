@@ -1,10 +1,31 @@
 /// Mặt tiền công khai của module tasks.
 ///
 /// Bảng dự án (module plans) hiển thị công việc và mở màn tạo việc — nó lấy
-/// hai thứ đó ở đây, không với vào `presentation/` của tasks. Domain và
-/// application của tasks vẫn import trực tiếp được (đó là kiểu dữ liệu và
-/// provider, không phải màn hình); riêng widget và trang thì chỉ đi qua đây.
+/// hai thứ đó ở đây, không với vào `presentation/` của tasks. Kiểu dữ liệu và
+/// provider mà plans mượn cũng đi qua đây (`show` liệt kê đúng tên), để đổi
+/// cấu trúc `domain/`, `application/` của tasks không làm vỡ plans. Tên route
+/// thì lấy ở `routes.dart` (file lá, không import gì).
 library;
+
+// Kiểu dữ liệu và provider của tasks mà bảng dự án dùng.
+export 'application/tasks_providers.dart'
+    show
+        Workload,
+        allArchivedTasksProvider,
+        archivedTasksProvider,
+        kMaxArchivedTasks,
+        taskAccessProvider,
+        taskLabelsProvider,
+        taskUnitSearchProvider,
+        unitWorkRevisionProvider;
+export 'domain/custom_field.dart' show CustomFieldDef, CustomFieldType;
+export 'domain/progress_level.dart' show ProgressLevel, progressLevelOf;
+// Mô hình việc trọn vẹn (kèm task_unit/issue/recurrence mà task.dart export).
+export 'domain/task.dart';
+export 'domain/task_points.dart' show formatPoints;
+export 'domain/task_status_labels.dart' show kReopenStatus, taskStatusLabels;
+export 'domain/task_unit_option.dart' show TaskUnitOption;
+export 'domain/ymd.dart' show ymd;
 
 // Lớp dữ liệu mà module khác được mượn (bảng dự án đọc việc, Tổng quan đếm
 // việc) — chỉ những tên này, không cả file `data/`.

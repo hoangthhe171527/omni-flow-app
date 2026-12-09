@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/json.dart';
-import 'kho_moi_models.dart';
+import 'kho_models.dart';
 
 /// Nhập tồn kho từ Excel (KH-23, KHO-4) — phần thuần, chép web
 /// `domain/stock-import.ts` + `stock-import-grid.ts`: khớp tiêu đề tệp với

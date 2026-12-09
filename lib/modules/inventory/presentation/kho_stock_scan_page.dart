@@ -7,11 +7,11 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../application/kho_moi_providers.dart';
-import '../domain/kho_moi_models.dart';
+import '../application/kho_providers.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Quét serial (artifact kho-scan): ô nhận serial từ máy quét cầm tay (gõ như
 /// bàn phím, Enter là tìm), gõ tay, hoặc nút camera cuối ô (khung quét dùng

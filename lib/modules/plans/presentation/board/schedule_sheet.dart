@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
-import '../../../tasks/domain/task.dart';
+import '../../../tasks/tasks.dart';
 import '../../application/board_actions.dart';
 import '../../domain/board_views.dart';
 import 'calendar_view.dart' show boardDayTitle;

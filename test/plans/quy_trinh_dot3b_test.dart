@@ -5,7 +5,7 @@ import 'package:omni_app/app/apps/app_rail.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/domain/industry_vocabulary.dart';
 import 'package:omni_app/modules/inventory/domain/kho_catalog.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/kho_unit_sheets.dart';
 import 'package:omni_app/modules/plans/domain/ep_refurb.dart';
 import 'package:omni_app/modules/plans/domain/workshop_reports.dart';

@@ -114,7 +114,7 @@ void main() {
       NkPerms perms = fullNkPerms,
       bool failProc = false,
       String code = 'EP 64',
-      List<MoneyAccount> accounts = FakeKhoMoiApi.twoAccounts,
+      List<MoneyAccount> accounts = FakeKhoApi.twoAccounts,
     }) async {
       final api = await pumpNk(
         t,
@@ -278,7 +278,7 @@ void main() {
     Future<FakeNkApi> openLot(
       WidgetTester t, {
       NkPerms perms = fullNkPerms,
-      List<MoneyAccount> accounts = FakeKhoMoiApi.twoAccounts,
+      List<MoneyAccount> accounts = FakeKhoApi.twoAccounts,
     }) async {
       final api = await pumpNk(t, perms: perms, accounts: accounts);
       await t.tap(find.text('EP 64'));

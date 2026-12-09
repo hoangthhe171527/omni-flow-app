@@ -34,7 +34,7 @@ enum ProductTracking {
       raw == 'qty' ? ProductTracking.qty : ProductTracking.serial;
 }
 
-/// Mã Hàng mới trong tấm bán (`kho_moi_adapters.dart` `khoItemAsProduct`);
+/// Mã Hàng mới trong tấm bán (`kho_adapters.dart` `khoItemAsProduct`);
 /// `fromJson` đọc lại nháp của tấm bán.
 @immutable
 class InvProduct {

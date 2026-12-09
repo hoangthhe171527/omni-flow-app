@@ -6,16 +6,7 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../inventory/application/kho_moi_providers.dart';
-import '../../inventory/domain/inventory_models.dart';
-import '../../inventory/inventory.dart'
-    show
-        KhoFileRow,
-        openKhoFile,
-        pickAndUploadKhoFile,
-        showInvOptions,
-        showKhoFileSource,
-        showMoneyKeypad;
+import '../../inventory/inventory.dart';
 import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';

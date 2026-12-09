@@ -10,9 +10,9 @@ import 'package:omni_app/core/device/barcode_camera.dart';
 import 'package:omni_app/core/files/file_io.dart';
 import 'package:omni_app/core/net/idempotency.dart';
 import 'package:omni_app/core/network/api_client.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_lot_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_new_goods_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_stock_page.dart';
@@ -855,7 +855,7 @@ Future<_Kho> _pump(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
-        khoMoiApiProvider.overrideWithValue(_api(server)),
+        khoApiProvider.overrideWithValue(_api(server)),
         khoTodayProvider.overrideWithValue('2026-12-07'),
         bytesFileSaverProvider.overrideWithValue(
           saver ?? ({required fileName, required bytes}) async => true,
@@ -876,10 +876,10 @@ Future<_Kho> _pump(
   return server;
 }
 
-KhoMoiApi _api(_Kho server) {
+KhoApi _api(_Kho server) {
   final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
     ..httpClientAdapter = server;
-  return KhoMoiApi(ApiClient(dio), IdempotencyKeys());
+  return KhoApi(ApiClient(dio), IdempotencyKeys());
 }
 
 Map<String, Object? Function(RequestOptions o)> _routes({String? locked}) => {

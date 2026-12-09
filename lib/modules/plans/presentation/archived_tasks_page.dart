@@ -11,10 +11,8 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../tasks/application/tasks_providers.dart';
+import '../../tasks/routes.dart';
 import '../../tasks/tasks.dart';
-import '../../tasks/domain/task.dart';
-import '../../tasks/tasks_module.dart';
 import '../application/plans_providers.dart';
 import '../domain/board_filter.dart' show boardStatusLabels;
 import '../domain/plan.dart';
@@ -396,7 +394,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
                                       subtitle: sub,
                                       chevron: false,
                                       onTap: () => context.pushNamed(
-                                        TasksModule.detail,
+                                        TaskRoutes.detail,
                                         pathParameters: {'id': task.id},
                                       ),
                                       trailing: const SizedBox(
@@ -420,7 +418,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
                                   subtitle: sub,
                                   chevron: true,
                                   onTap: () => context.pushNamed(
-                                    TasksModule.detail,
+                                    TaskRoutes.detail,
                                     pathParameters: {'id': task.id},
                                   ),
                                 );

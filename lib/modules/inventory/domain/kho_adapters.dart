@@ -1,7 +1,7 @@
 import 'inventory_models.dart';
-import 'kho_moi_models.dart';
+import 'kho_models.dart';
 
-export 'kho_moi_models.dart';
+export 'kho_models.dart';
 
 /// Cây Kho mới → mẫu cây của tấm "Bán / Đặt trước" dùng chung. Tấm bán chỉ
 /// đọc id, tên, serial, giá lẻ / sỉ, trạng thái bán và chỗ (trong kho) — id

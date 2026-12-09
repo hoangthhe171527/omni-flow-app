@@ -9,7 +9,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/files/file_io.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/sheet/sheet_file.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_out.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_lot_page.dart';
@@ -24,22 +24,22 @@ void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
   late _Server server;
-  late KhoMoiApi api;
+  late KhoApi api;
 
   setUp(() {
     server = _Server();
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = server;
-    api = KhoMoiApi(ApiClient(dio));
+    api = KhoApi(ApiClient(dio));
   });
 
-  const allPerms = KhoMoiPerms(read: true, cost: true, close: true);
-  const noCost = KhoMoiPerms(read: true);
+  const allPerms = KhoPerms(read: true, cost: true, close: true);
+  const noCost = KhoPerms(read: true);
 
   Future<void> pump(
     WidgetTester t,
     Widget home, {
-    KhoMoiPerms perms = allPerms,
+    KhoPerms perms = allPerms,
     bool money = true,
   }) async {
     server.money = money;
@@ -49,8 +49,8 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          khoMoiApiProvider.overrideWithValue(api),
-          khoMoiPermsProvider.overrideWithValue(perms),
+          khoApiProvider.overrideWithValue(api),
+          khoPermsProvider.overrideWithValue(perms),
           khoTodayProvider.overrideWithValue('2026-12-01'),
           khoCanWriteProvider.overrideWithValue(false),
         ],
@@ -216,8 +216,8 @@ void main() {
       await t.pumpWidget(
         ProviderScope(
           overrides: [
-            khoMoiApiProvider.overrideWithValue(api),
-            khoMoiPermsProvider.overrideWithValue(allPerms),
+            khoApiProvider.overrideWithValue(api),
+            khoPermsProvider.overrideWithValue(allPerms),
             khoTodayProvider.overrideWithValue('2026-12-01'),
             khoCanWriteProvider.overrideWithValue(false),
             bytesFileSaverProvider.overrideWithValue(({
@@ -343,7 +343,7 @@ void main() {
       await pump(
         t,
         const KhoLotPage(lotId: 'l63'),
-        perms: const KhoMoiPerms(read: true, close: true),
+        perms: const KhoPerms(read: true, close: true),
         money: false,
       );
       expect(find.text('Hàng trong lô'), findsOneWidget);

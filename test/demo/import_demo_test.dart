@@ -10,14 +10,14 @@ import 'package:omni_app/modules/import/domain/nk_forwarders.dart';
 import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/domain/nk_process.dart';
-import 'package:omni_app/modules/inventory/data/kho_moi_api.dart';
+import 'package:omni_app/modules/inventory/data/kho_api.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 
 /// Máy chủ demo phần Nhập khẩu NK-3: Nhập kho, chốt / mở chốt, tệp, đặt
 /// trước — đi qua đúng lớp API của app (màn mở được trên bản web demo).
 void main() {
   late NkApi nk;
-  late KhoMoiApi kho;
+  late KhoApi kho;
 
   setUp(() {
     final dio = Dio(BaseOptions(baseUrl: 'http://demo.local'))
@@ -27,7 +27,7 @@ void main() {
       );
     final client = ApiClient(dio);
     nk = NkApi(client);
-    kho = KhoMoiApi(client);
+    kho = KhoApi(client);
   });
 
   test('Nhập kho lô ở cảng: cây bỏ tích thành báo thiếu, lô về kho', () async {

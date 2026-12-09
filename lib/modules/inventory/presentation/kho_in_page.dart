@@ -7,13 +7,13 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/kho_inbound_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../routes.dart';
 import 'kho_purchase_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Kỳ của sổ Nhập kho: tháng này · tháng trước · tuỳ chọn.
 enum _Period { thisMonth, lastMonth, custom }

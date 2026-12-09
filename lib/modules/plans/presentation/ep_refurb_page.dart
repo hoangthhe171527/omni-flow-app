@@ -9,7 +9,7 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../hr/routes.dart';
-import '../../tasks/application/tasks_providers.dart';
+import '../../tasks/tasks.dart';
 import '../application/ep_refurb_providers.dart';
 import '../domain/ep_refurb.dart';
 import '../routes.dart';

@@ -14,7 +14,7 @@ import 'package:omni_app/core/files/file_io.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/import/routes.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_suppliers.dart';
 import 'package:omni_app/modules/inventory/presentation/supplier_form_page.dart';
@@ -440,7 +440,7 @@ Future<void> _pump(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
-        khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
+        khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
         bytesFileSaverProvider.overrideWithValue(({
           required String fileName,
           required Uint8List bytes,

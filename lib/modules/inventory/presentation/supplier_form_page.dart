@@ -8,7 +8,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_suppliers.dart';
 import 'widgets/inventory_ui.dart';

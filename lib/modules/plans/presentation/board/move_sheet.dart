@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../design/components/components.dart';
-import '../../../tasks/domain/task.dart';
+import '../../../tasks/tasks.dart';
 import '../../application/plans_providers.dart';
 import '../../domain/board_views.dart';
 

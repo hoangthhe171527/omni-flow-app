@@ -9,7 +9,7 @@ import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/kho_catalog_providers.dart';
 import '../../domain/inventory_format.dart';
-import '../../domain/kho_moi_models.dart';
+import '../../domain/kho_models.dart';
 import '../../domain/kho_reports.dart';
 import '../../routes.dart';
 import 'inventory_ui.dart';

@@ -11,8 +11,8 @@ import 'package:omni_app/core/net/idempotency.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_catalog_providers.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_catalog_forms.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_catalog_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_new_goods_forms.dart';
@@ -825,8 +825,8 @@ Future<_Server> _pump(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
-        khoMoiApiProvider.overrideWithValue(
-          KhoMoiApi(ApiClient(dio), IdempotencyKeys()),
+        khoApiProvider.overrideWithValue(
+          KhoApi(ApiClient(dio), IdempotencyKeys()),
         ),
         khoTodayProvider.overrideWithValue('2026-12-07'),
         inventoryTodayProvider.overrideWithValue(DateTime(2026, 12, 7, 10)),

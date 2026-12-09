@@ -7,13 +7,13 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../team/team.dart' show TeamMember, teamMembersProvider;
 import '../application/kho_catalog_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../application/kho_report_providers.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/kho_report_ui.dart';
 
 /// Danh sách kho (KHO-7, artifact kho-warehouses + kho-wh-edit + kho-wh-more
@@ -28,7 +28,7 @@ class KhoWarehousesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final settings = ref.watch(khoSettingsPermProvider);
     final appBar = khoReportAppBar(
       context,
@@ -136,7 +136,7 @@ class KhoWarehousesPage extends ConsumerWidget {
       builder: (_) => _WarehouseMoreSheet(
         w: w,
         stat: s,
-        cost: ref.read(khoMoiPermsProvider).cost,
+        cost: ref.read(khoPermsProvider).cost,
       ),
     );
     if (pick == null || !context.mounted) return;

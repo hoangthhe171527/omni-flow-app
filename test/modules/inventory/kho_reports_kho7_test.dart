@@ -11,7 +11,7 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/sheet/sheet_file.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_catalog_providers.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_report_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/domain/kho_report_models.dart';
@@ -30,7 +30,7 @@ void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
   late _Server server;
-  late KhoMoiApi api;
+  late KhoApi api;
   late List<PickedBytes> saved;
 
   setUp(() {
@@ -38,17 +38,15 @@ void main() {
     server = _Server();
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = server;
-    api = KhoMoiApi(ApiClient(dio));
+    api = KhoApi(ApiClient(dio));
   });
 
   Widget app(Widget home, {bool cost = true, bool settings = true}) {
     server.noCost = !cost;
     return ProviderScope(
       overrides: [
-        khoMoiApiProvider.overrideWithValue(api),
-        khoMoiPermsProvider.overrideWithValue(
-          KhoMoiPerms(read: true, cost: cost),
-        ),
+        khoApiProvider.overrideWithValue(api),
+        khoPermsProvider.overrideWithValue(KhoPerms(read: true, cost: cost)),
         inventoryPermsProvider.overrideWithValue(
           const InventoryPerms(read: true),
         ),

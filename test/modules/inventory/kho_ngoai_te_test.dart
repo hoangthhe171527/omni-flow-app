@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lots_view.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_out.dart';
 import 'package:omni_app/modules/inventory/domain/kho_suppliers.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/kho_moi_ui.dart';
+import 'package:omni_app/modules/inventory/presentation/widgets/kho_ui.dart';
 
 /// Đa ngành Đợt 4 — Kho dùng ngoại tệ chung (06-NGOAI-TE.md §6): NCC giữ
 /// đúng mã tiền mua hàng, cây / hoá đơn bán ra đọc khoá `fx*`, tổng nhiều lô

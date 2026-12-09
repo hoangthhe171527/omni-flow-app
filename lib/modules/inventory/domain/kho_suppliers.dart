@@ -59,7 +59,8 @@ const _japanKeys = {
   'jpn',
   'nippon',
   'nihon',
-  '日本',
+  // Chữ Hán "Nhật Bản" viết bằng mã thoát: chỉ để so khớp, không hiện ra (font app không có glyph CJK).
+  '\u65E5\u672C',
 };
 
 /// Lô / NCC nhập từ Nhật (API `ImportRules::japanOrigin`): quốc gia NCC ghi

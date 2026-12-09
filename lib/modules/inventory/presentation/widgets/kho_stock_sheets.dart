@@ -9,10 +9,10 @@ import '../../../../core/search/omni_fold.dart';
 import '../../../../core/utils/thousands_input_formatter.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../application/kho_moi_providers.dart';
+import '../../application/kho_providers.dart';
 import '../../domain/inventory_format.dart';
 import '../../domain/kho_lot_models.dart' show KhoLot, KhoSupplier;
-import '../../domain/kho_moi_models.dart';
+import '../../domain/kho_models.dart';
 import 'inventory_ui.dart';
 
 /// Khay của màn Tồn kho (KHO-1, artifact `kho.src.html`): Lọc + Sắp xếp
@@ -102,7 +102,7 @@ class _FilterSheetState extends ConsumerState<_FilterSheet> {
   Widget build(BuildContext context) {
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final dot4 = ref.watch(khoDot4Provider);
-    final cost = ref.watch(khoMoiPermsProvider).cost;
+    final cost = ref.watch(khoPermsProvider).cost;
     final lots = ref.watch(khoLotsProvider).valueOrNull ?? const <KhoLot>[];
     final suppliers = dot4
         ? ref.watch(khoSuppliersProvider).valueOrNull ?? const <KhoSupplier>[]

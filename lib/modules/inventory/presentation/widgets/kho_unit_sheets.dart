@@ -7,12 +7,12 @@ import '../../../../core/utils/fx_money.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/inventory_providers.dart';
-import '../../application/kho_moi_providers.dart';
+import '../../application/kho_providers.dart';
 import '../../application/order_unit_removal.dart';
 import '../../domain/inventory_format.dart';
-import '../../domain/kho_moi_models.dart';
+import '../../domain/kho_models.dart';
 import 'inventory_ui.dart';
-import 'kho_moi_ui.dart';
+import 'kho_ui.dart';
 import 'kho_note_sheet.dart';
 import 'money_keypad_sheet.dart';
 

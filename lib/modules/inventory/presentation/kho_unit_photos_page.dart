@@ -6,8 +6,8 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../application/kho_moi_providers.dart';
-import '../domain/kho_moi_models.dart';
+import '../application/kho_providers.dart';
+import '../domain/kho_models.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_files_ui.dart';
 
@@ -104,7 +104,7 @@ class _KhoUnitPhotosPageState extends ConsumerState<KhoUnitPhotosPage> {
   Widget build(BuildContext context) {
     final res = ref.watch(khoUnitProvider(widget.unitId));
     final u = res.valueOrNull?.unit;
-    final canEdit = ref.watch(khoMoiPermsProvider).adjust;
+    final canEdit = ref.watch(khoPermsProvider).adjust;
     final photos = _local ?? u?.photos ?? const <KhoFile>[];
     final full = photos.length >= KhoUnit.maxPhotos;
 

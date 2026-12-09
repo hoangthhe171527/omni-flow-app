@@ -7,15 +7,15 @@ import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../application/kho_out_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_report_models.dart' show KhoHoldOrder;
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart' show KhoGroupAction;
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
 
 /// Khách trả hàng (KHO-6, artifact kho-returns · kho-doc-new ·

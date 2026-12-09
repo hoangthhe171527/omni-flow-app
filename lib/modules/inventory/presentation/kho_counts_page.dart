@@ -9,14 +9,14 @@ import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
 import 'kho_adjust_new_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Phân đoạn của danh sách Kiểm kê.
 enum _ListTab { counting, done, all }
@@ -75,7 +75,7 @@ class _KhoCountsPageState extends ConsumerState<KhoCountsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     if (!perms.read) {
       return const Scaffold(
         appBar: OmniAppBar(title: 'Kiểm kê'),
@@ -541,7 +541,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
   Widget build(BuildContext context) {
     final res = ref.watch(khoCountProvider(widget.countId));
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final c = _doc ?? res.valueOrNull;
     final live = c != null && c.counting && perms.adjust;
     final pending = c?.count(KhoCountMark.pending) ?? 0;

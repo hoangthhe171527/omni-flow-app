@@ -9,12 +9,12 @@ import '../../../core/sheet/sheet_file.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../import/routes.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_lots_view.dart';
 import '../routes.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Lô hàng của Kho (`/kho/lots`): cùng một màn với Lô hàng của Nhập khẩu
 /// ([KhoLotsView]) như web `lots-page.tsx`. Chạm lô mở lô Kho; "Tạo đơn mua"
@@ -25,7 +25,7 @@ class KhoLotsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final canWrite = ref.watch(khoCanWriteProvider);
     return KhoLotsView(
       lots: ref.watch(khoLotsProvider),

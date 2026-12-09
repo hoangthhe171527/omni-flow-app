@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../../tasks/application/tasks_providers.dart';
-import '../../../tasks/domain/task.dart';
+import '../../../tasks/tasks.dart';
 import '../../../team/team.dart';
 import '../../domain/board_filter.dart';
 

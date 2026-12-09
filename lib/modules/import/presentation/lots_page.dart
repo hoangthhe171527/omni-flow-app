@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../inventory/domain/kho_lot_models.dart';
-import '../../inventory/inventory.dart'
-    show InventoryRoutes, KhoLotsAccess, KhoLotsView;
+import '../../inventory/inventory.dart';
 import '../application/nk_providers.dart';
 import '../routes.dart';
 import 'widgets/nk_nav.dart';

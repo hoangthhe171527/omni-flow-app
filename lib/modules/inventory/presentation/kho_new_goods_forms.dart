@@ -7,13 +7,13 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_catalog_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_lot_models.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 // ======================================================= Nhập hàng mới
 

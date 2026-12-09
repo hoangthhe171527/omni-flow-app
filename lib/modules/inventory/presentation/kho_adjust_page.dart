@@ -10,18 +10,18 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../team/team.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_slip.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
 import 'kho_adjust_new_page.dart';
 import 'print/kho_adjust_print_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/kho_note_sheet.dart';
 import 'widgets/money_keypad_sheet.dart';
 
@@ -87,7 +87,7 @@ class _KhoAdjustPageState extends ConsumerState<KhoAdjustPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     // Mở từ ngăn ☰ của Kho (mục "Điều chỉnh kho" cùng nhóm Tồn kho) là màn
     // gốc trong khung ứng dụng như Chuyển kho / Kiểm kê: không ←. Mở từ màn
     // khác (khung tắt, lối phụ) thì ← về Tồn kho.
@@ -662,7 +662,7 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
   Widget build(BuildContext context) {
     final res = ref.watch(khoAdjustDocProvider(widget.docId));
     final meta = ref.watch(khoMetaProvider).valueOrNull;
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final dot4 = ref.watch(khoDot4Provider);
     final d = res.valueOrNull;
     final locked = d != null && khoMonthLocked(d.date, meta?.lockedThrough);

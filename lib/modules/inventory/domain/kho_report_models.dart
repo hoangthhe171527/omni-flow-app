@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
-import 'kho_moi_models.dart';
+import 'kho_models.dart';
 
 /// Báo cáo Kho trên app: Tồn lâu và Thẻ kho (Đợt 5, câu 33–34); KHO-7 thêm
 /// Nhập–xuất–tồn, Luồng hàng (`kho_reports.dart`). Đọc `GET /kho/reports/aged`,

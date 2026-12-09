@@ -5,7 +5,7 @@ import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../../tasks/domain/task.dart';
+import '../../../tasks/tasks.dart';
 import '../../application/plans_providers.dart';
 import '../../domain/board_views.dart';
 import '../widgets/board_task_card.dart';

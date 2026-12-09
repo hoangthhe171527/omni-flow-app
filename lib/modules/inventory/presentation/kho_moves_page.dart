@@ -6,15 +6,15 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_inbound.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import 'kho_in_page.dart' show showKhoRangeSheet;
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart' show KhoGroupAction;
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Kỳ của danh sách Chuyển kho: tháng này · tháng trước · tuỳ chọn.
 enum _Period { thisMonth, lastMonth, custom }
@@ -80,7 +80,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     if (!perms.read) {
       return const Scaffold(
         appBar: OmniAppBar(title: 'Chuyển kho'),

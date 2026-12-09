@@ -8,8 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_edit_page.dart';
 
 /// Sửa thông tin cây (treo D #50–#52): ẩn giá vốn khi không quyền, khoá
@@ -61,9 +61,9 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
-          khoMoiPermsProvider.overrideWithValue(
-            KhoMoiPerms(read: true, adjust: true, cost: cost),
+          khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
+          khoPermsProvider.overrideWithValue(
+            KhoPerms(read: true, adjust: true, cost: cost),
           ),
           inventoryTodayProvider.overrideWithValue(
             DateTime(2026, 11, 30, 16, 20),

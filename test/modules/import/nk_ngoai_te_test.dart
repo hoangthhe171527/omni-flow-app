@@ -8,7 +8,7 @@ import 'package:omni_app/modules/import/domain/nk_lot_ops.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/domain/nk_pay.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/kho_moi_ui.dart';
+import 'package:omni_app/modules/inventory/presentation/widgets/kho_ui.dart';
 
 /// Đa ngành Đợt 4 — app dùng ngoại tệ chung (06-NGOAI-TE.md §6, bước contract
 /// §9): chỉ đọc khoá `fx*` (khoá ¥ bị bỏ qua), hiện theo mã + exponent, chỉ

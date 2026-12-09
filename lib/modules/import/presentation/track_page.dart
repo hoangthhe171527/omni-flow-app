@@ -7,10 +7,10 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../inventory/inventory.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
-import '../../inventory/domain/kho_lot_models.dart';
 import '../routes.dart';
 
 /// Lọc nhanh từ số tổng (artifact nk-track: "Chạm số tổng để lọc").

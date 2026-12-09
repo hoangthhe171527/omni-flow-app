@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
-import '../../application/kho_moi_providers.dart';
+import '../../application/kho_providers.dart';
 import '../../domain/inventory_models.dart';
-import '../../domain/kho_moi_adapters.dart';
+import '../../domain/kho_adapters.dart';
 import 'inventory_ui.dart';
 
 /// Cây chọn được cho đơn mới: còn bán, đang trong kho, chưa thuộc đơn nào
@@ -59,7 +59,7 @@ class _PickOrderUnitsSheetState extends ConsumerState<_PickOrderUnitsSheet> {
     try {
       // Cây còn bán của `/kho/units` (rà soát 01/12/2026, câu 1).
       final page = await ref
-          .read(khoMoiUnitsReaderProvider)
+          .read(khoUnitsReaderProvider)
           .available(q: q, perPage: 50);
       final items = [for (final u in page) khoUnitAsInventory(u)];
       if (!mounted || seq != _seq) return;

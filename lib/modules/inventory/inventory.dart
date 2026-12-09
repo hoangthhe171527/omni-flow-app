@@ -19,11 +19,23 @@ export 'application/inventory_providers.dart'
 export 'domain/inventory_format.dart' show InventoryFormat;
 export 'domain/inventory_models.dart'
     show MoneyAccount, UnitCondition, PresaleLine;
+// Lô, NCC, tệp và quyền Kho mà Nhập khẩu dùng (lô nằm ở `/kho/lots`) — đi
+// qua đây thay vì import thẳng domain/ application/ của Kho.
+export 'application/kho_providers.dart' show khoMoneyAccounts;
+export 'domain/kho_files.dart' show KhoFile, KhoLotFileType;
+export 'domain/kho_models.dart' show KhoMeta;
 export 'presentation/widgets/inventory_ui.dart'
     show InvSkeleton, InvStepper, InvUi, showInvOptions;
 // Đơn đặt trước (Bán hàng, Đợt 5): chặng lô + chữ số Kho.
-export 'domain/kho_lot_models.dart' show KhoLotStage;
-export 'presentation/widgets/kho_moi_ui.dart' show KhoUi;
+export 'domain/kho_lot_models.dart'
+    show
+        KhoLot,
+        KhoLotCost,
+        KhoLotItem,
+        KhoLotItemStatus,
+        KhoLotStage,
+        KhoSupplier;
+export 'presentation/widgets/kho_ui.dart' show KhoUi;
 export 'presentation/widgets/money_keypad_sheet.dart' show showMoneyKeypad;
 // Tệp kèm khoản lô của Nhập khẩu (NK-B): chọn, tải, mở, dòng tệp.
 export 'presentation/widgets/kho_files_ui.dart'
@@ -41,4 +53,4 @@ export 'presentation/kho_lots_page.dart' show KhoLotsView, KhoLotsAccess;
 // Nhà cung cấp dùng chung Kho + Nhập khẩu (NK-4, web `suppliers-page.tsx`).
 export 'presentation/suppliers_page.dart'
     show SuppliersPage, SupplierDetailPage, KhoSupplierOpenLot;
-export 'domain/kho_suppliers.dart' show khoIncoterms;
+export 'domain/kho_suppliers.dart' show KhoAcctDraft, khoIncoterms;

@@ -12,10 +12,10 @@ import '../../orders/routes.dart';
 import '../../tasks/domain/task_permissions.dart';
 import '../../tasks/routes.dart';
 import '../application/inventory_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../application/kho_out_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_adapters.dart';
+import '../domain/kho_adapters.dart';
 import '../domain/kho_report_models.dart';
 import '../routes.dart';
 import 'kho_adjust_new_page.dart';
@@ -23,7 +23,7 @@ import 'kho_unit_edit_page.dart';
 import 'kho_unit_photos_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_invoice_sheet.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/kho_note_sheet.dart';
 import 'widgets/kho_unit_sheets.dart';
 import 'widgets/sell_sheet.dart';
@@ -200,7 +200,7 @@ class KhoUnitPage extends ConsumerWidget {
     KhoMeta meta,
   ) {
     final u = d.unit;
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final showCost = perms.cost && u.cost != null;
     // Thuộc tính cây của loại (Đợt 3c); piano: "Đen · 121 · 3 pedal".
     final looks = khoAttrSpec(
@@ -495,7 +495,7 @@ Future<void> _openEdit(
   final r = await openKhoUnitEdit(
     context,
     u,
-    deletable: ref.read(khoMoiPermsProvider).adjust && d.deletable,
+    deletable: ref.read(khoPermsProvider).adjust && d.deletable,
   );
   switch (r) {
     case KhoUnitEditResult.saved:
@@ -832,7 +832,7 @@ class KhoUnitCardPage extends ConsumerWidget {
     final res = ref.watch(khoUnitCardProvider(unitId));
     final unit = ref.watch(khoUnitProvider(unitId)).valueOrNull?.unit;
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
-    final cost = ref.watch(khoMoiPermsProvider).cost;
+    final cost = ref.watch(khoPermsProvider).cost;
     final card = res.valueOrNull;
     final rows = card?.rows.reversed.toList();
     final List<Widget> slivers = switch (res) {

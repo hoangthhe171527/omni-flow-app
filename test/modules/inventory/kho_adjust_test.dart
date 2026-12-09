@@ -9,7 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/nav/shell_tab_routes.dart';
 import 'package:omni_app/core/network/api_client.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_adjust_page.dart';
 import 'package:omni_app/modules/inventory/routes.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -129,7 +129,7 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
+          khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
           sessionProvider.overrideWithValue(
             Session(
               status: SessionStatus.authenticated,

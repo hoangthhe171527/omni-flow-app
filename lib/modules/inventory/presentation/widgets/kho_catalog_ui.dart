@@ -9,9 +9,9 @@ import '../../../../core/utils/thousands_input_formatter.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../application/kho_catalog_providers.dart';
-import '../../application/kho_moi_providers.dart';
+import '../../application/kho_providers.dart';
 import '../../domain/inventory_format.dart';
-import '../../domain/kho_moi_models.dart';
+import '../../domain/kho_models.dart';
 import 'kho_files_ui.dart';
 
 /// Mẩu dùng chung của Hàng mới + Danh mục hàng (KHO-3).
