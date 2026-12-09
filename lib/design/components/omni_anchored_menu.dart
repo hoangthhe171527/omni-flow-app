@@ -252,15 +252,23 @@ class _MenuSurface extends StatelessWidget {
 class OmniAnchoredMenuItem extends StatelessWidget {
   const OmniAnchoredMenuItem({
     super.key,
-    required this.icon,
+    this.icon,
+    this.leading,
     required this.label,
     required this.onTap,
     this.divider = false,
     this.destructive = false,
     this.trailing,
-  });
+  }) : assert(
+         (icon == null) != (leading == null),
+         'Truyền đúng một trong icon / leading',
+       );
 
-  final IconData icon;
+  final IconData? icon;
+
+  /// Đầu dòng tuỳ ý thay cho [icon] (vd ô màu của ứng dụng trong menu đổi
+  /// ứng dụng của ngăn).
+  final Widget? leading;
   final String label;
   final VoidCallback? onTap;
   final bool divider;
@@ -294,16 +302,17 @@ class OmniAnchoredMenuItem extends StatelessWidget {
               : null,
           child: Row(
             children: [
-              Icon(
-                icon,
-                size: OmniIconSize.md,
-                // Một tông màu (gu liquid glass): icon theo màu chữ.
-                color: !enabled
-                    ? scheme.onSurfaceVariant.withValues(alpha: .45)
-                    : destructive
-                    ? OmniColors.dangerTextOf(context)
-                    : scheme.onSurface.withValues(alpha: .78),
-              ),
+              leading ??
+                  Icon(
+                    icon,
+                    size: OmniIconSize.md,
+                    // Một tông màu (gu liquid glass): icon theo màu chữ.
+                    color: !enabled
+                        ? scheme.onSurfaceVariant.withValues(alpha: .45)
+                        : destructive
+                        ? OmniColors.dangerTextOf(context)
+                        : scheme.onSurface.withValues(alpha: .78),
+                  ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

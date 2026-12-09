@@ -24,8 +24,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Chuyển nhanh ứng dụng / chức năng (duyệt 01/12/2026, artifact
 /// `chuyen-nhanh.html` tab App): nút ứng dụng ở thanh trên mở ngăn chức năng,
-/// "Đổi ứng dụng" trong ngăn, "Gần đây" lưu tại máy, nhấn giữ ô cuối thanh
-/// tab mở "Chọn ứng dụng", vuốt giữa màn: gốc tab mở ngăn, màn đẩy vào quay lại.
+/// ngăn MỘT CỘT (duyệt 09/12/2026, artifact "Menu một cột"): mọi trang hiện
+/// sẵn theo nhóm, menu đổi ứng dụng neo ở đầu ngăn, ô tìm khi trên 12 mục,
+/// không còn "Gần đây" trong ngăn ("Gần đây" lưu tại máy, hiện ở sheet Chọn
+/// ứng dụng); nhấn giữ ô cuối thanh tab mở "Chọn ứng dụng", vuốt giữa màn:
+/// gốc tab mở ngăn, màn đẩy vào quay lại.
 Finder _tab(String name) =>
     find.bySemanticsLabel(RegExp('^${RegExp.escape(name)}(,|\$)'));
 
@@ -52,16 +55,18 @@ void main() {
         apiCapabilities: caps,
       );
 
-  ProviderContainer containerFor(Session s) => ProviderContainer(
-    overrides: [
-      modulesProvider.overrideWithValue(const [_FakeModule()]),
-      sharedPreferencesProvider.overrideWithValue(prefs),
-      sessionProvider.overrideWithValue(s),
-      appManifestProvider.overrideWith(
-        (ref) async => sessionWantsAppShell(s) ? _manifest : null,
-      ),
-    ],
-  );
+  ProviderContainer containerFor(Session s, {AppManifest? manifest}) =>
+      ProviderContainer(
+        overrides: [
+          modulesProvider.overrideWithValue(const [_FakeModule()]),
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          sessionProvider.overrideWithValue(s),
+          appManifestProvider.overrideWith(
+            (ref) async =>
+                sessionWantsAppShell(s) ? (manifest ?? _manifest) : null,
+          ),
+        ],
+      );
 
   Future<void> settle(WidgetTester tester) async {
     for (var i = 0; i < 8; i++) {
@@ -124,7 +129,7 @@ void main() {
   }
 
   group('ngăn chức năng', () {
-    testWidgets('nút ứng dụng mở ngăn: đủ chức năng của Kho, màn đang xem ✓', (
+    testWidgets('nút ứng dụng mở ngăn một cột: mọi trang hiện sẵn theo nhóm', (
       tester,
     ) async {
       final c = containerFor(session());
@@ -135,76 +140,77 @@ void main() {
       expect(find.bySemanticsLabel('Kho, mở ngăn chức năng'), findsOneWidget);
 
       await openDrawer(tester);
-      // Ngăn 86% bề ngang, hai cột: cột nhóm 84 + cột trang.
+      // Ngăn 86% bề ngang, một cột.
       final rect = tester.getRect(_key('app-drawer'));
       expect(rect.left, 0);
       expect(rect.width, closeTo(390 * .86, 1));
-      // Cột nhóm như web (KHO-1): Nhập hàng (nhóm) · Tồn kho (nhóm: Tồn
-      // kho + Kiểm kê) · Xuất hàng (ô lẻ — chỉ còn Hàng đã giao) · Tồn lâu.
-      final cells = [
-        'app-drawer-group-inbound',
-        'app-drawer-group-stock',
+      // Mọi trang hiện sẵn, không cần chạm nhóm, theo thứ tự nhóm như web
+      // (KHO-1): Nhập hàng (Lô hàng, Nhà cung cấp) · Tồn kho (Tồn kho, Kiểm
+      // kê) · Xuất hàng (Hàng đã giao) · Tồn lâu (mục thường trong bản khai
+      // báo thử, không nhóm → thẻ không tiêu đề).
+      final rows = [
+        'app-drawer-item-inventory_lots',
+        'app-drawer-item-kho_suppliers',
+        'app-drawer-item-inventory_stock',
+        'app-drawer-item-inventory_reservations',
         'app-drawer-item-inventory_delivered',
         'app-drawer-item-kho_aged',
       ];
-      for (final k in cells) {
+      for (final k in rows) {
         expect(_key(k), findsOneWidget, reason: k);
+        // Cả dòng nằm trong ngăn (không còn cột trang bên phải cột nhóm).
+        expect(tester.getRect(_key(k)).left, lessThan(rect.left + 24));
+        expect(tester.getRect(_key(k)).right, lessThan(rect.right));
       }
-      final ys = [for (final k in cells) tester.getCenter(_key(k)).dy];
+      final ys = [for (final k in rows) tester.getCenter(_key(k)).dy];
       expect(ys, orderedEquals([...ys]..sort()));
-      expect(tester.getRect(_key(cells.first)).right, lessThan(rect.left + 84));
-      // Cột trang mở sẵn nhóm chứa màn đang xem, màn đó được chọn.
-      expect(find.text('Nhập hàng'), findsWidgets);
-      expect(selected(tester, 'app-drawer-group-inbound'), isTrue);
+      // Nhóm thành tiêu đề (chữ HOA); ô lẻ rơi ra từ nhóm vẫn mang tên nhóm.
+      expect(_key('app-drawer-group-inbound'), findsOneWidget);
+      expect(_key('app-drawer-group-stock'), findsOneWidget);
+      for (final t in ['NHẬP HÀNG', 'TỒN KHO', 'XUẤT HÀNG']) {
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      // Màn đang xem được chọn; không "Gần đây", không ô tìm (7 mục ≤ 12).
       expect(selected(tester, 'app-drawer-item-inventory_lots'), isTrue);
       expect(selected(tester, 'app-drawer-item-kho_suppliers'), isFalse);
-      expect(
-        tester.getRect(_key('app-drawer-item-kho_suppliers')).left,
-        greaterThan(rect.left + 84),
-      );
+      expect(find.text('Gần đây'), findsNothing);
+      expect(_key('app-drawer-search'), findsNothing);
       // Khoá `kho_stock` cùng màn với `inventory_stock`: không lặp.
       expect(_key('app-drawer-item-kho_stock'), findsNothing);
       expect(_key('app-drawer-switch'), findsOneWidget);
-
-      // Chạm nhóm khác: cột trang đổi, ngăn vẫn mở.
-      await tester.tap(_key('app-drawer-group-stock'));
-      await settle(tester);
-      expect(_key('app-drawer'), findsOneWidget);
-      expect(_key('app-drawer-item-inventory_stock'), findsOneWidget);
-      expect(_key('app-drawer-item-inventory_reservations'), findsOneWidget);
-      expect(_key('app-drawer-item-inventory_lots'), findsNothing);
-      expect(selected(tester, 'app-drawer-group-stock'), isTrue);
-      expect(selected(tester, 'app-drawer-group-inbound'), isFalse);
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('chạm chức năng: tới màn đó, ngăn đóng', (tester) async {
+    testWidgets('chạm chức năng: tới màn đó, ngăn đóng (một chạm)', (
+      tester,
+    ) async {
       final c = containerFor(session());
       addTearDown(c.dispose);
       await boot(tester, c);
       await openDrawer(tester);
-      await tester.tap(_key('app-drawer-group-stock'));
-      await settle(tester);
       await tester.tap(_key('app-drawer-item-inventory_reservations'));
       await settle(tester);
       expect(_key('app-drawer'), findsNothing);
       expect(find.text('page Kiểm kê'), findsOneWidget);
 
-      // Ô lẻ ở cột nhóm: chạm là mở luôn.
       await openDrawer(tester);
+      expect(
+        selected(tester, 'app-drawer-item-inventory_reservations'),
+        isTrue,
+      );
       await tester.tap(_key('app-drawer-item-inventory_delivered'));
       await settle(tester);
       expect(_key('app-drawer'), findsNothing);
       expect(find.text('page Hàng đã giao'), findsOneWidget);
 
-      // Đứng ở ô lẻ: cột trang là "Gần đây", ô lẻ được chọn.
+      // Mở lại: trang vừa mở được chọn, ngăn không có "Gần đây".
       await openDrawer(tester);
-      expect(find.text('Gần đây'), findsOneWidget);
       expect(selected(tester, 'app-drawer-item-inventory_delivered'), isTrue);
-      expect(_key('app-recent-stock-kho.counts'), findsOneWidget);
+      expect(find.text('Gần đây'), findsNothing);
+      expect(_key('app-recent-stock-kho.counts'), findsNothing);
     });
 
-    testWidgets('Đổi ứng dụng: lưới trong ngăn → chọn ô → chức năng của ô đó', (
+    testWidgets('Đổi ứng dụng: menu neo → chọn ứng dụng → trang của nó', (
       tester,
     ) async {
       final c = containerFor(session());
@@ -214,19 +220,27 @@ void main() {
 
       await tester.tap(_key('app-drawer-switch'));
       await settle(tester);
+      expect(_key('app-switch-menu'), findsOneWidget);
+      // Menu neo dưới nút ứng dụng, trong ngăn.
+      expect(
+        tester.getRect(_key('app-switch-menu')).top,
+        greaterThanOrEqualTo(tester.getRect(_key('app-drawer-switch')).bottom),
+      );
       expect(_key('app-switch-tile-home'), findsOneWidget);
       expect(_key('app-switch-tile-stock'), findsOneWidget);
       // Chỉ ô được quyền: Bán hàng chỉ có lối vào thứ hai → không có ô.
       expect(_key('app-switch-tile-sales'), findsNothing);
       expect(_key('app-drawer-all-apps'), findsOneWidget);
-      expect(_key('app-drawer-item-inventory_lots'), findsNothing);
 
       await tester.tap(_key('app-switch-tile-home'));
       await settle(tester);
+      expect(_key('app-switch-menu'), findsNothing);
       expect(_key('app-drawer'), findsOneWidget, reason: 'ngăn vẫn mở');
       expect(_key('app-drawer-item-dashboard'), findsOneWidget);
       expect(_key('app-drawer-item-sales_actions'), findsOneWidget);
       expect(_key('app-drawer-item-inventory_lots'), findsNothing);
+      // Chưa rời màn đang xem.
+      expect(c.read(currentAppKeyProvider), 'stock');
 
       await tester.tap(_key('app-drawer-item-sales_actions'));
       await settle(tester);
@@ -236,6 +250,53 @@ void main() {
       expect(_tab('Lô hàng'), findsNothing);
       expect(c.read(currentAppKeyProvider), homeAppKey);
       expect(prefs.getString('omni.apps.last_app.u1.t1'), homeAppKey);
+    });
+
+    testWidgets('ô tìm khi trên 12 mục: lọc theo tên, bỏ dấu, kèm tên nhóm', (
+      tester,
+    ) async {
+      final c = containerFor(session(), manifest: _bigManifest);
+      addTearDown(c.dispose);
+      await boot(tester, c);
+      await openDrawer(tester);
+      expect(_key('app-drawer-search'), findsOneWidget);
+      expect(find.text('Tìm trong Kho'), findsOneWidget);
+
+      // Gõ không dấu vẫn ra "Nhập kho", "Nhập–xuất–tồn"; trang khác ẩn.
+      await tester.enterText(_key('app-drawer-search'), 'nhap');
+      await settle(tester);
+      expect(_key('app-drawer-item-kho_in'), findsOneWidget);
+      expect(_key('app-drawer-item-kho_nxt'), findsOneWidget);
+      expect(_key('app-drawer-item-inventory_lots'), findsNothing);
+      expect(_key('app-drawer-item-kho_moves'), findsNothing);
+      // Kết quả kèm tên nhóm.
+      expect(
+        find.descendant(
+          of: _key('app-drawer-item-kho_in'),
+          matching: find.text('Nhập hàng'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.enterText(_key('app-drawer-search'), 'zzz');
+      await settle(tester);
+      expect(_key('app-drawer-no-result'), findsOneWidget);
+
+      await tester.enterText(_key('app-drawer-search'), 'luồng');
+      await settle(tester);
+      await tester.tap(_key('app-drawer-item-kho_flow'));
+      await settle(tester);
+      expect(_key('app-drawer'), findsNothing);
+      expect(find.text('page Luồng hàng'), findsOneWidget);
+
+      // Mở lại ngăn: trang cuối danh sách được cuộn vào màn và được chọn.
+      await openDrawer(tester);
+      expect(selected(tester, 'app-drawer-item-kho_flow'), isTrue);
+      final list = tester.getRect(_key('app-drawer-list'));
+      final row = tester.getRect(_key('app-drawer-item-kho_flow'));
+      expect(row.top, greaterThanOrEqualTo(list.top));
+      expect(row.bottom, lessThanOrEqualTo(list.bottom + 1));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('đóng ngăn: ✕, chạm lớp tối, vuốt trái, nút Quay lại', (
@@ -346,36 +407,27 @@ void main() {
       ]);
     });
 
-    testWidgets('ngăn hiện màn vừa mở ở ứng dụng khác, bỏ màn đang xem', (
+    testWidgets('sheet Chọn ứng dụng hiện màn vừa mở, bỏ màn đang xem', (
       tester,
     ) async {
       final c = containerFor(session());
       addTearDown(c.dispose);
       await boot(tester, c);
       await openDrawer(tester);
-      await tester.tap(_key('app-drawer-group-stock'));
+      await tester.tap(_key('app-drawer-item-inventory_stock'));
       await settle(tester);
-      await tester.tap(_key('app-drawer-item-inventory_reservations'));
-      await settle(tester);
-      // Sang Bàn làm việc qua ngăn.
-      await openDrawer(tester);
-      await tester.tap(_key('app-drawer-switch'));
-      await settle(tester);
-      await tester.tap(_key('app-switch-tile-home'));
-      await settle(tester);
-      await tester.tap(_key('app-drawer-item-dashboard'));
-      await settle(tester);
-      expect(find.text('page Tổng quan'), findsOneWidget);
+      expect(find.text('page Tồn kho'), findsOneWidget);
 
-      await openDrawer(tester);
-      expect(_key('app-recent-stock-kho.counts'), findsOneWidget);
+      await tester.longPress(_tab('Thêm'));
+      await settle(tester);
+      expect(find.text('Chọn ứng dụng'), findsOneWidget);
       expect(_key('app-recent-stock-kho.lots'), findsOneWidget);
-      expect(_key('app-recent-home-dashboard.home'), findsNothing);
+      expect(_key('app-recent-stock-kho.stock'), findsNothing);
 
-      // Chạm dòng Gần đây: về Kiểm kê, trong Kho.
-      await tester.tap(_key('app-recent-stock-kho.counts'));
+      // Chạm dòng Gần đây: về Lô hàng, trong Kho.
+      await tester.tap(_key('app-recent-stock-kho.lots'));
       await settle(tester);
-      expect(find.text('page Kiểm kê'), findsOneWidget);
+      expect(find.text('page Lô hàng'), findsOneWidget);
       expect(c.read(currentAppKeyProvider), 'stock');
     });
   });
@@ -536,7 +588,13 @@ void main() {
 
         await tester.tap(_key('app-drawer-switch'));
         await settle(tester);
+        expect(_key('app-switch-menu'), findsOneWidget);
         expect(tester.takeException(), isNull);
+        // Quay lại: đóng menu trước, rồi ✕ đóng ngăn.
+        await tester.binding.handlePopRoute();
+        await settle(tester);
+        expect(_key('app-switch-menu'), findsNothing);
+        expect(_key('app-drawer'), findsOneWidget);
         await tester.tap(_key('app-drawer-close'));
         await settle(tester);
 
@@ -577,6 +635,41 @@ final _manifest = AppManifest.fromJson({
           'kho_stock',
           'inventory_delivered',
           'kho_aged',
+        ])
+          {'key': k},
+      ],
+    },
+  ],
+});
+
+/// Kho 16 trang (> 12): có ô tìm.
+final _bigManifest = AppManifest.fromJson({
+  'shell': true,
+  'home': ['dashboard', 'sales_actions', 'notifications'],
+  'apps': [
+    {
+      'key': 'stock',
+      'name': 'Kho',
+      'order': 1,
+      'enabled': true,
+      'items': [
+        for (final k in [
+          'inventory_lots',
+          'inventory_stock',
+          'kho_suppliers',
+          'inventory_reservations',
+          'inventory_delivered',
+          'kho_aged',
+          'kho_in',
+          'kho_purchases',
+          'kho_moves',
+          'kho_returns',
+          'kho_new_goods',
+          'kho_catalog',
+          'kho_warehouses',
+          'kho_nxt',
+          'kho_card',
+          'kho_flow',
         ])
           {'key': k},
       ],
@@ -659,6 +752,17 @@ class _FakeModule extends OmniModule {
     _r('/kho/counts', 'kho.counts', 'Kiểm kê', root: true),
     _r('/kho/out', 'kho.out', 'Hàng đã giao', root: true),
     _r('/kho/aged', 'kho.aged', 'Tồn lâu', root: true),
+    // Trang thêm cho bài ô tìm (Kho 16 trang).
+    _r('/kho/in', 'kho.in', 'Nhập kho', root: true),
+    _r('/kho/purchases', 'kho.purchases', 'Mua trong nước', root: true),
+    _r('/kho/moves', 'kho.moves', 'Chuyển kho', root: true),
+    _r('/kho/returns', 'kho.returns', 'Khách trả hàng', root: true),
+    _r('/kho/new-goods', 'kho.newGoods', 'Hàng mới', root: true),
+    _r('/kho/catalog', 'kho.catalog', 'Danh mục hàng', root: true),
+    _r('/kho/warehouses', 'kho.warehouses', 'Danh sách kho', root: true),
+    _r('/kho/nxt', 'kho.nxt', 'Nhập–xuất–tồn', root: true),
+    _r('/kho/card', 'kho.card', 'Thẻ kho', root: true),
+    _r('/kho/flow', 'kho.flow', 'Luồng hàng', root: true),
   ];
 
   ModuleNavEntry _e(

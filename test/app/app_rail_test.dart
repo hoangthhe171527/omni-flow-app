@@ -276,4 +276,35 @@ void main() {
       'Báo cáo',
     ]);
   });
+
+  // Ngăn một cột (duyệt 09/12/2026): mỗi ô biết tiêu đề thẻ của nó.
+  test(
+    'tiêu đề thẻ: nhóm, ô lẻ rơi từ nhóm, Báo cáo một mục, ô không nhóm',
+    () {
+      final rail = railEntriesOf(
+        _app(
+          'import',
+          [
+            _item('nk_track'),
+            // Đơn mua chỉ còn một trang thấy được → ô lẻ mang tên nhóm.
+            _item('nk_lots'),
+            _item('nk_forwarders', route: 'f'),
+            _item('nk_customs', route: 'h'),
+          ],
+          [_item('nk_fx', route: 'x')],
+        ),
+      );
+      expect(rail.map((e) => e.heading), [
+        'Tổng quan',
+        'Đơn mua',
+        'Thông quan và vận chuyển',
+        'Báo cáo',
+      ]);
+      expect(rail[1].isGroup, isFalse);
+      expect(rail.last.divider, isTrue);
+
+      final flat = railEntriesOf(_app('sales', [_item('a'), _item('b')]));
+      expect(flat.map((e) => e.heading), [null, null]);
+    },
+  );
 }

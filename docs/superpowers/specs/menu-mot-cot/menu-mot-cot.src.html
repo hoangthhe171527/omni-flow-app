@@ -1,0 +1,306 @@
+<title>Menu một cột</title>
+<meta name="claude:search" content="So sánh ngăn menu hai cột hiện tại của app điện thoại Viomni với đề xuất ngăn một cột: mọi trang hiện sẵn theo nhóm, ô tìm chức năng và menu đổi ứng dụng riêng. Hai khung điện thoại cạnh nhau, chọn màn Kho, Kho tìm, Công việc, Đổi ứng dụng, chế độ Sáng hoặc Tối. Có mục Cần chốt ba câu.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+<style>{{KIT}}</style>
+<style>
+/* Ngăn hai cột đang chạy (mn-): chép từ artifact 05/12 đã duyệt */
+.p .mn-drw{position:absolute;top:0;bottom:0;left:0;width:86%;display:flex;z-index:6;box-shadow:8px 0 30px rgba(0,0,0,.22)}
+.p .mn-rail{width:84px;flex:none;background:var(--a-canvas);display:flex;flex-direction:column;align-items:center;padding:56px 6px 30px;gap:2px;border-right:.5px solid var(--a-border)}
+.p .mn-app{display:flex;flex-direction:column;align-items:center;gap:5px;padding-bottom:10px;margin-bottom:6px;border-bottom:1px solid var(--a-sep);width:62px}
+.p .mn-app .sq{width:50px;height:50px;border-radius:14px}
+.p .mn-app .sq svg{width:26px;height:26px}
+.p .mn-app .cv{position:absolute;right:-6px;bottom:-6px;width:22px;height:22px;border-radius:50%;background:var(--a-card);color:var(--a-ink);display:grid;place-items:center;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.p .mn-app .cv svg{width:13px;height:13px;stroke-width:2.6}
+.p .mn-app b{font:600 13px/1.2 var(--font);text-align:center}
+.p .mn-cell{width:72px;min-height:58px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;color:var(--a-ink2);position:relative}
+.p .mn-cell svg.i{width:23px;height:23px;stroke-width:1.9}
+.p .mn-cell span{font:500 11.5px/1.2 var(--font);text-align:center;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.p .mn-cell.on{background:var(--a-fill);color:var(--a-ink)}
+.p .mn-cell.on span{font-weight:600}
+.p .mn-cell .ndot{top:6px;right:16px;--ring:var(--a-canvas)}
+.p .mn-cell .nw{position:absolute;top:4px;right:6px;font:700 11px/1 var(--font);color:var(--a-blue-ink)}
+.p .mn-div{width:44px;height:1px;background:var(--a-sep);margin:5px 0}
+.p .mn-sp{flex:1}
+.p .mn-pan{flex:1;min-width:0;background:var(--a-sheet);padding:54px 12px 30px;display:flex;flex-direction:column;gap:2px}
+.p .mn-pan .x{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--a-fill);color:var(--a-ink2);margin:2px 0 8px 2px}
+.p .mn-pan .x svg{width:16px;height:16px;stroke-width:2.4}
+.p .mn-pan h4{font:700 22px/1.25 var(--font);margin:0 4px 10px;letter-spacing:-.01em}
+.p .mn-row{height:48px;border-radius:12px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:16px;color:var(--a-ink2);white-space:nowrap}
+.p .mn-row.on{background:var(--a-fill);color:var(--a-ink);font-weight:600}
+.p .mn-row .nw{margin-left:auto;font:700 12px/1 var(--font);color:var(--a-blue-ink)}
+.p .mn-row small{display:block;font-size:12px;color:var(--a-muted);font-weight:400}
+.p .mn-row.two{height:56px}
+.p .mn-sub{font:var(--t-overline);color:var(--a-muted);text-transform:uppercase;letter-spacing:.05em;padding:14px 12px 6px}
+.p .mn-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:14px;padding:4px 0 6px}
+.p .mn-grid .ap .sq{width:52px;height:52px;border-radius:15px}
+.p .mn-grid .ap.on > span:last-child{font-weight:700}
+.p .mn-row .web{margin-left:auto;width:16px;height:16px;color:var(--a-muted)}
+.p .mn-link{display:flex;align-items:center;justify-content:center;gap:4px;height:44px;color:var(--a-blue);font-weight:600;font-size:15px}
+.p .mn-link svg{width:16px;height:16px}
+
+/* Ngăn một cột (m1-): khối riêng của đề xuất */
+.p .m1-drw{position:absolute;top:0;bottom:0;left:0;width:86%;z-index:6;display:flex;flex-direction:column;background:var(--a-canvas);box-shadow:8px 0 30px rgba(0,0,0,.22)}
+.p .m1-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:52px 12px 10px 12px}
+.p .m1-app{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;height:48px;padding:0 10px 0 4px;border-radius:14px;cursor:pointer;min-width:0}
+.p .m1-app .sq{width:36px;height:36px;border-radius:10px}
+.p .m1-app .sq svg{width:20px;height:20px}
+.p .m1-app b{font:700 20px/1.2 var(--font);letter-spacing:-.01em;white-space:nowrap}
+.p .m1-app .ud{width:18px;height:18px;color:var(--a-muted);stroke-width:2.2}
+.p .m1-app.open{background:var(--a-fill)}
+.p .m1-x{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--a-fill);color:var(--a-ink2);flex:none}
+.p .m1-x svg{width:16px;height:16px;stroke-width:2.4}
+.p .m1-sf{margin:0 12px 4px}
+.p .m1-sf.on{color:var(--a-ink)}
+.p .m1-sf .cur{display:inline-block;width:2px;height:18px;background:var(--a-blue);vertical-align:-3px;margin-left:1px}
+.p .m1-sf .clr{width:18px;height:18px;border-radius:50%;background:var(--a-muted);color:var(--a-canvas);display:grid;place-items:center;flex:none}
+.p .m1-sf .clr svg{width:11px;height:11px;stroke-width:3}
+.p .m1-list{flex:1;min-height:0;overflow-y:auto;padding:0 12px 16px;scrollbar-width:none}
+.p .m1-list::-webkit-scrollbar{display:none}
+.p .m1-h{position:sticky;top:0;z-index:1;background:var(--a-canvas);font:var(--t-overline);color:var(--a-muted);text-transform:uppercase;letter-spacing:.05em;padding:14px 4px 6px;white-space:nowrap}
+.p .m1-gap{height:14px}
+.p .m1-r{display:flex;align-items:center;gap:12px;height:46px;padding:0 14px;position:relative;font-size:16px;color:var(--a-ink);white-space:nowrap;cursor:pointer}
+.p .m1-r + .m1-r::before{content:"";position:absolute;top:0;left:46px;right:0;height:1px;background:var(--a-sep)}
+.p .m1-r svg.i{width:20px;height:20px;color:var(--a-ink2);stroke-width:1.9;flex:none}
+.p .m1-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.p .m1-r .ndot{position:static;flex:none;--ring:var(--a-card)}
+.p .m1-r small{flex:none;font-size:13px;color:var(--a-muted)}
+.p .m1-r.on{background:var(--a-fill);font-weight:600}
+.p .m1-r.on svg.i{color:var(--a-ink)}
+.p .m1-r.on::before,.p .m1-r.on + .m1-r::before{display:none}
+.p .m1-r b{font-weight:700}
+.p .m1-pin{border-top:1px solid var(--a-sep);padding:8px 12px 30px}
+.p .m1-pin .m1-r{border-radius:14px;background:var(--a-card);box-shadow:var(--a-shadow-group)}
+/* menu đổi ứng dụng */
+.p .m1-pop{position:absolute;top:104px;left:14px;width:248px;border-radius:16px;background:var(--a-sheet);z-index:8;box-shadow:0 12px 40px rgba(0,0,0,.28),0 0 0 .5px var(--a-border);overflow:hidden}
+.p .m1-pop .it{display:flex;align-items:center;gap:12px;height:48px;padding:0 14px;position:relative;font-size:16px;white-space:nowrap}
+.p .m1-pop .it + .it::before{content:"";position:absolute;top:0;left:54px;right:0;height:1px;background:var(--a-sep)}
+.p .m1-pop .it .sq{width:28px;height:28px;border-radius:8px}
+.p .m1-pop .it .sq svg{width:16px;height:16px}
+.p .m1-pop .it .sq .ndot{width:9px;height:9px;top:-3px;right:-3px;--ring:var(--a-sheet)}
+.p .m1-pop .it .m1-lb{flex:1;min-width:0}
+.p .m1-pop .it .ck{width:18px;height:18px;color:var(--a-ink);stroke-width:2.6}
+.p .m1-pop .it.on span{font-weight:600}
+.p .m1-pop .all{border-top:6px solid var(--a-sep);color:var(--a-blue);font-weight:600}
+.p .m1-pop .all svg{width:16px;height:16px}
+.p .m1-pop .all::before{display:none}
+.p .m1-veil{position:absolute;inset:0;z-index:7;background:rgba(0,0,0,.08)}
+/* trang */
+.m1-q{display:grid;gap:12px;margin-top:14px}
+.m1-q .box{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:6px}
+.m1-q .box p{color:var(--fg2);font-size:14px}
+.m1-q .num{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px}
+</style>
+{{ICONS}}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="m-warehouse" viewBox="0 0 24 24"><path d="M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z"/><path d="M6 18h12"/><path d="M6 14h12"/><rect width="12" height="12" x="6" y="10"/></symbol>
+  <symbol id="m-in" viewBox="0 0 24 24"><path d="M12 17V3"/><path d="m6 11 6 6 6-6"/><path d="M19 21H5"/></symbol>
+  <symbol id="m-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
+  <symbol id="m-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+  <symbol id="m-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+  <symbol id="m-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="m-brief" viewBox="0 0 24 24"><path d="M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/><rect width="20" height="14" x="2" y="6" rx="2"/></symbol>
+  <symbol id="m-receipt" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></symbol>
+  <symbol id="m-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+  <symbol id="m-calr" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M3 10h18"/><path d="M8 2v4"/><path d="M17 14h-6"/><path d="M13 18H7"/></symbol>
+  <symbol id="m-pkgs" viewBox="0 0 24 24"><path d="M21 10V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l2-1.14"/><path d="m7.5 4.27 9 5.15"/><path d="M3.29 7 12 12l8.71-5"/><path d="M12 22V12"/><circle cx="18.5" cy="15.5" r="2.5"/><path d="M20.27 17.27 22 19"/></symbol>
+  <symbol id="m-kanban" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/><path d="M8 10v4"/><path d="M12 10v2"/><path d="M16 10v6"/></symbol>
+  <symbol id="m-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+  <symbol id="m-folder" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+  <symbol id="m-checks" viewBox="0 0 24 24"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+  <symbol id="m-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="m-pie" viewBox="0 0 24 24"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></symbol>
+  <symbol id="m-ship" viewBox="0 0 24 24"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1s1.2 1 2.5 1c2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.4 19.1 21 13H3l1.7 6"/><path d="M12 13V3l4 4"/><path d="M5 13V9h14v4"/></symbol>
+  <symbol id="m-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="m-calc" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></symbol>
+  <symbol id="m-award" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.48 12.89 17 22l-5-3-5 3 1.52-9.11"/></symbol>
+  <symbol id="m-cash" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></symbol>
+  <symbol id="m-id" viewBox="0 0 24 24"><path d="M16 10h2"/><path d="M16 14h2"/><path d="M6.17 15a3 3 0 0 1 5.66 0"/><circle cx="9" cy="11" r="2"/><rect x="2" y="5" width="20" height="14" rx="2"/></symbol>
+  <symbol id="m-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z"/></symbol>
+  <symbol id="m-ok" viewBox="0 0 24 24"><path d="M21.8 10A10 10 0 1 1 17 3.34"/><path d="m9 11 3 3L22 4"/></symbol>
+  <symbol id="m-scroll" viewBox="0 0 24 24"><path d="M15 12h-5"/><path d="M15 8h-5"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/><path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="m-todo" viewBox="0 0 24 24"><rect x="3" y="5" width="6" height="6" rx="1"/><path d="m3 17 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></symbol>
+  <symbol id="m-calk" viewBox="0 0 24 24"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></symbol>
+  <symbol id="m-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></symbol>
+  <symbol id="m-cont" viewBox="0 0 24 24"><path d="M22 7.7c0-.6-.4-1.2-.8-1.5l-6.3-3.9a1.72 1.72 0 0 0-1.7 0l-10.3 6c-.5.2-.9.8-.9 1.4v6.6c0 .5.4 1.2.8 1.5l6.3 3.9a1.72 1.72 0 0 0 1.7 0l10.3-6c.5-.3.9-1 .9-1.5Z"/><path d="M10 21.9V14L2.1 9.1"/><path d="m10 14 11.9-6.9"/><path d="M14 19.8v-8.1"/><path d="M18 17.5V9.4"/></symbol>
+  <symbol id="m-bank" viewBox="0 0 24 24"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2 20 7H4z"/></symbol>
+  <symbol id="m-coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4"/></symbol>
+  <symbol id="m-contact" viewBox="0 0 24 24"><path d="M16 2v2"/><path d="M7 22v-2a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"/><path d="M8 2v4"/><circle cx="12" cy="11" r="3"/><rect x="3" y="4" width="18" height="18" rx="2"/></symbol>
+  <symbol id="m-stamp" viewBox="0 0 24 24"><path d="M5 22h14"/><path d="M19.3 14.3a2 2 0 0 0-1.3-.3H6a2 2 0 0 0-2 2v2h16v-2a2 2 0 0 0-.7-1.7z"/><path d="M14 14V9.5a3 3 0 1 0-4 0V14"/></symbol>
+  <symbol id="m-truck" viewBox="0 0 24 24"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.6a1 1 0 0 0-.2-.6l-3.5-4.4A1 1 0 0 0 17.5 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></symbol>
+  <symbol id="m-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="m-piano" viewBox="0 0 24 24"><path d="M18.5 8c-1.4 0-2.6-.8-3.2-2A6.87 6.87 0 0 0 2 9v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8.5C22 9.6 20.4 8 18.5 8"/><path d="M2 14h20"/><path d="M6 14v4"/><path d="M10 14v4"/><path d="M14 14v4"/><path d="M18 14v4"/></symbol>
+  <symbol id="m-cart" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></symbol>
+  <symbol id="m-sparkles" viewBox="0 0 24 24"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/></symbol>
+  <symbol id="m-arrows" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/></symbol>
+  <symbol id="m-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+  <symbol id="m-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5"/></symbol>
+  <symbol id="m-sliders" viewBox="0 0 24 24"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></symbol>
+  <symbol id="m-keyboard" viewBox="0 0 24 24"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+  <symbol id="m-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
+  <symbol id="m-scale" viewBox="0 0 24 24"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></symbol>
+  <symbol id="m-trend" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol>
+  <symbol id="m-out" viewBox="0 0 24 24"><path d="m18 9-6-6-6 6"/><path d="M12 3v14"/><path d="M5 21h14"/></symbol>
+  <symbol id="m-hammer" viewBox="0 0 24 24"><path d="m15 12-8.5 8.5c-.83.83-2.17.83-3 0a2.12 2.12 0 0 1 0-3L12 9"/><path d="M17.64 15 22 10.64"/><path d="m20.91 11.7-1.25-1.25c-.6-.6-.93-1.4-.93-2.25v-.86L16.01 4.6a5.56 5.56 0 0 0-3.94-1.64H9l.92.82A6.18 6.18 0 0 1 12 8.4v1.56l2 2h2.47l2.26 1.91"/></symbol>
+  <symbol id="m-ext" viewBox="0 0 24 24"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+</svg>
+
+<!-- Màn nền dưới ngăn — chỉ để chép -->
+<div id="u-stock" hidden>
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+  <div class="scroll">
+    <div class="hdr"><span class="ttl2">Tồn kho</span><span class="ibtn"><svg class="i"><use href="#i-bell"/></svg></span></div>
+    <div class="sf"><svg class="i"><use href="#i-search"/></svg><span class="sp">Tìm serial, model</span></div>
+    <div class="hdr2">Piano Upright cũ · 2</div>
+    <div class="grp"><div class="r"><span class="n">YAMAHA U3H</span><span class="amt tnum">35.500.000đ</span><span class="s tnum">2076942 · 87 ngày</span><span class="pill gray">Chưa kiểm</span></div><div class="r"><span class="n">YAMAHA U1H</span><span class="amt tnum">28.900.000đ</span><span class="s tnum">4410023 · 194 ngày</span><span class="pill gray">Chưa kiểm</span></div></div>
+  </div>
+</div>
+<div id="u-work" hidden>
+  <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+  <div class="scroll">
+    <div class="hdr"><span class="ttl2">Đàn cơ</span><span class="ibtn"><svg class="i"><use href="#i-bell"/></svg></span></div>
+    <div class="sf"><svg class="i"><use href="#i-search"/></svg><span class="sp">Tìm cây, serial</span></div>
+    <div class="hdr2">Đang làm · 3</div>
+    <div class="grp"><div class="r"><span class="n">KAWAI BL-71</span><span class="amt tnum">7/10</span><span class="s tnum">1873204 · Anh Bảo</span><span class="pill gray">Đang sửa</span></div><div class="r"><span class="n">YAMAHA U3H</span><span class="amt tnum">3/10</span><span class="s tnum">2076942 · Anh Tùng</span><span class="pill gray">Đang sửa</span></div></div>
+  </div>
+</div>
+
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">Viomni · App mobile · Menu</span>
+    <h1>Ngăn menu một cột: mọi trang hiện sẵn, chạm là mở</h1>
+    <p class="lede">Nhóm như web nay là tiêu đề trong danh sách. Đổi ứng dụng tách ra menu riêng.</p>
+  </header>
+
+  <section aria-label="So sánh">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Chọn màn">
+        <button type="button" data-screen="kho" aria-pressed="true">Kho</button>
+        <button type="button" data-screen="tim" aria-pressed="false">Kho · tìm</button>
+        <button type="button" data-screen="cv" aria-pressed="false">Công việc</button>
+        <button type="button" data-screen="doi" aria-pressed="false">Đổi ứng dụng</button>
+      </div>
+      <div class="seg" role="group" aria-label="Chế độ màu">
+        <button type="button" data-th="light" aria-pressed="false">Sáng</button>
+        <button type="button" data-th="dark" aria-pressed="false">Tối</button>
+      </div>
+    </div>
+    <div class="stage">
+      <div class="col">
+        <span class="tag old"><i></i>Hiện tại</span>
+        <div class="ph-hold"><div class="phone p" id="col-o"></div></div>
+        <ul class="pts bad" data-pts="o"></ul>
+      </div>
+      <div class="col">
+        <span class="tag new"><i></i>Đề xuất</span>
+        <div class="ph-hold"><div class="phone p" id="col-p"></div></div>
+        <ul class="pts good" data-pts="p"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-dec">
+    <h2 id="h-dec">Cần chốt</h2>
+    <div class="m1-q">
+      <div class="box"><span class="num">1</span><h3>Bỏ "Gần đây" khỏi ngăn?</h3><p>Đề xuất: bỏ. Ngăn chỉ còn trang của ứng dụng; màn vừa xem đã có nút quay lại và vuốt.</p></div>
+      <div class="box"><span class="num">2</span><h3>Ô tìm chỉ hiện khi ứng dụng có trên 12 mục?</h3><p>Đề xuất: có. Hiện ở Kho (19), Công việc (15), Nhân sự (13); ứng dụng ít mục không cần.</p></div>
+      <div class="box"><span class="num">3</span><h3>Nhóm luôn mở, không thu gọn?</h3><p>Đề xuất: luôn mở, để mọi trang chỉ một chạm. Ứng dụng dài thì cuộn hoặc tìm.</p></div>
+    </div>
+  </section>
+</div>
+
+<script>
+{
+const ic = (id, cls) => '<svg class="' + (cls || 'i') + '"><use href="#' + id + '"/></svg>';
+/* Mục lấy từ code main 09/12: app_rail.dart (_groupsByApp) + nhãn app_shell_layout.dart. Chấm đỏ là dữ liệu mẫu. */
+const KHO = { name: 'Kho', c: 'c-stock', ic: 'i-box', groups: [
+  { l: 'Nhập hàng', ic: 'm-in', items: [['Nhập kho', 'm-in'], ['Mua trong nước', 'm-cart'], ['Lô hàng', 'm-ship'], ['Nhà cung cấp', 'm-bank'], ['Chi phí nhập hàng', 'm-coins']] },
+  { l: 'Tồn kho', ic: 'i-box', items: [['Tồn kho', 'm-warehouse'], ['Hàng mới', 'm-sparkles'], ['Chuyển kho', 'm-arrows'], ['Kiểm kê', 'm-scan'], ['Điều chỉnh kho', 'm-sliders', 1]] },
+  { l: 'Xuất hàng', ic: 'm-out', items: [['Hàng đã giao', 'm-truck'], ['Khách trả hàng', 'm-undo'], ['Xuất hóa đơn VAT', 'm-receipt']] },
+  { l: 'Danh mục', ic: 'i-grid', items: [['Danh mục hàng', 'm-tag'], ['Danh sách kho', 'm-warehouse']] },
+  { l: 'Báo cáo kho', ic: 'm-chart', d: 1, items: [['Nhập–xuất–tồn', 'm-chart'], ['Thẻ kho', 'm-id'], ['Luồng hàng', 'm-route'], ['Tồn lâu', 'm-clock']] }] };
+const CV = { name: 'Công việc', c: 'c-work', ic: 'i-task', groups: [
+  { l: 'Tân trang', ic: 'm-hammer', items: [['Đàn cơ', 'm-piano'], ['Đàn điện', 'm-keyboard'], ['Việc lẻ', 'm-checks', 1]] },
+  { l: 'Dịch vụ', ic: 'i-gear', items: [['Phiếu dịch vụ', 'm-wrench'], ['Giao hàng và lắp đặt', 'm-truck']] },
+  { l: 'Vật tư', ic: 'i-box', items: [['Vật tư xưởng', 'i-box']] },
+  { l: 'Dự án và tài liệu', ic: 'm-file', items: [['Dự án', 'm-kanban'], ['Việc đã lưu trữ', 'm-archive'], ['Tài liệu', 'm-file']] },
+  { l: 'Báo cáo', ic: 'm-chart', d: 1, items: [['Tiến độ', 'm-trend'], ['Năng suất xưởng', 'm-gauge'], ['Phân bổ chi phí tân trang', 'm-scale']] },
+  { l: '', ic: 'i-gear', d: 1, items: [['Cài đặt công việc', 'i-gear']] }] };
+const APPS = [['Bàn làm việc', 'c-home', 'i-house'], ['Bán hàng', 'c-sales', 'i-bag', 1], ['Kho', 'c-stock', 'i-box'], ['Nhập khẩu', 'c-fin', 'm-ship'],
+  ['Công việc', 'c-work', 'i-task'], ['Tài chính', 'c-fin', 'i-wallet'], ['Nhân sự', 'c-hr', 'i-users'], ['Hệ thống', 'c-sys', 'i-gear']];
+const RECENT = [['Đơn DH-0143', 'Bán hàng'], ['Lô EP 64', 'Nhập khẩu']];
+const clone = (id) => document.getElementById(id).innerHTML;
+const under = (id) => '<div class="under">' + clone(id) + '</div><div class="dim"></div>';
+const dot = '<i class="ndot"></i>';
+
+/* ---------- Hiện tại: AppDrawerPanel hai cột (app_switcher.dart) ---------- */
+function rail(app, on, grid) {
+  // nhóm một trang thấy được = ô lẻ mang tên trang (railEntriesOf)
+  const cells = app.groups.map((g) => {
+    const one = g.items.length === 1;
+    return (g.d ? '<div class="mn-div"></div>' : '') + '<div class="mn-cell' + (!grid && g === on ? ' on' : '') + '">' +
+      ic(one ? g.items[0][1] : g.ic) + '<span>' + (one ? g.items[0][0] : g.l) + '</span>' + (g.items.some((i) => i[2]) ? dot : '') + '</div>';
+  }).join('');
+  return '<div class="mn-rail"><div class="mn-app"><span class="sq ' + app.c + '">' + ic(app.ic) + '<span class="cv">' + ic('m-down') + '</span></span><b>' + app.name + '</b></div>' +
+    cells + '<div class="mn-sp"></div><div class="mn-cell">' + ic('m-chat') + '<span>Nhắn tin</span>' + dot + '</div></div>';
+}
+const pane = (title, rows) => '<div class="mn-pan"><span class="x">' + ic('i-x') + '</span><h4>' + title + '</h4>' + rows + '</div>';
+const groupPane = (g, cur) => pane(g.l, g.items.map((it, i) => '<div class="mn-row' + (i === cur ? ' on' : '') + '">' + it[0] + '</div>').join(''));
+const gridPane = () => pane('Ứng dụng', '<div class="mn-grid">' + APPS.map((a) => '<div class="ap' + (a[0] === 'Kho' ? ' on' : '') + '"><span class="sq ' + a[1] + '">' + ic(a[2]) + (a[3] ? dot : '') + '</span><span>' + a[0] + '</span></div>').join('') +
+  '</div><div class="mn-link">Tất cả ứng dụng' + ic('i-chev') + '</div><div class="mn-sub">Gần đây</div>' +
+  RECENT.map((r) => '<div class="mn-row two"><span>' + r[0] + '<small>' + r[1] + '</small></span></div>').join(''));
+const oldDrawer = (u, app, on, p, grid) => under(u) + '<div class="mn-drw">' + rail(app, on, grid) + p + '</div>';
+
+/* ---------- Đề xuất: ngăn một cột ---------- */
+function list(app, cur) {
+  return app.groups.map((g) => (g.l ? '<div class="m1-h">' + g.l + '</div>' : '<div class="m1-gap"></div>') +
+    '<div class="grp">' + g.items.map((it) => '<div class="m1-r' + (it[0] === cur ? ' on' : '') + '">' + ic(it[1]) + '<span>' + it[0] + '</span>' + (it[2] ? dot : '') + '</div>').join('') + '</div>').join('');
+}
+function newDrawer(app, body, opt) {
+  opt = opt || {};
+  const sf = opt.q
+    ? '<div class="sf m1-sf on">' + ic('i-search') + '<span class="sp">' + opt.q + '<i class="cur"></i></span><span class="clr">' + ic('i-x') + '</span></div>'
+    : (opt.noSearch ? '' : '<div class="sf m1-sf">' + ic('i-search') + '<span class="sp">Tìm trong ' + app.name + '</span></div>');
+  return '<div class="m1-drw"><div class="m1-top"><button class="m1-app' + (opt.open ? ' open' : '') + '" type="button"><span class="sq ' + app.c + '">' + ic(app.ic) + '</span><b>' + app.name + '</b>' + ic('i-updown', 'i ud') + '</button><span class="m1-x">' + ic('i-x') + '</span></div>' +
+    sf + '<div class="m1-list">' + body + '</div>' +
+    '<div class="m1-pin"><div class="m1-r">' + ic('m-chat') + '<span>Nhắn tin</span>' + dot + '</div></div></div>';
+}
+const hit = (label, q) => label.replace(new RegExp('(' + q + ')', 'i'), '<b>$1</b>');
+function search(app, q) {
+  const rows = [];
+  app.groups.forEach((g) => g.items.forEach((it) => { if (it[0].toLowerCase().includes(q)) rows.push('<div class="m1-r">' + ic(it[1]) + '<span>' + hit(it[0], q) + '</span><small>' + g.l + '</small></div>'); }));
+  return '<div class="m1-gap"></div><div class="grp">' + rows.join('') + '</div>';
+}
+const pop = '<div class="m1-veil"></div><div class="m1-pop">' + APPS.map((a) => '<div class="it' + (a[0] === 'Kho' ? ' on' : '') + '"><span class="sq ' + a[1] + '">' + ic(a[2]) + (a[3] ? dot : '') + '</span><span class="m1-lb">' + a[0] + '</span>' + (a[0] === 'Kho' ? ic('i-check', 'i ck') : '') + '</div>').join('') +
+  '<div class="it all"><span class="m1-lb">Tất cả ứng dụng</span>' + ic('i-chev') + '</div></div>';
+
+const SCR = {
+  kho: [oldDrawer('u-stock', KHO, KHO.groups[1], groupPane(KHO.groups[1], 0)),
+    under('u-stock') + newDrawer(KHO, list(KHO, 'Tồn kho'))],
+  tim: [oldDrawer('u-stock', KHO, KHO.groups[0], groupPane(KHO.groups[0], -1)),
+    under('u-stock') + newDrawer(KHO, search(KHO, 'nhập'), { q: 'nhập' })],
+  cv: [oldDrawer('u-work', CV, CV.groups[0], groupPane(CV.groups[0], 0)),
+    under('u-work') + newDrawer(CV, list(CV, 'Đàn cơ'))],
+  doi: [oldDrawer('u-stock', KHO, null, gridPane(), true),
+    under('u-stock') + newDrawer(KHO, list(KHO, 'Tồn kho'), { open: 1 }) + pop]
+};
+['o', 'p'].forEach((side, k) => {
+  document.getElementById('col-' + side).innerHTML = '<div class="island"></div><div class="home"></div>' +
+    Object.keys(SCR).map((s, i) => '<div class="scr" data-s="' + s + '"' + (i ? ' hidden' : '') + '>' + SCR[s][k] + '</div>').join('');
+});
+
+window.KIT_POINTS = {
+  kho: { o: ['Ô nhóm, ô trang trông giống nhau', 'Chạm nhóm mới thấy trang', 'Cột hẹp làm nhãn gãy dòng'],
+    p: ['Mọi trang hiện sẵn, chạm là mở', 'Nhóm thành tiêu đề, như web', 'Mở ra đúng chỗ đang xem'] },
+  tim: { o: ['Không tìm được chức năng', 'Phải nhớ trang ở nhóm nào'],
+    p: ['Gõ vài chữ là ra', 'Tên nhóm hiện bên phải', 'Chỉ khi trên 12 mục'] },
+  cv: { o: ['Nhóm và trang lẻ lẫn một cột', 'Cài đặt trông như một nhóm'],
+    p: ['15 trang trên một danh sách', 'Cài đặt tách thẻ cuối', 'Nhắn tin vẫn ghim đáy'] },
+  doi: { o: ['Cột phải đổi hẳn nội dung', 'Đổi ứng dụng lẫn chuyển trang'],
+    p: ['Menu riêng, không lẫn trang', 'Chọn xong, danh sách đổi theo', 'Tất cả ứng dụng ở cuối'] }
+};
+}
+</script>
+<script>{{KITJS}}</script>
