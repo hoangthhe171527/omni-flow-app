@@ -188,6 +188,12 @@ một cặp mới sinh ra trên máy CI.
    Access → Export, đặt mật khẩu).
 3. Tải **provisioning profile** tên `Omni App AppStore Local` (loại App Store)
    từ Certificates, Identifiers & Profiles.
+   App còn có extension **NotificationService** (gắn ảnh vào thông báo đẩy,
+   `ios/NotificationService`): cần App ID riêng
+   `vn.app.sunriseieco.viomni.NotificationService` và hồ sơ App Store riêng tên
+   **`Omni NSE AppStore`**, ký bằng CÙNG chứng thư Apple Distribution. Build
+   trên máy Mac: tải hồ sơ về rồi bấm đúp để cài. Thiếu hồ sơ này thì
+   `flutter build ipa` báo không tìm thấy profile cho NotificationService.
 4. Users and Access → Integrations → **App Store Connect API** → tạo khoá vai
    **App Manager**, tải tệp `.p8` (chỉ tải được MỘT lần).
 
@@ -198,6 +204,7 @@ một cặp mới sinh ra trên máy CI.
 | `IOS_DIST_CERT_P12` | `base64 -w0` của tệp `.p12` |
 | `IOS_DIST_CERT_PASSWORD` | mật khẩu đặt khi xuất |
 | `IOS_PROVISIONING_PROFILE` | `base64 -w0` của `.mobileprovision` |
+| `IOS_NSE_PROVISIONING_PROFILE` | `base64 -w0` của hồ sơ `Omni NSE AppStore` |
 | `APPSTORE_API_KEY_ID` | Key ID (10 ký tự) |
 | `APPSTORE_API_ISSUER_ID` | Issuer ID (dạng UUID) |
 | `APPSTORE_API_KEY_P8` | nội dung tệp `.p8`, dán nguyên |

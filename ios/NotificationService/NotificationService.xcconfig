@@ -1,0 +1,5 @@
+// Chỉ lấy số phiên bản của Flutter (FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER):
+// App Store đòi phiên bản của extension trùng app chính. KHÔNG include
+// Flutter/Release.xcconfig — tệp đó kéo theo cấu hình Pods-Runner (cờ liên kết
+// các framework của app) vào extension.
+#include "../Flutter/Generated.xcconfig"
