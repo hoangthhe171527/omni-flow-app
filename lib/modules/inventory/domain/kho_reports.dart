@@ -390,15 +390,6 @@ class KhoNxtDocsResult {
   bool get hasMore => page * perPage < total;
 }
 
-/// Ô vừa chạm của NXT: dòng, cột, (tuỳ chọn) loại phiếu.
-typedef KhoNxtPick = ({
-  String row,
-  String rowLabel,
-  KhoNxtCol col,
-  String? docType,
-  bool byQty,
-});
-
 /// Truy vấn trang phiếu của một ô.
 @immutable
 class KhoNxtDocsQuery {
