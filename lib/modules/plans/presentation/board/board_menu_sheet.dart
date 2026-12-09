@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../design/components/components.dart';
-import '../../../../design/tokens/tokens.dart';
-import '../../domain/board_views.dart';
 import '../../domain/plan.dart';
 
 /// Mục của ⋯ bảng (artifact viec-bang-menu): 7 mục như web
@@ -18,38 +16,23 @@ enum BoardMenuAction {
   delete,
 }
 
-/// Lựa chọn của ⋯ bảng: đổi "Xếp thẻ theo" hoặc một thao tác.
-sealed class BoardMenuChoice {
-  const BoardMenuChoice();
-}
-
-class BoardMenuLayout extends BoardMenuChoice {
-  const BoardMenuLayout(this.layout);
-  final BoardLayout layout;
-}
-
-class BoardMenuPick extends BoardMenuChoice {
-  const BoardMenuPick(this.action);
-  final BoardMenuAction action;
-}
-
-/// ⋯ của bảng. Mỗi mục chỉ hiện khi API cho làm (quyền như web/API):
+/// "Tuỳ chọn dự án…" của menu ⋮ bảng (kiểu xem, lọc, xếp thẻ đã lên menu ⋮).
+/// Mỗi mục chỉ hiện khi API cho làm (quyền như web/API):
 /// - [canManage]: chủ / quản lý kế hoạch hoặc `manage.all` (+ `tasks.write`).
 /// - [canDelete]: chủ kế hoạch hoặc `manage.all` (API `DeleteProject`).
 /// - [pointsNote]: "3 điểm · 2 nhóm" khi có khả năng `tasks.points`.
-Future<BoardMenuChoice?> showBoardMenuSheet(
+Future<BoardMenuAction?> showBoardMenuSheet(
   BuildContext context, {
   required Plan plan,
   required int taskCount,
-  required BoardLayout layout,
   required bool canManage,
   required bool canDelete,
   required int? trashCount,
   String? pointsNote,
-}) => showOmniSheet<BoardMenuChoice>(
+}) => showOmniSheet<BoardMenuAction>(
   context: context,
   builder: (sheet) {
-    void pick(BoardMenuAction a) => Navigator.of(sheet).pop(BoardMenuPick(a));
+    void pick(BoardMenuAction a) => Navigator.of(sheet).pop(a);
     final groups = plan.sections.length;
     return OmniSheetBody(
       semanticsLabel: 'Tuỳ chọn bảng',
@@ -58,22 +41,6 @@ Future<BoardMenuChoice?> showBoardMenuSheet(
         subtitle: '$taskCount việc · $groups nhóm việc',
       ),
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4),
-          child: Text(
-            'Xếp thẻ theo',
-            style: OmniType.bodyStrong.copyWith(
-              color: Theme.of(sheet).colorScheme.onSurface,
-            ),
-          ),
-        ),
-        OmniSegmented(
-          key: const Key('board-menu-layout'),
-          labels: [for (final l in BoardLayout.values) l.label],
-          index: layout.index,
-          onChanged: (i) =>
-              Navigator.of(sheet).pop(BoardMenuLayout(BoardLayout.values[i])),
-        ),
         OmniGroupSection(
           children: [
             if (canManage)

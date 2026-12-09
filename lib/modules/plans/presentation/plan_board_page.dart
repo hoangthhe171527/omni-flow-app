@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -12,6 +13,7 @@ import '../../../core/files/file_io.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
+import '../../../design/theme/omni_theme.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/api_capabilities.dart';
 import '../../../security/session/session_controller.dart';
@@ -26,7 +28,9 @@ import '../domain/board_person.dart';
 import '../domain/board_views.dart';
 import '../domain/plan.dart';
 import '../routes.dart';
+import 'board/board_common.dart';
 import 'board/board_menu_sheet.dart';
+import 'board/board_more_menu.dart';
 import 'board/calendar_view.dart';
 import 'board/filter_sheet.dart';
 import 'board/kanban_view.dart';
@@ -42,6 +46,7 @@ import 'plan_files_page.dart';
 import 'sections_page.dart';
 import 'trash_page.dart';
 import 'widgets/add_task_sheet.dart';
+import 'widgets/project_cover.dart';
 
 /// Khả năng API của KPI điểm (`tasks.points`).
 const _pointsCapability = 'tasks.points';
@@ -49,11 +54,15 @@ const _pointsCapability = 'tasks.points';
 /// Bảng việc của một kế hoạch trên điện thoại (VIEC-1, artifact viec-daco…
 /// viec-tong-quan; web `project-board-page.tsx`).
 ///
-/// D1 (duyệt 07/12/2026): bảy chế độ xem web gom thành ba phân đoạn —
-/// **Bảng** (⋯ "Xếp thẻ theo" Kanban · Theo người · Bảng biểu), **Lịch** (Lịch
-/// tháng · Dòng thời gian) và **Tổng quan** (kèm Tệp đính kèm). Kanban xem MỘT
-/// nhóm việc mỗi lúc: dải nhóm việc, nút "Chuyển sang ›" thay kéo-thả, chạm
-/// giữ thẻ là menu nhanh. Bộ lọc áp cho mọi phân đoạn như web.
+/// D1 (duyệt 07/12/2026): bảy chế độ xem web gom thành ba kiểu xem —
+/// **Bảng** (Xếp thẻ theo Kanban · Theo người · Bảng biểu), **Lịch** (Lịch
+/// tháng · Dòng thời gian) và **Tổng quan** (kèm Tệp đính kèm). Bộ lọc áp cho
+/// mọi kiểu xem như web.
+///
+/// Bảng kiểu cũ (duyệt 09/12/2026, artifact "Bảng Đàn cơ"): Kanban vẽ trên
+/// ảnh bìa dự án, các cột 300 lướt ngang, giữ thẻ để kéo sang cột khác
+/// ([BoardKanbanTrack]). Không còn hàng lọc trên đầu: kiểu xem, Lọc, Tìm, Xem
+/// tất cả nhóm, Xếp thẻ theo, Tuỳ chọn dự án nằm trong ⋮ ([showBoardMoreMenu]).
 ///
 /// [root]: mở từ menu (Đàn cơ) — gốc tab, có chuông, không nút quay lại.
 /// [initialView]: phân đoạn mở đầu — ⋯ dự án › "Báo cáo kế hoạch" mở thẳng
@@ -98,6 +107,12 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
   /// Việc đang được gửi (chuyển cột, thứ tự, ghim) — khoá thao tác trên thẻ.
   final _busy = <String>{};
 
+  /// Dải cột Kanban — "Xem tất cả nhóm" lướt tới cột.
+  final _trackKey = GlobalKey<BoardKanbanTrackState>();
+
+  /// Ô "Tìm việc" đang mở (gõ vào = [BoardFilter.query]).
+  bool _searching = false;
+
   @override
   Widget build(BuildContext context) {
     final planAsync = ref.watch(planProvider(widget.planId));
@@ -115,7 +130,6 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
 
     final scope = (planId: widget.planId, archived: _filter.archive.name);
     final tasksAsync = ref.watch(planTasksScopedProvider(scope));
-    final loaded = tasksAsync.valueOrNull;
 
     final fab = canManage && _view != BoardView.overview
         ? OmniLiquidFab(
@@ -125,58 +139,82 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
           )
         : null;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: OmniAppBar(
-        title: plan?.name ?? 'Kế hoạch',
-        showAccount: widget.root,
-        fallbackBack: widget.root
-            ? null
-            : () => context.goNamed(PlanRoutes.teams),
-        // Đàn cơ (gốc, header gọn duyệt 09/12/2026): ⋮ + sắp xếp xuống cạnh
-        // phân đoạn, lọc thành viên "Lọc" đầu hàng — hàng trên chỉ còn chuông.
-        actions: widget.root
-            ? const []
-            : [
-                if (_view == BoardView.board && _layout == BoardLayout.table)
-                  _sortButton(),
-                _filterButton(loaded),
-                if (plan != null)
-                  _moreButton(
-                    plan,
-                    loaded,
-                    canManage: canManage,
-                    canDelete: canDelete,
-                  ),
-              ],
-      ),
-      body: OmniFabLayer(
-        fab: fab,
-        body: OmniTopBarOverlap.wrap(
-          child: OmniAsyncView(
-            value: planAsync,
-            onRetry: () => ref.invalidate(planProvider(widget.planId)),
-            data: (plan) => OmniAsyncView(
-              value: tasksAsync,
-              onRetry: () => ref.invalidate(planTasksScopedProvider(scope)),
-              data: (loaded) => Builder(
-                builder: (context) => _body(
-                  context,
-                  plan,
-                  loaded,
-                  canManage: canManage,
-                  canEdit: canEdit,
-                  canPin: canPin,
-                  canComplete: canManage && access.canComplete,
-                  canDelete: canDelete,
-                  hasFab: fab != null,
-                ),
+    // Bảng › Kanban (duyệt 09/12/2026, trả về kiểu bản cũ): ảnh bìa dự án
+    // làm nền cả màn, thanh trên chữ trắng trên ảnh. Kiểu xem khác: nền màn.
+    final onCover =
+        _view == BoardView.board &&
+        _layout == BoardLayout.kanban &&
+        plan != null;
+
+    PreferredSizeWidget appBar = OmniAppBar(
+      title: plan?.name ?? 'Kế hoạch',
+      showAccount: widget.root,
+      fallbackBack: widget.root
+          ? null
+          : () => context.goNamed(PlanRoutes.teams),
+    );
+    if (onCover && Theme.of(context).brightness == Brightness.light) {
+      final bar = appBar;
+      appBar = PreferredSize(
+        preferredSize: bar.preferredSize,
+        child: Theme(
+          data: OmniTheme.dark(Theme.of(context).platform),
+          child: bar,
+        ),
+      );
+    }
+
+    Widget body = OmniFabLayer(
+      fab: fab,
+      body: OmniTopBarOverlap.wrap(
+        child: OmniAsyncView(
+          value: planAsync,
+          onRetry: () => ref.invalidate(planProvider(widget.planId)),
+          data: (plan) => OmniAsyncView(
+            value: tasksAsync,
+            onRetry: () => ref.invalidate(planTasksScopedProvider(scope)),
+            data: (loaded) => Builder(
+              builder: (context) => _body(
+                context,
+                plan,
+                loaded,
+                canManage: canManage,
+                canEdit: canEdit,
+                canPin: canPin,
+                canComplete: canManage && access.canComplete,
+                canDelete: canDelete,
+                hasFab: fab != null,
               ),
             ),
           ),
         ),
       ),
     );
+    if (onCover) {
+      body = ProjectCoverSurface(
+        key: const Key('board-background'),
+        cover: plan.cover,
+        color: plan.color,
+        child: DecoratedBox(
+          // Lớp tối trên ảnh: chữ trắng của thanh trên luôn đọc được.
+          decoration: const BoxDecoration(gradient: OmniCovers.photoScrim),
+          child: body,
+        ),
+      );
+    }
+
+    final scaffold = Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: onCover ? Colors.transparent : null,
+      appBar: appBar,
+      body: body,
+    );
+    return onCover
+        ? AnnotatedRegion<SystemUiOverlayStyle>(
+            value: SystemUiOverlayStyle.light,
+            child: scaffold,
+          )
+        : scaffold;
   }
 
   Widget _body(
@@ -203,17 +241,6 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
       board.columns.indexWhere((c) => c.id == _sectionId),
     );
 
-    final kanban = BoardKanbanView(
-      board: board,
-      selectedIndex: selected,
-      onSelect: (i) => setState(() => _sectionId = board.columns[i].id),
-      onOpen: _open,
-      canComplete: canComplete,
-      onMove: canEdit ? (t) => _moveSheet(t, board) : null,
-      onQuickMenu: canEdit
-          ? (t, anchor) => _quickMenu(t, anchor, board, canPin: canPin)
-          : null,
-    );
     final people = BoardPeopleView(
       tasks: filtered,
       selectedId: _personId,
@@ -225,6 +252,137 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
 
     final emptyBoard = loaded.tasks.isEmpty && _filter.isEmpty;
     final emptyFilter = filtered.isEmpty && !_filter.isEmpty;
+
+    // Dòng đầu chung: kế hoạch đóng, quá giới hạn, Đang lọc, ô Tìm việc.
+    final kanban =
+        _view == BoardView.board &&
+        _layout == BoardLayout.kanban &&
+        !emptyBoard &&
+        !emptyFilter;
+    // Hàng ⋮ dưới thanh trên (09/12/2026: không dồn vào header cạnh chuông);
+    // đang lọc thì "Đang lọc" đứng bên trái ⋮.
+    final controls = Row(
+      children: [
+        Expanded(
+          child: _filter.isEmpty
+              ? const SizedBox.shrink()
+              : _FilterBar(
+                  count: _filter.activeCount,
+                  shown: filtered.length,
+                  solid: kanban,
+                  onClear: () => setState(() {
+                    _filter = BoardFilter.empty;
+                    _searching = false;
+                  }),
+                ),
+        ),
+        const SizedBox(width: OmniSpacing.sm),
+        _moreButton(
+          plan,
+          loaded,
+          canManage: canManage,
+          canDelete: canDelete,
+          onCover: kanban,
+        ),
+      ],
+    );
+    final heads = <Widget>[
+      controls,
+      if (plan.planStatus != PlanStatus.active)
+        OmniBanner(
+          key: const Key('plan-closed-banner'),
+          icon: LucideIcons.lock,
+          message: plan.planStatus == PlanStatus.archived
+              ? 'Kế hoạch đã lưu trữ'
+              : 'Kế hoạch đã đóng',
+          actionLabel: canManage ? 'Mở lại' : null,
+          onAction: canManage ? () => _reopen(plan) : null,
+        ),
+      if (loaded.truncated)
+        const OmniBanner(
+          tone: OmniBannerTone.warning,
+          message:
+              'Kế hoạch có hơn $kMaxTasksOnBoard việc — bảng chỉ '
+              'hiện $kMaxTasksOnBoard việc đầu.',
+        ),
+      if (_searching)
+        Row(
+          children: [
+            Expanded(
+              child: OmniSearchField(
+                key: const Key('board-search'),
+                hint: 'Tìm việc, ${Vocab.unit}, serial',
+                autofocus: true,
+                onCover: kanban,
+                value: _filter.query,
+                onChanged: (v) =>
+                    setState(() => _filter = _filter.copyWith(query: v)),
+              ),
+            ),
+            TextButton(
+              key: const Key('board-search-cancel'),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(44, 44),
+                foregroundColor: kanban ? Colors.white : null,
+              ),
+              onPressed: () => setState(() {
+                _searching = false;
+                _filter = _filter.copyWith(query: '');
+              }),
+              child: const Text('Huỷ'),
+            ),
+          ],
+        ),
+    ];
+
+    Future<void> refresh() async {
+      ref.invalidate(planProvider(widget.planId));
+      ref.invalidate(
+        planTasksScopedProvider((
+          planId: widget.planId,
+          archived: _filter.archive.name,
+        )),
+      );
+    }
+
+    if (kanban) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(height: top + OmniSpacing.xs),
+          for (final h in heads)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OmniSpacing.lg,
+                0,
+                OmniSpacing.lg,
+                OmniSpacing.sm,
+              ),
+              child: h,
+            ),
+          Expanded(
+            child: BoardKanbanTrack(
+              key: _trackKey,
+              board: board,
+              initialIndex: selected,
+              onColumnChanged: (i) => _sectionId = board.columns[i].id,
+              onOpen: _open,
+              canComplete: canComplete,
+              busy: _busy,
+              bottomPadding: OmniFabLayer.listBottom(context, hasFab: false),
+              onDrop: canEdit
+                  ? (t, i) => _moveTo(t, board.columns[i].id, board)
+                  : null,
+              dropBlockReason: (t, i) => boardDropBlockReason(board, t, i),
+              onBlocked: (reason) => showOmniToast(context, reason),
+              onQuickMenu: canEdit
+                  ? (t, anchor) => _quickMenu(t, anchor, board, canPin: canPin)
+                  : null,
+            ),
+          ),
+        ],
+      );
+    }
 
     final List<Widget> slivers;
     Widget? strip;
@@ -249,7 +407,10 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
             key: const Key('board-filter-empty'),
             title: 'Không có việc khớp bộ lọc.',
             actionLabel: 'Xoá bộ lọc',
-            onAction: () => setState(() => _filter = BoardFilter.empty),
+            onAction: () => setState(() {
+              _filter = BoardFilter.empty;
+              _searching = false;
+            }),
           ),
         ),
       ];
@@ -258,8 +419,8 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
         case BoardView.board:
           switch (_layout) {
             case BoardLayout.kanban:
-              strip = kanban.strip();
-              slivers = kanban.slivers(context);
+              // Không tới đây: Kanban có dữ liệu dựng dải cột ở trên.
+              slivers = const [];
             case BoardLayout.people:
               strip = people.strip();
               slivers = people.slivers(context);
@@ -323,15 +484,7 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
 
     return RefreshIndicator(
       edgeOffset: top,
-      onRefresh: () async {
-        ref.invalidate(planProvider(widget.planId));
-        ref.invalidate(
-          planTasksScopedProvider((
-            planId: widget.planId,
-            archived: _filter.archive.name,
-          )),
-        );
-      },
+      onRefresh: refresh,
       child: CustomScrollView(
         key: const Key('board-scroll'),
         physics: const AlwaysScrollableScrollPhysics(),
@@ -345,99 +498,17 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
             ),
             sliver: SliverMainAxisGroup(
               slivers: [
-                if (plan.planStatus != PlanStatus.active)
+                for (final h in heads)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: OmniBanner(
-                        key: const Key('plan-closed-banner'),
-                        icon: LucideIcons.lock,
-                        message: plan.planStatus == PlanStatus.archived
-                            ? 'Kế hoạch đã lưu trữ'
-                            : 'Kế hoạch đã đóng',
-                        actionLabel: canManage ? 'Mở lại' : null,
-                        onAction: canManage ? () => _reopen(plan) : null,
-                      ),
+                      padding: const EdgeInsets.only(bottom: OmniSpacing.sm),
+                      child: h,
                     ),
                   ),
-                SliverToBoxAdapter(
-                  child: widget.root
-                      // Lọc gọn (duyệt 09/12/2026): một hàng — kiểu xem
-                      // "Bảng ⌄", Lọc, nhóm cuộn ngang, ⋮.
-                      ? Row(
-                          children: [
-                            _viewChip(),
-                            OmniFilterLeadPill(
-                              key: const Key('board-filter'),
-                              count: _filter.activeCount,
-                              onTap: () => _openFilter(loaded.tasks),
-                            ),
-                            const SizedBox(width: 2),
-                            if (strip != null) ...[
-                              const OmniFilterDivider(),
-                              const SizedBox(width: OmniSpacing.sm),
-                              // Mép phải mờ dần: còn nhóm khi cuộn ngang.
-                              Expanded(
-                                child: ShaderMask(
-                                  blendMode: BlendMode.dstIn,
-                                  shaderCallback: (r) => const LinearGradient(
-                                    colors: [
-                                      Colors.black,
-                                      Colors.black,
-                                      Colors.transparent,
-                                    ],
-                                    stops: [0, .88, 1],
-                                  ).createShader(r),
-                                  child: strip,
-                                ),
-                              ),
-                            ] else
-                              const Spacer(),
-                            if (_view == BoardView.board &&
-                                _layout == BoardLayout.table)
-                              _sortButton(),
-                            _moreButton(
-                              plan,
-                              loaded,
-                              canManage: canManage,
-                              canDelete: canDelete,
-                              vertical: true,
-                            ),
-                          ],
-                        )
-                      : OmniSegmented(
-                          key: const Key('board-views'),
-                          labels: [for (final v in BoardView.values) v.label],
-                          index: _view.index,
-                          onChanged: (i) =>
-                              setState(() => _view = BoardView.values[i]),
-                        ),
-                ),
-                if (loaded.truncated)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 8),
-                      child: OmniBanner(
-                        tone: OmniBannerTone.warning,
-                        message:
-                            'Kế hoạch có hơn $kMaxTasksOnBoard việc — bảng chỉ '
-                            'hiện $kMaxTasksOnBoard việc đầu.',
-                      ),
-                    ),
-                  ),
-                if (!_filter.isEmpty)
-                  SliverToBoxAdapter(
-                    child: _FilterBar(
-                      count: _filter.activeCount,
-                      shown: filtered.length,
-                      onClear: () =>
-                          setState(() => _filter = BoardFilter.empty),
-                    ),
-                  ),
-                if (strip != null && !widget.root)
+                if (strip != null)
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
+                      padding: const EdgeInsets.only(top: OmniSpacing.xs),
                       child: strip,
                     ),
                   ),
@@ -450,94 +521,167 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
     );
   }
 
-  // ── Nút đầu màn ───────────────────────────────────────────────────────────
+  // ── Nút ⋮ ────────────────────────────────────────────────────────────────
 
-  /// Viên "▦ Bảng ⌄" của Đàn cơ gốc: menu neo Bảng · Lịch · Tổng quan.
-  Widget _viewChip() => OmniMenuChip(
-    key: const Key('board-views'),
-    icon: _viewIcon(_view),
-    label: _view.label,
-    semanticsLabel: 'Kiểu xem: ${_view.label}',
-    onTap: (anchor) => showOmniAnchoredMenu<void>(
-      context: context,
-      anchor: anchor,
-      menuKey: const Key('board-views-menu'),
-      semanticsLabel: 'Kiểu xem',
-      builder: (menu) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final v in BoardView.values)
-            OmniAnchoredMenuItem(
-              key: Key('board-view-${v.name}'),
-              icon: _viewIcon(v),
-              label: v.label,
-              divider: v.index > 0,
-              trailing: v == _view
-                  ? const Icon(LucideIcons.check, size: OmniIconSize.md)
-                  : null,
-              onTap: () {
-                Navigator.of(menu).pop();
-                if (v != _view) setState(() => _view = v);
-              },
-            ),
-        ],
-      ),
-    ),
-  );
-
-  static IconData _viewIcon(BoardView v) => switch (v) {
-    BoardView.board => LucideIcons.squareKanban,
-    BoardView.calendar => LucideIcons.calendarDays,
-    BoardView.overview => LucideIcons.chartColumn,
-  };
-
-  Widget _sortButton() => IconButton(
-    key: const Key('board-sort'),
-    tooltip: 'Sắp xếp',
-    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-    padding: EdgeInsets.zero,
-    onPressed: _pickSort,
-    icon: const Icon(LucideIcons.arrowUpDown, size: OmniIconSize.md),
-  );
-
-  Widget _filterButton(PlanTasks? loaded) => IconButton(
-    key: const Key('board-filter'),
-    tooltip: _filter.isEmpty
-        ? 'Bộ lọc'
-        : 'Bộ lọc, đang lọc ${_filter.activeCount}',
-    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-    padding: EdgeInsets.zero,
-    onPressed: loaded == null ? null : () => _openFilter(loaded.tasks),
-    icon: Stack(
-      clipBehavior: Clip.none,
-      children: [
-        const Icon(LucideIcons.slidersHorizontal, size: OmniIconSize.md),
-        if (!_filter.isEmpty)
-          const Positioned(right: -3, top: -3, child: OmniUnreadDot()),
-      ],
-    ),
-  );
-
-  /// ⋯ ở thanh trên (màn con); ⋮ cạnh phân đoạn ([vertical], Đàn cơ gốc).
   Widget _moreButton(
     Plan plan,
     PlanTasks? loaded, {
     required bool canManage,
     required bool canDelete,
-    bool vertical = false,
-  }) => IconButton(
-    key: const Key('board-more'),
-    tooltip: 'Tuỳ chọn bảng',
-    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-    padding: EdgeInsets.zero,
-    onPressed: () => _menu(
-      plan,
-      loaded?.tasks ?? const [],
-      canManage: canManage,
-      canDelete: canDelete,
+    bool onCover = false,
+  }) => Builder(
+    builder: (button) => IconButton(
+      style: onCover
+          ? IconButton.styleFrom(
+              backgroundColor: OmniCovers.glass,
+              foregroundColor: Colors.white,
+            )
+          : null,
+      key: const Key('board-more'),
+      tooltip: _filter.isEmpty
+          ? 'Tuỳ chọn bảng'
+          : 'Tuỳ chọn bảng, đang lọc ${_filter.activeCount}',
+      constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+      padding: EdgeInsets.zero,
+      onPressed: () {
+        final anchor = boardAnchorOf(button);
+        if (anchor == null) return;
+        _more(
+          anchor,
+          plan,
+          loaded?.tasks ?? const [],
+          canManage: canManage,
+          canDelete: canDelete,
+        );
+      },
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const OmniMoreIcon(vertical: true),
+          if (!_filter.isEmpty)
+            const Positioned(right: -3, top: -3, child: OmniUnreadDot()),
+        ],
+      ),
     ),
-    icon: OmniMoreIcon(vertical: vertical),
   );
+
+  Future<void> _more(
+    Rect anchor,
+    Plan plan,
+    List<Task> tasks, {
+    required bool canManage,
+    required bool canDelete,
+  }) async {
+    final kanban = _view == BoardView.board && _layout == BoardLayout.kanban;
+    final choice = await showBoardMoreMenu(
+      context,
+      anchor: anchor,
+      view: _view,
+      layout: _layout,
+      filterCount: _filter.activeCount,
+      showColumns: kanban && plan.sections.length > 1,
+      showSort: _view == BoardView.board && _layout == BoardLayout.table,
+    );
+    if (choice == null || !mounted) return;
+    switch (choice) {
+      case BoardMoreView(:final view):
+        if (view != _view) setState(() => _view = view);
+      case BoardMorePick(:final action):
+        switch (action) {
+          case BoardMoreAction.filter:
+            await _openFilter(tasks);
+          case BoardMoreAction.search:
+            setState(() => _searching = true);
+          case BoardMoreAction.columns:
+            await _pickColumn(anchor, plan, tasks);
+          case BoardMoreAction.sort:
+            await _pickSort();
+          case BoardMoreAction.layout:
+            await _pickLayout(anchor);
+          case BoardMoreAction.project:
+            await _menu(
+              plan,
+              tasks,
+              canManage: canManage,
+              canDelete: canDelete,
+            );
+        }
+    }
+  }
+
+  /// "Xem tất cả nhóm": danh sách nhóm + số việc, chạm là lướt tới cột.
+  Future<void> _pickColumn(Rect anchor, Plan plan, List<Task> tasks) async {
+    final board = BoardBuckets.build(
+      (tasks: _filter.apply(tasks), truncated: false),
+      plan.sections,
+      BoardPerson.everyone,
+    );
+    final picked = await showOmniAnchoredMenu<int>(
+      context: context,
+      anchor: anchor,
+      width: 268,
+      menuKey: const Key('board-columns-menu'),
+      semanticsLabel: 'Nhóm việc',
+      builder: (menu) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < board.columns.length; i++)
+            OmniAnchoredMenuItem(
+              key: ValueKey('board-jump-${board.columns[i].id}'),
+              icon:
+                  board.columns[i].isDelivered ||
+                      board.columns[i].requiresChecklist
+                  ? LucideIcons.lock
+                  : LucideIcons.columns3,
+              label: board.columns[i].name,
+              divider: i > 0,
+              trailing: Text(
+                '${board.countOf(i)}',
+                style: OmniType.body.copyWith(
+                  color: Theme.of(menu).colorScheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              onTap: () => Navigator.of(menu).pop(i),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    _sectionId = board.columns[picked].id;
+    _trackKey.currentState?.showColumn(picked);
+  }
+
+  /// "Xếp thẻ theo": Kanban · Theo người · Bảng biểu.
+  Future<void> _pickLayout(Rect anchor) async {
+    final picked = await showOmniAnchoredMenu<BoardLayout>(
+      context: context,
+      anchor: anchor,
+      menuKey: const Key('board-layout-menu'),
+      semanticsLabel: 'Xếp thẻ theo',
+      builder: (menu) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final l in BoardLayout.values)
+            OmniAnchoredMenuItem(
+              key: ValueKey('board-layout-${l.name}'),
+              icon: switch (l) {
+                BoardLayout.kanban => LucideIcons.squareKanban,
+                BoardLayout.people => LucideIcons.users,
+                BoardLayout.table => LucideIcons.table,
+              },
+              label: l.label,
+              divider: l.index > 0,
+              trailing: l == _layout
+                  ? const Icon(LucideIcons.check, size: OmniIconSize.md)
+                  : null,
+              onTap: () => Navigator.of(menu).pop(l),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) setState(() => _layout = picked);
+  }
 
   // ── Thao tác ──────────────────────────────────────────────────────────────
 
@@ -853,11 +997,10 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
     if (!mounted) return;
     final points = ref.read(sessionProvider).apiSupports(_pointsCapability);
     final kpiGroups = plan.sections.where((s) => s.countsForKpi).length;
-    final choice = await showBoardMenuSheet(
+    final action = await showBoardMenuSheet(
       context,
       plan: plan,
       taskCount: tasks.length,
-      layout: _layout,
       canManage: canManage,
       canDelete: canDelete,
       trashCount: trash,
@@ -865,16 +1008,8 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
           ? '${plan.defaultPoints} điểm · $kpiGroups nhóm'
           : null,
     );
-    if (choice == null || !mounted) return;
-    switch (choice) {
-      case BoardMenuLayout(:final layout):
-        setState(() {
-          _layout = layout;
-          _view = BoardView.board;
-        });
-      case BoardMenuPick(:final action):
-        await _menuAction(plan, tasks, action);
-    }
+    if (action == null || !mounted) return;
+    await _menuAction(plan, tasks, action);
   }
 
   Future<void> _menuAction(
@@ -994,18 +1129,30 @@ class _FilterBar extends StatelessWidget {
     required this.count,
     required this.shown,
     required this.onClear,
+    this.solid = false,
   });
 
   final int count;
   final int shown;
   final VoidCallback onClear;
 
+  /// Trên ảnh nền (Kanban): viên nền đặc để chữ đọc được.
+  final bool solid;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
+    return Container(
       key: const Key('board-filter-bar'),
-      padding: const EdgeInsets.only(top: 6),
+      padding: solid
+          ? const EdgeInsets.only(left: OmniSpacing.md)
+          : EdgeInsets.zero,
+      decoration: solid
+          ? BoxDecoration(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              borderRadius: OmniRadius.xlAll,
+            )
+          : null,
       child: Row(
         children: [
           Icon(
