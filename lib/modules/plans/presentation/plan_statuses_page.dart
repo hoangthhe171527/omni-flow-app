@@ -11,7 +11,7 @@ import '../application/plans_providers.dart';
 import '../application/project_actions.dart';
 import '../data/plans_api.dart';
 import '../domain/plan.dart';
-import 'edit_plan_page.dart' show PlanSaveAction;
+import 'edit_plan_page.dart' show planSaveDock;
 
 /// Đổi chỗ [i] với hàng xóm theo [dir] (−1 lên, +1 xuống); ra ngoài thì giữ
 /// nguyên — web `moveStatus`.
@@ -164,13 +164,7 @@ class _PlanStatusesPageState extends ConsumerState<PlanStatusesPage> {
     final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: OmniAppBar(
-        title: 'Trạng thái công việc',
-        showAccount: false,
-        actions: [
-          PlanSaveAction(saving: _saving, onPressed: _dirty ? _save : null),
-        ],
-      ),
+      appBar: OmniAppBar(title: 'Trạng thái công việc', showAccount: false),
       body: draft == null
           ? OmniAsyncView(
               value: async,
@@ -178,23 +172,29 @@ class _PlanStatusesPageState extends ConsumerState<PlanStatusesPage> {
               data: (_) => const SizedBox.shrink(),
             )
           : OmniDockLayer(
-              dock: OmniBottomDock(
-                action: OutlinedButton(
-                  key: const Key('statuses-add'),
-                  onPressed: _saving ? null : _add,
-                  child: const Text(
-                    'Thêm trạng thái',
-                    maxLines: 1,
-                    softWrap: false,
+              // Header sạch (duyệt 09/12/2026): Lưu đặc ở đáy, Thêm trạng
+              // thái là nút viền xếp trên.
+              dock: planSaveDock(
+                saving: _saving,
+                onPressed: _dirty ? _save : null,
+                extra: [
+                  OutlinedButton(
+                    key: const Key('statuses-add'),
+                    onPressed: _saving ? null : _add,
+                    child: const Text(
+                      'Thêm trạng thái',
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
-                ),
+                ],
               ),
               body: ListView(
                 padding: EdgeInsets.fromLTRB(
                   OmniSpacing.lg,
                   OmniGroupSection.gap,
                   OmniSpacing.lg,
-                  OmniDockLayer.listBottom(context),
+                  OmniDockLayer.listBottom(context, rows: 2),
                 ),
                 children: [
                   OmniGroupSection(

@@ -75,44 +75,19 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     return Scaffold(
       // Nền xám để các thẻ nhóm lồng nổi lên.
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      // Thanh trên kiểu B (viomni-apple-uiux.html "Thông báo"): tiêu đề lớn,
-      // "Đọc hết" là nút chữ xanh trơn (spec phong cách iOS §3.2 bậc "Chữ" —
-      // kính chỉ cho lớp điều hướng); không chuông — đang ở chính trang này.
+      // Thanh trên kiểu B: tiêu đề lớn; không chuông — đang ở chính trang này.
+      // "Đọc hết" là nút chữ xanh trơn cuối hàng lọc (header sạch 09/12/2026).
       extendBodyBehindAppBar: true,
       appBar: OmniTopBar(
         semanticsTitle: 'Thông báo',
         allowBack: true,
-        // Mở từ "Xem tất cả" của bảng chuông: kiểu màn con — ‹ · Thông báo ·
-        // Đọc hết, không logo, không avatar (rà soát 12/11). Là tab gốc (Bàn
+        // Mở từ "Xem tất cả" của bảng chuông: kiểu màn con — ‹ · Thông báo,
+        // không logo, không avatar (rà soát 12/11). Là tab gốc (Bàn
         // làm việc) thì vẫn kiểu màn gốc.
         onBack: ModalRoute.of(context)?.canPop ?? false
             ? () => Navigator.of(context).maybePop()
             : null,
         showBell: false,
-        actions: [
-          SizedBox(
-            height: 44,
-            child: TextButton(
-              onPressed: unread > 0
-                  ? () {
-                      HapticFeedback.selectionClick();
-                      ref.read(notificationsProvider.notifier).markAllRead();
-                    }
-                  : null,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                'Đọc hết',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  color: unread > 0 ? scheme.primary : null,
-                ),
-              ),
-            ),
-          ),
-        ],
         searchBottom: false,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(44),
@@ -126,6 +101,29 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             onChanged: (i) =>
                 ref.read(notificationUnreadOnlyProvider.notifier).state =
                     i == 1,
+            // Header sạch (duyệt 09/12/2026): "Đọc hết" cuối hàng lọc.
+            trailing: SizedBox(
+              height: 44,
+              child: TextButton(
+                onPressed: unread > 0
+                    ? () {
+                        HapticFeedback.selectionClick();
+                        ref.read(notificationsProvider.notifier).markAllRead();
+                      }
+                    : null,
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  'Đọc hết',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: unread > 0 ? scheme.primary : null,
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

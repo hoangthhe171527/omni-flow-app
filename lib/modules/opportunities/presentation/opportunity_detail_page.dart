@@ -37,20 +37,6 @@ class OpportunityDetailPage extends ConsumerWidget {
       appBar: OmniAppBar(
         title: 'Chi tiết cơ hội',
         fallbackBack: () => context.go('/opportunities'),
-        actions: [
-          if (access.canUpdate)
-            TextButton(
-              onPressed: () => context.pushNamed(
-                OpportunitiesModule.edit,
-                pathParameters: {'id': opportunityId},
-              ),
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-              ),
-              child: const Text('Sửa'),
-            ),
-        ],
       ),
       body: OmniAsyncView(
         value: opportunity,
@@ -74,12 +60,26 @@ class OpportunityDetailPage extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          data.title,
-                          style: OmniType.title.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: scheme.onSurface,
+                        // Header sạch (duyệt 09/12/2026): Sửa ở thẻ đầu.
+                        OmniRowActions.trail(
+                          Text(
+                            data.title,
+                            style: OmniType.title.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                            ),
                           ),
+                          [
+                            if (access.canUpdate)
+                              TextButton(
+                                key: const ValueKey('opp-edit'),
+                                onPressed: () => context.pushNamed(
+                                  OpportunitiesModule.edit,
+                                  pathParameters: {'id': opportunityId},
+                                ),
+                                child: const Text('Sửa'),
+                              ),
+                          ],
                         ),
                         const SizedBox(height: 6),
                         Text(

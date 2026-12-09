@@ -25,7 +25,6 @@ OmniAppBar khoReportAppBar(
   required String title,
   required String routeName,
   String? subtitle,
-  List<Widget> actions = const [],
 }) {
   final subPage = !ShellTabRoutes.reachable(context, routeName);
   return OmniAppBar(
@@ -35,7 +34,6 @@ OmniAppBar khoReportAppBar(
     fallbackBack: subPage
         ? () => GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock)
         : null,
-    actions: actions,
   );
 }
 

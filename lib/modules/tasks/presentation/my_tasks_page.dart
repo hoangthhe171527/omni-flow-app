@@ -85,50 +85,62 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
     );
 
     return Scaffold(
-      // Thanh trên kiểu B (viomni-apple-uiux.html): tiêu đề lớn, tìm cây đàn
-      // và chuông là viên kính rời; bốn nhóm việc là bộ chọn đoạn kính.
-      // Danh sách chạy dưới thanh và nhoè dần.
+      // Thanh trên kiểu B: tiêu đề lớn, chuông, tài khoản; dưới là ô tìm cây
+      // đàn + Chia sẻ, rồi bốn nhóm việc. Danh sách chạy dưới thanh.
       extendBodyBehindAppBar: true,
       appBar: OmniTopBar(
         semanticsTitle: 'Việc của tôi',
         allowBack: widget.allowBack,
+        // Header sạch (duyệt 09/12/2026): thanh trên chỉ tên màn, chuông, tài
+        // khoản; "Bỏ chọn" chỉ khi đang chọn nhiều (thanh đổi hẳn chế độ).
         actions: [
           if (_selected.isNotEmpty)
             OmniTopBarAction(
               icon: LucideIcons.x,
               tooltip: 'Bỏ chọn',
               onPressed: () => setState(_selected.clear),
-            )
-          else
-            // Tìm cây đàn. Ở đây vì đây là màn hình người thợ đang mở sẵn, và
-            // câu "cây SN 471302 ở đâu" hỏi giữa lúc làm chứ không hỏi lúc
-            // ngồi duyệt menu.
-            OmniTopBarAction(
-              icon: LucideIcons.search,
-              tooltip: 'Tìm ${Vocab.unitNoun}',
-              onPressed: () => context.pushNamed(TaskRoutes.search),
             ),
-          OmniTopBarAction(
-            icon: LucideIcons.share,
-            tooltip: 'Chia sẻ Excel',
-            onPressed: () =>
-                _export(tasks.valueOrNull?.items ?? const <Task>[]),
-          ),
         ],
         searchBottom: false,
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(OmniTabStrip.height),
-          child: _BucketBar(
-            selected: bucket,
-            counts: {
-              TaskBucket.overdue: ?ref
-                  .watch(taskOverdueCountProvider)
-                  .valueOrNull,
-              if (tasks.valueOrNull case final state? when !state.hasMore)
-                bucket: state.items.length,
-            },
-            onSelect: (next) =>
-                ref.read(taskBucketProvider.notifier).state = next,
+          preferredSize: const Size.fromHeight(
+            OmniSearchBottom.height + OmniSpacing.sm + OmniTabStrip.height,
+          ),
+          child: Column(
+            children: [
+              // Tìm cây đàn luôn hiện: câu "cây SN 471302 ở đâu" hỏi giữa lúc
+              // làm. Ô là lối vào màn Tìm cây đàn; Chia sẻ Excel cuối hàng.
+              OmniRowActions.trail(
+                OmniSearchBottom(
+                  fieldKey: const ValueKey('my-tasks-search'),
+                  hint: 'Tìm ${Vocab.unitNoun}',
+                  onChanged: (_) {},
+                  onOpen: () => context.pushNamed(TaskRoutes.search),
+                ),
+                [
+                  OmniRowIcon(
+                    key: const ValueKey('my-tasks-share'),
+                    icon: const Icon(LucideIcons.share),
+                    tooltip: 'Chia sẻ Excel',
+                    onPressed: () =>
+                        _export(tasks.valueOrNull?.items ?? const <Task>[]),
+                  ),
+                ],
+              ),
+              const SizedBox(height: OmniSpacing.sm),
+              _BucketBar(
+                selected: bucket,
+                counts: {
+                  TaskBucket.overdue: ?ref
+                      .watch(taskOverdueCountProvider)
+                      .valueOrNull,
+                  if (tasks.valueOrNull case final state? when !state.hasMore)
+                    bucket: state.items.length,
+                },
+                onSelect: (next) =>
+                    ref.read(taskBucketProvider.notifier).state = next,
+              ),
+            ],
           ),
         ),
       ),

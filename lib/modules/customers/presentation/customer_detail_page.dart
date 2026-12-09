@@ -221,29 +221,6 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
       appBar: OmniAppBar(
         title: 'Khách hàng',
         fallbackBack: () => context.go('/customers'),
-        actions: [
-          // Chỉ có đúng một hành động thì dùng nút trực tiếp; dấu ⋯ rồi mở
-          // menu một dòng chỉ tạo thêm một lần chạm không có giá trị.
-          if (access.canUpdate)
-            IconButton(
-              tooltip: 'Sửa đầy đủ thông tin',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: () async {
-                await context.pushNamed(
-                  CustomerRoutes.edit,
-                  pathParameters: {'id': _id},
-                );
-                if (!mounted) return;
-                _invalidateDetail(activity: activityOn, opps: oppsOn);
-              },
-              icon: Icon(
-                LucideIcons.notebookPen,
-                size: OmniIconSize.md,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-        ],
       ),
       body: OmniTopBarOverlap.wrap(
         child: Builder(
@@ -271,7 +248,23 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                       bottom: OmniSpacing.bottomSafe,
                     ),
                     children: [
-                      _Header(customer: data),
+                      _Header(
+                        customer: data,
+                        // Header sạch (duyệt 09/12/2026): Sửa ở thẻ đầu khách.
+                        onEdit: !access.canUpdate
+                            ? null
+                            : () async {
+                                await context.pushNamed(
+                                  CustomerRoutes.edit,
+                                  pathParameters: {'id': _id},
+                                );
+                                if (!mounted) return;
+                                _invalidateDetail(
+                                  activity: activityOn,
+                                  opps: oppsOn,
+                                );
+                              },
+                      ),
                       _Actions(
                         customer: data,
                         canCreateTask: taskWrite,
@@ -374,9 +367,10 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
 
 /// Nút ‹ "Khách hàng" dưới thanh kính (bản mẫu: không nút Sửa).
 class _Header extends StatelessWidget {
-  const _Header({required this.customer});
+  const _Header({required this.customer, this.onEdit});
 
   final Customer customer;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -445,6 +439,18 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          if (onEdit case final edit?) ...[
+            const SizedBox(width: OmniSpacing.xs),
+            Transform.translate(
+              offset: const Offset(OmniRowActions.slack, 0),
+              child: OmniRowIcon(
+                key: const ValueKey('customer-edit'),
+                tooltip: 'Sửa đầy đủ thông tin',
+                onPressed: edit,
+                icon: const Icon(LucideIcons.notebookPen),
+              ),
+            ),
+          ],
         ],
       ),
     );

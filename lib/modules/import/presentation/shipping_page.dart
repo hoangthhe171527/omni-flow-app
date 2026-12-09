@@ -65,6 +65,21 @@ class _NkShippingPageState extends ConsumerState<NkShippingPage> {
     final view = ref.watch(nkShippingProvider);
     final lots = view.valueOrNull?.lots ?? const <NkShipLot>[];
     final subPage = !ShellTabRoutes.reachable(context, ImportRoutes.shipping);
+    // Header sạch (duyệt 09/12/2026): Xuất Excel cuối hàng phân đoạn.
+    final export = perms.reports && lots.isNotEmpty
+        ? IconButton(
+            key: const ValueKey('nk-ship-export'),
+            tooltip: 'Xuất Excel',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            onPressed: _saving ? null : () => _export(lots),
+            icon: Icon(
+              LucideIcons.download,
+              size: OmniIconSize.md,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          )
+        : null;
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Vận chuyển',
@@ -72,21 +87,6 @@ class _NkShippingPageState extends ConsumerState<NkShippingPage> {
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(ImportRoutes.trackPath)
             : null,
-        actions: [
-          if (perms.reports && lots.isNotEmpty)
-            IconButton(
-              key: const ValueKey('nk-ship-export'),
-              tooltip: 'Xuất Excel',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: _saving ? null : () => _export(lots),
-              icon: Icon(
-                LucideIcons.download,
-                size: OmniIconSize.md,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-        ],
       ),
       body: OmniFabLayer(
         body: !perms.read
@@ -116,13 +116,16 @@ class _NkShippingPageState extends ConsumerState<NkShippingPage> {
                       'Phí cảng, Phí hải quan, Phí dịch vụ sẽ được tổng hợp '
                       'ở đây.',
                 ),
-                data: (v) => _body(context, v),
+                data: (v) => _body(context, v, export),
               ),
       ),
     );
   }
 
-  Widget _body(BuildContext context, NkShipping v) {
+  static Widget _withExport(Widget seg, Widget? export) =>
+      export == null ? seg : OmniRowActions.trail(seg, [export]);
+
+  Widget _body(BuildContext context, NkShipping v, Widget? export) {
     return RefreshIndicator(
       onRefresh: () => ref.refresh(nkShippingProvider.future),
       child: ListView(
@@ -135,12 +138,15 @@ class _NkShippingPageState extends ConsumerState<NkShippingPage> {
           OmniFabLayer.listBottom(context, hasFab: false),
         ),
         children: [
-          OmniSegmented(
-            key: const ValueKey('nk-ship-seg'),
-            labels: const ['Công ty', 'Từng lô'],
-            counts: [null, v.lots.length],
-            index: _seg,
-            onChanged: (i) => setState(() => _seg = i),
+          _withExport(
+            OmniSegmented(
+              key: const ValueKey('nk-ship-seg'),
+              labels: const ['Công ty', 'Từng lô'],
+              counts: [null, v.lots.length],
+              index: _seg,
+              onChanged: (i) => setState(() => _seg = i),
+            ),
+            export,
           ),
           const SizedBox(height: OmniGroupSection.gap),
           if (_seg == 0)

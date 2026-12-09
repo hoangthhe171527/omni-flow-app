@@ -264,12 +264,31 @@ mixin _KhoImportEntrySteps on _KhoImportFlow {
           key: ValueKey('kho-import-verifying'),
           message: 'Đang kiểm serial trong kho…',
         ),
-      OmniSegmented(
-        key: const ValueKey('kho-import-filter'),
-        labels: const ['Tất cả', 'Bỏ qua', 'Hợp lệ'],
-        counts: [nonBlank, skipped.length, valid.length],
-        index: _filter.index,
-        onChanged: (i) => setState(() => _filter = _RowsFilter.values[i]),
+      // Header sạch (duyệt 09/12/2026): ⋮ cuối hàng lọc dòng.
+      OmniRowActions.trail(
+        OmniSegmented(
+          key: const ValueKey('kho-import-filter'),
+          labels: const ['Tất cả', 'Bỏ qua', 'Hợp lệ'],
+          counts: [nonBlank, skipped.length, valid.length],
+          index: _filter.index,
+          onChanged: (i) => setState(() => _filter = _RowsFilter.values[i]),
+        ),
+        [
+          Builder(
+            builder: (anchor) => IconButton(
+              key: const ValueKey('kho-import-rows-more'),
+              tooltip: 'Thêm',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              onPressed: () => _rowsMore(anchor),
+              icon: OmniMoreIcon(
+                vertical: true,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
       ),
       if (showSkipped && skipped.isNotEmpty)
         OmniGroupSection(

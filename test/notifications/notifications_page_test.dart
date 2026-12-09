@@ -234,6 +234,10 @@ void main() {
 
   testWidgets('Chưa đọc trống → "Bạn đã đọc hết thông báo"', (t) async {
     await pump(t, emptyWhenUnreadOnly: true);
+    // Phông test rộng gấp đôi chữ thật: viên lọt dưới "Đọc hết" cuối hàng —
+    // cuộn hàng lọc tới viên trước khi chạm.
+    await t.ensureVisible(find.bySemanticsLabel('Chưa đọc, 2'));
+    await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Chưa đọc, 2'));
     await t.pumpAndSettle();
     expect(find.text('Bạn đã đọc hết thông báo'), findsOneWidget);

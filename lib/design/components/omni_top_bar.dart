@@ -352,14 +352,11 @@ class _OmniTopBarState extends State<OmniTopBar>
     final leading = subPage || showBack
         ? null
         : OmniTopBarLeading.maybeOf(context);
-    // Header gọn (duyệt 09/12/2026): màn gốc có ô tìm thì nút riêng của màn
-    // (⋮, lọc…) đứng ngay cạnh ô tìm; hàng trên chỉ còn chuông + tài khoản.
+    // Header gọn (duyệt 09/12/2026): màn có ô tìm thì nút riêng của màn (⋮,
+    // lọc…) đứng ngay cạnh ô tìm; hàng trên chỉ còn chuông + tài khoản. Header
+    // sạch (cùng ngày): áp cho cả màn con — hàng trên chỉ ‹ · tên màn.
     final besideSearch =
-        !subPage &&
-        !showBack &&
-        widget.searchBottom &&
-        bottom != null &&
-        widget.actions.isNotEmpty;
+        widget.searchBottom && bottom != null && widget.actions.isNotEmpty;
 
     final row = SizedBox(
       height: OmniTopBar._rowHeight,
@@ -494,7 +491,7 @@ class _OmniTopBarState extends State<OmniTopBar>
           ),
           if (subPage) ...[
             const SizedBox(width: 10),
-            if (widget.actions.isEmpty)
+            if (widget.actions.isEmpty || besideSearch)
               // Giữ tiêu đề đúng giữa khi bên phải trống.
               const SizedBox(width: 44)
             else

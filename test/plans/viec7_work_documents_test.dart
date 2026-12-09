@@ -193,17 +193,24 @@ void main() {
   ) async {
     await pump(t, '/work/documents');
     expect(find.byKey(const ValueKey('docs-seg')), findsOneWidget);
-    expect(find.text('Hợp đồng'), findsOneWidget);
-    expect(find.text('Báo giá'), findsOneWidget);
-    expect(find.text('Chung · 2'), findsOneWidget);
-    expect(find.text('Đã ký · 1'), findsOneWidget);
+    // Lọc gọn (duyệt 09/12/2026): nhóm tài liệu + thư mục là hai chip ⌄.
+    expect(find.text('Hợp đồng 3'), findsOneWidget);
+    expect(find.text('Chung 2'), findsOneWidget);
     expect(find.text('Hợp đồng DH-2026-0156 Lê Thu Hà.pdf'), findsOneWidget);
-    // Nhóm "Đã ký".
-    await t.tap(find.text('Đã ký · 1'));
+    await t.tap(find.byKey(const ValueKey('docs-tabs')));
     await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('docs-tab-quote')), findsOneWidget);
+    expect(find.text('Báo giá 0'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('docs-tab-contract')));
+    await t.pumpAndSettle();
+    // Thư mục "Đã ký".
+    await openDocFolder(t, 'Đã ký');
     expect(find.text('HĐ ký.pdf'), findsOneWidget);
     expect(find.byKey(const ValueKey('docs-camera')), findsOneWidget);
     expect(find.byKey(const ValueKey('docs-upload')), findsOneWidget);
+    // Lịch sử + Nhóm tài liệu: trong ⋮ cuối hàng dưới thanh trên.
+    await t.tap(find.byKey(const ValueKey('docs-more')));
+    await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('docs-history')), findsOneWidget);
     expect(find.byKey(const ValueKey('docs-manage-tabs')), findsOneWidget);
   });
@@ -284,8 +291,7 @@ void main() {
       (file: (name: 'nho.pdf', path: 'y', bytes: null), size: 1000),
     ];
     await pump(t, '/work/documents');
-    await t.tap(find.text('Đã ký · 1'));
-    await t.pumpAndSettle();
+    await openDocFolder(t, 'Đã ký');
     await t.tap(find.byKey(const ValueKey('docs-upload')));
     await t.pumpAndSettle();
     expect(docs.calls, ['upload contract nho.pdf Đã ký']);
@@ -589,4 +595,12 @@ class _FakeDrive extends DriveApi {
     calls.add('restore $id');
     return (file: DriveFile(id: id, name: 'x'), toRoot: false);
   }
+}
+
+/// Mở chip thư mục rồi chọn [name] trong menu.
+Future<void> openDocFolder(WidgetTester t, String name) async {
+  await t.tap(find.byKey(const ValueKey('docs-folders')));
+  await t.pumpAndSettle();
+  await t.tap(find.byKey(ValueKey('docs-folder-$name')));
+  await t.pumpAndSettle();
 }

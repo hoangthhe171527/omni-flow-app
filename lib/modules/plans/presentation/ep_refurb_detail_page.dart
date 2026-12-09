@@ -442,6 +442,39 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         OmniDockLayer.listBottom(context),
       ),
       children: [
+        // Header sạch (duyệt 09/12/2026): hàng dưới header — ‹ › chuyển
+        // ${Vocab.unit}, ⋮ tuỳ chọn ở cuối hàng.
+        OmniActionRow(
+          leading: Transform.translate(
+            offset: const Offset(-OmniRowActions.slack, 0),
+            child: Row(
+              children: [
+                OmniRowIcon(
+                  key: const ValueKey('ep-prev'),
+                  tooltip: '${Vocab.unitCap} trước',
+                  onPressed: i > 0 ? () => _go(rows, i - 1) : null,
+                  icon: const Icon(LucideIcons.chevronLeft),
+                ),
+                OmniRowIcon(
+                  key: const ValueKey('ep-next-top'),
+                  tooltip: '${Vocab.unitCap} sau',
+                  onPressed: i + 1 < rows.length
+                      ? () => _go(rows, i + 1)
+                      : null,
+                  icon: const Icon(LucideIcons.chevronRight),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            OmniRowIcon(
+              key: const ValueKey('ep-more'),
+              tooltip: 'Tuỳ chọn ${Vocab.unit}',
+              onPressed: () => _more(row, open, manager),
+              icon: const OmniMoreIcon(vertical: true),
+            ),
+          ],
+        ),
         Text(row.name, style: OmniType.title, maxLines: 3),
         const SizedBox(height: OmniSpacing.xs),
         Text(
@@ -683,20 +716,6 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
       appBar: OmniAppBar(
         title: '${i + 1} / ${rows.length}',
         showAccount: false,
-        actions: [
-          IconButton(
-            key: const ValueKey('ep-prev'),
-            tooltip: '${Vocab.unitCap} trước',
-            onPressed: i > 0 ? () => _go(rows, i - 1) : null,
-            icon: const Icon(LucideIcons.chevronUp),
-          ),
-          IconButton(
-            key: const ValueKey('ep-more'),
-            tooltip: 'Tuỳ chọn ${Vocab.unit}',
-            onPressed: () => _more(row, open, manager),
-            icon: const Icon(LucideIcons.ellipsis),
-          ),
-        ],
       ),
       body: OmniDockLayer(body: content, dock: dock),
     );

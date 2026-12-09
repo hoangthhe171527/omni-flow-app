@@ -77,10 +77,15 @@ class OmniSearchField extends StatefulWidget {
     this.value,
     this.onCover = false,
     this.fieldKey,
+    this.onOpen,
   });
 
   final ValueChanged<String> onChanged;
   final String hint;
+
+  /// Có thì ô chỉ là LỐI VÀO màn tìm riêng: chạm mở màn đó, không gõ tại chỗ
+  /// (vd Việc của tôi → Tìm cây đàn).
+  final VoidCallback? onOpen;
   final String? initialValue;
 
   /// Chờ ngừng gõ bao lâu mới gửi. `Duration.zero` = gửi mỗi phím.
@@ -213,6 +218,10 @@ class _OmniSearchFieldState extends State<OmniSearchField> {
       key: widget.fieldKey,
       controller: _controller,
       autofocus: widget.autofocus,
+      readOnly: widget.onOpen != null,
+      showCursor: widget.onOpen == null,
+      enableInteractiveSelection: widget.onOpen == null,
+      onTap: widget.onOpen,
       onChanged: _onChanged,
       onSubmitted: widget.onSubmitted == null
           ? null
@@ -432,11 +441,15 @@ class OmniSearchBottom extends StatelessWidget implements PreferredSizeWidget {
     this.onFilter,
     this.activeFilters,
     this.filterKey,
+    this.onOpen,
   });
 
   final String hint;
   final ValueChanged<String> onChanged;
   final Key? fieldKey;
+
+  /// Ô chỉ là lối vào màn tìm riêng ([OmniSearchField.onOpen]).
+  final VoidCallback? onOpen;
 
   /// Nút cuối ô (thay nút lọc).
   final Widget? trailing;
@@ -455,8 +468,10 @@ class OmniSearchBottom extends StatelessWidget implements PreferredSizeWidget {
   final bool autofocus;
   final ValueChanged<String>? onSubmitted;
 
+  static const double height = 44;
+
   @override
-  Size get preferredSize => const Size.fromHeight(44);
+  Size get preferredSize => const Size.fromHeight(height);
 
   @override
   Widget build(BuildContext context) {
@@ -478,6 +493,7 @@ class OmniSearchBottom extends StatelessWidget implements PreferredSizeWidget {
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       filter: end,
+      onOpen: onOpen,
     );
   }
 }

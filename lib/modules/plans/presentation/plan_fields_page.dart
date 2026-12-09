@@ -116,9 +116,6 @@ class _PlanFieldsPageState extends ConsumerState<PlanFieldsPage> {
       appBar: OmniAppBar(
         title: 'Trường tuỳ chỉnh',
         fallbackBack: () => context.go('/plans/${widget.planId}'),
-        actions: [
-          PlanSaveAction(saving: _saving, onPressed: _dirty ? _save : null),
-        ],
       ),
       body: fields == null
           ? OmniAsyncView(
@@ -126,34 +123,41 @@ class _PlanFieldsPageState extends ConsumerState<PlanFieldsPage> {
               onRetry: () => ref.invalidate(planProvider(widget.planId)),
               data: (_) => const SizedBox.shrink(),
             )
-          : ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(
-                OmniSpacing.lg,
-                OmniGroupSection.gap,
-                OmniSpacing.lg,
-                OmniSpacing.bottomSafe,
+          : OmniDockLayer(
+              dock: planSaveDock(
+                saving: _saving,
+                onPressed: _dirty ? _save : null,
               ),
-              children: [
-                OmniGroupSection(
-                  children: [
-                    for (var i = 0; i < fields.length; i++)
-                      OmniGroupRow(
-                        icon: customFieldTypeIcon(fields[i].type),
-                        title: fields[i].name,
-                        subtitle: fields[i].type == CustomFieldType.select
-                            ? '${customFieldTypeLabel(fields[i].type)}'
-                                  ' · ${fields[i].options.length} lựa chọn'
-                            : customFieldTypeLabel(fields[i].type),
-                        onTap: () => _edit(i),
-                      ),
-                    OmniGroupRow.add(
-                      title: 'Thêm trường',
-                      onTap: () => _edit(),
-                    ),
-                  ],
+              body: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  OmniSpacing.lg,
+                  OmniGroupSection.gap,
+                  OmniSpacing.lg,
+                  OmniDockLayer.listBottom(context),
                 ),
-              ],
+                children: [
+                  OmniGroupSection(
+                    children: [
+                      for (var i = 0; i < fields.length; i++)
+                        OmniGroupRow(
+                          icon: customFieldTypeIcon(fields[i].type),
+                          title: fields[i].name,
+                          subtitle: fields[i].type == CustomFieldType.select
+                              ? '${customFieldTypeLabel(fields[i].type)}'
+                                    ' · ${fields[i].options.length} lựa chọn'
+                              : customFieldTypeLabel(fields[i].type),
+                          onTap: () => _edit(i),
+                        ),
+                      OmniGroupRow.add(
+                        title: 'Thêm trường',
+                        onTap: () => _edit(),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
     );
   }

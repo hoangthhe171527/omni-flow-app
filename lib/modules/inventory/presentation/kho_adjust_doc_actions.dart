@@ -266,6 +266,8 @@ extension _KhoAdjustDocActions on _KhoAdjustDocPageState {
     required bool canCancel,
     required bool close,
     required bool canRedo,
+    required bool canPrint,
+    KhoMeta? meta,
   }) async {
     final box = btn.findRenderObject() as RenderBox?;
     if (box == null) return;
@@ -278,6 +280,15 @@ extension _KhoAdjustDocActions on _KhoAdjustDocPageState {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // In phiếu: phiếu Đã ghi, API có `kho.dot4` (như web). Header sạch
+          // (duyệt 09/12/2026): một ⋮ ở thẻ đầu phiếu, In phiếu nằm trong.
+          if (canPrint)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-adjust-print'),
+              icon: LucideIcons.printer,
+              label: 'In phiếu',
+              onTap: () => Navigator.of(menu).pop('print'),
+            ),
           if (canEdit)
             OmniAnchoredMenuItem(
               key: const ValueKey('kho-adjust-edit'),
@@ -298,7 +309,7 @@ extension _KhoAdjustDocActions on _KhoAdjustDocPageState {
               icon: LucideIcons.ban,
               label: close ? 'Huỷ phiếu' : 'Yêu cầu huỷ',
               destructive: true,
-              divider: canEdit,
+              divider: canEdit || canRedo || canPrint,
               onTap: () => Navigator.of(menu).pop('cancel'),
             ),
         ],
@@ -306,6 +317,8 @@ extension _KhoAdjustDocActions on _KhoAdjustDocPageState {
     );
     if (!mounted) return;
     switch (pick) {
+      case 'print':
+        await _print(d, meta);
       case 'edit':
         await _edit(d);
       case 'redo':

@@ -294,23 +294,20 @@ class _ViewerState extends ConsumerState<_Viewer> {
               ),
             ),
           ],
+          // Header sạch (duyệt 09/12/2026): ⋮ ở thanh đáy của trình xem.
+          const SizedBox(width: OmniSpacing.xs),
+          OmniRowIcon(
+            key: const ValueKey('doc-view-more'),
+            icon: const OmniMoreIcon(vertical: true),
+            tooltip: 'Tuỳ chọn',
+            onPressed: () => openDocMenu(context, ref, doc, inViewer: true),
+          ),
         ],
       ),
     );
 
     return Scaffold(
-      appBar: OmniAppBar(
-        title: doc.fileName,
-        subtitle: subtitle,
-        actions: [
-          IconButton(
-            key: const ValueKey('doc-view-more'),
-            tooltip: 'Tuỳ chọn',
-            onPressed: () => openDocMenu(context, ref, doc, inViewer: true),
-            icon: const Icon(LucideIcons.ellipsis, size: OmniIconSize.md),
-          ),
-        ],
-      ),
+      appBar: OmniAppBar(title: doc.fileName, subtitle: subtitle),
       body: OmniDockLayer(
         dock: dock,
         body: switch (bytesAsync) {

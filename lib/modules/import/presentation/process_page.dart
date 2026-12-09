@@ -27,7 +27,7 @@ import 'widgets/nk_nav.dart';
 /// Phân đoạn "Các bước": mỗi bước có người, khoảng N ngày, số việc, lô đang ở
 /// bước (bước có lô tô đậm); chạm mở sheet mô tả + việc cần làm + các lô.
 ///
-/// "Sửa" (`nk.settings`) mở Sửa quy trình.
+/// "Sửa" (`nk.settings`) ở đầu nhóm Các bước mở Sửa quy trình.
 class NkProcessPage extends ConsumerStatefulWidget {
   const NkProcessPage({super.key});
 
@@ -118,14 +118,6 @@ class _NkProcessPageState extends ConsumerState<NkProcessPage> {
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(ImportRoutes.trackPath)
             : null,
-        actions: [
-          if (perms.read && perms.processEdit && view.hasValue)
-            TextButton(
-              key: const ValueKey('nk-proc-edit'),
-              onPressed: () => context.pushNamed(ImportRoutes.processEdit),
-              child: const Text('Sửa'),
-            ),
-        ],
       ),
       body: OmniFabLayer(
         body: !perms.read
@@ -204,7 +196,12 @@ class _NkProcessPageState extends ConsumerState<NkProcessPage> {
           if (_seg == 0)
             ..._progress(context, running, steps)
           else
-            _stepList(context, running, steps),
+            _stepList(
+              context,
+              running,
+              steps,
+              canEdit: ref.watch(nkPermsProvider).processEdit,
+            ),
         ],
       ),
     );
@@ -261,20 +258,35 @@ class _NkProcessPageState extends ConsumerState<NkProcessPage> {
     ];
   }
 
+  void _edit() => context.pushNamed(ImportRoutes.processEdit);
+
   Widget _stepList(
     BuildContext context,
     List<NkLot> running,
-    List<NkStep> steps,
-  ) {
+    List<NkStep> steps, {
+    required bool canEdit,
+  }) {
     if (steps.isEmpty) {
-      return const OmniEmptyState(
+      return OmniEmptyState(
         compact: true,
         icon: LucideIcons.listChecks,
         title: 'Chưa có bước nào',
+        actionLabel: canEdit ? 'Sửa quy trình' : null,
+        onAction: canEdit ? _edit : null,
       );
     }
+    // Header sạch (duyệt 09/12/2026): "Sửa" ở đầu nhóm các bước — đúng thứ
+    // nó sửa — thay vì trên thanh trên.
     return OmniGroupSection(
       key: const ValueKey('nk-proc-steps'),
+      title: '${steps.length} bước',
+      trailingTitle: canEdit
+          ? TextButton(
+              key: const ValueKey('nk-proc-edit'),
+              onPressed: _edit,
+              child: const Text('Sửa'),
+            )
+          : null,
       dividerIndent: 56,
       children: [
         for (final (i, s) in steps.indexed)

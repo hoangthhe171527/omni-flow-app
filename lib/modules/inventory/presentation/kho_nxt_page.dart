@@ -106,17 +106,17 @@ class _KhoNxtPageState extends ConsumerState<KhoNxtPage> {
     final query = (filter: filter, byItem: _byItem);
     final res = perms.read ? ref.watch(khoNxtProvider(query)) : null;
     final d = res?.valueOrNull;
+    // Header sạch (duyệt 09/12/2026): ⋮ cuối hàng lọc, không trên thanh trên.
+    final more = perms.read
+        ? KhoMoreButton(
+            key: const ValueKey('kho-nxt-more'),
+            onOpen: (a) => _more(a, d, meta),
+          )
+        : null;
     final appBar = khoReportAppBar(
       context,
       title: 'Nhập–xuất–tồn',
       routeName: InventoryRoutes.khoNxt,
-      actions: [
-        if (perms.read)
-          KhoMoreButton(
-            key: const ValueKey('kho-nxt-more'),
-            onOpen: (a) => _more(a, d, meta),
-          ),
-      ],
     );
     if (!perms.read) {
       return Scaffold(
@@ -180,6 +180,7 @@ class _KhoNxtPageState extends ConsumerState<KhoNxtPage> {
                       key: const ValueKey('kho-nxt-pills'),
                       padding: EdgeInsets.zero,
                       semanticsLabel: 'Kỳ, kho, cách gom',
+                      trailing: more,
                       leading: KhoReportLead(
                         filter: filter,
                         today: ref.watch(khoTodayProvider),

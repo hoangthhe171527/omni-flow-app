@@ -95,6 +95,22 @@ class KhoLotPage extends ConsumerWidget {
           )
         : null;
 
+    // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu lô.
+    final Widget? more = lot != null && canTrack
+        ? IconButton(
+            key: const ValueKey('kho-lot-more'),
+            tooltip: 'Thêm thao tác',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            onPressed: () => _more(context, lot),
+            icon: OmniMoreIcon(
+              vertical: true,
+              size: OmniIconSize.md,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          )
+        : null;
+
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when lot == null => [
         OmniErrorView(
@@ -103,7 +119,7 @@ class KhoLotPage extends ConsumerWidget {
         ),
       ],
       _ when lot == null => [const InvSkeleton(count: 5, height: 64)],
-      _ => _content(context, ref, lot, perms),
+      _ => _content(context, ref, lot, perms, more),
     };
 
     return Scaffold(
@@ -112,21 +128,6 @@ class KhoLotPage extends ConsumerWidget {
         subtitle: lot?.supplierName,
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoLots),
-        actions: [
-          if (lot != null && canTrack)
-            IconButton(
-              key: const ValueKey('kho-lot-more'),
-              tooltip: 'Thêm thao tác',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: () => _more(context, lot),
-              icon: Icon(
-                LucideIcons.ellipsis,
-                size: OmniIconSize.md,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -184,6 +185,7 @@ class KhoLotPage extends ConsumerWidget {
     WidgetRef ref,
     KhoLot l,
     KhoPerms perms,
+    Widget? more,
   ) {
     final t = l.totals;
     final money = perms.cost && l.costs != null;
@@ -210,6 +212,7 @@ class KhoLotPage extends ConsumerWidget {
         // từng lô xem ở danh sách Lô hàng và khối "Còn chặn chốt".
         OmniTotalCard(
           key: const ValueKey('kho-lot-hero'),
+          more: more,
           label: 'Tiền hàng',
           amount: KhoUi.fx(t.goodsYen, l.fxCurrency),
           stats: [
@@ -234,6 +237,7 @@ class KhoLotPage extends ConsumerWidget {
       else
         OmniTotalCard(
           key: const ValueKey('kho-lot-hero'),
+          more: more,
           label: 'Hàng trong lô',
           amount: KhoUi.units(t.units),
           stats: [

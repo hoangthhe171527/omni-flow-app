@@ -332,10 +332,19 @@ class WorkErrorLine extends StatelessWidget {
 
 /// Đầu màn chi tiết (artifact `.big`): tên to + dòng phụ.
 class WorkBigHeader extends StatelessWidget {
-  const WorkBigHeader({super.key, required this.title, this.subtitle});
+  const WorkBigHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.more,
+  });
 
   final String title;
   final String? subtitle;
+
+  /// Nút ⋮ của đối tượng ở cuối hàng tiêu đề (Header sạch, duyệt
+  /// 09/12/2026: thao tác của đối tượng nằm ở thẻ đầu, không trên thanh trên).
+  final Widget? more;
 
   @override
   Widget build(BuildContext context) {
@@ -350,7 +359,10 @@ class WorkBigHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: OmniType.title),
+          if (more case final m?)
+            OmniRowActions.trail(Text(title, style: OmniType.title), [m])
+          else
+            Text(title, style: OmniType.title),
           if (subtitle != null && subtitle!.isNotEmpty) ...[
             const SizedBox(height: OmniSpacing.xxs),
             Text(

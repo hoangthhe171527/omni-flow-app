@@ -52,48 +52,86 @@ class _WorkDocumentsPageState extends ConsumerState<WorkDocumentsPage> {
     final drive = perms.read ? (_drive && perms.driveRead) : true;
     final both = perms.read && perms.driveRead;
 
-    final actions = <Widget>[
+    // Header sạch (duyệt 09/12/2026): thanh trên chỉ tên màn; thao tác của
+    // phần đang xem gom vào ⋮ cuối hàng Tài liệu | Tệp.
+    final items = <(Key, IconData, String, VoidCallback)>[
       if (!drive && perms.history)
-        IconButton(
-          key: const ValueKey('docs-history'),
-          tooltip: 'Lịch sử',
-          onPressed: () => pushDocsSub(context, PlanRoutes.docHistoryPath),
-          icon: const Icon(LucideIcons.history, size: OmniIconSize.md),
+        (
+          const ValueKey('docs-history'),
+          LucideIcons.history,
+          'Lịch sử',
+          () => pushDocsSub(context, PlanRoutes.docHistoryPath),
         ),
       if (!drive && perms.tabsRead)
-        IconButton(
-          key: const ValueKey('docs-manage-tabs'),
-          tooltip: 'Quản lý tab',
-          onPressed: () => pushDocsSub(context, PlanRoutes.docTabsPath),
-          icon: const Icon(
-            LucideIcons.slidersHorizontal,
-            size: OmniIconSize.md,
-          ),
+        (
+          const ValueKey('docs-manage-tabs'),
+          LucideIcons.slidersHorizontal,
+          'Quản lý tab',
+          () => pushDocsSub(context, PlanRoutes.docTabsPath),
         ),
       if (drive) ...[
-        IconButton(
-          key: const ValueKey('drive-trash'),
-          tooltip: 'Thùng rác',
-          onPressed: () => pushDocsSub(context, PlanRoutes.driveTrashPath),
-          icon: const Icon(LucideIcons.trash2, size: OmniIconSize.md),
+        (
+          const ValueKey('drive-trash'),
+          LucideIcons.trash2,
+          'Thùng rác',
+          () => pushDocsSub(context, PlanRoutes.driveTrashPath),
         ),
-        IconButton(
-          key: const ValueKey('drive-view-mode'),
-          tooltip: _grid ? 'Danh sách' : 'Lưới',
-          onPressed: () => setState(() => _grid = !_grid),
-          icon: Icon(
-            _grid ? LucideIcons.list : LucideIcons.layoutGrid,
-            size: OmniIconSize.md,
-          ),
+        (
+          const ValueKey('drive-view-mode'),
+          _grid ? LucideIcons.list : LucideIcons.layoutGrid,
+          _grid ? 'Xem dạng danh sách' : 'Xem dạng lưới',
+          () => setState(() => _grid = !_grid),
         ),
       ],
     ];
+    final more = items.isEmpty
+        ? null
+        : Builder(
+            builder: (button) => OmniRowIcon(
+              key: const ValueKey('docs-more'),
+              tooltip: 'Tuỳ chọn tài liệu',
+              icon: const OmniMoreIcon(),
+              onPressed: () {
+                final box = button.findRenderObject()! as RenderBox;
+                showOmniAnchoredMenu<void>(
+                  context: context,
+                  anchor: box.localToGlobal(Offset.zero) & box.size,
+                  menuKey: const ValueKey('docs-more-menu'),
+                  semanticsLabel: 'Tuỳ chọn tài liệu',
+                  builder: (menu) => Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, (key, icon, label, run)) in items.indexed)
+                        OmniAnchoredMenuItem(
+                          key: key,
+                          icon: icon,
+                          label: label,
+                          divider: i > 0,
+                          onTap: () {
+                            Navigator.of(menu).pop();
+                            run();
+                          },
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          );
+    final seg = both
+        ? OmniSegmented(
+            key: const ValueKey('docs-seg'),
+            labels: const ['Tài liệu', 'Tệp'],
+            index: drive ? 1 : 0,
+            onChanged: (i) => setState(() => _drive = i == 1),
+          )
+        : null;
 
     return Scaffold(
-      appBar: OmniAppBar(title: 'Tài liệu', actions: actions),
+      appBar: const OmniAppBar(title: 'Tài liệu'),
       body: Column(
         children: [
-          if (both)
+          if (seg != null || more != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 OmniSpacing.lg,
@@ -101,12 +139,9 @@ class _WorkDocumentsPageState extends ConsumerState<WorkDocumentsPage> {
                 OmniSpacing.lg,
                 0,
               ),
-              child: OmniSegmented(
-                key: const ValueKey('docs-seg'),
-                labels: const ['Tài liệu', 'Tệp'],
-                index: drive ? 1 : 0,
-                onChanged: (i) => setState(() => _drive = i == 1),
-              ),
+              child: OmniRowActions.trail(seg ?? const SizedBox.shrink(), [
+                ?more,
+              ]),
             ),
           Expanded(
             child: drive
@@ -169,6 +204,83 @@ class _DocsViewState extends ConsumerState<_DocsView> {
     showOmniToast(context, 'Đã tạo thư mục “${name.trim()}”');
   }
 
+  static String _withCount(String label, int? n) =>
+      n == null ? label : '$label $n';
+
+  Future<void> _pickTab(
+    Rect anchor,
+    List<DocCategory> tabs,
+    DocCategory current,
+    Map<String, int>? counts,
+  ) => showOmniAnchoredMenu<void>(
+    context: context,
+    anchor: anchor,
+    menuKey: const ValueKey('docs-tabs-menu'),
+    semanticsLabel: 'Tab tài liệu',
+    builder: (menu) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, t) in tabs.indexed)
+          OmniAnchoredMenuItem(
+            key: ValueKey('docs-tab-${t.code}'),
+            icon: t.code == current.code
+                ? LucideIcons.check
+                : LucideIcons.fileText,
+            label: _withCount(t.label, counts?[t.code]),
+            divider: i > 0,
+            onTap: () {
+              Navigator.of(menu).pop();
+              if (t.code == current.code) return;
+              setState(() {
+                _tab = t.code;
+                _folder = docCommonFolder;
+              });
+            },
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _pickFolder(
+    Rect anchor,
+    String category,
+    List<DocFolder> folders,
+    String current, {
+    required bool canAdd,
+  }) => showOmniAnchoredMenu<void>(
+    context: context,
+    anchor: anchor,
+    menuKey: const ValueKey('docs-folders-menu'),
+    semanticsLabel: 'Thư mục',
+    builder: (menu) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, f) in folders.indexed)
+          OmniAnchoredMenuItem(
+            key: ValueKey('docs-folder-${f.name}'),
+            icon: f.name == current ? LucideIcons.check : LucideIcons.folder,
+            label: _withCount(f.name, f.count),
+            divider: i > 0,
+            onTap: () {
+              Navigator.of(menu).pop();
+              setState(() => _folder = f.name);
+            },
+          ),
+        if (canAdd)
+          OmniAnchoredMenuItem(
+            key: const ValueKey('docs-folder-add'),
+            icon: LucideIcons.folderPlus,
+            label: 'Thư mục mới',
+            divider: folders.isNotEmpty,
+            onTap: () {
+              Navigator.of(menu).pop();
+              _newFolder(category, folders);
+            },
+          ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final perms = ref.watch(docPermsProvider);
@@ -228,57 +340,51 @@ class _DocsViewState extends ConsumerState<_DocsView> {
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(top: OmniSpacing.sm),
-              child: OmniPillFilter(
-                key: const ValueKey('docs-tabs'),
-                semanticsLabel: 'Tab tài liệu',
-                index: tabs.indexOf(tab),
-                onChanged: (i) => setState(() {
-                  _tab = tabs[i].code;
-                  _folder = docCommonFolder;
-                }),
-                items: [
-                  for (final t in tabs)
-                    OmniPillFilterItem(
-                      t.label,
-                      key: ValueKey('docs-tab-${t.code}'),
-                      tally: counts?[t.code],
-                    ),
-                ],
-              ),
-            ),
-          ),
+          // Lọc tối đa 2 hàng (duyệt 09/12/2026): danh mục › thư mục là một
+          // đường dẫn hai viên ⌄; "Thư mục mới" nằm cuối menu thư mục.
           SliverToBoxAdapter(
             child: SingleChildScrollView(
-              key: const ValueKey('docs-folders'),
+              key: const ValueKey('docs-path'),
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(
                 OmniSpacing.lg,
-                OmniSpacing.xs,
+                OmniSpacing.sm,
                 OmniSpacing.lg,
                 0,
               ),
               child: Row(
                 children: [
-                  for (final f in folders) ...[
-                    OmniChoicePill(
-                      key: ValueKey('docs-folder-${f.name}'),
-                      label: '${f.name} · ${f.count}',
-                      selected: f.name == folder,
-                      onTap: () => setState(() => _folder = f.name),
+                  OmniMenuChip(
+                    key: const ValueKey('docs-tabs'),
+                    label: _withCount(tab.label, counts?[tab.code]),
+                    semanticsLabel: 'Tab tài liệu: ${tab.label}',
+                    onTap: (anchor) => _pickTab(anchor, tabs, tab, counts),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OmniSpacing.xs,
                     ),
-                    const SizedBox(width: OmniSpacing.sm),
-                  ],
-                  if (perms.manage)
-                    OmniChoicePill(
-                      key: const ValueKey('docs-folder-add'),
-                      label: 'Thư mục',
-                      icon: LucideIcons.plus,
-                      selected: false,
-                      onTap: () => _newFolder(tab.code, folders),
+                    child: Icon(
+                      LucideIcons.chevronRight,
+                      size: OmniIconSize.sm,
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
+                  ),
+                  OmniMenuChip(
+                    key: const ValueKey('docs-folders'),
+                    label: _withCount(
+                      folder,
+                      folders.where((f) => f.name == folder).firstOrNull?.count,
+                    ),
+                    semanticsLabel: 'Thư mục: $folder',
+                    onTap: (anchor) => _pickFolder(
+                      anchor,
+                      tab.code,
+                      folders,
+                      folder,
+                      canAdd: perms.manage,
+                    ),
+                  ),
                 ],
               ),
             ),

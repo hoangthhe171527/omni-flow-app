@@ -417,6 +417,15 @@ class _WorkServicePageState extends ConsumerState<WorkServicePage> {
       children: [
         if (t != null)
           WorkBigHeader(
+            // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu phiếu.
+            more: can.manage && paid == null
+                ? IconButton(
+                    key: const ValueKey('svc-more'),
+                    tooltip: 'Tuỳ chọn phiếu',
+                    onPressed: _busy ? null : _menu,
+                    icon: const OmniMoreIcon(vertical: true),
+                  )
+                : null,
             title: t.customer,
             subtitle: [
               t.kind.label,
@@ -603,15 +612,6 @@ class _WorkServicePageState extends ConsumerState<WorkServicePage> {
         title: t?.code ?? 'Phiếu dịch vụ mới',
         showAccount: false,
         close: _creating,
-        actions: [
-          if (t != null && can.manage && paid == null)
-            IconButton(
-              key: const ValueKey('svc-more'),
-              tooltip: 'Tuỳ chọn phiếu',
-              onPressed: _busy ? null : _menu,
-              icon: const Icon(LucideIcons.ellipsis),
-            ),
-        ],
       ),
       body: OmniDockLayer(body: body, dock: dock),
     );

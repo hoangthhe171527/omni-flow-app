@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../tokens/tokens.dart';
+import 'omni_row_actions.dart';
+import 'omni_top_bar.dart' show OmniBesideSearch;
 
 /// Một số phụ dưới khối tổng: giá trị đậm 15 trên, nhãn 12 xám dưới.
 class OmniTotalStat {
@@ -48,12 +50,18 @@ class OmniTotalCard extends StatelessWidget {
     this.onTap,
     this.semanticsLabel,
     this.header,
+    this.more,
   });
 
   /// Hàng đầu thẻ, trên nhãn — thường [OmniPeriodBar] "Tháng 12/2026 ⌄ ‹ ›"
   /// (Lọc gọn, duyệt 09/12/2026: tháng nằm ở đầu thẻ tổng, không thành hàng
   /// chip riêng).
   final Widget? header;
+
+  /// Nút thao tác của đối tượng (thường ⋮ 44×44) ở cuối hàng nhãn — thẻ đầu
+  /// màn chi tiết (Header sạch, duyệt 09/12/2026: thao tác của một khối nằm ở
+  /// đầu khối đó, không trên thanh trên).
+  final Widget? more;
 
   /// Chạm cả khối (vd mở Ghi thu — "tiền chạm để sửa"). Có [stats] chạm được
   /// riêng thì để null.
@@ -108,7 +116,12 @@ class OmniTotalCard extends StatelessWidget {
 
   Widget _body(BuildContext context, ColorScheme scheme, TextStyle muted) =>
       Padding(
-        padding: EdgeInsets.fromLTRB(16, header == null ? 14 : 6, 16, 16),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          header != null ? 6 : (more != null ? 4 : 14),
+          16,
+          16,
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -127,6 +140,13 @@ class OmniTotalCard extends StatelessWidget {
                 if (trailingLabel case final t?) ...[
                   const SizedBox(width: 12),
                   Text(t, maxLines: 1, style: muted),
+                ],
+                if (more case final m?) ...[
+                  const SizedBox(width: OmniSpacing.xs),
+                  Transform.translate(
+                    offset: const Offset(OmniRowActions.slack, 0),
+                    child: OmniBesideSearch(child: m),
+                  ),
                 ],
               ],
             ),

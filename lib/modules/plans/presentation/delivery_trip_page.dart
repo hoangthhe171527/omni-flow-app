@@ -298,6 +298,18 @@ class _DeliveryTripPageState extends ConsumerState<DeliveryTripPage> {
       ),
       children: [
         WorkBigHeader(
+          // Header sạch (duyệt 09/12/2026): "Mở đơn hàng" ở khối đơn.
+          more: canOrder
+              ? IconButton(
+                  key: const ValueKey('dlv-open-order'),
+                  tooltip: 'Mở đơn hàng',
+                  onPressed: () => context.pushNamed(
+                    kWorkOrderDetailRoute,
+                    pathParameters: {'orderId': row.orderId},
+                  ),
+                  icon: const Icon(LucideIcons.arrowUpRight),
+                )
+              : null,
           title: row.customerName ?? row.code ?? 'Đơn hàng',
           subtitle: row.itemsText,
         ),
@@ -380,22 +392,7 @@ class _DeliveryTripPageState extends ConsumerState<DeliveryTripPage> {
     );
 
     return Scaffold(
-      appBar: OmniAppBar(
-        title: row.code ?? 'Chuyến xe',
-        showAccount: false,
-        actions: [
-          if (canOrder)
-            IconButton(
-              key: const ValueKey('dlv-open-order'),
-              tooltip: 'Mở đơn hàng',
-              onPressed: () => context.pushNamed(
-                kWorkOrderDetailRoute,
-                pathParameters: {'orderId': row.orderId},
-              ),
-              icon: const Icon(LucideIcons.arrowUpRight),
-            ),
-        ],
-      ),
+      appBar: OmniAppBar(title: row.code ?? 'Chuyến xe', showAccount: false),
       body: OmniDockLayer(
         body: body,
         dock: readOnly
