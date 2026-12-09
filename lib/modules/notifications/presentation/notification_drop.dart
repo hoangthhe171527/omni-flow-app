@@ -132,6 +132,17 @@ class _NotificationDropState extends ConsumerState<_NotificationDrop> {
       ref.read(pushIntentProvider.notifier).state = hr;
       return;
     }
+    // Kết nối Claude: đề xuất mở sheet duyệt, khoá sắp hết hạn mở màn trạng thái.
+    final mcp = PushIntent.mcpFromInApp(
+      wireType: n.wireType,
+      entityType: n.entityType,
+      entityId: n.entityId,
+      metadata: n.metadata,
+    );
+    if (mcp != null) {
+      ref.read(pushIntentProvider.notifier).state = mcp;
+      return;
+    }
     // Góp ý (đổi trạng thái / trả lời mới): mở chi tiết góp ý.
     final feedback = PushIntent.feedbackFromInApp(
       wireType: n.wireType,

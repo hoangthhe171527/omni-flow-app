@@ -81,6 +81,9 @@ const _permissions = <String>[
   // Góp ý và báo lỗi (08-GOP-Y §2.1): người dùng demo là quản lý.
   'feedback.report',
   'feedback.manage',
+  // Kết nối Claude (MCP Đợt 4): dòng trạng thái ở Tài khoản, duyệt đề xuất.
+  'mcp.use',
+  'mcp.manage',
   'system_options.write',
   'membership.members.read',
   'membership.members.create',

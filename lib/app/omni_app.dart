@@ -16,6 +16,7 @@ import '../core/theme/theme_mode_controller.dart';
 import '../design/components/components.dart';
 import '../design/theme/omni_theme.dart';
 import '../modules/chat/chat.dart';
+import '../modules/claude/claude.dart';
 import '../modules/customers/application/customers_providers.dart';
 import '../modules/feedback/routes.dart';
 import '../modules/hr/routes.dart';
@@ -264,6 +265,10 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
         _openHrIntent(router, intent);
         return;
       }
+      if (intent.target.isMcp) {
+        _openMcpIntent(router, intent);
+        return;
+      }
       if (intent.target == PushTarget.chatRoom) {
         router.pushNamed(
           ChatRoutes.room,
@@ -284,6 +289,25 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
       };
       router.pushNamed(route, pathParameters: {'id': intent.id});
     });
+  }
+
+  /// Kết nối Claude: đề xuất → sheet duyệt đặt lên màn đang mở (artifact
+  /// § 7: khay duyệt trên Thông báo); chưa có màn (khởi động lạnh) → màn Kết
+  /// nối Claude mở sẵn sheet. Khoá sắp hết hạn → màn Kết nối Claude.
+  void _openMcpIntent(GoRouter router, PushIntent intent) {
+    if (intent.target == PushTarget.mcpProposal) {
+      final nav = router.routerDelegate.navigatorKey.currentContext;
+      if (nav != null && nav.mounted) {
+        showMcpProposalSheet(nav, intent.id);
+        return;
+      }
+      router.pushNamed(
+        ClaudeRoutes.connection,
+        queryParameters: {ClaudeRoutes.proposalQuery: intent.id},
+      );
+      return;
+    }
+    router.pushNamed(ClaudeRoutes.connection);
   }
 
   /// Thông báo Nhân sự mở đúng màn (nhan-su-kpi/00 §9). Màn là branch của

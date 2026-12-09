@@ -15,4 +15,8 @@ abstract final class WebLinks {
 
   static String plan(String planId) =>
       '${Env.webBaseUrl}/projects/${Uri.encodeComponent(planId)}';
+
+  /// Kết nối Claude trên web (`/settings/claude`; đề xuất ở
+  /// `/settings/claude/proposals/<id>` — `McpProposals::link` bên API).
+  static String claude() => '${Env.webBaseUrl}/settings/claude';
 }
