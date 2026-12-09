@@ -1,9 +1,7 @@
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
-import '../../inventory/domain/kho_files.dart';
-import '../../inventory/domain/kho_lot_models.dart' show KhoSupplierAccount;
-import '../../inventory/domain/kho_suppliers.dart' show KhoAcctDraft;
+import '../../inventory/inventory_domain.dart';
 import 'nk_costs.dart' show nkMonthLocked;
 import '../../../core/domain/industry_vocabulary.dart';
 import 'nk_format.dart';

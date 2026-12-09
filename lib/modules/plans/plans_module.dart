@@ -4,7 +4,7 @@ import '../../core/module/module_route.dart';
 import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
-import '../tasks/domain/task_permissions.dart';
+import '../tasks/tasks_domain.dart';
 import 'domain/board_views.dart';
 import 'domain/work_documents.dart';
 import 'presentation/acoustic_page.dart';

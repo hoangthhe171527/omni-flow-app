@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
-import '../../tasks/domain/task.dart';
+import '../../tasks/tasks_domain.dart';
 import '../domain/work_reports.dart';
 import '../domain/workshop_reports.dart';
 

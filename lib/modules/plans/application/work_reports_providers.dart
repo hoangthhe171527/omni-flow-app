@@ -1,8 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../security/session/session_controller.dart';
-import '../../tasks/application/tasks_providers.dart';
-import '../../tasks/domain/task.dart';
+import '../../tasks/tasks_domain.dart';
 import '../data/work_reports_api.dart';
 import '../domain/work_reports.dart';
 import '../domain/workshop_reports.dart';

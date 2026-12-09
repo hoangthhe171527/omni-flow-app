@@ -5,8 +5,7 @@ import '../../../core/utils/fx_money.dart';
 
 import '../../../core/utils/json.dart';
 import '../../../core/utils/text_search.dart';
-import '../../inventory/domain/kho_files.dart';
-import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/inventory_domain.dart';
 
 /// Phép tính + nhãn của các thao tác trên lô ở app Nhập khẩu (NK-3, artifact
 /// nk-receive · nk-close · nk-print · nk-pre-edit · nk-presale ·

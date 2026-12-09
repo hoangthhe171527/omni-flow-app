@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../security/session/session_controller.dart';
-import '../../tasks/application/tasks_providers.dart';
+import '../../tasks/tasks_domain.dart';
 import '../../tasks/tasks.dart' show TasksApi, tasksApiProvider;
 import '../data/work_services_api.dart';
 import '../domain/ep_refurb.dart' show vnToday;

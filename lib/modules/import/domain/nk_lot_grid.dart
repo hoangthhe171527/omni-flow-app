@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../core/utils/fx_money.dart';
-import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/inventory_domain.dart';
 
 /// Hàng của lô — phần thuần, chép web `src/modules/kho/domain/lot-grid.ts` +
 /// `matchColumns` / `buildImportRows` của `stock-import.ts`: cột, dán từ Excel,

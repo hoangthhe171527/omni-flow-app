@@ -1,7 +1,5 @@
 import '../../../core/utils/json.dart';
-import '../../tasks/domain/task.dart';
-import '../../tasks/domain/task_points.dart' show formatPoints;
-import '../../tasks/domain/task_status_labels.dart';
+import '../../tasks/tasks_domain.dart';
 
 /// Màn "Tiến độ" (web `/work-reports` `WorkReportsPage`, artifact viec-bao-cao
 /// + viec-kpi-diem): tab "Tổng hợp việc" gộp `GET /tasks` theo năm cách như

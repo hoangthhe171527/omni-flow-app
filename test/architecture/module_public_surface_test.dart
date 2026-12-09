@@ -57,6 +57,53 @@ void main() {
     );
   });
 
+  test('không module nào MỚI import domain/ application/ của module khác', () {
+    // Lớp không giao diện mượn module khác qua barrel `<module>_domain.dart`
+    // (vd `tasks/tasks_domain.dart`, `inventory/inventory_domain.dart`) — nó
+    // xuất kiểu dữ liệu + provider, không kéo theo widget. Danh sách dưới là
+    // các cạnh cũ còn import thẳng lúc đặt chốt (09/12/2026): chỉ được NGẮN đi.
+    const known = <String>{
+      'customers -> tasks',
+      'customers -> team',
+      'dashboard -> inbox',
+      'dashboard -> tasks',
+      'inbox -> tasks',
+      'inventory -> tasks',
+      'notifications -> inbox',
+      'orders -> tasks',
+      'plans -> team',
+      'settings -> auth',
+    };
+    final offenders = <String>[];
+    final actual = <String>{};
+
+    for (final (module, file, line) in _crossModuleImports()) {
+      if (!RegExp(r'/(domain|application)/').hasMatch(line)) continue;
+      final target = RegExp(
+        r'''^import '(?:\.\./)+([a-z_]+)/''',
+      ).firstMatch(line)!.group(1);
+      final edge = '$module -> $target';
+      actual.add(edge);
+      if (!known.contains(edge)) offenders.add('$edge: ${file.path}: $line');
+    }
+
+    expect(
+      offenders,
+      isEmpty,
+      reason:
+          'Import với vào domain/ application/ của module khác:\n'
+          '${offenders.join('\n')}\n\n'
+          'Cách gỡ: module chủ xuất kiểu/provider đó trong barrel không giao '
+          'diện `lib/modules/<module>/<module>_domain.dart`, module kia import '
+          'barrel ấy.',
+    );
+    expect(
+      known.difference(actual),
+      isEmpty,
+      reason: 'Cạnh này đã được gỡ — bỏ dòng tương ứng khỏi danh sách.',
+    );
+  });
+
   test('barrel không xuất lớp module (cửa hậu của chu trình)', () {
     final offenders = <String>[];
 
