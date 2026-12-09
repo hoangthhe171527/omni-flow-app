@@ -36,7 +36,7 @@ void main() {
       expect(p.amount, 2450000);
       expect(p.params.map((x) => (x.label, x.value)), [
         ('Lô', 'NK2612-04'),
-        ('Chi từ', 'VCB ••0011'),
+        ('Tài khoản', 'VCB ••0011'),
       ]);
       expect(p.domainLabel, 'Tài chính');
       expect(p.viaKey, isTrue);
