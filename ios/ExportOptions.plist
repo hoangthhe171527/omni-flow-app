@@ -31,6 +31,9 @@
 	<dict>
 		<key>vn.app.sunriseieco.viomni</key>
 		<string>Omni App AppStore Local</string>
+		<!-- Extension gắn ảnh vào thông báo đẩy (ios/NotificationService). -->
+		<key>vn.app.sunriseieco.viomni.NotificationService</key>
+		<string>Omni NSE AppStore</string>
 	</dict>
 
 	<!-- Gửi kèm bảng ký hiệu để Crashlytics đọc được stack trace. Không gửi

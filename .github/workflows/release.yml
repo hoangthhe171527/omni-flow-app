@@ -252,9 +252,10 @@ jobs:
           CERT_P12: ${{ secrets.IOS_DIST_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
           PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE }}
+          NSE_PROFILE: ${{ secrets.IOS_NSE_PROVISIONING_PROFILE }}
         run: |
-          if [ -z "$CERT_P12" ] || [ -z "$PROFILE" ]; then
-            echo "::error::Thiếu IOS_DIST_CERT_P12 hoặc IOS_PROVISIONING_PROFILE — xem docs/PHAT_HANH.md."
+          if [ -z "$CERT_P12" ] || [ -z "$PROFILE" ] || [ -z "$NSE_PROFILE" ]; then
+            echo "::error::Thiếu IOS_DIST_CERT_P12, IOS_PROVISIONING_PROFILE hoặc IOS_NSE_PROVISIONING_PROFILE — xem docs/PHAT_HANH.md."
             exit 1
           fi
 
@@ -263,6 +264,8 @@ jobs:
 
           echo "$CERT_P12" | base64 -d > "$RUNNER_TEMP/dist.p12"
           echo "$PROFILE" | base64 -d > "$RUNNER_TEMP/profile.mobileprovision"
+          # Hồ sơ của extension gắn ảnh vào thông báo (ios/NotificationService).
+          echo "$NSE_PROFILE" | base64 -d > "$RUNNER_TEMP/nse.mobileprovision"
 
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
@@ -280,7 +283,7 @@ jobs:
             -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
 
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          cp "$RUNNER_TEMP/profile.mobileprovision" \
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/nse.mobileprovision" \
             ~/Library/MobileDevice/Provisioning\ Profiles/
 
       - name: Dựng GoogleService-Info.plist
@@ -361,4 +364,5 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/build.keychain" || true
           rm -f ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
+          rm -f ~/Library/MobileDevice/Provisioning\ Profiles/nse.mobileprovision
           rm -f ~/.appstoreconnect/private_keys/*.p8
