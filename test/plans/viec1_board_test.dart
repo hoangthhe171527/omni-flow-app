@@ -13,12 +13,15 @@ import 'package:omni_app/core/utils/formatters.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
+import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/domain/board_filter.dart';
+import 'package:omni_app/modules/plans/domain/board_person.dart';
 import 'package:omni_app/modules/plans/domain/board_unit.dart';
 import 'package:omni_app/modules/plans/domain/board_views.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/plans/domain/trashed_item.dart';
 import 'package:omni_app/modules/plans/plans.dart';
+import 'package:omni_app/modules/plans/presentation/board/kanban_view.dart';
 import 'package:omni_app/modules/plans/presentation/plan_board_page.dart';
 import 'package:omni_app/modules/plans/presentation/sections_page.dart';
 import 'package:omni_app/modules/plans/presentation/trash_page.dart';
@@ -33,8 +36,8 @@ import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
 /// VIEC-1 — bảng việc của kế hoạch trên điện thoại (artifact viec-daco …
-/// viec-dua-xuong): ba phân đoạn (D1), Kanban một nhóm mỗi lúc + "Chuyển
-/// sang", Cổng chất lượng, Bộ lọc, ⋯ bảng theo quyền, Nhóm việc và điểm,
+/// viec-dua-xuong) + bảng kiểu cũ (09/12): ảnh nền, cột lướt ngang, kéo-thả,
+/// menu ⋮, Cổng chất lượng, Bộ lọc, ⋯ bảng theo quyền, Nhóm việc và điểm,
 /// Thùng rác, Đưa vào xưởng, menu Công việc.
 
 String _day(int offset) {
@@ -394,39 +397,81 @@ void main() {
     });
   });
 
+  // Bảng Đàn cơ kiểu cũ (duyệt 09/12/2026): ảnh bìa làm nền, dải cột 300
+  // lướt ngang, kéo-thả thẻ; mọi thao tác vào ⋮ (kiểu xem, Lọc, Tìm, Xem tất
+  // cả nhóm, Xếp thẻ theo, Tuỳ chọn dự án).
+  Future<void> more(WidgetTester t, String item) async {
+    await t.tap(find.byKey(const Key('board-more')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(Key(item)));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> jump(WidgetTester t, String sectionId) async {
+    await more(t, 'board-more-columns');
+    await t.tap(find.byKey(ValueKey('board-jump-$sectionId')));
+    await t.pumpAndSettle();
+  }
+
+  /// Giữ thẻ 0,5 giây rồi kéo tới [to] và thả.
+  Future<void> dragCard(WidgetTester t, String taskId, Offset to) async {
+    final from = t.getCenter(find.byKey(ValueKey('board-card-$taskId')));
+    final g = await t.startGesture(from);
+    await t.pump(const Duration(milliseconds: 500));
+    await g.moveBy(const Offset(20, 0));
+    await t.pump();
+    await g.moveTo(to);
+    await t.pump();
+    await g.up();
+    await t.pumpAndSettle();
+  }
+
   group('bảng Kanban', () {
-    testWidgets('dải nhóm việc, đầu cột, "Chuyển sang" mở sheet có cổng QC', (
+    testWidgets('ảnh nền, cột lướt ngang: tên + số việc, quá hạn, ổ khoá', (
       t,
     ) async {
-      final plans = _Plans();
+      await _pump(t, const PlanBoardPage(planId: 'p1'), plans: _Plans());
+      expect(find.byKey(const Key('board-background')), findsOneWidget);
+      expect(find.byKey(const Key('board-track')), findsOneWidget);
+      expect(find.byType(OmniSegmented), findsNothing);
+      // Cột đầu đủ, cột kế hé ở mép phải.
+      expect(find.byKey(const ValueKey('board-card-t3')), findsOneWidget);
+      final next = t.getRect(find.byKey(const ValueKey('board-column-s2')));
+      expect(next.left, lessThan(390));
+      expect(next.left, greaterThan(300));
+      expect(
+        t
+            .widget<Text>(find.byKey(const ValueKey('board-column-count-s2')))
+            .data,
+        '2',
+      );
+      expect(
+        find.byKey(const ValueKey('board-column-overdue-s2')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Xem tất cả nhóm: chạm nhóm → lướt tới cột', (t) async {
+      await _pump(t, const PlanBoardPage(planId: 'p1'), plans: _Plans());
+      await jump(t, 's2');
+      final col = t.getRect(find.byKey(const ValueKey('board-column-s2')));
+      expect(col.center.dx, closeTo(195, 2));
+      expect(find.byKey(const ValueKey('board-card-t1')), findsOneWidget);
+    });
+
+    testWidgets('kéo thẻ sang cột kế → gửi nhóm mới, toast Hoàn tác', (
+      t,
+    ) async {
       final tasks = _Tasks();
       await _pump(
         t,
         const PlanBoardPage(planId: 'p1'),
-        plans: plans,
+        plans: _Plans(),
         tasks: tasks,
       );
-      expect(find.text('Bảng'), findsOneWidget);
-      expect(find.text('Lịch'), findsOneWidget);
-      expect(find.text('Tổng quan'), findsOneWidget);
-      // Mặc định nhóm đầu.
-      expect(find.byKey(const ValueKey('board-card-t3')), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('board-stage-s2')));
-      await t.pumpAndSettle();
-      expect(
-        find.textContaining('Tháo máy · 2 cây', findRichText: true),
-        findsOneWidget,
-      );
-      expect(find.text('1 quá hạn'), findsOneWidget);
-
-      await t.tap(find.byKey(const ValueKey('board-move-t1')));
-      await t.pumpAndSettle();
-      expect(find.text('Chuyển sang cột'), findsOneWidget);
-      // Cổng chất lượng khoá nhóm Lên dây, nói lý do.
-      expect(find.text('Chưa qua được QC: còn 3 công đoạn'), findsOneWidget);
-      expect(find.text('Chuyển sang Vệ sinh'), findsOneWidget);
-      await t.tap(find.byKey(const Key('board-move-submit')));
-      await t.pumpAndSettle();
+      await jump(t, 's2');
+      final s3 = t.getRect(find.byKey(const ValueKey('board-column-s3')));
+      await dragCard(t, 't1', Offset(s3.left + 20, s3.top + 30));
       expect(tasks.moves.single.$1, 't1');
       expect(tasks.moves.single.$2, 's3');
       expect(find.text('Đã chuyển sang Vệ sinh.'), findsOneWidget);
@@ -441,16 +486,30 @@ void main() {
           fail: const ValidationException('Chưa qua được QC. Chưa xong: X'),
         ),
       );
-      await t.tap(find.byKey(const ValueKey('board-stage-s2')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('board-move-t2')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('board-move-submit')));
-      await t.pumpAndSettle();
+      await jump(t, 's2');
+      final s3 = t.getRect(find.byKey(const ValueKey('board-column-s3')));
+      await dragCard(t, 't2', Offset(s3.left + 20, s3.top + 30));
       expect(find.text('Chưa qua được QC. Chưa xong: X'), findsOneWidget);
     });
 
-    testWidgets('chỉ đọc (không tasks.write): không "Chuyển sang", không +', (
+    test(
+      'Cổng chất lượng: cột Lên dây không nhận việc chưa xong công đoạn',
+      () {
+        final board = BoardBuckets.build(
+          (tasks: _tasks, truncated: false),
+          _plan().sections,
+          BoardPerson.everyone,
+        );
+        final t1 = _tasks.first;
+        expect(
+          boardDropBlockReason(board, t1, 3),
+          'Chưa qua được QC: còn 3 công đoạn',
+        );
+        expect(boardDropBlockReason(board, t1, 2), isNull);
+      },
+    );
+
+    testWidgets('chỉ đọc (không tasks.write): không kéo được, không +', (
       t,
     ) async {
       await _pump(
@@ -459,25 +518,21 @@ void main() {
         plans: _Plans(),
         perms: const {'tasks.read'},
       );
-      await t.tap(find.byKey(const ValueKey('board-stage-s2')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('board-move-t1')), findsNothing);
+      expect(find.byType(LongPressDraggable<Task>), findsNothing);
       expect(find.byKey(const Key('board-add')), findsNothing);
     });
 
-    testWidgets('Bộ lọc: Quá hạn → chỉ việc trễ, thanh Đang lọc, Xoá lọc', (
+    testWidgets('⋮ › Lọc việc: Quá hạn → chỉ việc trễ, thanh Đang lọc, Xoá', (
       t,
     ) async {
       await _pump(t, const PlanBoardPage(planId: 'p1'), plans: _Plans());
-      await t.tap(find.byKey(const ValueKey('board-stage-s2')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('board-filter')));
-      await t.pumpAndSettle();
+      await more(t, 'board-more-filter');
       await t.tap(find.byKey(const ValueKey('board-filter-due-overdue')));
       await t.pumpAndSettle();
       expect(find.text('Xem 1 việc'), findsOneWidget);
       await t.tap(find.byKey(const Key('board-filter-apply')));
       await t.pumpAndSettle();
+      await jump(t, 's2');
       expect(find.byKey(const ValueKey('board-card-t1')), findsOneWidget);
       expect(find.byKey(const ValueKey('board-card-t2')), findsNothing);
       expect(find.byKey(const Key('board-filter-bar')), findsOneWidget);
@@ -485,61 +540,66 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('board-card-t2')), findsOneWidget);
     });
+
+    testWidgets('⋮ › Tìm việc: gõ lọc thẻ, Huỷ trả lại bảng', (t) async {
+      await _pump(t, const PlanBoardPage(planId: 'p1'), plans: _Plans());
+      await more(t, 'board-more-search');
+      await t.enterText(
+        find.descendant(
+          of: find.byKey(const Key('board-search')),
+          matching: find.byType(TextField),
+        ),
+        'nỉ búa',
+      );
+      await t.pump(const Duration(milliseconds: 400));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('board-card-t3')), findsOneWidget);
+      expect(
+        t
+            .widget<Text>(find.byKey(const ValueKey('board-column-count-s2')))
+            .data,
+        '0',
+      );
+      await t.tap(find.byKey(const Key('board-search-cancel')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('board-search')), findsNothing);
+      expect(
+        t
+            .widget<Text>(find.byKey(const ValueKey('board-column-count-s2')))
+            .data,
+        '2',
+      );
+    });
   });
 
-  // Header gọn + Lọc gọn (duyệt 09/12/2026): Đàn cơ (gốc) có MỘT hàng điều
-  // khiển — "Bảng ⌄", Lọc, nhóm, ⋮; màn con giữ phân đoạn + ⋯ trên thanh.
-  testWidgets('gốc (Đàn cơ): một hàng — Bảng ⌄, Lọc, nhóm, ⋮', (t) async {
+  testWidgets('gốc (Đàn cơ): không hàng lọc; ⋮ dòng dưới header, chọn Lịch', (
+    t,
+  ) async {
     await _pump(
       t,
       const PlanBoardPage(planId: 'p1', root: true),
       plans: _Plans(),
     );
     expect(find.byType(OmniSegmented), findsNothing);
-    final views = t.getRect(find.byKey(const Key('board-views')));
-    final filter = t.getRect(find.byKey(const Key('board-filter')));
-    final strip = t.getRect(find.byKey(const Key('board-stage-strip')));
+    expect(find.byType(OmniPillFilter), findsNothing);
+    // ⋮ không dồn vào thanh trên cạnh chuông: đứng một dòng ngay dưới.
     final more = t.getRect(find.byKey(const Key('board-more')));
-    for (final r in [filter, strip, more]) {
-      expect(r.center.dy, closeTo(views.center.dy, 4));
-    }
-    expect(filter.left, greaterThanOrEqualTo(views.right - 1));
-    expect(strip.left, greaterThan(filter.right));
-    expect(more.left, greaterThanOrEqualTo(strip.right - 1));
+    final column = t.getRect(find.byKey(const ValueKey('board-column-s1')));
+    expect(more.bottom, lessThanOrEqualTo(column.top));
+    expect(more.right, greaterThan(330));
     expect(find.byIcon(LucideIcons.ellipsisVertical), findsOneWidget);
-    await t.tap(find.byKey(const Key('board-filter')));
+    await t.tap(find.byKey(const Key('board-more')));
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('board-filter-apply')), findsOneWidget);
-  });
-
-  testWidgets('gốc (Đàn cơ): "Bảng ⌄" mở menu kiểu xem, chọn Lịch', (t) async {
-    await _pump(
-      t,
-      const PlanBoardPage(planId: 'p1', root: true),
-      plans: _Plans(),
-    );
-    await t.tap(find.byKey(const Key('board-views')));
-    await t.pumpAndSettle();
-    expect(find.byKey(const Key('board-views-menu')), findsOneWidget);
+    expect(find.byKey(const Key('board-more-menu')), findsOneWidget);
     await t.tap(find.byKey(const Key('board-view-calendar')));
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('board-views-menu')), findsNothing);
+    expect(find.byKey(const Key('board-more-menu')), findsNothing);
     expect(find.byKey(const Key('board-calendar-mode')), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('board-views')),
-        matching: find.byIcon(LucideIcons.calendarDays),
-      ),
-      findsOneWidget,
-    );
-    expect(find.bySemanticsLabel('Kiểu xem: Lịch'), findsOneWidget);
+    expect(find.byKey(const Key('board-background')), findsNothing);
   });
 
   group('⋯ bảng theo quyền', () {
-    Future<void> open(WidgetTester t) async {
-      await t.tap(find.byKey(const Key('board-more')));
-      await t.pumpAndSettle();
-    }
+    Future<void> open(WidgetTester t) => more(t, 'board-more-project');
 
     testWidgets('quản lý kế hoạch: đủ mục, không Xoá dự án (chỉ chủ)', (
       t,
@@ -603,23 +663,22 @@ void main() {
 
     testWidgets('Xếp thẻ theo Theo người / Bảng biểu', (t) async {
       await _pump(t, const PlanBoardPage(planId: 'p1'), plans: _Plans());
-      await open(t);
-      await t.tap(find.text('Theo người'));
+      await more(t, 'board-more-layout');
+      await t.tap(find.byKey(const ValueKey('board-layout-people')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('board-people-strip')), findsOneWidget);
       expect(find.byKey(const ValueKey('board-assign-t1')), findsOneWidget);
-      await open(t);
-      await t.tap(find.text('Bảng biểu'));
+      await more(t, 'board-more-layout');
+      await t.tap(find.byKey(const ValueKey('board-layout-table')));
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('board-table-row-t1')), findsOneWidget);
-      expect(find.byKey(const Key('board-sort')), findsOneWidget);
+      await more(t, 'board-more-sort');
+      expect(find.byKey(const ValueKey('board-sort-due')), findsOneWidget);
     });
   });
 
   group('thêm cây / thêm việc / menu thẻ', () {
-    testWidgets('chạm giữ thẻ: Chuyển lên trên gửi order trước thẻ trên', (
-      t,
-    ) async {
+    testWidgets('giữ rồi thả tại chỗ: menu nhanh, Chuyển lên trên', (t) async {
       final tasks = _Tasks();
       await _pump(
         t,
@@ -627,8 +686,7 @@ void main() {
         plans: _Plans(),
         tasks: tasks,
       );
-      await t.tap(find.byKey(const ValueKey('board-stage-s2')));
-      await t.pumpAndSettle();
+      await jump(t, 's2');
       await t.longPress(find.byKey(const ValueKey('board-card-t2')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('board-card-menu')), findsOneWidget);
@@ -699,8 +757,7 @@ void main() {
 
   testWidgets('Lịch tháng, Dòng thời gian, Tổng quan', (t) async {
     await _pump(t, const PlanBoardPage(planId: 'p1'), plans: _Plans());
-    await t.tap(find.text('Lịch'));
-    await t.pumpAndSettle();
+    await more(t, 'board-view-calendar');
     final today = VnTime.today();
     expect(find.text('Tháng ${today.month}, ${today.year}'), findsOneWidget);
     await t.tap(find.text('Dòng thời gian'));
@@ -710,8 +767,7 @@ void main() {
       find.byKey(const ValueKey('board-gantt-unscheduled-t3')),
       findsOneWidget,
     );
-    await t.tap(find.text('Tổng quan'));
-    await t.pumpAndSettle();
+    await more(t, 'board-view-overview');
     expect(find.text('Tổng việc'), findsOneWidget);
     expect(find.text('Tiến độ tổng'), findsOneWidget);
   });

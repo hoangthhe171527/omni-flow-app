@@ -8,6 +8,20 @@ import 'package:flutter/material.dart';
 /// [colorOf] và [gradientOf] được giữ tạm để các bản app cũ / phần đang chuyển
 /// đổi vẫn biên dịch. UI mới không được dùng chúng để dựng nền dự án.
 abstract final class OmniCovers {
+  /// Lớp tối phủ ảnh bìa dưới bảng việc (bảng kiểu cũ, duyệt 09/12/2026):
+  /// đậm ở đầu cho chữ trắng của thanh trên, nhạt giữa, đậm lại ở đáy.
+  static const LinearGradient photoScrim = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [
+      Color(0x9E000000),
+      Color(0x47000000),
+      Color(0x2E000000),
+      Color(0x6B000000),
+    ],
+    stops: [0, .18, .6, 1],
+  );
+
   /// Token cũ từng được dùng làm mặc định.
   static const fallback = 'teal-1';
 
