@@ -37,16 +37,21 @@ extension _PushForeground on PushNotifications {
     }
     final isTask = intent?.target.worksChannel ?? false;
     final isFeedback = intent?.target == PushTarget.feedback;
+    final isMcp = intent?.target.isMcp ?? false;
     final title =
         notification?.title ??
-        (isFeedback
+        (isMcp
+            ? 'Kết nối Claude'
+            : isFeedback
             ? 'Góp ý'
             : isTask
             ? 'Công việc'
             : 'Tin nhắn mới');
     final body =
         notification?.body ??
-        (isFeedback
+        (isMcp
+            ? 'Claude có đề xuất cần bạn xem.'
+            : isFeedback
             ? 'Có cập nhật về góp ý của bạn.'
             : isTask
             ? 'Có cập nhật về công việc.'

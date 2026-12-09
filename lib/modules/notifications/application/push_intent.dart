@@ -10,6 +10,13 @@ enum PushTarget {
   // Góp ý và báo lỗi (08-GOP-Y §2.6): `{type: feedback, ticket_id, …}`.
   // [PushIntent.id] là góp ý. Đứng TRƯỚC `hrClock` — [isHr] so chỉ số.
   feedback,
+  // Kết nối Claude (MCP Đợt 3, `03-KHOA-VA-DUYET.md` §4): đề xuất chờ duyệt /
+  // sắp hết hạn / đã xử lý — `{type: mcp_de_xuat, de_xuat_id, kind}`;
+  // [PushIntent.id] là đề xuất, mở sheet duyệt.
+  mcpProposal,
+  // Khoá kết nối sắp hết hạn — `{type: mcp_khoa, khoa_id}`: mở màn Kết nối
+  // Claude (gia hạn / tạo khoá ở web). [PushIntent.id] là khoá (không bắt buộc).
+  mcpKey,
   // Nhân sự (nhan-su-kpi/00 §9). [PushIntent.id] là ngày (`hrDay`), mã đơn
   // (`hrRequest`), kỳ lương (`hrPayslip`); các loại khác không cần id.
   hrClock,
@@ -31,7 +38,10 @@ enum PushTarget {
 
   /// Đi kênh "Công việc" và làm mới chuông trong app (việc, góp ý, Nhân sự).
   bool get worksChannel =>
-      this == PushTarget.task || this == PushTarget.feedback || isHr;
+      this == PushTarget.task || this == PushTarget.feedback || isMcp || isHr;
+
+  /// Kết nối Claude (đề xuất, khoá).
+  bool get isMcp => this == PushTarget.mcpProposal || this == PushTarget.mcpKey;
 }
 
 /// A deliberately small, routing-only payload. Notification text is for the
@@ -112,6 +122,9 @@ class PushIntent {
       'kpi_plan' => PushTarget.kpiPlan,
       // Góp ý: đổi trạng thái / trả lời mới mở chi tiết góp ý.
       'feedback' => PushTarget.feedback,
+      // Kết nối Claude: đề xuất mở sheet duyệt, khoá mở màn trạng thái.
+      'mcp_de_xuat' => PushTarget.mcpProposal,
+      'mcp_khoa' => PushTarget.mcpKey,
       _ => null,
     };
     if (target == null) return null;
@@ -121,6 +134,8 @@ class PushIntent {
       PushTarget.chatRoom => 'room_id',
       PushTarget.task => 'task_id',
       PushTarget.feedback => 'ticket_id',
+      PushTarget.mcpProposal => 'de_xuat_id',
+      PushTarget.mcpKey => 'khoa_id',
       PushTarget.hrDay => 'date',
       PushTarget.hrRequest => 'request_id',
       PushTarget.hrPayslip => 'period',
@@ -132,7 +147,9 @@ class PushIntent {
     if (target == PushTarget.kpiPlan && !_isPeriod(id)) id = '';
 
     // Màn Nhân sự mở được cả khi thiếu id (mở danh sách thay vì chi tiết).
-    if (target.isHr) return PushIntent(target: target, id: id);
+    if (target.isHr || target == PushTarget.mcpKey) {
+      return PushIntent(target: target, id: id);
+    }
     if (target == PushTarget.chatRoom) {
       final chat = ChatPush.fromData(data);
       return chat == null
@@ -191,6 +208,40 @@ class PushIntent {
             ? _str(entityId)
             : null);
     return id == null ? null : PushIntent(target: PushTarget.feedback, id: id);
+  }
+
+  /// Dòng chuông Kết nối Claude: `MCP_PROPOSAL` (`metadata = {type:
+  /// mcp_de_xuat, de_xuat_id, kind}`, `related_entity_type = mcp_de_xuat`) →
+  /// sheet duyệt; `MCP_KEY_EXPIRING` (`mcp_khoa`) → màn Kết nối Claude.
+  /// Thiếu id đề xuất → null (không mở sheet rỗng).
+  static PushIntent? mcpFromInApp({
+    String? wireType,
+    String? entityType,
+    String? entityId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    final type = metadata['type'];
+    if (wireType == 'MCP_KEY_EXPIRING' ||
+        type == 'mcp_khoa' ||
+        entityType == 'mcp_khoa') {
+      return PushIntent(
+        target: PushTarget.mcpKey,
+        id: _str(metadata['khoa_id']) ?? _str(entityId) ?? '',
+      );
+    }
+    final isProposal =
+        wireType == 'MCP_PROPOSAL' ||
+        type == 'mcp_de_xuat' ||
+        entityType == 'mcp_de_xuat';
+    if (!isProposal) return null;
+    final id =
+        _str(metadata['de_xuat_id']) ??
+        (entityType == null || entityType == 'mcp_de_xuat'
+            ? _str(entityId)
+            : null);
+    return id == null
+        ? null
+        : PushIntent(target: PushTarget.mcpProposal, id: id);
   }
 
   static String? _str(Object? v) {

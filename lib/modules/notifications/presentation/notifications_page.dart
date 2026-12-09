@@ -232,6 +232,17 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       ref.read(pushIntentProvider.notifier).state = hr;
       return;
     }
+    // Kết nối Claude: đề xuất mở sheet duyệt, khoá sắp hết hạn mở màn trạng thái.
+    final mcp = PushIntent.mcpFromInApp(
+      wireType: notification.wireType,
+      entityType: notification.entityType,
+      entityId: notification.entityId,
+      metadata: notification.metadata,
+    );
+    if (mcp != null) {
+      ref.read(pushIntentProvider.notifier).state = mcp;
+      return;
+    }
     // Góp ý (đổi trạng thái / trả lời mới): mở chi tiết góp ý.
     final feedback = PushIntent.feedbackFromInApp(
       wireType: notification.wireType,
@@ -476,7 +487,7 @@ OmniHue? notificationHue(AppNotification n) {
       wire.contains('EXPENSE')) {
     return OmniHue.violet;
   }
-  if (n.kind.isTask) return OmniHue.blue;
+  if (n.kind.isTask || wire.startsWith('MCP_')) return OmniHue.blue;
   return null;
 }
 
@@ -501,6 +512,9 @@ IconData _iconFor(AppNotification n) {
   if (_attendanceWires.contains(wire)) return LucideIcons.clock;
   if (wire == 'PAYSLIP_PUBLISHED') return LucideIcons.wallet;
   if (wire == 'KPI_ADJUSTMENT') return LucideIcons.target;
+  // Kết nối Claude (artifact § 7: ô icon xanh, lấp lánh).
+  if (wire == 'MCP_PROPOSAL') return LucideIcons.sparkles;
+  if (wire == 'MCP_KEY_EXPIRING') return LucideIcons.keyRound;
   return _iconForKind(n.kind);
 }
 
