@@ -102,17 +102,17 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final res = perms.read ? ref.watch(khoAgedProvider(_query)) : null;
     final data = res?.valueOrNull;
+    // Header sạch (duyệt 09/12/2026): ⋮ cuối hàng lọc, không trên thanh trên.
+    final more = perms.read
+        ? KhoMoreButton(
+            key: const ValueKey('kho-aged-more'),
+            onOpen: (a) => _more(a, data, meta),
+          )
+        : null;
     final appBar = khoReportAppBar(
       context,
       title: 'Tồn lâu',
       routeName: InventoryRoutes.khoAged,
-      actions: [
-        if (perms.read)
-          KhoMoreButton(
-            key: const ValueKey('kho-aged-more'),
-            onOpen: (a) => _more(a, data, meta),
-          ),
-      ],
     );
     if (!perms.read) {
       return Scaffold(
@@ -163,6 +163,7 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
                       key: const ValueKey('kho-aged-pills'),
                       padding: EdgeInsets.zero,
                       semanticsLabel: 'Lọc Tồn lâu',
+                      trailing: more,
                       leading: OmniFilterLeadPill(
                         key: const ValueKey('kho-aged-scope'),
                         label: 'Kho · Loại',

@@ -43,6 +43,37 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
         posted && !(d?.cancelPending ?? false) && perms.adjust && !locked;
     final canRedo = d?.status == KhoAdjustStatus.rejected && perms.adjust;
 
+    final canPrint = d != null && posted && dot4;
+    // Header sạch (duyệt 09/12/2026): một ⋮ ở thẻ đầu phiếu (gồm In phiếu).
+    final Widget? more =
+        d != null && (canPrint || canEdit || canCancel || canRedo)
+        ? Builder(
+            builder: (btn) => IconButton(
+              key: const ValueKey('kho-adjust-more'),
+              tooltip: 'Thêm',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              onPressed: _busy
+                  ? null
+                  : () => _more(
+                      btn,
+                      d,
+                      canEdit: canEdit,
+                      canCancel: canCancel,
+                      close: perms.close,
+                      canRedo: canRedo,
+                      canPrint: canPrint,
+                      meta: meta,
+                    ),
+              icon: OmniMoreIcon(
+                vertical: true,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          )
+        : null;
+
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when d == null => [
         OmniErrorView(
@@ -51,7 +82,7 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
         ),
       ],
       _ when d == null => [const InvSkeleton(count: 3, height: 64)],
-      _ => _content(context, d, locked: locked, canEdit: canEdit),
+      _ => _content(context, d, locked: locked, canEdit: canEdit, more: more),
     };
 
     Widget duo({
@@ -110,56 +141,12 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
           )
         : null;
 
-    final iconStyle = Theme.of(context).colorScheme.onSurface;
     return Scaffold(
       appBar: OmniAppBar(
         title: d?.code ?? 'Phiếu điều chỉnh',
         subtitle: d == null ? null : '${d.reasonLabel} · ${d.statusLabel}',
         showAccount: false,
         fallbackBack: _back,
-        actions: [
-          // In phiếu: phiếu Đã ghi, API có `kho.dot4` (như web).
-          if (d != null && posted && dot4)
-            IconButton(
-              key: const ValueKey('kho-adjust-print'),
-              tooltip: 'In phiếu',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: () => _print(d, meta),
-              icon: Icon(
-                LucideIcons.printer,
-                size: OmniIconSize.md,
-                color: iconStyle,
-              ),
-            ),
-          if (d != null && (canEdit || canCancel || canRedo))
-            Builder(
-              builder: (btn) => IconButton(
-                key: const ValueKey('kho-adjust-more'),
-                tooltip: 'Thêm',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
-                ),
-                onPressed: _busy
-                    ? null
-                    : () => _more(
-                        btn,
-                        d,
-                        canEdit: canEdit,
-                        canCancel: canCancel,
-                        close: perms.close,
-                        canRedo: canRedo,
-                      ),
-                icon: Icon(
-                  LucideIcons.ellipsis,
-                  size: OmniIconSize.md,
-                  color: iconStyle,
-                ),
-              ),
-            ),
-        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -193,6 +180,7 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
     KhoAdjustDoc d, {
     required bool locked,
     required bool canEdit,
+    Widget? more,
   }) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final pieces = _pieces(d);
@@ -221,6 +209,7 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
       if (d.liquidated && d.amount > 0)
         OmniTotalCard(
           key: const ValueKey('kho-adjust-hero'),
+          more: more,
           label: 'Thu về',
           trailingLabel: pieces,
           amount: KhoUi.vnd(d.amount),
@@ -233,6 +222,7 @@ class _KhoAdjustDocPageState extends ConsumerState<KhoAdjustDocPage> {
       else
         OmniTotalCard(
           key: const ValueKey('kho-adjust-hero'),
+          more: more,
           label: cost == null ? 'Hàng rời kho' : 'Giá vốn rời kho',
           trailingLabel: cost == null ? null : pieces,
           amount: cost == null ? pieces : KhoUi.vnd(cost),

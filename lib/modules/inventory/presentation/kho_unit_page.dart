@@ -128,6 +128,24 @@ class KhoUnitPage extends ConsumerWidget {
       dock = null;
     }
 
+    // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu (thẻ giá).
+    final Widget? moreBtn = more != null
+        ? Builder(
+            builder: (btn) => IconButton(
+              key: const ValueKey('kho-unit-more'),
+              tooltip: 'Thêm',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              onPressed: () => more.open(btn),
+              icon: OmniMoreIcon(
+                vertical: true,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          )
+        : null;
+
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when d == null => [
         OmniErrorView(
@@ -136,7 +154,7 @@ class KhoUnitPage extends ConsumerWidget {
         ),
       ],
       _ when d == null => [const InvSkeleton(count: 4, height: 64)],
-      _ => _content(context, ref, d, meta),
+      _ => _content(context, ref, d, meta, moreBtn),
     };
 
     return Scaffold(
@@ -147,26 +165,6 @@ class KhoUnitPage extends ConsumerWidget {
             : [?meta.kindName(u.kindId), u.sale.label].join(' · '),
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock),
-        actions: [
-          if (more != null)
-            Builder(
-              builder: (btn) => IconButton(
-                key: const ValueKey('kho-unit-more'),
-                tooltip: 'Thêm',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
-                ),
-                onPressed: () => more.open(btn),
-                icon: Icon(
-                  LucideIcons.ellipsis,
-                  size: OmniIconSize.md,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ),
-        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -198,6 +196,7 @@ class KhoUnitPage extends ConsumerWidget {
     WidgetRef ref,
     KhoUnitDetail d,
     KhoMeta meta,
+    Widget? moreBtn,
   ) {
     final u = d.unit;
     final perms = ref.watch(khoPermsProvider);
@@ -230,6 +229,7 @@ class KhoUnitPage extends ConsumerWidget {
     return [
       OmniTotalCard(
         key: const ValueKey('kho-unit-hero'),
+        more: moreBtn,
         label: 'Giá lẻ',
         trailingLabel: u.floor == null ? null : 'sàn ${KhoUi.vnd(u.floor)}',
         amount: KhoUi.vnd(u.rt),

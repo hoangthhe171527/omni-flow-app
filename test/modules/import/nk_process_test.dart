@@ -256,6 +256,8 @@ void main() {
           api.failNext = failNext;
         },
       );
+      // Header sạch (09/12/2026): "Sửa" ở đầu nhóm Các bước.
+      await tapSegment(t, 'nk-proc-seg', 'Các bước');
       await tapKey(t, 'nk-proc-edit');
       expect(lastRouter.state.matchedLocation, ImportRoutes.processEditPath);
       return api;

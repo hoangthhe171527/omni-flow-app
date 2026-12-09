@@ -39,6 +39,7 @@ export 'omni_period.dart';
 export 'omni_pill_filter.dart';
 export 'omni_pills.dart';
 export 'omni_progress_ring.dart';
+export 'omni_row_actions.dart';
 export 'omni_search.dart';
 export 'omni_segmented.dart';
 export 'omni_sheet_draft.dart';

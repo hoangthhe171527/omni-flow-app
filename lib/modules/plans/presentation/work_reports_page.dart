@@ -62,18 +62,7 @@ class _WorkReportsPageState extends ConsumerState<WorkReportsPage> {
     final points = perms.pointsOn && _tab == 1;
     final String month = _month ?? ref.watch(workMonthProvider);
     return Scaffold(
-      appBar: OmniAppBar(
-        title: 'Tiến độ',
-        actions: [
-          if (!points)
-            IconButton(
-              key: const ValueKey('rep-export'),
-              tooltip: 'Xuất Excel/CSV',
-              onPressed: _export,
-              icon: const Icon(LucideIcons.share, size: OmniIconSize.md),
-            ),
-        ],
-      ),
+      appBar: OmniAppBar(title: 'Tiến độ'),
       body: RefreshIndicator.adaptive(
         onRefresh: () => points
             ? ref.refresh(pointsReportProvider(month).future)
@@ -148,6 +137,29 @@ class _WorkReportsPageState extends ConsumerState<WorkReportsPage> {
       ),
     );
     if (picked != null && mounted) setState(() => _project = picked);
+  }
+
+  Future<void> _pickGroup(Rect anchor) async {
+    final picked = await showOmniAnchoredMenu<ReportGroupBy>(
+      context: context,
+      anchor: anchor,
+      menuKey: const ValueKey('rep-group-menu'),
+      semanticsLabel: 'Nhóm theo',
+      builder: (menu) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (i, g) in ReportGroupBy.values.indexed)
+            OmniAnchoredMenuItem(
+              key: ValueKey('rep-by-${g.name}'),
+              icon: g == _by ? LucideIcons.check : LucideIcons.layers,
+              label: 'Theo ${g.label.toLowerCase()}',
+              divider: i > 0,
+              onTap: () => Navigator.of(menu).pop(g),
+            ),
+        ],
+      ),
+    );
+    if (picked != null && mounted) setState(() => _by = picked);
   }
 
   Future<void> _pickStatus() async {
@@ -245,43 +257,42 @@ class _WorkReportsPageState extends ConsumerState<WorkReportsPage> {
     final totals = reportTotals(rows);
     final scheme = Theme.of(context).colorScheme;
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.only(top: OmniSpacing.sm),
-          child: OmniPillFilter(
-            key: const ValueKey('rep-group'),
-            semanticsLabel: 'Nhóm theo',
-            items: [
-              for (final g in ReportGroupBy.values)
-                OmniPillFilterItem(g.label, key: ValueKey('rep-by-${g.name}')),
-            ],
-            index: _by.index,
-            onChanged: (i) => setState(() => _by = ReportGroupBy.values[i]),
-          ),
-        ),
-      ),
+      // Header sạch + lọc tối đa 2 hàng (duyệt 09/12/2026): một hàng Dự án ⌄ ·
+      // Trạng thái ⌄ + Xuất cuối hàng; "nhóm theo" ở đầu nhóm.
       _pad(
-        Wrap(
-          spacing: OmniSpacing.sm,
-          runSpacing: OmniSpacing.sm,
-          children: [
-            OmniPill(
-              key: const ValueKey('rep-project'),
-              label: _projectLabel(plans),
-              selected: _project != reportAllProjects,
-              onTap: _pickProject,
+        OmniRowActions.trail(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                OmniPill(
+                  key: const ValueKey('rep-project'),
+                  label: _projectLabel(plans),
+                  selected: _project != reportAllProjects,
+                  onTap: _pickProject,
+                ),
+                const SizedBox(width: OmniSpacing.sm),
+                OmniPill(
+                  key: const ValueKey('rep-status'),
+                  label: _status == 'all'
+                      ? 'Mọi trạng thái'
+                      : taskStatusLabels[_status] ?? _status,
+                  selected: _status != 'all',
+                  onTap: _pickStatus,
+                ),
+              ],
             ),
-            OmniPill(
-              key: const ValueKey('rep-status'),
-              label: _status == 'all'
-                  ? 'Mọi trạng thái'
-                  : taskStatusLabels[_status] ?? _status,
-              selected: _status != 'all',
-              onTap: _pickStatus,
+          ),
+          [
+            OmniRowIcon(
+              key: const ValueKey('rep-export'),
+              tooltip: 'Xuất Excel/CSV',
+              onPressed: _export,
+              icon: const Icon(LucideIcons.share),
             ),
           ],
         ),
-        top: OmniSpacing.xs,
+        top: OmniSpacing.sm,
       ),
       if (data != null && data.truncated)
         _pad(
@@ -332,7 +343,9 @@ class _WorkReportsPageState extends ConsumerState<WorkReportsPage> {
             ),
             sliver: SliverToBoxAdapter(
               child: OmniGroupHeader(
+                key: const ValueKey('rep-group'),
                 title: 'Theo ${_by.label.toLowerCase()}',
+                onTitleTap: _pickGroup,
                 trailing: Text(
                   '${totals.total} việc · ${rows.length} nhóm',
                   style: OmniType.caption.copyWith(

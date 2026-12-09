@@ -109,6 +109,14 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
     final item = d?.item;
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
 
+    // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu hàng.
+    final Widget? more = item != null && perms.adjust
+        ? KhoMoreButton(
+            key: const ValueKey('kho-item-more'),
+            onOpen: (anchor) => _more(context, ref, anchor, item),
+          )
+        : null;
+
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when d == null => [
         OmniErrorView(
@@ -117,7 +125,7 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
         ),
       ],
       _ when d == null => [const InvSkeleton(count: 4, height: 64)],
-      _ => _content(context, ref, d, meta, perms),
+      _ => _content(context, ref, d, meta, perms, more),
     };
 
     final dock = item == null || (!perms.adjust && !perms.write)
@@ -162,13 +170,6 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
               ].join(' · '),
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoNewGoods),
-        actions: [
-          if (item != null && perms.adjust)
-            KhoMoreButton(
-              key: const ValueKey('kho-item-more'),
-              onOpen: (anchor) => _more(context, ref, anchor, item),
-            ),
-        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -202,6 +203,7 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
     KhoItemDetail d,
     KhoMeta meta,
     KhoPerms perms,
+    Widget? more,
   ) {
     final i = d.item;
     final dot3a = ref.watch(khoDot3aProvider);
@@ -214,6 +216,7 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
     return [
       OmniTotalCard(
         key: const ValueKey('kho-item-hero'),
+        more: more,
         label: 'Còn bán',
         trailingLabel: perms.cost && i.avgCost != null
             ? 'vốn BQ ${KhoUi.vnd(i.avgCost)}'
@@ -480,6 +483,11 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
         child: OmniPillFilter(
           key: const ValueKey('kho-icard-period'),
           padding: EdgeInsets.zero,
+          // Header sạch (duyệt 09/12/2026): ⋮ cuối hàng dưới header.
+          trailing: KhoMoreButton(
+            key: const ValueKey('kho-icard-more'),
+            onOpen: (anchor) => _more(anchor, card, meta, cost),
+          ),
           semanticsLabel: 'Kỳ',
           leading: meta.multiWarehouse
               ? OmniFilterLeadPill(
@@ -575,12 +583,6 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
           if (item != null && item.code.isNotEmpty) item.code,
           if (_wh == null) 'Tất cả kho' else meta.warehouseName(_wh) ?? 'Kho',
         ].join(' · '),
-        actions: [
-          KhoMoreButton(
-            key: const ValueKey('kho-icard-more'),
-            onOpen: (anchor) => _more(anchor, card, meta, cost),
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(khoItemCardProvider(q).future),

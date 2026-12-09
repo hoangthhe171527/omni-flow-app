@@ -193,27 +193,28 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
     final rows = buildPayRows(lot, tpl);
     final edit = perms.payEdit && !_busy;
     return Scaffold(
-      appBar: OmniAppBar(
-        title: 'Thanh toán lô',
-        subtitle: 'Lô ${lot.code}',
-        actions: [
-          if (lot.hasMoney && perms.payEdit)
-            IconButton(
-              key: const ValueKey('nk-pay-add'),
-              tooltip: 'Thêm khoản',
-              onPressed: edit ? () => _add(lot, rows) : null,
-              icon: const Icon(LucideIcons.plus),
-            ),
-        ],
-      ),
+      appBar: OmniAppBar(title: 'Thanh toán lô', subtitle: 'Lô ${lot.code}'),
       body: !lot.hasMoney
           ? const OmniEmptyState(
               icon: LucideIcons.lock,
               title: 'Cần quyền xem giá vốn để xem số tiền.',
             )
-          : RefreshIndicator.adaptive(
-              onRefresh: () => ref.refresh(nkLotProvider(widget.lotId).future),
-              child: _body(context, lot, rows, edit, perms),
+          : OmniDockLayer(
+              // Header sạch (duyệt 09/12/2026): Thêm khoản ở đáy.
+              dock: !perms.payEdit
+                  ? null
+                  : OmniBottomDock(
+                      action: FilledButton(
+                        key: const ValueKey('nk-pay-add'),
+                        onPressed: edit ? () => _add(lot, rows) : null,
+                        child: const Text('Thêm khoản', maxLines: 1),
+                      ),
+                    ),
+              body: RefreshIndicator.adaptive(
+                onRefresh: () =>
+                    ref.refresh(nkLotProvider(widget.lotId).future),
+                child: _body(context, lot, rows, edit, perms),
+              ),
             ),
     );
   }
@@ -265,7 +266,9 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
         16,
         4,
         16,
-        OmniFabLayer.listBottom(context, hasFab: false),
+        perms.payEdit
+            ? OmniDockLayer.listBottom(context)
+            : OmniFabLayer.listBottom(context, hasFab: false),
       ),
       children: [
         _hero(lot),

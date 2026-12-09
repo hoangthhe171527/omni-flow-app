@@ -208,6 +208,16 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
               child: OmniPillFilter(
                 key: const ValueKey('loose-tabs'),
                 semanticsLabel: 'Lọc việc lẻ',
+                // Header sạch (duyệt 09/12/2026): Xem dạng bảng cuối hàng lọc.
+                trailing: IconButton(
+                  key: const ValueKey('loose-board'),
+                  tooltip: 'Xem dạng bảng',
+                  onPressed: () => context.pushNamed(
+                    PlanRoutes.board,
+                    pathParameters: {'id': planId},
+                  ),
+                  icon: const Icon(LucideIcons.squareKanban),
+                ),
                 leading: OmniFilterLeadPill(
                   key: const ValueKey('loose-filter'),
                   count: (_assignee == null ? 0 : 1) + (_kind == null ? 0 : 1),
@@ -269,20 +279,7 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
     );
 
     return Scaffold(
-      appBar: OmniAppBar(
-        title: 'Việc lẻ',
-        actions: [
-          IconButton(
-            key: const ValueKey('loose-board'),
-            tooltip: 'Xem dạng bảng',
-            onPressed: () => context.pushNamed(
-              PlanRoutes.board,
-              pathParameters: {'id': planId},
-            ),
-            icon: const Icon(LucideIcons.squareKanban),
-          ),
-        ],
-      ),
+      appBar: OmniAppBar(title: 'Việc lẻ'),
       body: OmniFabLayer(
         fab: canEdit
             ? OmniLiquidFab(

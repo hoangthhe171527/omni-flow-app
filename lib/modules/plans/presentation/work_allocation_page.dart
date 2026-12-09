@@ -109,7 +109,19 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
     final v = async.valueOrNull;
     final canLock = perms.payrollLock;
 
-    final period = OmniPeriodBar(
+    // Header sạch (duyệt 09/12/2026): "Cách chia" cuối hàng tháng.
+    final options = v != null
+        ? IconButton(
+            key: const ValueKey('alloc-options'),
+            tooltip: 'Cách chia',
+            onPressed: () => _options(v, canLock && !v.isLocked),
+            icon: const Icon(
+              LucideIcons.slidersHorizontal,
+              size: OmniIconSize.md,
+            ),
+          )
+        : null;
+    final bar = OmniPeriodBar(
       key: const ValueKey('alloc-month'),
       label: 'Tháng ${ymLabel(month)}',
       prevKey: const ValueKey('alloc-prev'),
@@ -121,6 +133,7 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
           ? () => setState(() => _month = shiftYm(month, 1))
           : null,
     );
+    final period = options == null ? bar : OmniRowActions.trail(bar, [options]);
 
     final OmniBottomDock? dock = v == null || !canLock
         ? null
@@ -182,21 +195,7 @@ class _WorkAllocationPageState extends ConsumerState<WorkAllocationPage> {
     );
 
     return Scaffold(
-      appBar: OmniAppBar(
-        title: WorkAllocationPage.title,
-        actions: [
-          if (v != null)
-            IconButton(
-              key: const ValueKey('alloc-options'),
-              tooltip: 'Cách chia',
-              onPressed: () => _options(v, canLock && !v.isLocked),
-              icon: const Icon(
-                LucideIcons.slidersHorizontal,
-                size: OmniIconSize.md,
-              ),
-            ),
-        ],
-      ),
+      appBar: OmniAppBar(title: WorkAllocationPage.title),
       body: OmniDockLayer(body: body, dock: dock),
     );
   }

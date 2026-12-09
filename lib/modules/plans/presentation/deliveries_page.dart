@@ -93,6 +93,16 @@ class _DeliveriesPageState extends ConsumerState<DeliveriesPage> {
               child: OmniPillFilter(
                 key: const ValueKey('dlv-tabs'),
                 semanticsLabel: 'Lọc đơn giao',
+                // Header sạch (duyệt 09/12/2026): Nhà xe thuê ngoài cuối hàng lọc.
+                trailing: can.manage
+                    ? IconButton(
+                        key: const ValueKey('dlv-carriers'),
+                        tooltip: 'Nhà xe thuê ngoài',
+                        onPressed: () =>
+                            epPushSub(context, PlanRoutes.deliveryCarriersPath),
+                        icon: const Icon(LucideIcons.truck),
+                      )
+                    : null,
                 items: [
                   for (final t in DeliveryTab.values)
                     OmniPillFilterItem(
@@ -140,19 +150,7 @@ class _DeliveriesPageState extends ConsumerState<DeliveriesPage> {
     );
 
     return Scaffold(
-      appBar: OmniAppBar(
-        title: 'Giao hàng và lắp đặt',
-        actions: [
-          if (can.manage)
-            IconButton(
-              key: const ValueKey('dlv-carriers'),
-              tooltip: 'Nhà xe thuê ngoài',
-              onPressed: () =>
-                  epPushSub(context, PlanRoutes.deliveryCarriersPath),
-              icon: const Icon(LucideIcons.truck),
-            ),
-        ],
-      ),
+      appBar: OmniAppBar(title: 'Giao hàng và lắp đặt'),
       body: body,
     );
   }

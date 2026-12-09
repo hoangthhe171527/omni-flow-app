@@ -121,26 +121,6 @@ class _KhoStockImportPageState extends ConsumerState<KhoStockImportPage>
           subtitle: subtitle,
           close: _step == _Step.source || _step == _Step.done,
           showAccount: false,
-          actions: [
-            if (_step == _Step.rows)
-              Builder(
-                builder: (anchor) => IconButton(
-                  key: const ValueKey('kho-import-rows-more'),
-                  tooltip: 'Thêm',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 44,
-                    height: 44,
-                  ),
-                  onPressed: () => _rowsMore(anchor),
-                  icon: Icon(
-                    LucideIcons.ellipsis,
-                    size: OmniIconSize.md,
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ),
-                ),
-              ),
-          ],
         ),
         body: template.when(
           loading: () => const OmniSkeletonList(count: 5, height: 64),

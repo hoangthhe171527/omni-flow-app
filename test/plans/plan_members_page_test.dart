@@ -71,7 +71,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.textContaining('Xong ('));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Lưu'));
+    await tester.tap(find.byKey(const ValueKey('plan-save')));
     await tester.pumpAndSettle();
 
     final json = api.patches.single.toJson();
@@ -107,7 +107,7 @@ void main() {
     await tester.tap(find.text('Gỡ khỏi kế hoạch'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(TextButton, 'Lưu'));
+    await tester.tap(find.byKey(const ValueKey('plan-save')));
     await tester.pumpAndSettle();
 
     expect(api.patches.single.toJson(), {
@@ -131,7 +131,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Quản lý').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Lưu'));
+    await tester.tap(find.byKey(const ValueKey('plan-save')));
     await tester.pumpAndSettle();
 
     expect(api.patches.single.toJson(), {

@@ -377,6 +377,23 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
           )
         : null;
     final seller = p.seller;
+    // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu phiếu.
+    final Widget? more = hasMore
+        ? Builder(
+            builder: (anchor) => IconButton(
+              key: const ValueKey('kho-purchase-more'),
+              tooltip: 'Thêm',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              onPressed: _busy ? null : () => _more(anchor, p),
+              icon: OmniMoreIcon(
+                vertical: true,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          )
+        : null;
     final sections = <Widget>[
       if (p.cancelled)
         const OmniBanner(
@@ -390,9 +407,12 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
               'Thu cũ đổi mới: đơn đã huỷ, đã trả lại ${Vocab.goods} cho khách ngày '
               '${InventoryFormat.dmy(d)}.',
         ),
+      if (t == null && more != null)
+        Align(alignment: AlignmentDirectional.centerEnd, child: more),
       if (t != null)
         OmniTotalCard(
           key: const ValueKey('kho-purchase-hero'),
+          more: more,
           label: 'Còn nợ',
           trailingLabel: InventoryFormat.dmy(p.date),
           amount: KhoUi.vnd(due),
@@ -518,26 +538,6 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
       appBar: OmniAppBar(
         title: p.code,
         subtitle: '${p.buyback ? 'Thu mua' : 'Nhà cung cấp'} · ${p.sellerName}',
-        actions: [
-          if (hasMore)
-            Builder(
-              builder: (anchor) => IconButton(
-                key: const ValueKey('kho-purchase-more'),
-                tooltip: 'Thêm',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
-                ),
-                onPressed: _busy ? null : () => _more(anchor, p),
-                icon: Icon(
-                  LucideIcons.ellipsis,
-                  size: OmniIconSize.md,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ),
-        ],
       ),
       body: OmniDockLayer(
         dock: dock,

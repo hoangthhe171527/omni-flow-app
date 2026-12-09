@@ -788,7 +788,7 @@ void main() {
       expect(find.text('Hoàn thành'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('status-down-todo')));
       await t.pumpAndSettle();
-      await t.tap(find.widgetWithText(TextButton, 'Lưu'));
+      await t.tap(find.byKey(const ValueKey('plan-save')));
       await t.pumpAndSettle();
       final sent = plans.patches.single.$2.toJson()['statuses'] as List;
       expect(sent.map((s) => (s as Map)['id']), [
@@ -816,7 +816,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('status-down-todo')));
       await t.pumpAndSettle();
-      await t.tap(find.widgetWithText(TextButton, 'Lưu'));
+      await t.tap(find.byKey(const ValueKey('plan-save')));
       await t.pumpAndSettle();
       expect(find.text('Tên trạng thái quá dài.'), findsOneWidget);
     });

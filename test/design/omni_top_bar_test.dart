@@ -233,7 +233,9 @@ void main() {
     expect(find.byIcon(LucideIcons.ellipsis), findsNothing);
   });
 
-  testWidgets('màn con có ô tìm: nút giữ ở hàng trên, ⋯', (t) async {
+  // Header sạch (duyệt 09/12/2026): màn con cũng như màn gốc — nút của màn
+  // xuống cạnh ô tìm, thanh trên chỉ còn ‹ + tên.
+  testWidgets('màn con có ô tìm: nút xuống cạnh ô tìm, ⋮', (t) async {
     final c = ProviderContainer();
     addTearDown(c.dispose);
     await t.pumpWidget(
@@ -261,8 +263,9 @@ void main() {
     await t.pump();
     final more = t.getRect(find.byKey(const ValueKey('more')));
     final pill = t.getRect(find.byKey(const ValueKey('omni-search-pill')));
-    expect(more.bottom, lessThan(pill.top));
-    expect(find.byIcon(LucideIcons.ellipsis), findsOneWidget);
+    expect(more.center.dy, closeTo(pill.center.dy, 4));
+    expect(more.left, greaterThan(pill.right));
+    expect(find.byIcon(LucideIcons.ellipsisVertical), findsOneWidget);
   });
 
   testWidgets('chạm ô tìm: bật chế độ tìm, hiện Huỷ; Huỷ thì thoát', (

@@ -118,36 +118,93 @@ class OmniGroupSection extends StatelessWidget {
 /// Đầu nhóm (spec phong cách iOS §3.4): chữ HOA 13/600 xám, giãn chữ nhẹ,
 /// thụt 16 cho thẳng chữ trong dòng; [trailing] (vd "Chọn") bên phải. Trình
 /// đọc màn hình đọc [title] gốc (chữ thường), không đánh vần chữ hoa.
+///
+/// [onTitleTap]: tên nhóm là lựa chọn đổi được (vd "Theo người phụ trách ⌄"
+/// ở Tiến độ — header sạch, duyệt 09/12/2026): chữ màu mực + ⌄, chạm nhận
+/// khung để neo menu.
 class OmniGroupHeader extends StatelessWidget {
-  const OmniGroupHeader({super.key, required this.title, this.trailing});
+  const OmniGroupHeader({
+    super.key,
+    required this.title,
+    this.trailing,
+    this.onTitleTap,
+  });
 
   final String title;
   final Widget? trailing;
+  final ValueChanged<Rect>? onTitleTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 7),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Expanded(
+    final tap = onTitleTap;
+    final style = OmniType.overline.copyWith(
+      color: tap == null ? scheme.onSurfaceVariant : scheme.onSurface,
+      letterSpacing: 0.4,
+    );
+    final Widget label = tap == null
+        ? Semantics(
+            header: true,
+            label: title,
+            excludeSemantics: true,
+            child: Text(
+              title.toUpperCase(),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          )
+        : Align(
+            alignment: AlignmentDirectional.centerStart,
             child: Semantics(
-              header: true,
+              button: true,
               label: title,
               excludeSemantics: true,
-              child: Text(
-                title.toUpperCase(),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: OmniType.overline.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  letterSpacing: 0.4,
+              child: Builder(
+                builder: (anchor) => InkWell(
+                  borderRadius: OmniRadius.smAll,
+                  onTap: () {
+                    final box = anchor.findRenderObject() as RenderBox?;
+                    if (box == null || !box.hasSize) return;
+                    tap(box.localToGlobal(Offset.zero) & box.size);
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            title.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: style,
+                          ),
+                        ),
+                        const SizedBox(width: OmniSpacing.xs),
+                        Icon(
+                          LucideIcons.chevronDown,
+                          size: OmniIconSize.sm,
+                          color: scheme.onSurface,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
+          );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        tap == null ? 4 : 0,
+        16,
+        tap == null ? 7 : 0,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(child: label),
           if (trailing case final t?) ...[const SizedBox(width: 12), t],
         ],
       ),

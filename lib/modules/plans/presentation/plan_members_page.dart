@@ -142,9 +142,6 @@ class _PlanMembersPageState extends ConsumerState<PlanMembersPage> {
       appBar: OmniAppBar(
         title: 'Thành viên',
         fallbackBack: () => context.go('/plans/${widget.planId}'),
-        actions: [
-          PlanSaveAction(saving: _saving, onPressed: _dirty ? _save : null),
-        ],
       ),
       body: plan == null || draft == null
           ? OmniAsyncView(
@@ -152,55 +149,65 @@ class _PlanMembersPageState extends ConsumerState<PlanMembersPage> {
               onRetry: () => ref.invalidate(planProvider(widget.planId)),
               data: (_) => const SizedBox.shrink(),
             )
-          : ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(
-                OmniSpacing.lg,
-                OmniGroupSection.gap,
-                OmniSpacing.lg,
-                OmniSpacing.bottomSafe,
+          : OmniDockLayer(
+              dock: planSaveDock(
+                saving: _saving,
+                onPressed: _dirty ? _save : null,
               ),
-              children: [
-                OmniGroupSection(
-                  dividerIndent: 62,
-                  children: [
-                    OmniGroupRow.add(
-                      title: 'Thêm thành viên',
-                      icon: LucideIcons.userPlus,
-                      onTap: _add,
-                    ),
-                    // Chủ luôn đứng đầu, kể cả khi không nằm trong
-                    // `member_ids`.
-                    if (plan.ownerId case final owner?
-                        when owner.isNotEmpty && !draft.containsKey(owner))
-                      _memberRow(
-                        name: byId[owner]?.name ?? 'Chủ kế hoạch',
-                        avatarUrl: byId[owner]?.avatarUrl,
-                        role: PlanRole.owner,
-                      ),
-                    for (final entry in draft.entries)
-                      _memberRow(
-                        name: byId[entry.key]?.name ?? 'Người dùng đã rời',
-                        avatarUrl: byId[entry.key]?.avatarUrl,
-                        role: entry.value,
-                        onTap: entry.value == PlanRole.owner
-                            ? null
-                            : () => _change(
-                                entry.key,
-                                byId[entry.key]?.name ?? 'Người dùng đã rời',
-                              ),
-                      ),
-                  ],
+              body: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: EdgeInsets.fromLTRB(
+                  OmniSpacing.lg,
+                  OmniGroupSection.gap,
+                  OmniSpacing.lg,
+                  OmniDockLayer.listBottom(context),
                 ),
-                const SizedBox(height: OmniGroupSection.gap),
-                OmniGroupSection(
-                  key: const Key('plan-members-guide'),
-                  children: [
-                    for (final (role, desc) in _roleGuide)
-                      OmniGroupRow(title: planRoleLabel(role), subtitle: desc),
-                  ],
-                ),
-              ],
+                children: [
+                  OmniGroupSection(
+                    dividerIndent: 62,
+                    children: [
+                      OmniGroupRow.add(
+                        title: 'Thêm thành viên',
+                        icon: LucideIcons.userPlus,
+                        onTap: _add,
+                      ),
+                      // Chủ luôn đứng đầu, kể cả khi không nằm trong
+                      // `member_ids`.
+                      if (plan.ownerId case final owner?
+                          when owner.isNotEmpty && !draft.containsKey(owner))
+                        _memberRow(
+                          name: byId[owner]?.name ?? 'Chủ kế hoạch',
+                          avatarUrl: byId[owner]?.avatarUrl,
+                          role: PlanRole.owner,
+                        ),
+                      for (final entry in draft.entries)
+                        _memberRow(
+                          name: byId[entry.key]?.name ?? 'Người dùng đã rời',
+                          avatarUrl: byId[entry.key]?.avatarUrl,
+                          role: entry.value,
+                          onTap: entry.value == PlanRole.owner
+                              ? null
+                              : () => _change(
+                                  entry.key,
+                                  byId[entry.key]?.name ?? 'Người dùng đã rời',
+                                ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: OmniGroupSection.gap),
+                  OmniGroupSection(
+                    key: const Key('plan-members-guide'),
+                    children: [
+                      for (final (role, desc) in _roleGuide)
+                        OmniGroupRow(
+                          title: planRoleLabel(role),
+                          subtitle: desc,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
     );
   }

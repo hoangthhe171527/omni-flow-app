@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../platform/omni_motion_scope.dart';
 import '../tokens/tokens.dart';
 import 'omni_pills.dart';
+import 'omni_row_actions.dart';
 
 /// Một viên trong [OmniPillFilter]. [count] > 0 thì hiện huy hiệu số đỏ nhạt —
 /// chỉ dùng cho mục "cần xử lý" (Chưa đọc), không đếm cho mọi viên. [tally]
@@ -44,6 +45,7 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
     this.semanticsLabel = 'Lọc',
     this.padding = const EdgeInsets.symmetric(horizontal: 16),
     this.leading,
+    this.trailing,
   });
 
   final List<OmniPillFilterItem> items;
@@ -57,6 +59,10 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
   /// Viên đứng đầu hàng, trước các viên chọn một — thường là
   /// [OmniFilterLeadPill] "Lọc · N" mở sheet lọc nhiều chiều (duyệt 04/12/2026).
   final Widget? leading;
+
+  /// Thao tác của cả màn ghim cuối hàng, ngoài vùng cuộn (header sạch, duyệt
+  /// 09/12/2026): icon trơn 44 hoặc nút chữ ("Đọc hết").
+  final Widget? trailing;
 
   static const double height = 44;
 
@@ -73,37 +79,57 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
         height: height,
         // Hàng luôn bắt đầu từ trái, kể cả khi nằm trong vùng căn giữa (đáy
         // thanh trên).
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: padding,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (leading case final lead?) ...[
-                lead,
-                const SizedBox(width: 6),
-                const OmniFilterDivider(),
-                const SizedBox(width: 8),
+        child: _withTrailing(
+          context,
+          (pad) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: pad,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leading case final lead?) ...[
+                  lead,
+                  const SizedBox(width: 6),
+                  const OmniFilterDivider(),
+                  const SizedBox(width: 8),
+                ],
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  OmniPill(
+                    key: items[i].key,
+                    label: items[i].label,
+                    count: items[i].count,
+                    tally: items[i].tally,
+                    leading: items[i].leading,
+                    selected: i == index,
+                    onTap: () {
+                      if (i == index) return;
+                      onChanged(i);
+                    },
+                  ),
+                ],
               ],
-              for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(width: 8),
-                OmniPill(
-                  key: items[i].key,
-                  label: items[i].label,
-                  count: items[i].count,
-                  tally: items[i].tally,
-                  leading: items[i].leading,
-                  selected: i == index,
-                  onTap: () {
-                    if (i == index) return;
-                    onChanged(i);
-                  },
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  /// Không có [trailing]: hàng cuộn như cũ. Có: hàng cuộn giãn, [trailing]
+  /// đứng cuối, lề phải dồn cho nó.
+  Widget _withTrailing(
+    BuildContext context,
+    Widget Function(EdgeInsetsGeometry pad) scroller,
+  ) {
+    final end = trailing;
+    if (end == null) return scroller(padding);
+    final pad = padding.resolve(Directionality.of(context));
+    return Padding(
+      padding: EdgeInsets.only(right: pad.right),
+      child: OmniRowActions.trail(scroller(EdgeInsets.only(left: pad.left)), [
+        end,
+      ]),
     );
   }
 }

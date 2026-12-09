@@ -147,18 +147,18 @@ class _KhoCardReportPageState extends ConsumerState<KhoCardReportPage> {
         : null;
     final card = res?.valueOrNull;
     final (title, subtitle) = _title(card, meta);
+    // Header sạch (duyệt 09/12/2026): ⋮ cuối hàng lọc, không trên thanh trên.
+    final more = perms.read && subject != null
+        ? KhoMoreButton(
+            key: const ValueKey('kho-card-more'),
+            onOpen: (a) => _more(a, card, meta),
+          )
+        : null;
     final appBar = khoReportAppBar(
       context,
       title: title,
       subtitle: subtitle,
       routeName: InventoryRoutes.khoCard,
-      actions: [
-        if (perms.read && subject != null)
-          KhoMoreButton(
-            key: const ValueKey('kho-card-more'),
-            onOpen: (a) => _more(a, card, meta),
-          ),
-      ],
     );
     if (!perms.read) {
       return Scaffold(
@@ -283,14 +283,17 @@ class _KhoCardReportPageState extends ConsumerState<KhoCardReportPage> {
                   SliverToBoxAdapter(
                     child: SizedBox(
                       height: OmniPillFilter.height,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: KhoReportLead(
-                          filter: filter,
-                          today: ref.watch(khoTodayProvider),
-                          scopeLabel: 'Kho',
-                          onTap: () => _pickFilter(meta),
+                      child: OmniRowActions.trail(
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: KhoReportLead(
+                            filter: filter,
+                            today: ref.watch(khoTodayProvider),
+                            scopeLabel: 'Kho',
+                            onTap: () => _pickFilter(meta),
+                          ),
                         ),
+                        [?more],
                       ),
                     ),
                   ),

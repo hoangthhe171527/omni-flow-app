@@ -59,6 +59,27 @@ class OrderUnitsPage extends ConsumerWidget {
         ? data.code
         : data.customerName;
 
+    final actions = data == null
+        ? null
+        : _OrderActions(context, ref, orderId, data, canWrite: canWrite);
+    // Header sạch (duyệt 09/12/2026): ⋮ cuối hàng trạng thái ngay dưới header.
+    final Widget? more = actions != null
+        ? Builder(
+            builder: (btn) => IconButton(
+              key: const ValueKey('order-more'),
+              tooltip: 'Thêm',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+              onPressed: () => actions.openMore(btn),
+              icon: OmniMoreIcon(
+                vertical: true,
+                size: OmniIconSize.md,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          )
+        : null;
+
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when data == null => [
         OmniErrorView(
@@ -67,12 +88,8 @@ class OrderUnitsPage extends ConsumerWidget {
         ),
       ],
       _ when data == null => [const InvSkeleton(count: 4, height: 64)],
-      _ => _content(context, ref, data, canWrite: canWrite),
+      _ => _content(context, ref, data, canWrite: canWrite, more: more),
     };
-
-    final actions = data == null
-        ? null
-        : _OrderActions(context, ref, orderId, data, canWrite: canWrite);
     final dock = canWrite ? actions?.dock() : null;
 
     return Scaffold(
@@ -87,26 +104,6 @@ class OrderUnitsPage extends ConsumerWidget {
         showAccount: false,
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.go(OrdersRoutes.listPath),
-        actions: [
-          if (actions != null)
-            Builder(
-              builder: (btn) => IconButton(
-                key: const ValueKey('order-more'),
-                tooltip: 'Thêm',
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
-                ),
-                onPressed: () => actions.openMore(btn),
-                icon: Icon(
-                  LucideIcons.ellipsis,
-                  size: OmniIconSize.md,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-              ),
-            ),
-        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -138,6 +135,7 @@ class OrderUnitsPage extends ConsumerWidget {
     WidgetRef ref,
     OrderUnits d, {
     required bool canWrite,
+    Widget? more,
   }) {
     final router = GoRouter.maybeOf(context);
     // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ thì không.
@@ -212,7 +210,10 @@ class OrderUnitsPage extends ConsumerWidget {
     }
 
     return [
-      _StatusLine(data: d),
+      if (more != null)
+        OmniRowActions.trail(_StatusLine(data: d), [more])
+      else
+        _StatusLine(data: d),
       _ProgressBlock(data: d, onPay: canPay && d.remaining > 0 ? pay : null),
       for (final (bucket, units) in d.groups)
         OmniGroupSection(

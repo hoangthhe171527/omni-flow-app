@@ -284,14 +284,6 @@ class _NkForwarderPageState extends ConsumerState<NkForwarderPage> {
         showAccount: false,
         fallbackBack: () =>
             GoRouter.maybeOf(context)?.go(ImportRoutes.forwardersPath),
-        actions: [
-          if (f != null && perms.write)
-            TextButton(
-              key: const ValueKey('nk-fwd-edit'),
-              onPressed: _busy ? null : () => _edit(f),
-              child: const Text('Sửa'),
-            ),
-        ],
       ),
       body: !perms.read
           ? const OmniEmptyState(
@@ -459,10 +451,18 @@ class _NkForwarderPageState extends ConsumerState<NkForwarderPage> {
         OmniGroupRow(title: 'Ghi chú', subtitle: v, chevron: false),
     ];
     return [
-      if (info.isNotEmpty)
+      // Header sạch (duyệt 09/12/2026): Sửa ở đầu khối thông tin đại lý.
+      if (info.isNotEmpty || perms.write)
         OmniGroupSection(
           key: const ValueKey('nk-fwd-info'),
           dividerIndent: 14,
+          trailingTitle: perms.write
+              ? TextButton(
+                  key: const ValueKey('nk-fwd-edit'),
+                  onPressed: _busy ? null : () => _edit(f),
+                  child: const Text('Sửa'),
+                )
+              : null,
           children: info,
         ),
       const SizedBox(height: OmniGroupSection.gap),

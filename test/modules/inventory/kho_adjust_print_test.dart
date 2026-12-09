@@ -227,8 +227,11 @@ void main() {
       t,
     ) async {
       await pump(t);
+      // Header sạch (09/12/2026): In phiếu nằm trong ⋮ ở thẻ đầu phiếu.
+      await t.tap(find.byKey(const ValueKey('kho-adjust-more')));
+      await t.pumpAndSettle();
       expect(find.byKey(print), findsOneWidget);
-      expect(find.byTooltip('In phiếu'), findsOneWidget);
+      expect(find.text('In phiếu'), findsOneWidget);
       await t.tap(find.byKey(print));
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));

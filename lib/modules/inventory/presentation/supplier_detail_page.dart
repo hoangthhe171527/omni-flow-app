@@ -54,6 +54,21 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
     final items = s == null || !perms.read
         ? const <(String, IconData, String, bool)>[]
         : _moreItems(s, perms, lots);
+    // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu nhà cung cấp.
+    final Widget? more = s != null && items.isNotEmpty
+        ? IconButton(
+            key: const ValueKey('kho-sup-more'),
+            tooltip: 'Thêm thao tác',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            onPressed: _busy ? null : () => _more(s, perms, lots),
+            icon: OmniMoreIcon(
+              vertical: true,
+              size: OmniIconSize.md,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          )
+        : null;
     return Scaffold(
       appBar: OmniAppBar(
         title: s == null
@@ -68,21 +83,6 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
               ].where((x) => x.isNotEmpty).join(' · '),
         showAccount: false,
         fallbackBack: () => _goParent(context),
-        actions: [
-          if (s != null && items.isNotEmpty)
-            IconButton(
-              key: const ValueKey('kho-sup-more'),
-              tooltip: 'Thêm thao tác',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: _busy ? null : () => _more(s, perms, lots),
-              icon: Icon(
-                LucideIcons.ellipsis,
-                size: OmniIconSize.md,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-        ],
       ),
       body: !perms.read
           ? const OmniEmptyState(
@@ -113,7 +113,7 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
                   16,
                   ShellBarInset.coveredBottom(context) + 24,
                 ),
-                children: _body(context, s, perms, lotsAsync),
+                children: _body(context, s, perms, lotsAsync, more),
               ),
             ),
     );
@@ -124,6 +124,7 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
     KhoSupplier s,
     KhoSupplierPerms perms,
     AsyncValue<List<KhoLot>> lotsAsync,
+    Widget? more,
   ) {
     final lots = lotsAsync.valueOrNull ?? const <KhoLot>[];
     final st = KhoSupStat.of(lots);
@@ -185,13 +186,15 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
     ];
     return [
       if (lotsAsync.hasValue)
-        _hero(s, st, perms)
+        _hero(s, st, perms, more)
       else
         const InvSkeleton(count: 1, height: 120),
       const SizedBox(height: OmniGroupSection.gap),
       OmniGroupSection(
         key: const ValueKey('kho-sup-info'),
         title: 'Thông tin',
+        // Thẻ đầu chưa có (đang tải lô) thì ⋮ ở đầu khối Thông tin.
+        trailingTitle: lotsAsync.hasValue ? null : more,
         dividerIndent: 14,
         children: info,
       ),
@@ -256,7 +259,12 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
     ];
   }
 
-  Widget _hero(KhoSupplier s, KhoSupStat st, KhoSupplierPerms perms) {
+  Widget _hero(
+    KhoSupplier s,
+    KhoSupStat st,
+    KhoSupplierPerms perms,
+    Widget? more,
+  ) {
     final lotsText =
         '${InventoryFormat.number(st.lots)} lô · ${KhoUi.units(st.units)}';
     final transit = OmniTotalStat(
@@ -267,6 +275,7 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
     if (!perms.cost) {
       return OmniTotalCard(
         key: const ValueKey('kho-sup-d-total'),
+        more: more,
         label: 'Các lô',
         trailingLabel: KhoUi.units(st.units),
         amount: '${InventoryFormat.number(st.lots)} lô',
@@ -291,6 +300,7 @@ class _SupplierDetailPageState extends ConsumerState<SupplierDetailPage> {
     }
     return OmniTotalCard(
       key: const ValueKey('kho-sup-d-total'),
+      more: more,
       label: 'Còn phải trả',
       trailingLabel: lotsText,
       amount: amount,

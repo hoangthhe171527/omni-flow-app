@@ -342,7 +342,15 @@ void main() {
       );
       expect(find.byKey(const ValueKey('rep-total')), findsOneWidget);
 
-      await tester.ensureVisible(find.byKey(const ValueKey('rep-by-priority')));
+      // Lọc gọn (duyệt 09/12/2026): "Theo …" ở đầu nhóm, chạm mở menu.
+      await tester.ensureVisible(find.byKey(const ValueKey('rep-group')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('rep-group')),
+          matching: find.byType(InkWell),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('rep-by-priority')));
       await tester.pumpAndSettle();

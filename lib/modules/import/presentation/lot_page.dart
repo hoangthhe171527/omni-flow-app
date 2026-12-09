@@ -221,6 +221,21 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           )
         : null;
     final moreItems = _moreItems(lot, kho, perms);
+    // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu lô.
+    final Widget? more = moreItems.isNotEmpty
+        ? IconButton(
+            key: const ValueKey('nk-lot-more'),
+            tooltip: 'Thêm thao tác',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+            onPressed: () => _more(lot, kho, perms),
+            icon: OmniMoreIcon(
+              vertical: true,
+              size: OmniIconSize.md,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          )
+        : null;
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Lô ${lot.code}',
@@ -228,21 +243,6 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           ?lot.supplierName,
           if (lot.units > 0) '${NkFormat.number(lot.units)} ${Vocab.unit}',
         ].join(' · '),
-        actions: [
-          if (moreItems.isNotEmpty)
-            IconButton(
-              key: const ValueKey('nk-lot-more'),
-              tooltip: 'Thêm thao tác',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: () => _more(lot, kho, perms),
-              icon: Icon(
-                LucideIcons.ellipsis,
-                size: OmniIconSize.md,
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
-            ),
-        ],
       ),
       body: OmniDockLayer(
         dock: dock,
@@ -261,6 +261,7 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
                 ? OmniFabLayer.listBottom(context, hasFab: false)
                 : OmniDockLayer.listBottom(context),
             openKhoLot: () => _openKhoLot(lot),
+            more: more,
           ),
         ),
       ),
@@ -282,6 +283,7 @@ class _Body extends ConsumerWidget {
     required this.onAllSteps,
     required this.bottom,
     required this.openKhoLot,
+    this.more,
   });
 
   final NkLot lot;
@@ -299,6 +301,9 @@ class _Body extends ConsumerWidget {
   final VoidCallback onAllSteps;
   final double bottom;
   final VoidCallback openKhoLot;
+
+  /// ⋮ thao tác của lô — đặt ở thẻ đầu.
+  final Widget? more;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -580,6 +585,7 @@ class _Body extends ConsumerWidget {
         trailingLabel: date == null ? null : NkFormat.date(date),
         amount: l.stageLabel,
         stats: [procStat],
+        more: more,
       );
     }
     final due = l.dueYen!;
@@ -588,6 +594,7 @@ class _Body extends ConsumerWidget {
       label: due < 0 ? 'Trả trước NCC' : 'Còn trả NCC',
       trailingLabel: where,
       amount: due == 0 ? 'Đã trả đủ' : NkFormat.fx(due.abs(), l.fxCurrency),
+      more: more,
       stats: [
         if (l.goodsYen case final g?)
           OmniTotalStat(

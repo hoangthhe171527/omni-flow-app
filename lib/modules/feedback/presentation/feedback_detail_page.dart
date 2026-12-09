@@ -187,19 +187,7 @@ class _FeedbackDetailPageState extends ConsumerState<FeedbackDetailPage> {
     final title = d == null ? 'Góp ý' : '#${d.summary.number}';
     final dock = d == null ? null : _dock(d);
     return Scaffold(
-      appBar: OmniAppBar(
-        title: title,
-        actions: [
-          if (d != null && d.can.edit)
-            TextButton(
-              key: const ValueKey('feedback-edit'),
-              onPressed: _busy
-                  ? null
-                  : () => showFeedbackCreateSheet(context, editing: d),
-              child: const Text('Sửa'),
-            ),
-        ],
-      ),
+      appBar: OmniAppBar(title: title),
       body: OmniDockLayer(
         dock: dock,
         body: RefreshIndicator(
@@ -262,11 +250,24 @@ class _FeedbackDetailPageState extends ConsumerState<FeedbackDetailPage> {
             : OmniFabLayer.listBottom(context, hasFab: false),
       ),
       children: [
-        Text(
-          s.title,
-          key: const ValueKey('feedback-title-text'),
-          maxLines: 3,
-          style: OmniType.title.copyWith(color: scheme.onSurface),
+        // Header sạch (duyệt 09/12/2026): Sửa ở đầu góp ý.
+        OmniRowActions.trail(
+          Text(
+            s.title,
+            key: const ValueKey('feedback-title-text'),
+            maxLines: 3,
+            style: OmniType.title.copyWith(color: scheme.onSurface),
+          ),
+          [
+            if (d.can.edit)
+              TextButton(
+                key: const ValueKey('feedback-edit'),
+                onPressed: _busy
+                    ? null
+                    : () => showFeedbackCreateSheet(context, editing: d),
+                child: const Text('Sửa'),
+              ),
+          ],
         ),
         const SizedBox(height: OmniSpacing.sm),
         Wrap(

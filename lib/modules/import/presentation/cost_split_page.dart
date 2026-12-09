@@ -32,101 +32,106 @@ class NkCostSplitsPage extends ConsumerWidget {
       appBar: OmniAppBar(
         title: 'Khoản chia nhiều lô',
         subtitle: n == null ? null : '$n khoản',
-        actions: [
-          if (perms.split)
-            IconButton(
-              key: const ValueKey('nk-splits-new'),
-              tooltip: 'Chia khoản mới',
-              onPressed: () => nkPushSub<void>(context, ImportRoutes.newSplit),
-              icon: const Icon(LucideIcons.plus),
-            ),
-        ],
       ),
-      body: !perms.split
-          ? const OmniEmptyState(
-              icon: LucideIcons.lock,
-              tone: OmniEmptyTone.neutral,
-              title: 'Bạn chưa có quyền chia khoản chi',
-              message:
-                  'Cần quyền “Lập phiếu nhập…” hoặc “Sổ chi phí…”, kèm “Xem giá '
-                  'Yên, giá vốn”.',
-            )
-          : OmniAsyncView<List<NkCostSplit>>(
-              value: async,
-              onRetry: () => ref.invalidate(nkCostSplitsProvider),
-              loading: const OmniSkeletonList(count: 4, height: 72),
-              data: (all) => RefreshIndicator.adaptive(
-                onRefresh: () => ref.refresh(nkCostSplitsProvider.future),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    4,
-                    16,
-                    OmniFabLayer.listBottom(context, hasFab: false),
-                  ),
-                  children: [
-                    if (all.isEmpty)
-                      OmniEmptyState(
-                        compact: true,
-                        icon: LucideIcons.split,
-                        title: 'Chưa có khoản chia nhiều lô',
-                        message:
-                            'Dùng khi bên dịch vụ báo phí gộp sau vài lô, ví '
-                            'dụ phí dịch vụ hải quan.',
-                        actionLabel: 'Chia khoản chi cho nhiều lô',
-                        onAction: () =>
-                            nkPushSub<void>(context, ImportRoutes.newSplit),
-                      )
-                    else ...[
-                      OmniGroupSection(
-                        dividerIndent: 16,
-                        children: [
-                          for (final g in all)
-                            OmniMoneyRow(
-                              key: ValueKey('nk-split-${g.id}'),
-                              title: [
-                                g.name,
-                                if (g.date != null) NkFormat.dayMonth(g.date!),
-                              ].join(' · '),
-                              amount: NkFormat.vnd(g.amount),
-                              subtitle: Text(
-                                [
-                                  g.by.label,
-                                  for (final x in g.lots) x.code,
-                                ].join(' · '),
-                                maxLines: 2,
-                                style: TextStyle(
-                                  fontFeatures: OmniType.tabular,
-                                ),
-                              ),
-                              subtitleMaxLines: 2,
-                              status: OmniStatusLabel(
-                                label: g.paid ? 'Đã trả' : 'Dự kiến',
-                                tone: g.paid
-                                    ? OmniTone.success
-                                    : OmniTone.warning,
-                              ),
-                              onTap: () => nkPushSub<void>(context, g.id),
-                            ),
-                        ],
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-                        child: Text(
-                          'Chạm để sửa hoặc xoá khoản chia.',
-                          style: OmniType.caption.copyWith(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
+      body: OmniDockLayer(
+        // Header sạch (duyệt 09/12/2026): nút tạo ở đáy, không trên thanh trên.
+        dock: !perms.split
+            ? null
+            : OmniBottomDock(
+                action: FilledButton(
+                  key: const ValueKey('nk-splits-new'),
+                  onPressed: () =>
+                      nkPushSub<void>(context, ImportRoutes.newSplit),
+                  child: const Text('Chia khoản mới', maxLines: 1),
                 ),
               ),
-            ),
+        body: !perms.split
+            ? const OmniEmptyState(
+                icon: LucideIcons.lock,
+                tone: OmniEmptyTone.neutral,
+                title: 'Bạn chưa có quyền chia khoản chi',
+                message:
+                    'Cần quyền “Lập phiếu nhập…” hoặc “Sổ chi phí…”, kèm “Xem giá '
+                    'Yên, giá vốn”.',
+              )
+            : OmniAsyncView<List<NkCostSplit>>(
+                value: async,
+                onRetry: () => ref.invalidate(nkCostSplitsProvider),
+                loading: const OmniSkeletonList(count: 4, height: 72),
+                data: (all) => RefreshIndicator.adaptive(
+                  onRefresh: () => ref.refresh(nkCostSplitsProvider.future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      4,
+                      16,
+                      OmniDockLayer.listBottom(context),
+                    ),
+                    children: [
+                      if (all.isEmpty)
+                        OmniEmptyState(
+                          compact: true,
+                          icon: LucideIcons.split,
+                          title: 'Chưa có khoản chia nhiều lô',
+                          message:
+                              'Dùng khi bên dịch vụ báo phí gộp sau vài lô, ví '
+                              'dụ phí dịch vụ hải quan.',
+                          actionLabel: 'Chia khoản chi cho nhiều lô',
+                          onAction: () =>
+                              nkPushSub<void>(context, ImportRoutes.newSplit),
+                        )
+                      else ...[
+                        OmniGroupSection(
+                          dividerIndent: 16,
+                          children: [
+                            for (final g in all)
+                              OmniMoneyRow(
+                                key: ValueKey('nk-split-${g.id}'),
+                                title: [
+                                  g.name,
+                                  if (g.date != null)
+                                    NkFormat.dayMonth(g.date!),
+                                ].join(' · '),
+                                amount: NkFormat.vnd(g.amount),
+                                subtitle: Text(
+                                  [
+                                    g.by.label,
+                                    for (final x in g.lots) x.code,
+                                  ].join(' · '),
+                                  maxLines: 2,
+                                  style: TextStyle(
+                                    fontFeatures: OmniType.tabular,
+                                  ),
+                                ),
+                                subtitleMaxLines: 2,
+                                status: OmniStatusLabel(
+                                  label: g.paid ? 'Đã trả' : 'Dự kiến',
+                                  tone: g.paid
+                                      ? OmniTone.success
+                                      : OmniTone.warning,
+                                ),
+                                onTap: () => nkPushSub<void>(context, g.id),
+                              ),
+                          ],
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                          child: Text(
+                            'Chạm để sửa hoặc xoá khoản chia.',
+                            style: OmniType.caption.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+      ),
     );
   }
 }
