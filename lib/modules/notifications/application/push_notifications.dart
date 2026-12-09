@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show Color;
 
+import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -133,6 +134,22 @@ Future<String> waitForApnsToken({
   }
 
   throw StateError('APNs token was unavailable after $maxAttempts attempts.');
+}
+
+/// Mã thông báo trên máy: MỖI TIN MỘT MÃ (duyệt 09/12). Trước đây một mã cho
+/// mỗi phòng / việc nên tin sau đè tin trước và người dùng chỉ còn thấy tin
+/// cuối. Thứ tự: mã tin, mã dòng chuông, mã FCM, rồi thời điểm.
+@visibleForTesting
+int pushNotificationSlot(Map<String, dynamic> data, String? fcmMessageId) {
+  for (final key in [
+    data['message_id'],
+    data['notification_id'],
+    fcmMessageId,
+  ]) {
+    final value = key?.toString().trim() ?? '';
+    if (value.isNotEmpty) return value.hashCode & 0x7fffffff;
+  }
+  return DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
 }
 
 @visibleForTesting
