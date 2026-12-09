@@ -1,5 +1,5 @@
 import '../../../core/utils/formatters.dart';
-import '../../tasks/domain/task.dart';
+import '../../tasks/tasks_domain.dart';
 import 'plan.dart';
 
 /// Ba phân đoạn của bảng trên điện thoại (D1, duyệt 07/12/2026): bảy chế độ

@@ -1,7 +1,6 @@
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/formatters.dart';
-import '../../tasks/domain/task.dart';
-import '../../tasks/domain/task_status_labels.dart';
+import '../../tasks/tasks_domain.dart';
 
 /// Mốc "Đến hạn" của Bộ lọc bảng (web `task-filters.ts` `DATE_PRESETS`), theo
 /// thứ tự của artifact viec-loc.

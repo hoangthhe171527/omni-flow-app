@@ -1,6 +1,6 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
-import '../../tasks/domain/custom_field.dart';
+import '../../tasks/tasks_domain.dart';
 
 /// Trạng thái ghi được của kế hoạch — đúng ba giá trị `UpdateProjectRequest`
 /// nhận (`in:active,done,archived`).

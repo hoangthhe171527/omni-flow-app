@@ -1,8 +1,6 @@
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/fx_money.dart';
-import '../../inventory/domain/kho_lot_models.dart';
-import '../../inventory/domain/kho_suppliers.dart'
-    show khoIncoLabel, khoIncoterms, khoOriginJp;
+import '../../inventory/inventory_domain.dart';
 import 'nk_lot_grid.dart';
 
 /// Form Lô hàng mới / Sửa chi tiết lô — phần thuần (web `LotFormDialog`,

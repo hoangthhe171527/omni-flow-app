@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import '../../tasks/domain/task.dart';
+import '../../tasks/tasks_domain.dart';
 
 /// `order` để gửi khi thả [moving] vào [column] tại chỗ chèn [index].
 ///

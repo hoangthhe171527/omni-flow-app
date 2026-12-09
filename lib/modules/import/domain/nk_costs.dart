@@ -1,7 +1,7 @@
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
-import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/inventory_domain.dart';
 
 /// Phép tính của Chi phí nhập hàng (NK-5, artifact nk-costs · nk-split ·
 /// nk-splits, duyệt 07/12/2026) — chép web `omni-flow/src/modules/kho/ui/app/

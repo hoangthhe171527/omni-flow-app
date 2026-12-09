@@ -1,7 +1,6 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
-import '../../tasks/domain/task.dart';
-import '../../tasks/domain/ymd.dart';
+import '../../tasks/tasks_domain.dart';
 
 /// Việc lẻ (VIEC-4, artifact viec-le · viec-le-tao; web
 /// `tasks/ui/app/loose-tasks/*`, `tasks/domain/loose-tasks.ts`). Logic thuần.

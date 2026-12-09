@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../inventory/domain/kho_files.dart';
-import '../../inventory/domain/kho_lot_models.dart';
+import '../../inventory/inventory_domain.dart';
 import '../../inventory/inventory.dart' show inventoryRevisionProvider;
 import '../data/nk_api.dart';
 import '../domain/nk_costs.dart';
