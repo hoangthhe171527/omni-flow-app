@@ -48,7 +48,7 @@ OrderUnitRemoval _removal(Map<String, dynamic> m) {
 /// Phần bán của Kho: `POST /orders/from-units` (cây Kho mới), gỡ cây khỏi
 /// đơn, tài khoản nhận cọc, đơn còn mở của khách + tìm / tạo nhanh khách.
 /// Danh sách, chi tiết và ghi thu đơn ở `orders/data/orders_api.dart`; Kho
-/// mới (`/kho/*`) ở `kho_moi_api.dart`. Kho cũ (`/inventory/*`) đã gỡ ngày
+/// mới (`/kho/*`) ở `kho_api.dart`. Kho cũ (`/inventory/*`) đã gỡ ngày
 /// 03/12/2026 — client này không gọi đường dẫn nào của nó. Đường dẫn tương
 /// đối với `/api/v1`.
 ///

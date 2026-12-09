@@ -13,13 +13,13 @@ import '../../plans/plans.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_inbound_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/kho_lot_models.dart' show KhoLot, KhoSupplier;
-import '../domain/kho_moi_adapters.dart';
+import '../domain/kho_adapters.dart';
 import '../routes.dart';
 import 'kho_purchase_forms.dart' show showKhoInboundMenu;
 import 'widgets/inventory_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/kho_stock_sheets.dart';
 import 'widgets/sell_sheet.dart';
 
@@ -169,7 +169,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   /// Danh mục hàng mở màn KHO-3; Nhập từ Excel (KHO-4) chỉ khi API có
   /// `kho.nhap-ton` và người dùng có `kho.adjust` (như web).
   Future<void> _more(BuildContext anchor, KhoMeta meta) async {
-    final perms = ref.read(khoMoiPermsProvider);
+    final perms = ref.read(khoPermsProvider);
     final canImport = ref.read(khoInboundPermsProvider).import;
     final total = ref.read(khoUnitsProvider(_listQuery)).valueOrNull?.total;
     final pick = await _menu(
@@ -230,7 +230,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   /// Thao tác của các cây đã chọn (artifact kho-stock-select). Mỗi mục chỉ
   /// hiện khi đủ quyền API.
   Future<void> _actions(BuildContext anchor, KhoMeta meta) async {
-    final perms = ref.read(khoMoiPermsProvider);
+    final perms = ref.read(khoPermsProvider);
     final canSell = ref.read(inventoryPermsProvider).sell;
     final picked = _pickedUnits;
     final held = khoHeldCount(picked);
@@ -353,7 +353,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   Future<void> _export(List<KhoUnit>? units, KhoMeta meta) async {
     setState(() => _busy = true);
     try {
-      final perms = ref.read(khoMoiPermsProvider);
+      final perms = ref.read(khoPermsProvider);
       final all =
           units ?? await ref.read(khoStockActionsProvider).fetchAll(_listQuery);
       final rows = khoStockExcelRows(
@@ -392,7 +392,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     if (!perms.read) {
       return const Scaffold(
         appBar: OmniAppBar(title: 'Tồn kho'),
@@ -727,7 +727,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   /// Khối tổng (artifact kho-stock): Giá lẻ của phân đoạn (cộng trên danh
   /// sách khi đã tải hết — cộng một trang là số sai) · số cây · Vốn của phân
   /// đoạn (`kho.cost`) · Đã giữ cho đơn (đứng ở Đã giữ thì Còn bán) · Tồn lâu.
-  Widget _hero(KhoUnitSummary? s, KhoMoiPerms perms) {
+  Widget _hero(KhoUnitSummary? s, KhoPerms perms) {
     final list = ref.watch(khoUnitsProvider(_listQuery)).valueOrNull;
     final retail = list != null && list.complete
         ? list.items.fold<double>(0, (a, u) => a + (u.rt ?? 0))
@@ -768,11 +768,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     );
   }
 
-  List<Widget> _listSlivers(
-    KhoMeta meta,
-    KhoMoiPerms perms,
-    KhoUnitSummary? s,
-  ) {
+  List<Widget> _listSlivers(KhoMeta meta, KhoPerms perms, KhoUnitSummary? s) {
     final res = ref.watch(khoUnitsProvider(_listQuery));
     final state = res.valueOrNull;
     if (state == null) {
@@ -835,11 +831,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     );
   }
 
-  List<Widget> _unitSlivers(
-    KhoUnitsState state,
-    KhoMeta meta,
-    KhoMoiPerms perms,
-  ) {
+  List<Widget> _unitSlivers(KhoUnitsState state, KhoMeta meta, KhoPerms perms) {
     final cols = ref
         .watch(khoStockViewProvider)
         .visible(cost: perms.cost, multi: meta.multiWarehouse);
@@ -986,7 +978,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   List<Widget> _groupSlivers(
     KhoUnitsState state,
     KhoMeta meta,
-    KhoMoiPerms perms,
+    KhoPerms perms,
   ) {
     final groups = khoGroupUnits(state.items);
     final order = {for (final (i, k) in meta.kinds.indexed) k.id: i};

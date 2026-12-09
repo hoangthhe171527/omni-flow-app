@@ -4,9 +4,9 @@ import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/demo/demo_app.dart';
 import 'package:omni_app/demo/demo_backend.dart';
-import 'package:omni_app/modules/inventory/data/kho_moi_api.dart';
+import 'package:omni_app/modules/inventory/data/kho_api.dart';
 import 'package:omni_app/modules/inventory/domain/kho_adjust_models.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_out.dart';
 import 'package:omni_app/modules/inventory/domain/kho_reports.dart';
 import 'package:omni_app/modules/inventory/domain/kho_stock.dart';
@@ -15,7 +15,7 @@ import 'package:omni_app/modules/inventory/domain/kho_stock.dart';
 /// `/kho/counts`, `/kho/adjustments` mở được trên bản web demo (`?shell=1`) —
 /// đi qua đúng lớp API của app.
 void main() {
-  late KhoMoiApi kho;
+  late KhoApi kho;
 
   setUp(() {
     final dio = Dio(BaseOptions(baseUrl: 'http://demo.local'))
@@ -23,7 +23,7 @@ void main() {
         buildDemoRoutes(),
         latency: Duration.zero,
       );
-    kho = KhoMoiApi(ApiClient(dio));
+    kho = KhoApi(ApiClient(dio));
   });
 
   test('meta hai kho; phân đoạn, lọc, sắp xếp, ô số khớp danh sách', () async {

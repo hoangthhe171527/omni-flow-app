@@ -26,10 +26,10 @@ import 'package:omni_app/modules/import/presentation/process_edit_page.dart';
 import 'package:omni_app/modules/import/presentation/process_page.dart';
 import 'package:omni_app/modules/import/presentation/track_page.dart';
 import 'package:omni_app/modules/import/routes.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 import 'package:omni_app/modules/orders/routes.dart';
 
@@ -51,7 +51,7 @@ class FakeNkApi extends NkApi {
   final lotUpdates = <(String, Map<String, Object?>)>[];
   final lotDeletes = <String>[];
 
-  /// Lô dạng Kho (form lô, Hàng của lô) — `FakeKhoMoiApi` đọc cùng bản đồ.
+  /// Lô dạng Kho (form lô, Hàng của lô) — `FakeKhoApi` đọc cùng bản đồ.
   final khoLots = <String, KhoLot>{...fakeKhoLots};
   final deposits = <(String, int, String, String?, String?)>[];
   final returns = <(String, int, String, String?, String?)>[];
@@ -688,8 +688,8 @@ NkLot copyLot(
 );
 
 /// Tài khoản tiền giả cho Ghi cược / Hoàn cược / Sửa khoản.
-class FakeKhoMoiApi extends KhoMoiApi {
-  FakeKhoMoiApi({this.accounts = twoAccounts, Map<String, KhoLot>? lots})
+class FakeKhoApi extends KhoApi {
+  FakeKhoApi({this.accounts = twoAccounts, Map<String, KhoLot>? lots})
     : lotMap = lots ?? {...fakeKhoLots},
       super(ApiClient(Dio()));
 
@@ -1243,7 +1243,7 @@ Future<FakeNkApi> pumpNk(
   bool failProc = false,
   String initialLocation = '/t',
   String? lockedThrough,
-  List<MoneyAccount> accounts = FakeKhoMoiApi.twoAccounts,
+  List<MoneyAccount> accounts = FakeKhoApi.twoAccounts,
   void Function(FakeNkApi api)? setup,
   List<Override> overrides = const [],
   List<KhoSupplier> suppliers = fakeNkSuppliers,
@@ -1372,8 +1372,8 @@ Future<FakeNkApi> pumpNk(
             (id: 'm3', name: 'Trần Minh'),
           ],
         ),
-        khoMoiApiProvider.overrideWithValue(
-          FakeKhoMoiApi(accounts: accounts, lots: api.khoLots),
+        khoApiProvider.overrideWithValue(
+          FakeKhoApi(accounts: accounts, lots: api.khoLots),
         ),
         nkSuppliersProvider.overrideWith((ref) async => suppliers),
         khoSuppliersProvider.overrideWith(

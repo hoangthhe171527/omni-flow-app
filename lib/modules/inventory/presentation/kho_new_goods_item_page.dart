@@ -9,16 +9,16 @@ import '../../../design/tokens/tokens.dart';
 import '../../orders/routes.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_catalog_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_report_models.dart';
 import '../domain/kho_reports.dart';
 import '../routes.dart';
 import 'kho_new_goods_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/kho_report_ui.dart';
 
 /// Một model hàng mới (KHO-3, artifact kho-ng-item; `GET /kho/items/{id}`):
@@ -103,7 +103,7 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final res = ref.watch(khoItemProvider(itemId));
     final d = res.valueOrNull;
     final item = d?.item;
@@ -201,7 +201,7 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
     WidgetRef ref,
     KhoItemDetail d,
     KhoMeta meta,
-    KhoMoiPerms perms,
+    KhoPerms perms,
   ) {
     final i = d.item;
     final dot3a = ref.watch(khoDot3aProvider);
@@ -467,7 +467,7 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
   @override
   Widget build(BuildContext context) {
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
-    final cost = ref.watch(khoMoiPermsProvider).cost;
+    final cost = ref.watch(khoPermsProvider).cost;
     final item = ref.watch(khoItemProvider(widget.itemId)).valueOrNull?.item;
     final q = KhoItemCardQuery(widget.itemId, from: _from(), warehouseId: _wh);
     final res = ref.watch(khoItemCardProvider(q));

@@ -10,10 +10,10 @@ import 'package:omni_app/app/apps/app_manifest.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_reports.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/domain/kho_report_models.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_aged_page.dart';
@@ -28,13 +28,13 @@ void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
   late _Server server;
-  late KhoMoiApi api;
+  late KhoApi api;
 
   setUp(() {
     server = _Server();
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = server;
-    api = KhoMoiApi(ApiClient(dio));
+    api = KhoApi(ApiClient(dio));
   });
 
   group('API báo cáo trên dây', () {
@@ -164,10 +164,8 @@ void main() {
     server.noCost = !cost;
     return ProviderScope(
       overrides: [
-        khoMoiApiProvider.overrideWithValue(api),
-        khoMoiPermsProvider.overrideWithValue(
-          KhoMoiPerms(read: true, cost: cost),
-        ),
+        khoApiProvider.overrideWithValue(api),
+        khoPermsProvider.overrideWithValue(KhoPerms(read: true, cost: cost)),
         inventoryPermsProvider.overrideWithValue(
           const InventoryPerms(read: true),
         ),

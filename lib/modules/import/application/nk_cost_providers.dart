@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../security/session/session_controller.dart';
-import '../../inventory/application/kho_moi_providers.dart';
+import '../../inventory/application/kho_providers.dart';
 import '../../inventory/domain/kho_lot_models.dart';
 import '../../inventory/inventory.dart' show watchInventoryUnits;
 import '../data/nk_api.dart';
@@ -41,7 +41,7 @@ class NkCostPerms {
 final nkCostPermsProvider = Provider<NkCostPerms>((ref) {
   final s = ref.watch(sessionProvider);
   final nk = ref.watch(nkPermsProvider);
-  final kho = ref.watch(khoMoiPermsProvider);
+  final kho = ref.watch(khoPermsProvider);
   final p = s.policy;
   final view = (kho.read || nk.lotsRead) && p.can('kho.cost');
   return NkCostPerms(
@@ -61,7 +61,7 @@ final nkCostLotsProvider = FutureProvider.autoDispose<List<KhoLot>>((
   ref.watch(nkRevisionProvider);
   watchInventoryUnits(ref);
   if (!ref.watch(nkCostPermsProvider).view) return const [];
-  return ref.watch(khoMoiApiProvider).lots();
+  return ref.watch(khoApiProvider).lots();
 });
 
 /// Các khoản chia nhiều lô; không quyền → rỗng (không gọi API).

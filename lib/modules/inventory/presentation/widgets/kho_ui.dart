@@ -6,7 +6,7 @@ import '../../../../core/utils/fx_money.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../domain/inventory_format.dart';
-import '../../domain/kho_moi_models.dart';
+import '../../domain/kho_models.dart';
 
 /// Mẩu chữ dùng chung của các màn Kho mới (artifact `kho.html` › App).
 abstract final class KhoUi {

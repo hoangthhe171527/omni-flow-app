@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/modules/import/application/nk_providers.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 
 /// Gói ngành Đợt 2b (`02-DANH-MUC.md` §4): loại hàng có `tone` và
 /// `import_default`. Loại chọn sẵn cho dòng cây của lô nhập theo cờ, không

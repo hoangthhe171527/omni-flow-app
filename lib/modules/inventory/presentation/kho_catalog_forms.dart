@@ -10,13 +10,13 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/kho_catalog_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
 import 'kho_stock_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_kind_settings.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Nhãn loại trong danh sách chọn: loại con thụt bằng gạch ngắn.
 String _treeLabel(KhoKindNode n) => '${'– ' * n.depth}${n.kind.name}';

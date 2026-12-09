@@ -14,13 +14,13 @@ import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../import/routes.dart';
 import '../application/inventory_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_lot_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_files_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Trang con của mục lục lô (`/kho/lots/:lotId/:part`).
 enum KhoLotPart {
@@ -62,7 +62,7 @@ class KhoLotPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final res = ref.watch(khoLotProvider(lotId));
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final lot = res.valueOrNull;
     final canClose =
         lot != null &&
@@ -179,7 +179,7 @@ class KhoLotPage extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     KhoLot l,
-    KhoMoiPerms perms,
+    KhoPerms perms,
   ) {
     final t = l.totals;
     final money = perms.cost && l.costs != null;
@@ -558,7 +558,7 @@ class KhoLotPartPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final res = ref.watch(khoLotProvider(lotId));
     final lot = res.valueOrNull;
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when lot == null => [
         OmniErrorView(
@@ -721,7 +721,7 @@ class KhoLotPartPage extends ConsumerWidget {
     ),
   ];
 
-  List<Widget> _costs(KhoLot l, KhoMoiPerms perms) {
+  List<Widget> _costs(KhoLot l, KhoPerms perms) {
     final costs = l.costs;
     if (!perms.cost || costs == null) {
       return [

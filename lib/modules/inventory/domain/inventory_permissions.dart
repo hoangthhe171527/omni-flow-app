@@ -34,7 +34,7 @@ abstract final class InventoryPermissions {
 }
 
 /// Quyền đọc Kho mới (`/kho/*`) — route của các màn Kho đòi quyền này.
-abstract final class KhoMoiReadAccess {
+abstract final class KhoReadAccess {
   static const read = InventoryPermissions.read;
 }
 

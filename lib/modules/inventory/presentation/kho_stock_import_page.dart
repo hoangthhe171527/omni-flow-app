@@ -15,14 +15,14 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/kho_inbound_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_stock_import_view.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 // State chia thành mixin theo bước trong part file (luồng + khung chung, bước
 // 1, bước 2–3); các khay ở `kho_stock_import_sheets.dart`; phép thuần ở

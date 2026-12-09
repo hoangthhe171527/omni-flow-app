@@ -7,7 +7,7 @@ import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/domain/kho_lot_models.dart';
-import '../../inventory/domain/kho_moi_models.dart';
+import '../../inventory/domain/kho_models.dart';
 import '../../inventory/inventory.dart' show showInvOptions, showMoneyKeypad;
 import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';

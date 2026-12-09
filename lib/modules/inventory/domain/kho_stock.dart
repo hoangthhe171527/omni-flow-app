@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/fx_money.dart';
 import 'inventory_format.dart';
-import 'kho_moi_models.dart';
+import 'kho_models.dart';
 
 /// Tồn kho (KHO-1, artifact `kho.src.html` › kho-stock…): phân đoạn, bộ lọc,
 /// sắp xếp, cột hiển thị, gom theo mã, Xuất Excel — logic thuần, cùng quy tắc

@@ -10,7 +10,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/print/company_brand.dart';
 import 'package:omni_app/design/print/print_paper.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_adjust_slip.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_adjust_page.dart';
 import 'package:omni_app/modules/inventory/presentation/print/kho_adjust_pdf.dart';
@@ -200,7 +200,7 @@ void main() {
       await t.pumpWidget(
         ProviderScope(
           overrides: [
-            khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
+            khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
             companyBrandProvider.overrideWith((ref) async => CompanyBrand.none),
             sessionProvider.overrideWithValue(
               Session(

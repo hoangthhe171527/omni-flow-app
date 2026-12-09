@@ -9,10 +9,10 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_out_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_edit_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_unit_photos_page.dart';
@@ -105,9 +105,9 @@ void main() {
           // Một máy chủ giả cho cả Kho (`/kho/*`, `/tasks/*`) lẫn Đơn hàng
           // (`/orders/*` — gỡ khỏi đơn đi qua InventoryApi).
           apiClientProvider.overrideWithValue(ApiClient(dio)),
-          khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
-          khoMoiPermsProvider.overrideWithValue(
-            KhoMoiPerms(read: true, write: true, adjust: adjust, cost: cost),
+          khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
+          khoPermsProvider.overrideWithValue(
+            KhoPerms(read: true, write: true, adjust: adjust, cost: cost),
           ),
           inventoryPermsProvider.overrideWithValue(
             InventoryPerms(read: true, reserve: sell, sell: sell),

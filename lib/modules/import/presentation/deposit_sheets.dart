@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../inventory/application/kho_moi_providers.dart';
+import '../../inventory/application/kho_providers.dart';
 import '../../inventory/domain/inventory_models.dart';
 import '../../inventory/inventory.dart' show showMoneyKeypad;
 import '../application/nk_actions.dart';

@@ -6,14 +6,14 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
 
 /// Một dòng hàng mới chọn sẵn của phiếu (lập lại từ phiếu bị từ chối).

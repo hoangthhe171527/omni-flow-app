@@ -7,8 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/net/idempotency.dart';
 import 'package:omni_app/core/network/api_client.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_catalog_forms.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session.dart';
@@ -410,8 +410,8 @@ Future<_Server> _pump(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
-        khoMoiApiProvider.overrideWithValue(
-          KhoMoiApi(ApiClient(dio), IdempotencyKeys()),
+        khoApiProvider.overrideWithValue(
+          KhoApi(ApiClient(dio), IdempotencyKeys()),
         ),
         sessionProvider.overrideWithValue(
           Session(

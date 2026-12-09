@@ -5,7 +5,7 @@ import '../../../security/session/session_controller.dart';
 import '../domain/kho_out.dart';
 import '../domain/kho_report_models.dart' show KhoHoldOrder;
 import 'inventory_providers.dart';
-import 'kho_moi_providers.dart';
+import 'kho_providers.dart';
 
 export '../domain/kho_out.dart';
 
@@ -58,7 +58,7 @@ class KhoOutPerms {
 }
 
 final khoOutPermsProvider = Provider<KhoOutPerms>((ref) {
-  final k = ref.watch(khoMoiPermsProvider);
+  final k = ref.watch(khoPermsProvider);
   if (!k.read) return const KhoOutPerms();
   final s = ref.watch(sessionProvider);
   final invoices = s.apiSupports(khoInvoicesCapability);
@@ -125,7 +125,7 @@ abstract class _PagedController<T, A>
   @override
   Future<KhoPaged<T>> build(A arg) async {
     watchInventoryUnits(ref);
-    if (!ref.watch(khoMoiPermsProvider).read) {
+    if (!ref.watch(khoPermsProvider).read) {
       return KhoPaged(items: const [], total: 0, page: 1, perPage: perPage);
     }
     final p = await fetch(1);
@@ -171,7 +171,7 @@ abstract class _PagedController<T, A>
 
 class KhoOutController extends _PagedController<KhoOutRow, KhoOutQuery> {
   @override
-  int get perPage => KhoMoiApi.maxPerPage;
+  int get perPage => KhoApi.maxPerPage;
 
   @override
   String keyOf(KhoOutRow item) => item.key;
@@ -179,7 +179,7 @@ class KhoOutController extends _PagedController<KhoOutRow, KhoOutQuery> {
   @override
   Future<KhoPageResult<KhoOutRow>> fetch(int page) async {
     final r = await ref
-        .read(khoMoiApiProvider)
+        .read(khoApiProvider)
         .outDocs(arg, today: ref.read(khoTodayProvider), page: page);
     return (items: r.rows, total: r.total, meta: null);
   }
@@ -197,9 +197,9 @@ final khoOutListProvider =
 final khoOutSummaryProvider = FutureProvider.autoDispose
     .family<KhoOutSummary, KhoOutQuery>((ref, q) async {
       watchInventoryUnits(ref);
-      if (!ref.watch(khoMoiPermsProvider).read) return const KhoOutSummary();
+      if (!ref.watch(khoPermsProvider).read) return const KhoOutSummary();
       return ref
-          .watch(khoMoiApiProvider)
+          .watch(khoApiProvider)
           .outSummary(q, today: ref.watch(khoTodayProvider));
     });
 
@@ -215,7 +215,7 @@ class KhoReturnsController extends _PagedController<KhoReturnDoc, String> {
   @override
   Future<KhoPageResult<KhoReturnDoc>> fetch(int page) async {
     final r = await ref
-        .read(khoMoiApiProvider)
+        .read(khoApiProvider)
         .returns(q: arg, page: page, perPage: perPage);
     return (items: r.items, total: r.total, meta: null);
   }
@@ -232,10 +232,10 @@ final khoReturnsProvider =
 final khoReturnsSummaryProvider = FutureProvider.autoDispose<KhoReturnsSummary>(
   (ref) async {
     watchInventoryUnits(ref);
-    if (!ref.watch(khoMoiPermsProvider).read) {
+    if (!ref.watch(khoPermsProvider).read) {
       return const KhoReturnsSummary();
     }
-    return ref.watch(khoMoiApiProvider).returnsSummary();
+    return ref.watch(khoApiProvider).returnsSummary();
   },
 );
 
@@ -243,13 +243,13 @@ final khoReturnsSummaryProvider = FutureProvider.autoDispose<KhoReturnsSummary>(
 final khoDeliveriesProvider = FutureProvider.autoDispose
     .family<({List<KhoDelivery> items, int total}), String>((ref, q) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).deliveries(q: q);
+      return ref.watch(khoApiProvider).deliveries(q: q);
     });
 
 /// Trần hoàn tiền cho phần đang chọn (`POST /kho/returns/preview`).
 final khoReturnPreviewProvider = FutureProvider.autoDispose
     .family<({int value, int refundMax}), KhoReturnPreviewKey>((ref, k) {
-      return ref.watch(khoMoiApiProvider).returnPreview(k.body);
+      return ref.watch(khoApiProvider).returnPreview(k.body);
     });
 
 // ---------------------------------------------------------------- Hóa đơn VAT
@@ -274,7 +274,7 @@ class KhoInvoicesController
   @override
   Future<KhoPageResult<KhoInvoiceRow>> fetch(int page) async {
     final r = await ref
-        .read(khoMoiApiProvider)
+        .read(khoApiProvider)
         .invoices(arg, page: page, perPage: perPage);
     return (items: r.rows, total: r.total, meta: r);
   }
@@ -295,7 +295,7 @@ final khoInvoicesProvider =
 class KhoOutActions {
   const KhoOutActions(this._ref, this._api);
   final Ref _ref;
-  final KhoMoiApi _api;
+  final KhoApi _api;
 
   void _bump() => _ref.read(inventoryRevisionProvider.notifier).state++;
 
@@ -381,5 +381,5 @@ class KhoOutActions {
 }
 
 final khoOutActionsProvider = Provider<KhoOutActions>(
-  (ref) => KhoOutActions(ref, ref.watch(khoMoiApiProvider)),
+  (ref) => KhoOutActions(ref, ref.watch(khoApiProvider)),
 );

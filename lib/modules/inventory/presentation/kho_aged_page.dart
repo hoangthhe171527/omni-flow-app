@@ -7,15 +7,15 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../application/kho_report_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_report_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/kho_report_ui.dart';
 
 /// Tồn lâu (KHO-7, artifact kho-aged; web `reports/aged-page.tsx`): viên
@@ -90,7 +90,7 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
       rows: khoAgedExcelRows(
         a,
         meta,
-        money: ref.read(khoMoiPermsProvider).cost && a.over.value != null,
+        money: ref.read(khoPermsProvider).cost && a.over.value != null,
       ),
     );
     if (mounted) setState(() => _busy = false);
@@ -98,7 +98,7 @@ class _KhoAgedPageState extends ConsumerState<KhoAgedPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final res = perms.read ? ref.watch(khoAgedProvider(_query)) : null;
     final data = res?.valueOrNull;

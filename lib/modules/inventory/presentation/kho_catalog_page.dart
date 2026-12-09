@@ -11,13 +11,13 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
 import '../application/kho_catalog_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import 'kho_catalog_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Danh mục hàng (KHO-3, artifact kho-catalog; web `catalog-page.tsx`):
 ///
@@ -107,7 +107,7 @@ class _KhoCatalogPageState extends ConsumerState<KhoCatalogPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     if (!perms.read) {
       return const Scaffold(
         appBar: OmniAppBar(title: 'Danh mục hàng'),

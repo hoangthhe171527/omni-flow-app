@@ -11,7 +11,7 @@ import 'package:omni_app/modules/import/domain/nk_forwarders.dart';
 import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/routes.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 
 import 'nk_fakes.dart';
@@ -200,7 +200,7 @@ void main() {
           nkPermsProvider.overrideWithValue(perms),
           nkTodayProvider.overrideWithValue('2026-12-07'),
           nkLockedThroughProvider.overrideWithValue('2026-10'),
-          khoMoiApiProvider.overrideWithValue(FakeKhoMoiApi()),
+          khoApiProvider.overrideWithValue(FakeKhoApi()),
           nkPresaleSalesProvider.overrideWith((ref) async => const []),
           nkSuppliersProvider.overrideWith(
             (ref) async => const <KhoSupplier>[],

@@ -8,8 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/design/components/components.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_moves_page.dart';
 
 /// Chuyển kho (KHO-5, artifact kho-moves · kho-move-new; web
@@ -143,9 +143,9 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
-          khoMoiPermsProvider.overrideWithValue(
-            const KhoMoiPerms(read: true, write: true),
+          khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
+          khoPermsProvider.overrideWithValue(
+            const KhoPerms(read: true, write: true),
           ),
           khoTodayProvider.overrideWithValue('2026-12-08'),
         ],

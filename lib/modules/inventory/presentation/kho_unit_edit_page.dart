@@ -10,11 +10,11 @@ import '../../../core/utils/thousands_input_formatter.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/inventory_providers.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import 'widgets/inventory_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Kết quả màn Sửa thông tin cây.
 enum KhoUnitEditResult { saved, deleted }
@@ -160,7 +160,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     if (mounted) setState(() {});
   }
 
-  bool get _showCost => ref.read(khoMoiPermsProvider).cost;
+  bool get _showCost => ref.read(khoPermsProvider).cost;
 
   /// Giá vốn đã đổi (chỉ khi có `kho.cost` và lô không còn tạm tính).
   bool get _costChanged {
@@ -508,7 +508,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
   Widget build(BuildContext context) {
     final u = _u;
     final lock = u.identityLocked;
-    final showCost = ref.watch(khoMoiPermsProvider).cost;
+    final showCost = ref.watch(khoPermsProvider).cost;
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final unitKinds = [
       for (final k in meta.kinds)

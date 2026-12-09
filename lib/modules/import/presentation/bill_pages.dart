@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../inventory/application/kho_moi_providers.dart';
+import '../../inventory/application/kho_providers.dart';
 import '../../inventory/domain/inventory_models.dart';
 import '../../inventory/inventory.dart' show showMoneyKeypad;
 import '../application/nk_actions.dart';

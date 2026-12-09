@@ -13,7 +13,7 @@ import 'package:omni_app/modules/import/data/nk_api.dart';
 import 'package:omni_app/modules/import/domain/nk_costs.dart';
 import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/routes.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/kho_lot_models.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -205,7 +205,7 @@ void main() {
           nkCostPermsProvider.overrideWithValue(perms),
           nkTodayProvider.overrideWithValue('2026-12-07'),
           nkLockedThroughProvider.overrideWithValue(lockedThrough),
-          khoMoiApiProvider.overrideWithValue(FakeKhoMoiApi(lots: lots)),
+          khoApiProvider.overrideWithValue(FakeKhoApi(lots: lots)),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),

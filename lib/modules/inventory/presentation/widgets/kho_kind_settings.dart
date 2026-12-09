@@ -5,7 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../core/domain/industry_vocabulary.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
-import '../../domain/kho_moi_models.dart';
+import '../../domain/kho_models.dart';
 import 'inventory_ui.dart';
 import 'kho_catalog_ui.dart';
 

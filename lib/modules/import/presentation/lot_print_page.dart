@@ -7,7 +7,7 @@ import '../../../core/files/file_io.dart';
 import '../../../core/sheet/sheet_file.dart';
 import '../../../design/components/components.dart';
 import '../../../design/print/print_paper.dart';
-import '../../inventory/domain/kho_moi_models.dart';
+import '../../inventory/domain/kho_models.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_lot_ops.dart';
 import 'print/nk_lot_pdf.dart';

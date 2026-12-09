@@ -3,22 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../security/session/session_controller.dart';
 import '../domain/kho_catalog.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_report_models.dart';
 import 'inventory_providers.dart';
-import 'kho_moi_providers.dart';
+import 'kho_providers.dart';
 
 export '../domain/kho_catalog.dart';
 
 /// Hàng mới + Danh mục hàng đủ như web (KHO-3). Mọi lệnh ghi đi qua
-/// [KhoCatalogActions] (màn không gọi thẳng `khoMoiApiProvider`); ghi xong
+/// [KhoCatalogActions] (màn không gọi thẳng `khoApiProvider`); ghi xong
 /// tăng [inventoryRevisionProvider] nên mọi màn Kho đọc lại.
 
 /// Quyền cài đặt Kho (`kho.settings`): thêm / sửa / xoá loại hàng, mã hàng,
 /// lấy mã từ tồn, nhập danh mục từ Excel.
 final khoSettingsPermProvider = Provider<bool>((ref) {
   final s = ref.watch(sessionProvider);
-  return ref.watch(khoMoiPermsProvider).read && s.policy.can('kho.settings');
+  return ref.watch(khoPermsProvider).read && s.policy.can('kho.settings');
 });
 
 /// API có Kho Đợt 3a (`kho.dot3a`): cột / ô "Dành bán lẻ" của hàng mới.
@@ -32,9 +32,9 @@ typedef KhoItemsFilter = ({String? kindId, String? warehouseId});
 final khoItemsFilteredProvider = FutureProvider.autoDispose
     .family<List<KhoItem>, KhoItemsFilter>((ref, f) async {
       watchInventoryUnits(ref);
-      if (!ref.watch(khoMoiPermsProvider).read) return const [];
+      if (!ref.watch(khoPermsProvider).read) return const [];
       return ref
-          .watch(khoMoiApiProvider)
+          .watch(khoApiProvider)
           .items(kindId: f.kindId, warehouseId: f.warehouseId);
     });
 
@@ -42,15 +42,15 @@ final khoItemsFilteredProvider = FutureProvider.autoDispose
 final khoItemProvider = FutureProvider.autoDispose
     .family<KhoItemDetail, String>((ref, id) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).item(id);
+      return ref.watch(khoApiProvider).item(id);
     });
 
 /// 10 dòng nhập xuất hàng mới mới nhất, mọi model (K-15).
 final khoItemsLedgerProvider =
     FutureProvider.autoDispose<List<KhoItemLedgerRow>>((ref) async {
       watchInventoryUnits(ref);
-      if (!ref.watch(khoMoiPermsProvider).read) return const [];
-      return ref.watch(khoMoiApiProvider).itemsLedger();
+      if (!ref.watch(khoPermsProvider).read) return const [];
+      return ref.watch(khoApiProvider).itemsLedger();
     });
 
 /// Kỳ + kho của thẻ kho một mã hàng mới.
@@ -79,21 +79,21 @@ final khoItemCardProvider = FutureProvider.autoDispose
     .family<KhoCard, KhoItemCardQuery>((ref, q) async {
       watchInventoryUnits(ref);
       return ref
-          .watch(khoMoiApiProvider)
+          .watch(khoApiProvider)
           .itemCard(q.itemId, from: q.from, warehouseId: q.warehouseId);
     });
 
 /// Loại hàng đủ trường (ngưỡng tồn lâu, bảo hành, tân trang mặc định).
 final khoKindsProvider = FutureProvider.autoDispose<List<KhoKind>>((ref) async {
   watchInventoryUnits(ref);
-  if (!ref.watch(khoMoiPermsProvider).read) return const [];
-  return ref.watch(khoMoiApiProvider).kinds();
+  if (!ref.watch(khoPermsProvider).read) return const [];
+  return ref.watch(khoApiProvider).kinds();
 });
 
 final khoKindUsageProvider = FutureProvider.autoDispose
     .family<KhoKindUsage, String>((ref, id) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).kindUsage(id);
+      return ref.watch(khoApiProvider).kindUsage(id);
     });
 
 /// Mọi mã của danh mục (lọc loại / tìm tại máy).
@@ -101,20 +101,20 @@ final khoCatalogProvider = FutureProvider.autoDispose<List<KhoCatalogEntry>>((
   ref,
 ) async {
   watchInventoryUnits(ref);
-  if (!ref.watch(khoMoiPermsProvider).read) return const [];
-  return ref.watch(khoMoiApiProvider).catalog();
+  if (!ref.watch(khoPermsProvider).read) return const [];
+  return ref.watch(khoApiProvider).catalog();
 });
 
 final khoStatsProvider = FutureProvider.autoDispose<KhoStats>((ref) async {
   watchInventoryUnits(ref);
-  if (!ref.watch(khoMoiPermsProvider).read) return const KhoStats();
-  return ref.watch(khoMoiApiProvider).stats();
+  if (!ref.watch(khoPermsProvider).read) return const KhoStats();
+  return ref.watch(khoApiProvider).stats();
 });
 
 final khoCatalogPullProvider =
     FutureProvider.autoDispose<List<KhoPullCandidate>>((ref) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).catalogPullPreview();
+      return ref.watch(khoApiProvider).catalogPullPreview();
     });
 
 /// Lệnh ghi của Hàng mới + Danh mục hàng.
@@ -122,7 +122,7 @@ class KhoCatalogActions {
   KhoCatalogActions(this._ref);
   final Ref _ref;
 
-  KhoMoiApi get _api => _ref.read(khoMoiApiProvider);
+  KhoApi get _api => _ref.read(khoApiProvider);
 
   Future<T> _bump<T>(Future<T> f) async {
     final out = await f;

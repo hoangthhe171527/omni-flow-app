@@ -16,7 +16,7 @@ import '../../../core/utils/fx_money.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../import/routes.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_lot_models.dart';
 import '../domain/kho_lots_view.dart';
@@ -24,7 +24,7 @@ import '../domain/kho_suppliers.dart';
 import '../routes.dart';
 import 'supplier_form_page.dart';
 import 'widgets/inventory_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 
 /// Mở lô từ hồ sơ NCC: Kho mở lô Kho, Nhập khẩu mở Chi tiết lô NK ngay dưới
 /// tab Nhà cung cấp.

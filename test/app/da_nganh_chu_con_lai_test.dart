@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/domain/industry_vocabulary.dart';
 import 'package:omni_app/core/module/nav_destination.dart';
-import 'package:omni_app/modules/inventory/domain/kho_moi_models.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/plans/domain/ep_refurb.dart';
 
 /// Dọn cuối Gói ngành (`omni-flow-docs/api/da-nganh`): chữ "đàn" còn sót đi

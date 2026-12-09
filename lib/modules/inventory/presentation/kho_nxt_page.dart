@@ -8,14 +8,14 @@ import '../../../core/nav/shell_bar_inset.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../orders/routes.dart';
-import '../application/kho_moi_providers.dart';
+import '../application/kho_providers.dart';
 import '../application/kho_report_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
-import 'widgets/kho_moi_ui.dart';
+import 'widgets/kho_ui.dart';
 import 'widgets/kho_report_ui.dart';
 
 /// Nhập–xuất–tồn (KHO-7, artifact kho-nxt + kho-period; web
@@ -101,7 +101,7 @@ class _KhoNxtPageState extends ConsumerState<KhoNxtPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final query = (filter: filter, byItem: _byItem);
     final res = perms.read ? ref.watch(khoNxtProvider(query)) : null;
@@ -564,7 +564,7 @@ class _KhoNxtDocsPageState extends ConsumerState<KhoNxtDocsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoMoiPermsProvider);
+    final perms = ref.watch(khoPermsProvider);
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final col = _query.col;
     final word = p['qty'] == '1' ? 'chiếc' : Vocab.unit;

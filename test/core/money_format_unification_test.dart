@@ -10,7 +10,7 @@ import 'package:omni_app/modules/hr/domain/hr_format.dart';
 import 'package:omni_app/modules/import/domain/nk_format.dart';
 import 'package:omni_app/modules/inventory/domain/kho_adjust_slip.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/inventory_ui.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/kho_moi_ui.dart';
+import 'package:omni_app/modules/inventory/presentation/widgets/kho_ui.dart';
 import 'package:omni_app/modules/kpi/domain/kpi_format.dart';
 import 'package:omni_app/modules/orders/domain/order_slip.dart';
 import 'package:omni_app/modules/orders/presentation/widgets/order_ui.dart';

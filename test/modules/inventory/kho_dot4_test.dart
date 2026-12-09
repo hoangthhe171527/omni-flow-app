@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/design/components/components.dart';
-import 'package:omni_app/modules/inventory/application/kho_moi_providers.dart';
+import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_adjust_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_lot_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_out_page.dart';
@@ -46,7 +46,7 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
-          khoMoiApiProvider.overrideWithValue(KhoMoiApi(ApiClient(dio))),
+          khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
           khoTodayProvider.overrideWithValue('2026-12-04'),
           khoFilePickerProvider.overrideWithValue(
             (source) async => source == KhoPickSource.camera
@@ -56,7 +56,7 @@ void main() {
           // Tải tệp thật cần tệp trên đĩa: lượt tải trả tham chiếu giả, mọi
           // lượt ghi khác đi qua máy chủ giả.
           khoDot4ActionsProvider.overrideWith(
-            (ref) => _FakeUpload(ref, ref.watch(khoMoiApiProvider), api),
+            (ref) => _FakeUpload(ref, ref.watch(khoApiProvider), api),
           ),
           sessionProvider.overrideWithValue(
             Session(
@@ -440,13 +440,13 @@ void main() {
     });
   });
 
-  test('KhoMoiApi.uploadFile: multipart `file` lên /kho/files', () async {
+  test('KhoApi.uploadFile: multipart `file` lên /kho/files', () async {
     final dir = Directory.systemTemp.createTempSync('kho-dot4');
     final f = File('${dir.path}/bien-ban.jpg')..writeAsBytesSync([1, 2, 3]);
     final api = _Api({'POST /kho/files': (_) => _file('bien-ban.jpg')});
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = api;
-    final out = await KhoMoiApi(
+    final out = await KhoApi(
       ApiClient(dio),
     ).uploadFile(f.path, filename: 'bien-ban.jpg');
     expect(out.name, 'bien-ban.jpg');

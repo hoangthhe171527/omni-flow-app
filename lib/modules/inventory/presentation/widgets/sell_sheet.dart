@@ -9,12 +9,12 @@ import '../../../../core/error/app_exception.dart';
 import '../../../../design/components/components.dart';
 import '../../../../security/session/sales_policy.dart';
 import '../../application/inventory_providers.dart';
-import '../../application/kho_moi_providers.dart';
+import '../../application/kho_providers.dart';
 import '../../domain/inventory_format.dart';
 import '../../domain/inventory_models.dart';
-import '../../domain/kho_moi_adapters.dart';
+import '../../domain/kho_adapters.dart';
 import 'inventory_ui.dart';
-import 'kho_moi_ui.dart';
+import 'kho_ui.dart';
 import 'money_keypad_sheet.dart';
 
 /// Kiểu bán trong sheet "Bán / Đặt trước": đơn mới (có cọc = Đặt trước) hoặc

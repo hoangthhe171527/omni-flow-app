@@ -7,7 +7,7 @@ export 'kho_b_models.dart';
 
 /// Kiểu của tấm "Bán / Đặt trước" dùng chung. Kho cũ (`/inventory/*`) đã gỡ
 /// ngày 03/12/2026: cây Kho mới (`KhoUnit`) đổi sang [InventoryUnit] qua
-/// `kho_moi_adapters.dart`, mã Hàng mới sang `InvProduct`.
+/// `kho_adapters.dart`, mã Hàng mới sang `InvProduct`.
 
 enum UnitPlace {
   incoming('incoming'),

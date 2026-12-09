@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
-import 'kho_moi_models.dart';
+import 'kho_models.dart';
 
 /// Một cây trên phiếu chuyển kho (`lines[]` của phiếu CK). [fromWarehouseId]
 /// vắng khi người xem thiếu `kho.cost` (API bỏ `from` cùng các trường tiền —

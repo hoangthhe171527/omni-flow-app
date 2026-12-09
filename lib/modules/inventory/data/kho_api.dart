@@ -9,7 +9,7 @@ import '../domain/kho_catalog.dart';
 import '../domain/kho_files.dart';
 import '../domain/kho_inbound.dart';
 import '../domain/kho_lot_models.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_out.dart';
 import '../domain/kho_report_models.dart';
 import '../domain/kho_reports.dart';
@@ -18,8 +18,8 @@ import '../domain/kho_stock_import.dart';
 import '../domain/kho_suppliers.dart';
 import '../domain/kho_transfer.dart';
 
-final khoMoiApiProvider = Provider<KhoMoiApi>((ref) {
-  return KhoMoiApi(
+final khoApiProvider = Provider<KhoApi>((ref) {
+  return KhoApi(
     ref.watch(apiClientProvider),
     ref.watch(idempotencyKeysProvider),
   );
@@ -32,8 +32,8 @@ typedef KhoUnitPage = ({List<KhoUnit> items, int total, int page});
 /// cùng đường dẫn và tên khoá với web `src/modules/kho/application/kho-api.ts`.
 /// Bán / Đặt trước vẫn qua `POST /orders/from-units` (InventoryApi.sell), như
 /// web `sales-stock.ts`.
-class KhoMoiApi {
-  KhoMoiApi(this._api, [IdempotencyKeys? keys])
+class KhoApi {
+  KhoApi(this._api, [IdempotencyKeys? keys])
     : _keys = keys ?? IdempotencyKeys();
 
   final ApiClient _api;

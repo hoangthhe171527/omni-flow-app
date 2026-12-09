@@ -10,7 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/utils/web_url.dart';
 import '../../../../design/components/components.dart';
-import '../../application/kho_moi_providers.dart';
+import '../../application/kho_providers.dart';
 import 'inventory_ui.dart';
 
 /// Nguồn tệp đính kèm (Kho Đợt 4): chụp ảnh (biên bản), thư viện ảnh, tệp.

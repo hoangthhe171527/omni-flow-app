@@ -3,17 +3,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../security/session/session_controller.dart';
 import '../domain/kho_inbound.dart';
-import '../domain/kho_moi_models.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_stock_import.dart';
 import 'inventory_providers.dart';
-import 'kho_moi_providers.dart';
+import 'kho_providers.dart';
 
 export '../domain/kho_inbound.dart';
 export '../domain/kho_stock_import.dart';
 
 /// Nhập hàng của Kho (KHO-4): sổ Nhập kho, Mua trong nước, Nhập lẻ, Thu cũ
 /// đổi mới, Nhập tồn từ Excel. Mọi lệnh ghi đi qua [KhoInboundActions] (màn
-/// không gọi thẳng `khoMoiApiProvider` — `core_layer_test`); ghi xong tăng
+/// không gọi thẳng `khoApiProvider` — `core_layer_test`); ghi xong tăng
 /// [inventoryRevisionProvider] nên mọi màn Kho đọc lại.
 
 /// Khả năng API của Nhập tồn từ Excel (web `API_CAPABILITY.khoNhapTon`).
@@ -61,7 +61,7 @@ class KhoInboundPerms {
 }
 
 final khoInboundPermsProvider = Provider<KhoInboundPerms>((ref) {
-  final k = ref.watch(khoMoiPermsProvider);
+  final k = ref.watch(khoPermsProvider);
   if (!k.read) return const KhoInboundPerms();
   final s = ref.watch(sessionProvider);
   final p = s.policy;
@@ -82,10 +82,10 @@ final khoInboundPermsProvider = Provider<KhoInboundPerms>((ref) {
 final khoInDocsProvider = FutureProvider.autoDispose
     .family<({List<KhoInDoc> items, int total}), KhoInQuery>((ref, q) async {
       watchInventoryUnits(ref);
-      if (!ref.watch(khoMoiPermsProvider).read) {
+      if (!ref.watch(khoPermsProvider).read) {
         return (items: const <KhoInDoc>[], total: 0);
       }
-      return ref.watch(khoMoiApiProvider).inboundDocs(q);
+      return ref.watch(khoApiProvider).inboundDocs(q);
     });
 
 /// Ô số của sổ Nhập kho (`/kho/docs/summary`) trên MỌI chứng từ khớp lọc —
@@ -93,8 +93,8 @@ final khoInDocsProvider = FutureProvider.autoDispose
 final khoInSummaryProvider = FutureProvider.autoDispose
     .family<KhoDocsSummary?, KhoInQuery>((ref, q) async {
       watchInventoryUnits(ref);
-      if (!ref.watch(khoMoiPermsProvider).read) return null;
-      return ref.watch(khoMoiApiProvider).inboundSummary(q);
+      if (!ref.watch(khoPermsProvider).read) return null;
+      return ref.watch(khoApiProvider).inboundSummary(q);
     });
 
 /// Lọc của Mua trong nước: tab (`domestic` | `buyback` | null) + ô tìm.
@@ -103,13 +103,13 @@ typedef KhoPurchasesQuery = ({String? source, String q});
 final khoPurchasesProvider = FutureProvider.autoDispose
     .family<KhoPurchaseList, KhoPurchasesQuery>((ref, q) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).purchases(source: q.source, q: q.q);
+      return ref.watch(khoApiProvider).purchases(source: q.source, q: q.q);
     });
 
 final khoPurchaseProvider = FutureProvider.autoDispose
     .family<KhoPurchase, String>((ref, id) async {
       watchInventoryUnits(ref);
-      return ref.watch(khoMoiApiProvider).purchase(id);
+      return ref.watch(khoApiProvider).purchase(id);
     });
 
 /// Nhà cung cấp TRONG NƯỚC đang giao dịch (ô chọn của phiếu mua — web lọc
@@ -128,7 +128,7 @@ final khoDomesticSuppliersProvider =
 final khoImportTemplateProvider = FutureProvider.autoDispose<KhoImportTemplate>(
   (ref) async {
     final kinds = ref.watch(khoMetaProvider).valueOrNull?.kinds ?? const [];
-    final t = await ref.watch(khoMoiApiProvider).importTemplate();
+    final t = await ref.watch(khoApiProvider).importTemplate();
     return t.withAttrs(kinds);
   },
 );
@@ -137,7 +137,7 @@ final khoImportHistoryProvider = FutureProvider.autoDispose<List<KhoImport>>((
   ref,
 ) async {
   watchInventoryUnits(ref);
-  return ref.watch(khoMoiApiProvider).imports();
+  return ref.watch(khoApiProvider).imports();
 });
 
 /// Lệnh của các màn Nhập hàng.
@@ -145,7 +145,7 @@ class KhoInboundActions {
   KhoInboundActions(this._ref);
   final Ref _ref;
 
-  KhoMoiApi get _api => _ref.read(khoMoiApiProvider);
+  KhoApi get _api => _ref.read(khoApiProvider);
 
   Future<T> _bump<T>(Future<T> f) async {
     final out = await f;

@@ -4,7 +4,7 @@ import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/json.dart';
 import 'inventory_format.dart';
-import 'kho_moi_models.dart';
+import 'kho_models.dart';
 
 /// Danh mục hàng + Hàng mới đủ như web (KHO-3, artifact `kho/kho.src.html`
 /// khối kho-catalog*, kho-new-goods, kho-ng-*). Hợp đồng: web
