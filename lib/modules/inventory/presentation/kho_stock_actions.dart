@@ -65,15 +65,9 @@ extension _KhoStockActions on _KhoStockPageState {
           note: total == null ? null : KhoUi.units(total),
           enabled: (total ?? 0) > 0 && !_busy,
         ),
-        if (canImport)
-          _item('import', LucideIcons.fileUp, 'Nhập từ Excel', divider: true),
-        _item(
-          'catalog',
-          LucideIcons.listTree,
-          'Danh mục hàng',
-          divider: !canImport,
-        ),
-        _item('newGoods', LucideIcons.packagePlus, 'Hàng mới'),
+        // Danh mục hàng, Hàng mới đã ở ngăn menu ứng dụng (duyệt 09/12/2026):
+        // menu ⋮ chỉ giữ việc trên chính danh sách.
+        if (canImport) _item('import', LucideIcons.fileUp, 'Nhập từ Excel'),
       ],
       menuKey: const Key('kho-stock-more-menu'),
       label: 'Thêm thao tác Tồn kho',
@@ -97,10 +91,6 @@ extension _KhoStockActions on _KhoStockPageState {
         await GoRouter.maybeOf(
           context,
         )?.pushNamed(InventoryRoutes.khoStockImport);
-      case 'catalog':
-        await GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoCatalog);
-      case 'newGoods':
-        await GoRouter.maybeOf(context)?.pushNamed(InventoryRoutes.khoNewGoods);
     }
   }
 

@@ -11,6 +11,7 @@ import 'package:omni_app/core/module/nav_destination.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/core/utils/formatters.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
+import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/plans/domain/board_filter.dart';
 import 'package:omni_app/modules/plans/domain/board_unit.dart';
@@ -484,6 +485,31 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('board-card-t2')), findsOneWidget);
     });
+  });
+
+  // Header gọn (duyệt 09/12/2026): Đàn cơ (gốc) không có nút ở hàng trên —
+  // ⋮ cạnh phân đoạn, "Lọc" là viên đầu hàng; màn con giữ ⋯ trên thanh.
+  testWidgets('gốc (Đàn cơ): ⋮ cạnh phân đoạn, Lọc là viên đầu hàng', (
+    t,
+  ) async {
+    await _pump(
+      t,
+      const PlanBoardPage(planId: 'p1', root: true),
+      plans: _Plans(),
+    );
+    final views = t.getRect(find.byKey(const Key('board-views')));
+    final more = t.getRect(find.byKey(const Key('board-more')));
+    expect(more.center.dy, closeTo(views.center.dy, 4));
+    expect(more.left, greaterThanOrEqualTo(views.right));
+    expect(find.byIcon(LucideIcons.ellipsisVertical), findsOneWidget);
+    expect(find.byType(OmniFilterLeadPill), findsOneWidget);
+    expect(
+      t.getRect(find.byKey(const Key('board-filter'))).top,
+      greaterThan(views.bottom),
+    );
+    await t.tap(find.byKey(const Key('board-filter')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('board-filter-apply')), findsOneWidget);
   });
 
   group('⋯ bảng theo quyền', () {

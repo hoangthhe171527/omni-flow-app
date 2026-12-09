@@ -128,6 +128,7 @@ extension _ExpensesPageCards on _ExpensesPageState {
           child: Row(
             children: [
               // Ô tìm chuẩn; lọc tại chỗ trên các tháng đã tải nên gửi ngay.
+              // Sắp xếp nằm TRONG ô tìm (header gọn, duyệt 09/12/2026).
               Expanded(
                 child: OmniSearchField(
                   key: const ValueKey('finance-search-input'),
@@ -137,15 +138,15 @@ extension _ExpensesPageCards on _ExpensesPageState {
                   debounce: Duration.zero,
                   value: state.searchQuery,
                   onChanged: notifier.setSearchQuery,
+                  filter: _buildBarIcon(
+                    key: const ValueKey('finance-sort-btn'),
+                    anchorKey: _sortBtnKey,
+                    tooltip: 'Sắp xếp danh sách',
+                    icon: LucideIcons.arrowUpDown,
+                    color: sortActive ? p.primaryInk : p.ink,
+                    onTap: _openSortMenu,
+                  ),
                 ),
-              ),
-              _buildBarIcon(
-                key: const ValueKey('finance-sort-btn'),
-                anchorKey: _sortBtnKey,
-                tooltip: 'Sắp xếp danh sách',
-                icon: LucideIcons.arrowUpDown,
-                color: sortActive ? p.primaryInk : p.ink,
-                onTap: _openSortMenu,
               ),
             ],
           ),

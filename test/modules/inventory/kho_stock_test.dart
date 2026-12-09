@@ -505,7 +505,9 @@ void main() {
       await t.tap(find.byKey(const ValueKey('kho-stock-more')));
       await t.pumpAndSettle();
       expect(find.text('Cột hiển thị'), findsOneWidget);
-      expect(find.text('Hàng mới'), findsOneWidget);
+      // Danh mục hàng, Hàng mới đã ở ngăn menu (duyệt 09/12/2026).
+      expect(find.text('Hàng mới'), findsNothing);
+      expect(find.text('Danh mục hàng'), findsNothing);
       expect(find.text('4 cây'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('kho-menu-group')));
       await t.pumpAndSettle();

@@ -248,11 +248,8 @@ class KhoMoreButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints.tightFor(width: 44, height: 44),
       onPressed: () => onOpen(anchor),
-      icon: Icon(
-        LucideIcons.ellipsis,
-        size: OmniIconSize.md,
-        color: Theme.of(context).colorScheme.onSurface,
-      ),
+      // ⋮ khi đứng cạnh ô tìm (header gọn 09/12/2026), ⋯ ở thanh trên.
+      icon: OmniMoreIcon(color: Theme.of(context).colorScheme.onSurface),
     ),
   );
 }

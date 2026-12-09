@@ -367,15 +367,23 @@ void main() {
         return c;
       }
 
-      testWidgets('ẩn thanh tab, có ☰ mang chấm đỏ; hết việc thì tắt chấm', (
+      // Header gọn (duyệt 09/12/2026): không còn ☰ riêng — chấm "cần xử lý"
+      // nằm trên ô màu của nút ứng dụng.
+      testWidgets('ẩn thanh tab, ô ứng dụng mang chấm đỏ; hết việc thì tắt', (
         tester,
       ) async {
         final c = await bootStock(tester);
         expect(_tab('Thêm'), findsNothing);
-        expect(find.byKey(const ValueKey('shell-menu-button')), findsOneWidget);
-        expect(find.byKey(const ValueKey('shell-menu-dot')), findsOneWidget);
+        expect(find.byKey(const ValueKey('shell-menu-button')), findsNothing);
         expect(
-          find.bySemanticsLabel('Mở menu, có mục cần xử lý'),
+          find.descendant(
+            of: find.byKey(const ValueKey('app-drawer-button')),
+            matching: find.byKey(const ValueKey('shell-menu-dot')),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.bySemanticsLabel(RegExp(r'mở menu, có mục cần xử lý$')),
           findsOneWidget,
         );
         c.read(_adjustPending.notifier).state = 0;
@@ -386,20 +394,22 @@ void main() {
       testWidgets('API cũ không gửi khoá: cũng ẩn thanh tab', (tester) async {
         await bootStock(tester, tabBar: null);
         expect(_tab('Thêm'), findsNothing);
-        expect(find.byKey(const ValueKey('shell-menu-button')), findsOneWidget);
+        expect(find.byKey(const ValueKey('shell-menu-dot')), findsOneWidget);
       });
 
-      testWidgets('cờ bật: thanh tab như cũ, không có ☰', (tester) async {
+      testWidgets('cờ bật: thanh tab như cũ, chấm ở tab', (tester) async {
         await bootStock(tester, tabBar: true);
         expect(_tab('Thêm'), findsOneWidget);
-        expect(find.byKey(const ValueKey('shell-menu-button')), findsNothing);
+        expect(find.byKey(const ValueKey('shell-menu-dot')), findsNothing);
       });
 
       // Ngăn một cột (duyệt 09/12/2026): chấm ở dòng trang có việc, thấy
       // ngay khi mở ngăn (không cần chạm nhóm).
-      testWidgets('☰ mở ngăn: trang có việc mang chấm', (tester) async {
+      testWidgets('nút ứng dụng mở ngăn: trang có việc mang chấm', (
+        tester,
+      ) async {
         await bootStock(tester);
-        await tester.tap(find.byKey(const ValueKey('shell-menu-button')));
+        await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
         await settle(tester);
         expect(find.byKey(const ValueKey('app-drawer')), findsOneWidget);
         Finder dotIn(String key) => find.descendant(
@@ -411,9 +421,11 @@ void main() {
         expect(dotIn('app-drawer-group-inbound'), findsNothing);
       });
 
-      testWidgets('bấm ☰ hai lần nhanh: chỉ một ngăn', (tester) async {
+      testWidgets('bấm nút ứng dụng hai lần nhanh: chỉ một ngăn', (
+        tester,
+      ) async {
         await bootStock(tester);
-        final menu = find.byKey(const ValueKey('shell-menu-button'));
+        final menu = find.byKey(const ValueKey('app-drawer-button'));
         await tester.tap(menu);
         await tester.tap(menu, warnIfMissed: false);
         await settle(tester);
@@ -426,7 +438,7 @@ void main() {
         final c = containerFor(session(shell: false, tabBar: false));
         addTearDown(c.dispose);
         await boot(tester, c);
-        expect(find.byKey(const ValueKey('shell-menu-button')), findsNothing);
+        expect(find.byKey(const ValueKey('app-drawer-button')), findsNothing);
         expect(_tab('Tất cả'), findsOneWidget);
       });
     });

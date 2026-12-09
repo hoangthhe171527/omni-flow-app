@@ -133,51 +133,22 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
         fallbackBack: widget.root
             ? null
             : () => context.goNamed(PlanRoutes.teams),
-        actions: [
-          if (_view == BoardView.board && _layout == BoardLayout.table)
-            IconButton(
-              key: const Key('board-sort'),
-              tooltip: 'Sắp xếp',
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              padding: EdgeInsets.zero,
-              onPressed: _pickSort,
-              icon: const Icon(LucideIcons.arrowUpDown, size: OmniIconSize.md),
-            ),
-          IconButton(
-            key: const Key('board-filter'),
-            tooltip: _filter.isEmpty
-                ? 'Bộ lọc'
-                : 'Bộ lọc, đang lọc ${_filter.activeCount}',
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            padding: EdgeInsets.zero,
-            onPressed: loaded == null ? null : () => _openFilter(loaded.tasks),
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(
-                  LucideIcons.slidersHorizontal,
-                  size: OmniIconSize.md,
-                ),
-                if (!_filter.isEmpty)
-                  const Positioned(right: -3, top: -3, child: OmniUnreadDot()),
+        // Đàn cơ (gốc, header gọn duyệt 09/12/2026): ⋮ + sắp xếp xuống cạnh
+        // phân đoạn, lọc thành viên "Lọc" đầu hàng — hàng trên chỉ còn chuông.
+        actions: widget.root
+            ? const []
+            : [
+                if (_view == BoardView.board && _layout == BoardLayout.table)
+                  _sortButton(),
+                _filterButton(loaded),
+                if (plan != null)
+                  _moreButton(
+                    plan,
+                    loaded,
+                    canManage: canManage,
+                    canDelete: canDelete,
+                  ),
               ],
-            ),
-          ),
-          if (plan != null)
-            IconButton(
-              key: const Key('board-more'),
-              tooltip: 'Tuỳ chọn bảng',
-              constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              padding: EdgeInsets.zero,
-              onPressed: () => _menu(
-                plan,
-                loaded?.tasks ?? const [],
-                canManage: canManage,
-                canDelete: canDelete,
-              ),
-              icon: const Icon(LucideIcons.ellipsis, size: OmniIconSize.md),
-            ),
-        ],
       ),
       body: OmniFabLayer(
         fab: fab,
@@ -197,6 +168,7 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
                   canEdit: canEdit,
                   canPin: canPin,
                   canComplete: canManage && access.canComplete,
+                  canDelete: canDelete,
                   hasFab: fab != null,
                 ),
               ),
@@ -215,6 +187,7 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
     required bool canEdit,
     required bool canPin,
     required bool canComplete,
+    required bool canDelete,
     required bool hasFab,
   }) {
     final top = OmniTopBarOverlap.of(context);
@@ -388,12 +361,30 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
                     ),
                   ),
                 SliverToBoxAdapter(
-                  child: OmniSegmented(
-                    key: const Key('board-views'),
-                    labels: [for (final v in BoardView.values) v.label],
-                    index: _view.index,
-                    onChanged: (i) =>
-                        setState(() => _view = BoardView.values[i]),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OmniSegmented(
+                          key: const Key('board-views'),
+                          labels: [for (final v in BoardView.values) v.label],
+                          index: _view.index,
+                          onChanged: (i) =>
+                              setState(() => _view = BoardView.values[i]),
+                        ),
+                      ),
+                      if (widget.root) ...[
+                        if (_view == BoardView.board &&
+                            _layout == BoardLayout.table)
+                          _sortButton(),
+                        _moreButton(
+                          plan,
+                          loaded,
+                          canManage: canManage,
+                          canDelete: canDelete,
+                          vertical: true,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 if (loaded.truncated)
@@ -417,11 +408,25 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
                           setState(() => _filter = BoardFilter.empty),
                     ),
                   ),
-                if (strip != null)
+                if (strip != null || widget.root)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: strip,
+                      child: !widget.root
+                          ? strip
+                          : Row(
+                              children: [
+                                OmniFilterLeadPill(
+                                  key: const Key('board-filter'),
+                                  count: _filter.activeCount,
+                                  onTap: () => _openFilter(loaded.tasks),
+                                ),
+                                if (strip != null) ...[
+                                  const SizedBox(width: OmniSpacing.sm),
+                                  Expanded(child: strip),
+                                ],
+                              ],
+                            ),
                     ),
                   ),
                 ...slivers,
@@ -432,6 +437,56 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
       ),
     );
   }
+
+  // ── Nút đầu màn ───────────────────────────────────────────────────────────
+
+  Widget _sortButton() => IconButton(
+    key: const Key('board-sort'),
+    tooltip: 'Sắp xếp',
+    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+    padding: EdgeInsets.zero,
+    onPressed: _pickSort,
+    icon: const Icon(LucideIcons.arrowUpDown, size: OmniIconSize.md),
+  );
+
+  Widget _filterButton(PlanTasks? loaded) => IconButton(
+    key: const Key('board-filter'),
+    tooltip: _filter.isEmpty
+        ? 'Bộ lọc'
+        : 'Bộ lọc, đang lọc ${_filter.activeCount}',
+    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+    padding: EdgeInsets.zero,
+    onPressed: loaded == null ? null : () => _openFilter(loaded.tasks),
+    icon: Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Icon(LucideIcons.slidersHorizontal, size: OmniIconSize.md),
+        if (!_filter.isEmpty)
+          const Positioned(right: -3, top: -3, child: OmniUnreadDot()),
+      ],
+    ),
+  );
+
+  /// ⋯ ở thanh trên (màn con); ⋮ cạnh phân đoạn ([vertical], Đàn cơ gốc).
+  Widget _moreButton(
+    Plan plan,
+    PlanTasks? loaded, {
+    required bool canManage,
+    required bool canDelete,
+    bool vertical = false,
+  }) => IconButton(
+    key: const Key('board-more'),
+    tooltip: 'Tuỳ chọn bảng',
+    constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+    padding: EdgeInsets.zero,
+    onPressed: () => _menu(
+      plan,
+      loaded?.tasks ?? const [],
+      canManage: canManage,
+      canDelete: canDelete,
+    ),
+    icon: OmniMoreIcon(vertical: vertical),
+  );
 
   // ── Thao tác ──────────────────────────────────────────────────────────────
 

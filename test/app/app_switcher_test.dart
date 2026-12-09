@@ -136,8 +136,18 @@ void main() {
       addTearDown(c.dispose);
       await boot(tester, c);
       expect(find.text('page Lô hàng'), findsOneWidget);
-      // Nút cũ ⊞ đã thay bằng nút ứng dụng (ô màu + tên + ⌄).
-      expect(find.bySemanticsLabel('Kho, mở ngăn chức năng'), findsOneWidget);
+      // Header gọn (duyệt 09/12/2026): một nút = ô màu + TÊN CHỨC NĂNG + ⌄;
+      // không còn dòng tên ứng dụng — tên ứng dụng chỉ ở nhãn đọc màn hình.
+      expect(find.bySemanticsLabel(RegExp(r'^Kho, mở menu')), findsOneWidget);
+      final head = find.byKey(const ValueKey('app-drawer-button'));
+      expect(
+        find.descendant(of: head, matching: find.text('Lô hàng')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: head, matching: find.text('Kho')),
+        findsNothing,
+      );
 
       await openDrawer(tester);
       // Ngăn 86% bề ngang, một cột.

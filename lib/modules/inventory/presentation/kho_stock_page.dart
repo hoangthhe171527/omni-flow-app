@@ -242,9 +242,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
                     height: 44,
                   ),
                   onPressed: () => _more(anchor, meta),
-                  icon: Icon(
-                    LucideIcons.ellipsis,
-                    size: OmniIconSize.md,
+                  icon: OmniMoreIcon(
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
                 ),

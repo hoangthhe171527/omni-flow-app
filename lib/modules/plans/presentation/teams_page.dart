@@ -297,7 +297,7 @@ class _TeamsPageState extends ConsumerState<TeamsPage> {
                   trash: trash,
                 );
               },
-              icon: const Icon(LucideIcons.ellipsis, size: OmniIconSize.md),
+              icon: const OmniMoreIcon(),
             ),
           ),
         ],
