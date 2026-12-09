@@ -29,7 +29,8 @@ class RailEntry {
     required this.icon,
     required this.items,
     this.divider = false,
-  });
+    String? heading,
+  }) : _heading = heading;
 
   /// `group:<id>` cho nhóm, khoá mục cho ô lẻ.
   final String key;
@@ -42,6 +43,14 @@ class RailEntry {
 
   /// Vạch kẻ phía trên ô (trước Báo cáo).
   final bool divider;
+
+  final String? _heading;
+
+  /// Tiêu đề nhóm trong ngăn một cột (duyệt 09/12/2026, artifact "Menu một
+  /// cột"): nhóm = tên nhóm; ô lẻ rơi ra từ nhóm (quyền hẹp) hoặc Báo cáo một
+  /// mục vẫn mang tên nhóm của nó; ô lẻ không thuộc nhóm nào = null (gộp vào
+  /// thẻ không tiêu đề).
+  String? get heading => isGroup ? label : _heading;
 
   bool get isGroup => items.length > 1;
 
@@ -200,7 +209,7 @@ List<RailEntry> railEntriesOf(ShellApp app) {
     placed.addAll(unique.keys);
     out.add(
       unique.length == 1
-          ? _single(unique.values.first)
+          ? _single(unique.values.first, heading: group.label)
           : RailEntry(
               key: 'group:${group.id}',
               label: group.label,
@@ -220,7 +229,13 @@ List<RailEntry> railEntriesOf(ShellApp app) {
       ),
     );
   } else if (app.reports.length == 1) {
-    out.add(_single(app.reports.single, divider: true));
+    out.add(
+      _single(
+        app.reports.single,
+        divider: true,
+        heading: _reportsLabel[app.key] ?? 'Báo cáo',
+      ),
+    );
   }
   for (final item in trailing) {
     out.add(_single(item, divider: true));
@@ -232,10 +247,12 @@ List<RailEntry> railEntriesOf(ShellApp app) {
 /// viec-menu: "Báo cáo" rồi "Cài đặt công việc").
 const _trailingSettings = {'work_settings'};
 
-RailEntry _single(ShellItem item, {bool divider = false}) => RailEntry(
-  key: item.key,
-  label: item.entry.label,
-  icon: item.entry.icon,
-  items: [item],
-  divider: divider,
-);
+RailEntry _single(ShellItem item, {bool divider = false, String? heading}) =>
+    RailEntry(
+      key: item.key,
+      label: item.entry.label,
+      icon: item.entry.icon,
+      items: [item],
+      divider: divider,
+      heading: heading,
+    );
