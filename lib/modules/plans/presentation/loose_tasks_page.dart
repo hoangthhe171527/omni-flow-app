@@ -39,17 +39,51 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
   String? _assignee;
   String? _kind;
 
-  Future<void> _pickAssignee(List<WorkOption<String>> people) async {
-    final picked = await showWorkPicker<String>(
-      context,
-      title: 'Người làm',
-      options: people,
-      selected: _assignee,
-      noneLabel: 'Tất cả',
-      searchable: people.length > 8,
+  /// Sheet Lọc (Lọc gọn, duyệt 09/12/2026): người làm + loại việc — hai mặt
+  /// lọc phụ không còn chiếm một hàng dưới chip trạng thái.
+  Future<void> _openFilter(
+    List<WorkOption<String>> people,
+    List<Task> all,
+    String today,
+  ) async {
+    final picked = await showOmniFilterSheet(
+      context: context,
+      resultNoun: 'việc',
+      initial: {
+        'assignee': {?_assignee},
+        'kind': {?_kind},
+      },
+      groups: [
+        if (people.isNotEmpty)
+          OmniFilterGroup(
+            id: 'assignee',
+            title: 'Người làm',
+            options: [
+              for (final p in people) OmniFilterOption(p.value, p.label),
+            ],
+          ),
+        OmniFilterGroup(
+          id: 'kind',
+          title: 'Loại việc',
+          options: [
+            for (final e in kLooseKinds.entries)
+              OmniFilterOption(e.key, e.value),
+          ],
+        ),
+      ],
+      countResults: (sel) => filterLooseTasks(
+        all,
+        _tab,
+        assignee: sel['assignee']?.firstOrNull,
+        kind: sel['kind']?.firstOrNull,
+        today: today,
+      ).length,
     );
     if (picked == null || !mounted) return;
-    setState(() => _assignee = picked.value);
+    setState(() {
+      _assignee = picked['assignee']?.firstOrNull;
+      _kind = picked['kind']?.firstOrNull;
+    });
   }
 
   @override
@@ -103,8 +137,14 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
     final today = ref.watch(workTodayProvider);
     final pointsOn = ref.watch(sessionProvider).apiSupports('tasks.points');
     final all = tasksAsync.valueOrNull?.tasks ?? const <Task>[];
-    final counts = looseCounts(all);
-    final rows = filterLooseTasks(all, _tab, assignee: _assignee, kind: _kind);
+    final counts = looseCounts(all, today: today);
+    final rows = filterLooseTasks(
+      all,
+      _tab,
+      assignee: _assignee,
+      kind: _kind,
+      today: today,
+    );
 
     // "Người làm": danh bạ + người đang có việc (người cũ vẫn lọc được).
     final members = ref.watch(teamMembersProvider).valueOrNull ?? const [];
@@ -144,28 +184,14 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
               OmniSpacing.lg,
               0,
             ),
+            // Chưa xong / Quá hạn đã đếm trên chip → dải chỉ giữ số mới.
             sliver: SliverToBoxAdapter(
-              child: OmniStatGrid(
+              child: OmniStatStrip(
                 key: const ValueKey('loose-tiles'),
                 stats: [
                   OmniGridStat(
-                    label: 'Chưa xong',
-                    value: s == null ? '—' : '${s.open}',
-                  ),
-                  OmniGridStat(
-                    key: const ValueKey('loose-tile-overdue'),
-                    label: 'Quá hạn',
-                    value: s == null ? '—' : '${s.overdue}',
-                    tone: (s?.overdue ?? 0) > 0
-                        ? OmniTone.danger
-                        : OmniTone.neutral,
-                  ),
-                  OmniGridStat(
                     label: 'Xong tháng này',
-                    value: s == null ? '—' : '${s.doneMonth}',
-                    tone: (s?.doneMonth ?? 0) > 0
-                        ? OmniTone.success
-                        : OmniTone.neutral,
+                    value: s == null ? '—' : '${s.doneMonth} việc',
                   ),
                   OmniGridStat(
                     key: const ValueKey('loose-tile-cost'),
@@ -177,64 +203,33 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              OmniSpacing.lg,
-              OmniSpacing.md,
-              OmniSpacing.lg,
-              0,
-            ),
+            padding: const EdgeInsets.only(top: OmniSpacing.sm),
             sliver: SliverToBoxAdapter(
-              child: OmniSegmented(
+              child: OmniPillFilter(
                 key: const ValueKey('loose-tabs'),
-                labels: [for (final t in LooseTab.values) t.label],
-                counts: tasksAsync.hasValue
-                    ? [counts.open, counts.done, counts.all]
-                    : null,
-                index: _tab.index,
-                onChanged: (i) => setState(() => _tab = LooseTab.values[i]),
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 52,
-              child: ListView(
-                key: const ValueKey('loose-filters'),
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.fromLTRB(
-                  OmniSpacing.lg,
-                  OmniSpacing.md,
-                  OmniSpacing.lg,
-                  0,
+                semanticsLabel: 'Lọc việc lẻ',
+                leading: OmniFilterLeadPill(
+                  key: const ValueKey('loose-filter'),
+                  count: (_assignee == null ? 0 : 1) + (_kind == null ? 0 : 1),
+                  onTap: () => _openFilter(people, all, today),
                 ),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(right: OmniSpacing.sm),
-                    child: OmniPill(
-                      key: const ValueKey('loose-f-assignee'),
-                      label:
-                          'Người làm: ${_assignee == null ? 'Tất cả' : (names[_assignee] ?? _assignee)}',
-                      selected: _assignee != null,
-                      leading: const Icon(
-                        LucideIcons.chevronDown,
-                        size: OmniIconSize.sm,
-                      ),
-                      onTap: () => _pickAssignee(people),
-                    ),
-                  ),
-                  for (final e in kLooseKinds.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(right: OmniSpacing.sm),
-                      child: OmniPill(
-                        key: ValueKey('loose-f-${e.key}'),
-                        label: e.value,
-                        selected: _kind == e.key,
-                        onTap: () => setState(
-                          () => _kind = _kind == e.key ? null : e.key,
-                        ),
-                      ),
+                items: [
+                  for (final t in LooseTab.values)
+                    OmniPillFilterItem(
+                      t.label,
+                      key: ValueKey('loose-tab-${t.name}'),
+                      tally: !tasksAsync.hasValue
+                          ? null
+                          : switch (t) {
+                              LooseTab.open => counts.open,
+                              LooseTab.overdue => counts.overdue,
+                              LooseTab.done => counts.done,
+                              LooseTab.all => counts.all,
+                            },
                     ),
                 ],
+                index: _tab.index,
+                onChanged: (i) => setState(() => _tab = LooseTab.values[i]),
               ),
             ),
           ),

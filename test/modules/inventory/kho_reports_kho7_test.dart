@@ -316,7 +316,8 @@ void main() {
       await t.pumpAndSettle();
       await tapKey(t, 'kho-report-apply');
       expect(server.q('/kho/reports/aged'), {'warehouse_id': 'w2'});
-      expect(find.text('Kho · Loại · 1'), findsOneWidget);
+      // Lọc gọn (09/12/2026): nút Lọc là icon có chấm, số đọc qua nhãn.
+      expect(find.bySemanticsLabel('Kho · Loại, đang lọc 1'), findsOneWidget);
       await tapKey(t, 'kho-aged-more');
       await tapKey(t, 'kho-menu-export');
       expect(saved.single.name, 'ton-lau-2026-12-07.xlsx');

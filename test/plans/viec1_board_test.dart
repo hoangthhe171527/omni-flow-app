@@ -487,29 +487,52 @@ void main() {
     });
   });
 
-  // Header gọn (duyệt 09/12/2026): Đàn cơ (gốc) không có nút ở hàng trên —
-  // ⋮ cạnh phân đoạn, "Lọc" là viên đầu hàng; màn con giữ ⋯ trên thanh.
-  testWidgets('gốc (Đàn cơ): ⋮ cạnh phân đoạn, Lọc là viên đầu hàng', (
-    t,
-  ) async {
+  // Header gọn + Lọc gọn (duyệt 09/12/2026): Đàn cơ (gốc) có MỘT hàng điều
+  // khiển — "Bảng ⌄", Lọc, nhóm, ⋮; màn con giữ phân đoạn + ⋯ trên thanh.
+  testWidgets('gốc (Đàn cơ): một hàng — Bảng ⌄, Lọc, nhóm, ⋮', (t) async {
     await _pump(
       t,
       const PlanBoardPage(planId: 'p1', root: true),
       plans: _Plans(),
     );
+    expect(find.byType(OmniSegmented), findsNothing);
     final views = t.getRect(find.byKey(const Key('board-views')));
+    final filter = t.getRect(find.byKey(const Key('board-filter')));
+    final strip = t.getRect(find.byKey(const Key('board-stage-strip')));
     final more = t.getRect(find.byKey(const Key('board-more')));
-    expect(more.center.dy, closeTo(views.center.dy, 4));
-    expect(more.left, greaterThanOrEqualTo(views.right));
+    for (final r in [filter, strip, more]) {
+      expect(r.center.dy, closeTo(views.center.dy, 4));
+    }
+    expect(filter.left, greaterThanOrEqualTo(views.right - 1));
+    expect(strip.left, greaterThan(filter.right));
+    expect(more.left, greaterThanOrEqualTo(strip.right - 1));
     expect(find.byIcon(LucideIcons.ellipsisVertical), findsOneWidget);
-    expect(find.byType(OmniFilterLeadPill), findsOneWidget);
-    expect(
-      t.getRect(find.byKey(const Key('board-filter'))).top,
-      greaterThan(views.bottom),
-    );
     await t.tap(find.byKey(const Key('board-filter')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('board-filter-apply')), findsOneWidget);
+  });
+
+  testWidgets('gốc (Đàn cơ): "Bảng ⌄" mở menu kiểu xem, chọn Lịch', (t) async {
+    await _pump(
+      t,
+      const PlanBoardPage(planId: 'p1', root: true),
+      plans: _Plans(),
+    );
+    await t.tap(find.byKey(const Key('board-views')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('board-views-menu')), findsOneWidget);
+    await t.tap(find.byKey(const Key('board-view-calendar')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('board-views-menu')), findsNothing);
+    expect(find.byKey(const Key('board-calendar-mode')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('board-views')),
+        matching: find.byIcon(LucideIcons.calendarDays),
+      ),
+      findsOneWidget,
+    );
+    expect(find.bySemanticsLabel('Kiểu xem: Lịch'), findsOneWidget);
   });
 
   group('⋯ bảng theo quyền', () {

@@ -174,11 +174,12 @@ void main() {
   setUp(() => api = _FakeApi());
 
   group('Phiếu dịch vụ', () {
-    testWidgets('danh sách: bốn ô đủ chữ web, chờ thu tiền lên đầu', (
+    testWidgets('danh sách: dải tiền một hàng, chờ thu tiền lên đầu', (
       tester,
     ) async {
       await pump(tester, '/work/services');
-      expect(find.text('Doanh thu dịch vụ tháng này'), findsOneWidget);
+      expect(find.text('Doanh thu tháng này'), findsOneWidget);
+      expect(find.text('Xong tháng này'), findsNothing);
       expect(find.text('9.350.000đ'), findsOneWidget);
       // Phiếu Xong chưa thu nằm ở nhóm "Chờ thu tiền" kèm tổng, trên ngày.
       await tester.tap(find.text('Tất cả'));
@@ -327,7 +328,7 @@ void main() {
     ) async {
       await pump(tester, '/work/deliveries');
       expect(find.text('Giao hàng và lắp đặt'), findsOneWidget);
-      expect(find.text('Cước thuê xe tháng này'), findsOneWidget);
+      expect(find.text('Cước xe tháng này'), findsOneWidget);
       expect(find.text('HÔM NAY · 08/12'), findsOneWidget);
       expect(find.text('CHƯA HẸN'), findsOneWidget);
       expect(find.text('Hẹn khách 05/12 · trễ 3 ngày'), findsOneWidget);
@@ -412,8 +413,15 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Quá hạn, hạn 05/12'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('loose-f-repair')));
+      // Lọc gọn (09/12/2026): loại việc nằm trong sheet Lọc, nút có chấm.
+      expect(find.byKey(const ValueKey('omni-filter-dot')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('loose-filter')));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Sửa chữa').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining(RegExp(r'^Xem \d+ việc$')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('omni-filter-dot')), findsOneWidget);
       expect(find.text('Thay búa nốt La3'), findsNothing);
       expect(find.text('Sửa pedal kêu'), findsOneWidget);
     });

@@ -11,9 +11,9 @@ import '../routes.dart';
 import 'widgets/ep_sheets.dart' show epPushSub;
 
 /// Màn "Phiếu dịch vụ" (artifact viec-dv, duyệt 07/12/2026; web
-/// `/work/services` `ServicesPage`): ô tìm (khách, mã phiếu — API `q`) · bốn
-/// ô số (Đang mở, Xong tháng này, Doanh thu dịch vụ tháng này, Chưa thu tiền)
-/// · phân đoạn Đang mở / Đã xong / Tất cả · phiếu chưa thu tiền lên đầu, còn
+/// `/work/services` `ServicesPage`; Lọc gọn 09/12/2026): ô tìm (khách, mã
+/// phiếu — API `q`) · dải tiền (Doanh thu tháng này, Chưa thu tiền) · chip
+/// Đang mở / Đã xong / Tất cả có số · phiếu chưa thu tiền lên đầu, còn
 /// lại theo ngày hẹn · 50 phiếu mỗi trang, "Xem thêm". Chạm phiếu → Phiếu
 /// (sửa, thu tiền, xoá); nút + (`work.services`) → Phiếu mới.
 class WorkServicesPage extends ConsumerStatefulWidget {
@@ -66,22 +66,15 @@ class _WorkServicesPageState extends ConsumerState<WorkServicesPage> {
               OmniSpacing.lg,
               0,
             ),
+            // Đang mở / Đã xong đã đếm trên chip → dải chỉ giữ tiền (Lọc gọn,
+            // duyệt 09/12/2026).
             sliver: SliverToBoxAdapter(
-              child: OmniStatGrid(
+              child: OmniStatStrip(
                 key: const ValueKey('svc-tiles'),
                 stats: [
                   OmniGridStat(
-                    label: 'Đang mở',
-                    value: s == null ? '—' : '${s.open}',
-                  ),
-                  OmniGridStat(
-                    label: 'Xong tháng này',
-                    value: s == null ? '—' : '${s.doneMonth}',
-                    tone: OmniTone.success,
-                  ),
-                  OmniGridStat(
                     key: const ValueKey('svc-tile-revenue'),
-                    label: 'Doanh thu dịch vụ tháng này',
+                    label: 'Doanh thu tháng này',
                     value: s == null ? '—' : Formatters.vnd(s.revenueMonth),
                   ),
                   OmniGridStat(
@@ -97,19 +90,19 @@ class _WorkServicesPageState extends ConsumerState<WorkServicesPage> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              OmniSpacing.lg,
-              OmniSpacing.md,
-              OmniSpacing.lg,
-              0,
-            ),
+            padding: const EdgeInsets.only(top: OmniSpacing.sm),
             sliver: SliverToBoxAdapter(
-              child: OmniSegmented(
+              child: OmniPillFilter(
                 key: const ValueKey('svc-tabs'),
-                labels: [for (final t in ServiceTab.values) t.label],
-                counts: s == null
-                    ? null
-                    : [for (final t in ServiceTab.values) s.countOf(t)],
+                semanticsLabel: 'Lọc phiếu',
+                items: [
+                  for (final t in ServiceTab.values)
+                    OmniPillFilterItem(
+                      t.label,
+                      key: ValueKey('svc-tab-${t.name}'),
+                      tally: s?.countOf(t),
+                    ),
+                ],
                 index: _tab.index,
                 onChanged: (i) => setState(() {
                   _tab = ServiceTab.values[i];

@@ -108,7 +108,7 @@ class _WorkMaterialsPageState extends ConsumerState<WorkMaterialsPage> {
                 0,
               ),
               sliver: SliverToBoxAdapter(
-                child: OmniStatGrid(
+                child: OmniStatStrip(
                   key: const ValueKey('mat-tiles'),
                   stats: [
                     OmniGridStat(
@@ -126,17 +126,19 @@ class _WorkMaterialsPageState extends ConsumerState<WorkMaterialsPage> {
               ),
             ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              OmniSpacing.lg,
-              OmniSpacing.md,
-              OmniSpacing.lg,
-              0,
-            ),
+            padding: const EdgeInsets.only(top: OmniSpacing.sm),
             sliver: SliverToBoxAdapter(
-              child: OmniSegmented(
+              child: OmniPillFilter(
                 key: const ValueKey('mat-tabs'),
-                labels: [for (final t in MaterialsTab.values) t.label],
-                counts: s == null ? null : [s.count, s.low, null],
+                semanticsLabel: 'Lọc vật tư',
+                items: [
+                  for (final (i, t) in MaterialsTab.values.indexed)
+                    OmniPillFilterItem(
+                      t.label,
+                      key: ValueKey('mat-tab-${t.name}'),
+                      tally: s == null ? null : [s.count, s.low, null][i],
+                    ),
+                ],
                 index: _tab.index,
                 onChanged: (i) => setState(() => _tab = MaterialsTab.values[i]),
               ),

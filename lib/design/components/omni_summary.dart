@@ -47,7 +47,13 @@ class OmniTotalCard extends StatelessWidget {
     this.amountKey,
     this.onTap,
     this.semanticsLabel,
+    this.header,
   });
+
+  /// Hàng đầu thẻ, trên nhãn — thường [OmniPeriodBar] "Tháng 12/2026 ⌄ ‹ ›"
+  /// (Lọc gọn, duyệt 09/12/2026: tháng nằm ở đầu thẻ tổng, không thành hàng
+  /// chip riêng).
+  final Widget? header;
 
   /// Chạm cả khối (vd mở Ghi thu — "tiền chạm để sửa"). Có [stats] chạm được
   /// riêng thì để null.
@@ -102,11 +108,12 @@ class OmniTotalCard extends StatelessWidget {
 
   Widget _body(BuildContext context, ColorScheme scheme, TextStyle muted) =>
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        padding: EdgeInsets.fromLTRB(16, header == null ? 14 : 6, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (header case final h?) ...[h, const SizedBox(height: 2)],
             Row(
               children: [
                 Expanded(

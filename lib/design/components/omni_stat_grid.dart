@@ -135,3 +135,91 @@ class _Tile extends StatelessWidget {
     );
   }
 }
+
+/// Dải số MỘT hàng trong một thẻ (Lọc gọn, duyệt 09/12/2026): thay lưới 2 × 2
+/// khi số đếm đã nằm trên chip trạng thái — dải chỉ giữ số mới (tiền, số tháng
+/// này). 2–3 ô, ngăn bằng đường kẻ dọc; nhãn một dòng xám, số đậm đủ số (không
+/// thu, không cắt — chật thì xuống dòng).
+class OmniStatStrip extends StatelessWidget {
+  const OmniStatStrip({super.key, required this.stats});
+
+  final List<OmniGridStat> stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return OmniCard(
+      padding: const EdgeInsets.symmetric(vertical: OmniSpacing.sm + 2),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < stats.length; i++) ...[
+              if (i > 0)
+                VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: scheme.outlineVariant.withValues(alpha: .6),
+                ),
+              // Ô có số dài (tiền) rộng hơn ô đếm — "4.300.000đ" không gãy
+              // dòng khi dải có ba ô.
+              Expanded(
+                flex: stats[i].value.length.clamp(6, 14),
+                child: _StripCell(stat: stats[i]),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StripCell extends StatelessWidget {
+  const _StripCell({required this.stat});
+
+  final OmniGridStat stat;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = switch (stat.tone) {
+      OmniTone.danger => OmniColors.dangerTextOf(context),
+      OmniTone.warning => OmniColors.warningTextOf(context),
+      OmniTone.success => OmniColors.successTextOf(context),
+      OmniTone.info => scheme.primary,
+      OmniTone.neutral => scheme.onSurface,
+    };
+    return Semantics(
+      key: stat.key,
+      container: true,
+      label: ['${stat.label}: ${stat.value}', ?stat.hint].join(', '),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: OmniSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          // Nhãn trên, số dưới: nhãn hai dòng ở ô bên cạnh thì số vẫn thẳng
+          // hàng đáy.
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              stat.label,
+              maxLines: 2,
+              style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              stat.value,
+              style: OmniType.section.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontFeatures: OmniType.tabular,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

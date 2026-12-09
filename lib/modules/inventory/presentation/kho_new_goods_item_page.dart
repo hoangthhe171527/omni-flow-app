@@ -484,6 +484,8 @@ class _KhoItemCardPageState extends ConsumerState<KhoItemCardPage> {
           leading: meta.multiWarehouse
               ? OmniFilterLeadPill(
                   key: const ValueKey('kho-icard-wh'),
+                  // Nhãn là giá trị đang chọn → giữ viên chữ.
+                  iconOnly: false,
                   label: _wh == null ? 'Kho' : meta.warehouseName(_wh) ?? 'Kho',
                   count: _wh == null ? 0 : 1,
                   onTap: () => _pickWh(meta),

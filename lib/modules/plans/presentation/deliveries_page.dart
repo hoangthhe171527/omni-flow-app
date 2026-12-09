@@ -11,8 +11,8 @@ import '../routes.dart';
 import 'widgets/ep_sheets.dart' show epPushSub;
 
 /// Màn "Giao hàng và lắp đặt" (artifact viec-giao, duyệt 07/12/2026; web
-/// `/work/deliveries` `DeliveriesPage`): bốn ô số (Đơn chờ giao, Chưa hẹn xe,
-/// Giao hôm nay, Cước thuê xe tháng này) · Chờ giao / Đã giao 14 ngày · đơn
+/// `/work/deliveries` `DeliveriesPage`): dải số (Chưa hẹn xe, Giao hôm nay,
+/// Cước xe tháng này) · chip Chờ giao / Đã giao 14 ngày có số · đơn
 /// theo ngày có chuyến, rồi "Chưa hẹn" (trễ hẹn khách tô đỏ). Chạm đơn →
 /// Chuyến xe; nút xe tải (`work.deliveries.manage`) → Nhà xe thuê ngoài.
 class DeliveriesPage extends ConsumerStatefulWidget {
@@ -60,14 +60,12 @@ class _DeliveriesPageState extends ConsumerState<DeliveriesPage> {
               OmniSpacing.lg,
               0,
             ),
+            // Đơn chờ giao đã đếm trên chip → dải giữ ba số còn lại (Lọc
+            // gọn, duyệt 09/12/2026).
             sliver: SliverToBoxAdapter(
-              child: OmniStatGrid(
+              child: OmniStatStrip(
                 key: const ValueKey('dlv-tiles'),
                 stats: [
-                  OmniGridStat(
-                    label: 'Đơn chờ giao',
-                    value: s == null ? '—' : '${s.pending}',
-                  ),
                   OmniGridStat(
                     key: const ValueKey('dlv-tile-unscheduled'),
                     label: 'Chưa hẹn xe',
@@ -79,11 +77,10 @@ class _DeliveriesPageState extends ConsumerState<DeliveriesPage> {
                   OmniGridStat(
                     label: 'Giao hôm nay',
                     value: s == null ? '—' : '${s.today}',
-                    tone: OmniTone.info,
                   ),
                   OmniGridStat(
                     key: const ValueKey('dlv-tile-fare'),
-                    label: 'Cước thuê xe tháng này',
+                    label: 'Cước xe tháng này',
                     value: s == null ? '—' : Formatters.vnd(s.fareMonth),
                   ),
                 ],
@@ -91,19 +88,19 @@ class _DeliveriesPageState extends ConsumerState<DeliveriesPage> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              OmniSpacing.lg,
-              OmniSpacing.md,
-              OmniSpacing.lg,
-              0,
-            ),
+            padding: const EdgeInsets.only(top: OmniSpacing.sm),
             sliver: SliverToBoxAdapter(
-              child: OmniSegmented(
+              child: OmniPillFilter(
                 key: const ValueKey('dlv-tabs'),
-                labels: [for (final t in DeliveryTab.values) t.label],
-                counts: s == null
-                    ? null
-                    : [for (final t in DeliveryTab.values) s.countOf(t)],
+                semanticsLabel: 'Lọc đơn giao',
+                items: [
+                  for (final t in DeliveryTab.values)
+                    OmniPillFilterItem(
+                      t.label,
+                      key: ValueKey('dlv-tab-${t.name}'),
+                      tally: s?.countOf(t),
+                    ),
+                ],
                 index: _tab.index,
                 onChanged: (i) => setState(() {
                   _tab = DeliveryTab.values[i];
