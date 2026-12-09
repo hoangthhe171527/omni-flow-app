@@ -10,6 +10,8 @@ import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/auth/application/login_controller.dart';
 import 'package:omni_app/modules/channels/application/channels_providers.dart';
 import 'package:omni_app/modules/channels/domain/channel_connection.dart';
+import 'package:omni_app/modules/claude/application/mcp_providers.dart';
+import 'package:omni_app/modules/claude/domain/mcp_models.dart';
 import 'package:dio/dio.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/settings/data/password_api.dart';
@@ -81,6 +83,7 @@ void main() {
     PasswordApi? passwordApi,
     Set<String> capabilities = const {},
     ReportedScreen? reported,
+    McpStatus? mcpStatus,
   }) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -103,6 +106,7 @@ void main() {
           'settings.notifications',
           'settings.background',
           'feedback.list',
+          'claude.connection',
         ])
           GoRoute(
             path: '/$name',
@@ -122,6 +126,8 @@ void main() {
           ),
           sessionControllerProvider.overrideWith(() => session),
           reportedScreenProvider.overrideWith((_) => reported),
+          // API cũ / không cấu hình: null = dòng Kết nối Claude ẩn.
+          mcpStatusProvider.overrideWith((_) async => mcpStatus),
           tenantOptionsProvider.overrideWith(
             (ref) async => [
               for (var i = 0; i < tenants; i++)
@@ -383,6 +389,60 @@ void main() {
       greaterThanOrEqualTo(44),
     );
     handle.dispose();
+  });
+
+  group('Kết nối Claude', () {
+    McpProposal proposal(String id, {required bool mine}) =>
+        McpProposal.fromJson({
+          'id': id,
+          'trang_thai': 'cho',
+          'thao_tac': {'id': 'finance.expenses.create', 'mo_ta': 'Ghi chi'},
+          'duyet_duoc': mine,
+        });
+
+    testWidgets('có mcp.use: một dòng "Đang bật · 2 khoá · 1 chờ duyệt", '
+        'chạm mở màn trạng thái', (t) async {
+      await pump(
+        t,
+        policy: const AccessPolicy({'mcp.use'}),
+        mcpStatus: McpStatus(
+          info: const McpConnectionInfo(enabled: true, mayUse: true),
+          keys: const [
+            McpKey(id: 'k1', name: 'Script', status: 'hoat_dong'),
+            McpKey(id: 'k2', name: 'Lịch', status: 'hoat_dong'),
+          ],
+          pending: [proposal('a', mine: true), proposal('b', mine: false)],
+        ),
+      );
+      expect(find.text('Kết nối Claude'), findsOneWidget);
+      expect(find.text('Đang bật · 2 khoá · 1 chờ duyệt'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('account-claude-row')));
+      await t.pumpAndSettle();
+      expect(find.text('đích:claude.connection'), findsOneWidget);
+    });
+
+    testWidgets('công ty tắt: "Đang tắt"', (t) async {
+      await pump(
+        t,
+        policy: const AccessPolicy({'mcp.manage'}),
+        mcpStatus: const McpStatus(info: McpConnectionInfo(enabled: false)),
+      );
+      expect(find.text('Đang tắt'), findsOneWidget);
+    });
+
+    testWidgets('không quyền mcp.*: không có dòng', (t) async {
+      await pump(
+        t,
+        policy: const AccessPolicy({'feedback.report'}),
+        mcpStatus: const McpStatus(info: McpConnectionInfo(enabled: true)),
+      );
+      expect(find.byKey(const ValueKey('account-claude')), findsNothing);
+    });
+
+    testWidgets('API chưa có tuyến (null): không có dòng', (t) async {
+      await pump(t, policy: const AccessPolicy({'mcp.use'}));
+      expect(find.byKey(const ValueKey('account-claude')), findsNothing);
+    });
   });
 
   testWidgets('chạm avatar mở menu neo trước khi mở thư viện ảnh', (t) async {

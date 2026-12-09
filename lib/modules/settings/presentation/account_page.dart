@@ -13,6 +13,7 @@ import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../auth/application/login_controller.dart';
+import '../../claude/claude.dart';
 import '../../feedback/feedback.dart';
 import '../data/avatar_api.dart';
 import '../settings_module.dart';
@@ -106,6 +107,12 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                     ],
                   ),
                 ),
+              ],
+              // Kết nối Claude (MCP Đợt 4, artifact duyệt 09/12/2026): một
+              // dòng trạng thái; mở ra là danh sách chờ duyệt, cấu hình ở web.
+              if (ref.watch(claudeAvailableProvider)) ...[
+                const SizedBox(height: OmniGroupSection.gap),
+                const _Rise(delay: 112, child: ClaudeAccountRow()),
               ],
               // Góp ý và báo lỗi (08-GOP-Y §4, quyết định 4 + 5 ngày
               // 08/12/2026): mọi vai vào được danh sách, kể cả vai không có
