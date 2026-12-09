@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
+import '../../../core/nav/screen_menu.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/feedback_providers.dart';
 import '../domain/feedback_models.dart';
+import '../domain/feedback_screen.dart';
 import 'feedback_create_sheet.dart';
 import 'widgets/feedback_ui.dart';
 
@@ -245,6 +247,8 @@ class _FeedbackDetailPageState extends ConsumerState<FeedbackDetailPage> {
       if (ctx['viewport'] case final String w when w.isNotEmpty) w,
     ].join(' · ');
     final thread = d.comments;
+    // Tên màn theo menu hiện tại của người xem; nhãn lưu chỉ khi màn không còn.
+    final screen = feedbackScreenView(s.screen, ref.watch(screenMenuProvider));
     return ListView(
       key: const ValueKey('feedback-detail'),
       physics: const AlwaysScrollableScrollPhysics(),
@@ -325,9 +329,16 @@ class _FeedbackDetailPageState extends ConsumerState<FeedbackDetailPage> {
             OmniGroupRow(
               key: const ValueKey('feedback-screen-row'),
               title: 'Màn hình',
-              value: s.screen?.label ?? '—',
+              value: screen?.text ?? '—',
               chevron: false,
             ),
+            if (screen?.record case final record?)
+              OmniGroupRow(
+                key: const ValueKey('feedback-record-row'),
+                title: 'Bản ghi',
+                value: record,
+                chevron: false,
+              ),
             OmniGroupRow(
               key: const ValueKey('feedback-priority-row'),
               title: 'Ưu tiên',

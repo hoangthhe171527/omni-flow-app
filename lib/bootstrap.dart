@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app/apps/screen_menu_source.dart';
 import 'app/omni_app.dart';
 import 'core/module/customer_opportunities_section.dart';
 import 'core/module/extra_segment.dart';
 import 'core/module/module_registry.dart';
 import 'core/module/omni_module.dart';
+import 'core/nav/screen_menu.dart';
 import 'core/storage/preferences_store.dart';
 import 'demo/demo_app.dart';
 import 'demo/demo_mode.dart';
@@ -123,6 +125,8 @@ Future<List<Override>> appOverrides(
   customerOpportunitiesSectionProvider.overrideWithValue(
     opportunitiesCustomerSection,
   ),
+  // Cây màn của Góp ý: tầng app dựng từ khung ứng dụng, module chỉ đọc.
+  screenMenuProvider.overrideWith((ref) => ref.watch(appScreenMenuProvider)),
   // Dependency inversion: `security` declares the gateway, `modules/auth`
   // implements it, and they meet here.
   authGatewayProvider.overrideWith((ref) => ref.watch(authApiProvider)),

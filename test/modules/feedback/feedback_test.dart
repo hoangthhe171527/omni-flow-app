@@ -9,12 +9,14 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/config/app_config.dart';
 import 'package:omni_app/core/nav/reported_screen.dart';
+import 'package:omni_app/core/nav/screen_menu.dart';
 import 'package:omni_app/core/net/idempotency.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/feedback/application/feedback_providers.dart';
 import 'package:omni_app/modules/feedback/data/feedback_api.dart';
 import 'package:omni_app/modules/feedback/domain/feedback_models.dart';
+import 'package:omni_app/modules/feedback/domain/feedback_screen.dart';
 import 'package:omni_app/modules/feedback/feedback.dart';
 import 'package:omni_app/modules/feedback/presentation/feedback_detail_page.dart';
 import 'package:omni_app/modules/feedback/presentation/feedback_list_page.dart';
@@ -109,8 +111,13 @@ void main() {
       final body = feedbackCreateBody(
         title: '  Nút Lưu bị che ',
         description: 'Bàn phím che nút Lưu.',
-        screenLabel: 'Kho hàng › Nhận hàng',
-        screenUrl: '/kho/in',
+        screen: const FeedbackScreen(
+          kind: FeedbackScreenKind.item,
+          app: 'stock',
+          item: 'kho_in',
+          label: 'Kho › Nhập kho',
+          url: '/kho/in',
+        ),
         priority: 'gap',
         context: const FeedbackDraftContext(
           client: 'app',
@@ -129,7 +136,15 @@ void main() {
       expect(req.body, {
         'title': 'Nút Lưu bị che',
         'description': 'Bàn phím che nút Lưu.',
-        'screen': {'label': 'Kho hàng › Nhận hàng', 'url': '/kho/in'},
+        // Đủ sáu trường (trống = null).
+        'screen': {
+          'kind': 'item',
+          'app': 'stock',
+          'item': 'kho_in',
+          'label': 'Kho › Nhập kho',
+          'url': '/kho/in',
+          'record': null,
+        },
         'priority': 'gap',
         'context': {
           'client': 'app',
@@ -140,9 +155,8 @@ void main() {
       });
     });
 
-    testWidgets('sheet "Báo lỗi màn này": điền màn, gửi kèm context của máy', (
-      t,
-    ) async {
+    testWidgets('sheet "Báo lỗi màn này" màn ngoài menu: giữ nhãn + link như '
+        'phiếu cũ, gửi kèm context của máy', (t) async {
       final server = _Server();
       await _pumpApp(
         t,
@@ -192,7 +206,15 @@ void main() {
       final b = req.body as Map;
       expect(b['title'], 'Nút Lưu bị che');
       expect(b['priority'], 'gap');
-      expect(b['screen'], {'label': 'Kho hàng › Nhận hàng', 'url': '/kho/in'});
+      // Không khớp màn nào của menu (cây rỗng): `kind: null` + nhãn + link.
+      expect(b['screen'], {
+        'kind': null,
+        'app': null,
+        'item': null,
+        'label': 'Kho hàng › Nhận hàng',
+        'url': '/kho/in',
+        'record': null,
+      });
       expect(b['context'], {
         'client': 'app',
         'version': AppConfig.appVersion,
@@ -247,6 +269,360 @@ void main() {
         find.byKey(const ValueKey('feedback-active-mine')),
         findsOneWidget,
       );
+    });
+  });
+
+  group('chọn màn theo menu (luật web screen.ts)', () {
+    test('thân gửi đủ ba kiểu, nhãn theo tên hiện tại trong menu', () {
+      Map<String, dynamic>? body(FeedbackScreenPick pick, {String? record}) =>
+          feedbackScreenPayload(
+            pick: pick,
+            menu: _menu,
+            url: ' /import/lots/abc ',
+            record: record,
+          )?.toJson();
+
+      expect(body(const PickScreenItem('import', 'nk_lots'), record: 'NK1'), {
+        'kind': 'item',
+        'app': 'import',
+        'item': 'nk_lots',
+        'label': 'Nhập khẩu › Lô hàng',
+        'url': '/import/lots/abc',
+        'record': 'NK1',
+      });
+      expect(body(const PickScreenApp('import')), {
+        'kind': 'app',
+        'app': 'import',
+        'item': null,
+        'label': 'Nhập khẩu',
+        'url': '/import/lots/abc',
+        'record': null,
+      });
+      expect(body(const PickScreenOther()), {
+        'kind': 'other',
+        'app': null,
+        'item': null,
+        'label': 'Khác / không rõ màn',
+        'url': '/import/lots/abc',
+        'record': null,
+      });
+      // Bản ghi ≤ 100 ký tự.
+      final long = body(
+        const PickScreenItem('import', 'nk_lots'),
+        record: 'x' * 150,
+      );
+      expect((long!['record'] as String).length, 100);
+    });
+
+    test('đường dẫn → mục: tiền tố dài nhất; "/" chỉ khớp đúng; bỏ tiền tố '
+        'bản sao tab; đang xem bản ghi → mã', () {
+      final deep = feedbackScreenForPath(_menu, '/import/lots/new?x=1')!;
+      expect(deep.pick, const PickScreenItem('import', 'nk_lots_new'));
+      expect(deep.detail, isFalse);
+
+      final lot = feedbackScreenForPath(_menu, '/import/lots/abc%20d')!;
+      expect(lot.pick, const PickScreenItem('import', 'nk_lots'));
+      expect(lot.detail, isTrue);
+      // Tiêu đề thanh trên khác tên màn → là mã bản ghi.
+      expect(
+        feedbackRecordOf('/import/lots/abc', lot.item, 'NK2611-07 · 92 cây'),
+        'NK2611-07',
+      );
+      // Tiêu đề trùng tên màn → đoạn cuối đường dẫn (đã giải mã).
+      expect(
+        feedbackRecordOf('/import/lots/abc%20d', lot.item, 'Lô hàng'),
+        'abc d',
+      );
+
+      final clone = feedbackScreenForPath(_menu, '/a/import/lots')!;
+      expect(clone.pick, const PickScreenItem('import', 'nk_lots'));
+      expect(clone.detail, isFalse);
+
+      expect(
+        feedbackScreenForPath(_menu, '/')!.pick,
+        const PickScreenItem('home', 'dashboard'),
+      );
+      // "/" không là tiền tố của mọi đường dẫn.
+      expect(feedbackScreenForPath(_menu, '/settings/account'), isNull);
+      expect(feedbackScreenForPath(_menu, '/importx'), isNull);
+    });
+
+    test('không khớp mục nào → phiếu cũ {kind: null, label, url}', () {
+      expect(feedbackScreenForPath(_menu, '/settings/account'), isNull);
+      expect(
+        feedbackScreenPayload(
+          pick: null,
+          menu: _menu,
+          url: '/settings/account',
+          record: 'bỏ qua',
+          looseLabel: 'Cài đặt › Tài khoản',
+        )!.toJson(),
+        {
+          'kind': null,
+          'app': null,
+          'item': null,
+          'label': 'Cài đặt › Tài khoản',
+          'url': '/settings/account',
+          'record': null,
+        },
+      );
+      expect(feedbackScreenPayload(pick: null, menu: _menu), isNull);
+    });
+
+    test('so màn khi sửa: đổi nhãn đã lưu không tính là đổi màn', () {
+      const saved = FeedbackScreen(
+        kind: FeedbackScreenKind.item,
+        app: 'import',
+        item: 'nk_lots',
+        label: 'Nhập khẩu › Lô (tên cũ)',
+      );
+      final now = feedbackScreenPayload(
+        pick: feedbackPickOf(saved),
+        menu: _menu,
+      );
+      expect(feedbackSameScreen(now, saved), isTrue);
+      expect(
+        feedbackSameScreen(
+          feedbackScreenPayload(pick: const PickScreenOther(), menu: _menu),
+          saved,
+        ),
+        isFalse,
+      );
+    });
+
+    test('lọc màn → tham số GET /feedback; "Khác" không kèm màn', () {
+      const q = FeedbackQuery(app: 'import', item: 'nk_lots');
+      expect(q.toQuery(), {
+        'app': 'import',
+        'item': 'nk_lots',
+        'page': 1,
+        'per_page': 50,
+      });
+      final other = q.withScreen(app: feedbackNoAppFilter, item: 'nk_lots');
+      expect(other.item, isNull);
+      expect(other.toQuery(), {'app': 'other', 'page': 1, 'per_page': 50});
+      expect(q.withScreen().toQuery(), {'page': 1, 'per_page': 50});
+      expect(
+        FeedbackListMeta.fromJson({
+          'screen_counts': {
+            'apps': {'import': 3},
+            'items': {'nk_lots': 2},
+            'other': 4,
+          },
+        }).screenCounts.item('nk_lots'),
+        2,
+      );
+    });
+
+    test('không bao giờ hiện khoá thô', () {
+      // Màn không còn trong menu, phiếu không lưu nhãn.
+      const gone = FeedbackScreen(
+        kind: FeedbackScreenKind.item,
+        app: 'sales',
+        item: 'sales_quotes',
+      );
+      final v = feedbackScreenView(gone, _menu)!;
+      expect(v.text, 'Không còn trong menu');
+      expect(v.short, 'Không còn trong menu');
+      expect(v.text, isNot(contains('sales_quotes')));
+      // Còn nhãn đã lưu → nhãn đó.
+      final kept = feedbackScreenView(
+        const FeedbackScreen(
+          kind: FeedbackScreenKind.item,
+          app: 'sales',
+          item: 'sales_quotes',
+          label: 'Bán hàng › Báo giá',
+        ),
+        _menu,
+      )!;
+      expect(kept.text, 'Bán hàng › Báo giá');
+      expect(kept.short, 'Báo giá');
+      // Còn trong menu → tên hiện tại, không phải nhãn đã lưu.
+      final live = feedbackScreenView(
+        const FeedbackScreen(
+          kind: FeedbackScreenKind.item,
+          app: 'import',
+          item: 'nk_lots',
+          label: 'Nhập khẩu › Lô (tên cũ)',
+          record: 'NK1',
+        ),
+        _menu,
+      )!;
+      expect(live.text, 'Nhập khẩu › Lô hàng');
+      expect(live.short, 'Lô hàng');
+      expect(live.record, 'NK1');
+      expect(
+        feedbackFilterLabels(
+          const FeedbackQuery(app: 'sales', item: 'sales_quotes'),
+          _menu,
+        ),
+        ('Không còn trong menu', 'Không còn trong menu'),
+      );
+      expect(feedbackFilterLabels(const FeedbackQuery(app: 'other'), _menu), (
+        'Khác / không rõ màn',
+        null,
+      ));
+    });
+
+    testWidgets('"Báo lỗi màn này" trong menu: tự điền Ứng dụng › Màn + Bản '
+        'ghi; gửi kind item', (t) async {
+      final server = _Server();
+      await _pumpSheet(
+        t,
+        server,
+        screen: const ReportedScreen(
+          label: 'Nhập khẩu › NK2611-07',
+          url: '/a/import/lots/abc',
+          title: 'NK2611-07',
+        ),
+      );
+      expect(find.text('Nhập khẩu › Lô hàng'), findsOneWidget);
+      expect(find.text('NK2611-07'), findsOneWidget);
+
+      await t.enterText(find.byKey(const ValueKey('feedback-title')), 'Lệch');
+      await t.tap(find.byKey(const ValueKey('feedback-submit')));
+      await t.pumpAndSettle();
+      expect((server.requests.single.body as Map)['screen'], {
+        'kind': 'item',
+        'app': 'import',
+        'item': 'nk_lots',
+        'label': 'Nhập khẩu › Lô hàng',
+        'url': '/a/import/lots/abc',
+        'record': 'NK2611-07',
+      });
+    });
+
+    testWidgets('bộ chọn một cột trong cùng khay: ứng dụng → "Cả Nhập khẩu"; '
+        'tìm → Khác; ✕ bỏ màn', (t) async {
+      final server = _Server();
+      await _pumpSheet(t, server);
+      expect(find.text('Chọn màn'), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('feedback-screen')));
+      await t.pumpAndSettle();
+      // Gốc: ứng dụng có số màn + "Khác / không rõ màn".
+      expect(
+        find.byKey(const ValueKey('feedback-screen-app-import')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('feedback-submit')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('feedback-screen-app-import')));
+      await t.pumpAndSettle();
+      expect(find.text('Đơn mua'.toUpperCase()), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('feedback-screen-whole-import')));
+      await t.pumpAndSettle();
+      // Về form, dòng Màn hình là tên ứng dụng.
+      expect(find.byKey(const ValueKey('feedback-submit')), findsOneWidget);
+      expect(find.text('Nhập khẩu'), findsOneWidget);
+
+      // Mở lại: vào thẳng ứng dụng đang chọn; ‹ về gốc; tìm.
+      await t.tap(find.byKey(const ValueKey('feedback-screen')));
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('feedback-screen-whole-import')),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const ValueKey('feedback-screen-back')));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('feedback-screen-search-field')),
+        'theo doi',
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('feedback-screen-hit-import-nk_track')),
+        findsOneWidget,
+      );
+      expect(find.text('1 màn khớp'.toUpperCase()), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('feedback-screen-other')));
+      await t.pumpAndSettle();
+      expect(find.text('Khác / không rõ màn'), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('feedback-screen-clear')));
+      await t.pumpAndSettle();
+      expect(find.text('Chọn màn'), findsOneWidget);
+
+      await t.enterText(find.byKey(const ValueKey('feedback-title')), 'Chung');
+      await t.tap(find.byKey(const ValueKey('feedback-submit')));
+      await t.pumpAndSettle();
+      // Không chọn màn: không gửi `screen`.
+      expect(
+        (server.requests.single.body as Map).containsKey('screen'),
+        isFalse,
+      );
+    });
+
+    testWidgets('422 screen.item → câu dưới ô Màn hình, sheet giữ nguyên', (
+      t,
+    ) async {
+      var retried = 0;
+      final server = _Server(
+        createErrors: {
+          'screen.item': ['The selected screen.item is invalid.'],
+        },
+      );
+      await _pumpSheet(
+        t,
+        server,
+        menu: ScreenMenu(apps: _menu.apps, retry: () => retried++),
+        screen: const ReportedScreen(label: 'x', url: '/import/lots'),
+      );
+      await t.enterText(find.byKey(const ValueKey('feedback-title')), 'Lỗi');
+      await t.tap(find.byKey(const ValueKey('feedback-submit')));
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('feedback-screen')),
+          matching: find.textContaining('không còn trong menu của bạn'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('feedback-submit')), findsOneWidget);
+      expect(retried, 1, reason: 'tải lại cây màn để bộ chọn bỏ màn đó');
+    });
+
+    testWidgets('danh sách: tên màn theo menu + mã; lọc Ứng dụng › Màn có số '
+        'đếm → app/item', (t) async {
+      final server = _Server(
+        listScreen: {
+          'kind': 'item',
+          'app': 'import',
+          'item': 'nk_lots',
+          'label': 'Nhập khẩu › Lô (cũ)',
+          'url': '/import/lots/1',
+          'record': 'NK2611-07',
+        },
+      );
+      await _pumpApp(t, server, home: const FeedbackListPage(), menu: _menu);
+      expect(find.textContaining('Lô hàng · NK2611-07'), findsOneWidget);
+
+      await t.tap(find.byKey(const ValueKey('feedback-filter')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('feedback-filter-app-import')));
+      await t.pumpAndSettle();
+      // Số cạnh màn: meta.screen_counts.items.
+      final lots = find.byKey(const ValueKey('feedback-filter-item-nk_lots'));
+      expect(
+        find.descendant(of: lots, matching: find.text('2')),
+        findsOneWidget,
+      );
+      await t.ensureVisible(lots);
+      await t.pumpAndSettle();
+      await t.tap(lots);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('feedback-filter-done')));
+      await t.pumpAndSettle();
+      expect(server.lastList, {
+        'app': 'import',
+        'item': 'nk_lots',
+        'page': '1',
+        'per_page': '50',
+      });
+      expect(find.byKey(const ValueKey('feedback-active-app')), findsOneWidget);
+      // Gỡ ứng dụng là gỡ cả màn.
+      await t.tap(find.byKey(const ValueKey('feedback-active-app')));
+      await t.pumpAndSettle();
+      expect(server.lastList, {'page': '1', 'per_page': '50'});
     });
   });
 
@@ -447,16 +823,108 @@ void main() {
   });
 }
 
+/// Cây màn mẫu (tầng app dựng từ `GET /apps` + `railEntriesOf`).
+final _menu = ScreenMenu(
+  apps: const [
+    ScreenMenuApp(
+      key: 'home',
+      name: 'Bàn làm việc',
+      sections: [
+        ScreenMenuSection(
+          key: 'dashboard',
+          items: [
+            ScreenMenuItem(
+              app: 'home',
+              key: 'dashboard',
+              label: 'Trang chủ',
+              to: '/',
+            ),
+          ],
+        ),
+      ],
+    ),
+    ScreenMenuApp(
+      key: 'import',
+      name: 'Nhập khẩu',
+      sections: [
+        ScreenMenuSection(
+          key: 'group:overview',
+          label: 'Tổng quan',
+          items: [
+            ScreenMenuItem(
+              app: 'import',
+              key: 'nk_track',
+              label: 'Theo dõi lô hàng',
+              to: '/import/track',
+              section: 'Tổng quan',
+            ),
+          ],
+        ),
+        ScreenMenuSection(
+          key: 'group:purchase',
+          label: 'Đơn mua',
+          items: [
+            ScreenMenuItem(
+              app: 'import',
+              key: 'nk_lots',
+              label: 'Lô hàng',
+              to: '/import/lots',
+              section: 'Đơn mua',
+            ),
+            ScreenMenuItem(
+              app: 'import',
+              key: 'nk_lots_new',
+              label: 'Tạo lô',
+              to: '/import/lots/new',
+              section: 'Đơn mua',
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+  // Như tầng app: bỏ tiền tố `/a` của bản sao tab.
+  canonicalPath: (p) => p.startsWith('/a/') ? p.substring(2) : p,
+);
+
+/// Mở sheet Gửi góp ý trên một màn trống.
+Future<void> _pumpSheet(
+  WidgetTester t,
+  _Server server, {
+  ReportedScreen? screen,
+  ScreenMenu? menu,
+}) async {
+  await _pumpApp(
+    t,
+    server,
+    menu: menu ?? _menu,
+    home: Builder(
+      builder: (context) => Scaffold(
+        body: Center(
+          child: FilledButton(
+            onPressed: () => showFeedbackCreateSheet(context, screen: screen),
+            child: const Text('mở'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await t.tap(find.text('mở'));
+  await t.pumpAndSettle();
+}
+
 Future<void> _pumpApp(
   WidgetTester t,
   _Server server, {
   Widget? home,
   GoRouter? router,
+  ScreenMenu? menu,
 }) async {
   t.view.physicalSize = const Size(390, 844);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   final overrides = [
+    if (menu != null) screenMenuProvider.overrideWithValue(menu),
     feedbackApiProvider.overrideWithValue(
       FeedbackApi(ApiClient(server.dio), IdempotencyKeys()),
     ),
@@ -489,10 +957,21 @@ class _Req {
 }
 
 class _Server implements HttpClientAdapter {
-  _Server({this.detailCan = const {}, this.detailStatus = 'dang_lam'});
+  _Server({
+    this.detailCan = const {},
+    this.detailStatus = 'dang_lam',
+    this.listScreen,
+    this.createErrors,
+  });
 
   final Map<String, dynamic> detailCan;
   final String detailStatus;
+
+  /// `screen` của dòng danh sách (null = nhãn cũ).
+  final Map<String, dynamic>? listScreen;
+
+  /// Có thì POST /feedback trả 422 với các lỗi này.
+  final Map<String, List<String>>? createErrors;
   final requests = <_Req>[];
 
   late final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
@@ -526,7 +1005,12 @@ class _Server implements HttpClientAdapter {
     if (options.method == 'GET' && path == '/feedback') {
       json = {
         'success': true,
-        'data': [_summary('t27', 27, 'Bảng lô không thấy cột giá bên phải')],
+        'data': [
+          {
+            ..._summary('t27', 27, 'Bảng lô không thấy cột giá bên phải'),
+            'screen': ?listScreen,
+          },
+        ],
         'meta': {
           'total': 1,
           'page': 1,
@@ -546,6 +1030,11 @@ class _Server implements HttpClientAdapter {
             {'key': 'thap', 'label': 'Thấp'},
           ],
           'can_manage': true,
+          'screen_counts': {
+            'apps': {'import': 3, 'stock': 1},
+            'items': {'nk_lots': 2, 'nk_track': 1},
+            'other': 4,
+          },
         },
       };
     } else if (options.method == 'POST' && path.endsWith('/comments')) {
@@ -553,6 +1042,20 @@ class _Server implements HttpClientAdapter {
         'success': true,
         'data': {'id': 'c9', 'kind': 'comment', 'body': 'ok'},
       };
+    } else if (options.method == 'POST' &&
+        path == '/feedback' &&
+        createErrors != null) {
+      return ResponseBody.fromString(
+        jsonEncode({
+          'success': false,
+          'message': 'Dữ liệu chưa hợp lệ.',
+          'errors': createErrors,
+        }),
+        422,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
     } else if (options.method == 'POST' && path == '/feedback') {
       json = {'success': true, 'data': _detail('t28', 28, 'moi', const {})};
     } else {

@@ -114,25 +114,20 @@ FeedbackDraftContext feedbackDeviceContext(BuildContext context) {
   );
 }
 
-/// Thân `POST /feedback` (§2.2): chỉ khoá có giá trị.
+/// Thân `POST /feedback` (§2.2): chỉ khoá có giá trị; `screen` (nếu có) đủ
+/// sáu trường — dựng bằng `feedbackScreenPayload`.
 Map<String, dynamic> feedbackCreateBody({
   required String title,
   String? description,
-  String? screenLabel,
-  String? screenUrl,
+  FeedbackScreen? screen,
   String? priority,
   FeedbackDraftContext? context,
 }) {
   final d = description?.trim() ?? '';
-  final label = screenLabel?.trim() ?? '';
   return {
     'title': title.trim(),
     if (d.isNotEmpty) 'description': d,
-    if (label.isNotEmpty)
-      'screen': {
-        'label': label,
-        if ((screenUrl ?? '').trim().isNotEmpty) 'url': screenUrl!.trim(),
-      },
+    if (screen != null) 'screen': screen.toJson(),
     'priority': ?priority,
     if (context != null) 'context': context.toJson(),
   };

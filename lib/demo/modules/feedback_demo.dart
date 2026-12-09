@@ -13,14 +13,19 @@ void registerFeedbackDemo(DemoRoutes r) {
     final priority = req.q('priority');
     final q = (req.q('q') ?? '').toLowerCase().replaceAll('#', '');
     final mine = req.q('mine') == '1';
+    final app = req.q('app');
+    final item = req.q('item');
     final rows = [
       for (final t in store.tickets)
         if ((status == null || t.status == status) &&
             (priority == null || t.priority == priority) &&
             (!mine || t.reporter.id == demoMeId) &&
+            (app == null || (app == 'other' ? t.app == null : t.app == app)) &&
+            (item == null || app == 'other' || t.item == item) &&
             (q.isEmpty ||
                 t.title.toLowerCase().contains(q) ||
-                t.screen.toLowerCase().contains(q) ||
+                '${t.screen['label'] ?? ''}'.toLowerCase().contains(q) ||
+                '${t.screen['record'] ?? ''}'.toLowerCase().contains(q) ||
                 '${t.number}' == q))
           t,
     ]..sort((a, b) => b.lastActivity.compareTo(a.lastActivity));
@@ -46,6 +51,7 @@ void registerFeedbackDemo(DemoRoutes r) {
         ],
         'priorities': _priorityMeta,
         'can_manage': true,
+        'screen_counts': store.screenCounts(),
       },
     });
   });
@@ -71,7 +77,7 @@ void registerFeedbackDemo(DemoRoutes r) {
     final t = store.add(
       title: title,
       description: b['description'] as String?,
-      screen: '${screen['label'] ?? ''}',
+      screen: Map<String, dynamic>.from(screen),
       priority: (b['priority'] as String?) ?? 'binh_thuong',
       context: b['context'] is Map
           ? Map<String, dynamic>.from(b['context'] as Map)
@@ -88,7 +94,11 @@ void registerFeedbackDemo(DemoRoutes r) {
     if (b.containsKey('description')) {
       t.description = b['description'] as String?;
     }
-    if (b['screen'] case final Map s) t.screen = '${s['label'] ?? ''}';
+    if (b.containsKey('screen')) {
+      t.screen = b['screen'] is Map
+          ? Map<String, dynamic>.from(b['screen'] as Map)
+          : const {};
+    }
     if (b['priority'] case final String p) t.priority = p;
     t.touch();
     return _detail(t);
@@ -233,7 +243,9 @@ class _Ticket {
   final String id;
   final int number;
   String title;
-  String screen;
+
+  /// `{kind, app, item, label, url, record}` (API #299); phiếu cũ chỉ nhãn.
+  Map<String, dynamic> screen;
   String priority;
   String status;
   final DemoPerson reporter;
@@ -246,6 +258,12 @@ class _Ticket {
   DateTime lastActivity;
   final comments = <_Comment>[];
   final stamps = <String, (DateTime, DemoPerson, bool)>{};
+
+  /// Ứng dụng / màn để lọc (như API: kind `other` / không kind = không app).
+  String? get app =>
+      screen['kind'] == 'other' ? null : screen['app'] as String?;
+  String? get item =>
+      screen['kind'] == 'item' ? screen['item'] as String? : null;
 
   void touch() => lastActivity = DateTime.now();
 
@@ -303,7 +321,7 @@ class _Ticket {
     'id': id,
     'number': number,
     'title': title,
-    'screen': {'label': screen, 'url': null},
+    'screen': screen.isEmpty ? null : screen,
     'priority': priority,
     'priority_label': _priorities[priority] ?? priority,
     'status': status,
@@ -399,7 +417,12 @@ class _FeedbackStore {
       id: 'fb-27',
       number: 27,
       title: 'Bảng lô không thấy cột giá bên phải',
-      screen: 'Nhập khẩu › Lô hàng › NK2611-07',
+      screen: _item(
+        'import',
+        'nk_lots',
+        'Nhập khẩu › Lô hàng',
+        record: 'NK2611-07',
+      ),
       priority: 'gap',
       status: 'moi',
       reporter: _minhAnh,
@@ -435,7 +458,7 @@ class _FeedbackStore {
       id: 'fb-26',
       number: 26,
       title: 'Nút Lưu bị che khi mở bàn phím',
-      screen: 'Kho › Nhận hàng',
+      screen: _item('stock', 'kho_in', 'Kho › Nhập kho'),
       priority: 'binh_thuong',
       status: 'moi',
       reporter: _me,
@@ -466,7 +489,7 @@ class _FeedbackStore {
         id: 'fb-25',
         number: 25,
         title: 'Đơn chưa cọc vẫn bắt chọn Giữ đến',
-        screen: 'Bán hàng › Hàng sắp về',
+        screen: const {'kind': 'app', 'app': 'sales', 'label': 'Bán hàng'},
         priority: 'binh_thuong',
         status: 'moi',
         reporter: _quocBao,
@@ -476,7 +499,12 @@ class _FeedbackStore {
         id: 'fb-24',
         number: 24,
         title: 'In phiếu giao bị lệch lề trên máy Canon',
-        screen: 'Kho › Đã giao › PG-2612-031',
+        screen: _item(
+          'stock',
+          'inventory_delivered',
+          'Kho › Hàng đã giao',
+          record: 'PG-2612-031',
+        ),
         priority: 'gap',
         status: 'moi',
         reporter: _thuHa,
@@ -487,7 +515,7 @@ class _FeedbackStore {
         id: 'fb-23',
         number: 23,
         title: 'Thêm lọc theo kho ở Tra cứu kho',
-        screen: 'Bán hàng › Tra cứu kho',
+        screen: _item('sales', 'sales_stock', 'Bán hàng › Tra cứu kho'),
         priority: 'thap',
         status: 'moi',
         reporter: _long,
@@ -497,7 +525,8 @@ class _FeedbackStore {
         id: 'fb-22',
         number: 22,
         title: 'Ảnh gửi trong Hộp thư tải chậm trên app',
-        screen: 'App › Hộp thư',
+        // Phiếu cũ: chỉ nhãn, không gắn menu.
+        screen: const {'label': 'App › Hộp thư'},
         priority: 'binh_thuong',
         status: 'moi',
         reporter: _minhAnh,
@@ -507,7 +536,7 @@ class _FeedbackStore {
         id: 'fb-21',
         number: 21,
         title: 'Xuất Excel tồn kho thiếu cột Serial',
-        screen: 'Kho › Tồn kho',
+        screen: _item('stock', 'kho_stock', 'Kho › Tồn kho'),
         priority: 'binh_thuong',
         status: 'moi',
         reporter: _thuHa,
@@ -523,6 +552,23 @@ class _FeedbackStore {
 
   final tickets = <_Ticket>[];
   int _next = 1;
+
+  /// `meta.screen_counts`: số góp ý theo ứng dụng / màn / không ứng dụng.
+  Map<String, dynamic> screenCounts() {
+    final apps = <String, int>{};
+    final items = <String, int>{};
+    var other = 0;
+    for (final t in tickets) {
+      final app = t.app;
+      if (app == null) {
+        other++;
+        continue;
+      }
+      apps[app] = (apps[app] ?? 0) + 1;
+      if (t.item case final i?) items[i] = (items[i] ?? 0) + 1;
+    }
+    return {'apps': apps, 'items': items, 'other': other};
+  }
 
   _Ticket? find(String? id) {
     for (final t in tickets) {
@@ -541,7 +587,7 @@ class _FeedbackStore {
   _Ticket add({
     required String title,
     String? description,
-    required String screen,
+    required Map<String, dynamic> screen,
     required String priority,
     Map<String, dynamic> context = const {},
   }) {
@@ -562,3 +608,17 @@ class _FeedbackStore {
     return t;
   }
 }
+
+Map<String, dynamic> _item(
+  String app,
+  String item,
+  String label, {
+  String? record,
+}) => {
+  'kind': 'item',
+  'app': app,
+  'item': item,
+  'label': label,
+  'url': null,
+  'record': record,
+};

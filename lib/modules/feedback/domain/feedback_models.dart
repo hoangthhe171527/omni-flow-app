@@ -81,19 +81,92 @@ class FeedbackPerson {
   }
 }
 
-class FeedbackScreen {
-  const FeedbackScreen({required this.label, this.url});
+/// Kiểu màn đã chọn (API #299): một màn của menu, cả một ứng dụng, hoặc
+/// "Khác / không rõ màn". Phiếu cũ (chỉ nhãn / link) không có kiểu.
+enum FeedbackScreenKind {
+  item,
+  app,
+  other;
 
-  final String label;
+  static FeedbackScreenKind? parse(String? v) => switch (v) {
+    'item' => item,
+    'app' => app,
+    'other' => other,
+    _ => null,
+  };
+}
+
+/// Màn của góp ý: `{kind, app, item, label, url, record}` — khoá theo bản khai
+/// báo ứng dụng, nhãn lưu lúc gửi (chỉ hiện khi màn không còn trong menu),
+/// link, mã bản ghi đang xem.
+class FeedbackScreen {
+  const FeedbackScreen({
+    this.kind,
+    this.app,
+    this.item,
+    this.label,
+    this.url,
+    this.record,
+  });
+
+  final FeedbackScreenKind? kind;
+  final String? app;
+  final String? item;
+  final String? label;
   final String? url;
+  final String? record;
 
   static FeedbackScreen? fromJson(Map<String, dynamic> j) {
-    final label = j.str('label');
-    if (label == null) return null;
-    return FeedbackScreen(label: label, url: j.str('url'));
+    final s = FeedbackScreen(
+      kind: FeedbackScreenKind.parse(j.str('kind')),
+      app: j.str('app'),
+      item: j.str('item'),
+      label: j.str('label'),
+      url: j.str('url'),
+      record: j.str('record'),
+    );
+    final empty =
+        s.kind == null &&
+        s.app == null &&
+        s.item == null &&
+        s.label == null &&
+        s.url == null;
+    return empty ? null : s;
   }
 
-  Map<String, dynamic> toJson() => {'label': label, 'url': ?url};
+  /// Đủ sáu trường (trống = null) — sửa phiếu cũng xoá được trường cũ.
+  Map<String, dynamic> toJson() => {
+    'kind': kind?.name,
+    'app': app,
+    'item': item,
+    'label': label,
+    'url': url,
+    'record': record,
+  };
+}
+
+/// Số góp ý theo màn (`meta.screen_counts`): số cạnh từng ứng dụng / màn của
+/// bộ lọc. [items] theo khoá mục.
+class FeedbackScreenCounts {
+  const FeedbackScreenCounts({
+    this.apps = const {},
+    this.items = const {},
+    this.other = 0,
+  });
+
+  final Map<String, int> apps;
+  final Map<String, int> items;
+  final int other;
+
+  int app(String key) => apps[key] ?? 0;
+  int item(String key) => items[key] ?? 0;
+
+  factory FeedbackScreenCounts.fromJson(Map<String, dynamic> j) =>
+      FeedbackScreenCounts(
+        apps: j.countMap('apps'),
+        items: j.countMap('items'),
+        other: j.intOr('other'),
+      );
 }
 
 class FeedbackAttachment {
@@ -199,6 +272,7 @@ class FeedbackListMeta {
     this.statuses = const [],
     this.priorities = FeedbackPriority.defaults,
     this.canManage = false,
+    this.screenCounts = const FeedbackScreenCounts(),
   });
 
   final int total;
@@ -208,6 +282,7 @@ class FeedbackListMeta {
   final List<FeedbackOption> statuses;
   final List<FeedbackOption> priorities;
   final bool canManage;
+  final FeedbackScreenCounts screenCounts;
 
   int countOf(String key) => counts[key] ?? 0;
 
@@ -221,6 +296,7 @@ class FeedbackListMeta {
       statuses: FeedbackOption.listFrom(j.mapList('statuses')),
       priorities: priorities.isEmpty ? FeedbackPriority.defaults : priorities,
       canManage: j['can_manage'] == true,
+      screenCounts: FeedbackScreenCounts.fromJson(j.child('screen_counts')),
     );
   }
 }
@@ -442,30 +518,50 @@ class FeedbackDraftContext {
   };
 }
 
-/// Bộ lọc danh sách. [status] null = Tất cả; [mine] = "Của tôi".
+/// Giá trị lọc `app=other`: góp ý không gắn ứng dụng (Khác, phiếu cũ, không
+/// chọn màn).
+const feedbackNoAppFilter = 'other';
+
+/// Bộ lọc danh sách. [status] null = Tất cả; [mine] = "Của tôi"; [app] khoá
+/// ứng dụng / `home` / [feedbackNoAppFilter]; [item] khoá màn (chỉ khi có
+/// [app]).
 class FeedbackQuery {
   const FeedbackQuery({
     this.status,
     this.priority,
     this.q = '',
     this.mine = false,
+    this.app,
+    this.item,
   });
 
   final String? status;
   final String? priority;
   final String q;
   final bool mine;
+  final String? app;
+  final String? item;
 
   FeedbackQuery copyWith({
     String? Function()? status,
     String? Function()? priority,
     String? q,
     bool? mine,
+    String? Function()? app,
+    String? Function()? item,
   }) => FeedbackQuery(
     status: status == null ? this.status : status(),
     priority: priority == null ? this.priority : priority(),
     q: q ?? this.q,
     mine: mine ?? this.mine,
+    app: app == null ? this.app : app(),
+    item: item == null ? this.item : item(),
+  );
+
+  /// Đổi ứng dụng / màn đang lọc: màn chỉ đi kèm ứng dụng, "Khác" không có màn.
+  FeedbackQuery withScreen({String? app, String? item}) => copyWith(
+    app: () => app,
+    item: () => app == null || app == feedbackNoAppFilter ? null : item,
   );
 
   Map<String, dynamic> toQuery({int page = 1, int perPage = 50}) => {
@@ -473,6 +569,8 @@ class FeedbackQuery {
     'priority': ?priority,
     if (q.trim().isNotEmpty) 'q': q.trim(),
     if (mine) 'mine': 1,
+    'app': ?app,
+    if (app != null && app != feedbackNoAppFilter) 'item': ?item,
     'page': page,
     'per_page': perPage,
   };
@@ -483,8 +581,10 @@ class FeedbackQuery {
       other.status == status &&
       other.priority == priority &&
       other.q == q &&
-      other.mine == mine;
+      other.mine == mine &&
+      other.app == app &&
+      other.item == item;
 
   @override
-  int get hashCode => Object.hash(status, priority, q, mine);
+  int get hashCode => Object.hash(status, priority, q, mine, app, item);
 }
