@@ -110,6 +110,8 @@ class KhoReportLead extends StatelessWidget {
       OmniFilterLeadPill(
         key: const ValueKey('kho-report-scope'),
         label: scopeLabel,
+        // Nhãn là giá trị đang chọn → giữ viên chữ.
+        iconOnly: false,
         count: filter.scopeCount,
         onTap: onTap,
       ),

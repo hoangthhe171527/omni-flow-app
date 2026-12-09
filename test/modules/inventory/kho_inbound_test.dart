@@ -452,6 +452,26 @@ void main() {
       },
     );
 
+    testWidgets('kỳ ở đầu thẻ tổng: ‹ lùi tháng, › khoá ở tháng này', (
+      t,
+    ) async {
+      final server = await _pump(t, home: const KhoInPage());
+      // Lọc gọn (09/12/2026): không còn hàng chip Tháng 12 / Tháng 11.
+      expect(find.text('Tháng 12/2026'), findsOneWidget);
+      expect(find.text('Tháng 11'), findsNothing);
+      await t.tap(find.byKey(const ValueKey('kho-in-next')));
+      await t.pumpAndSettle();
+      var q = server.gets.where((g) => g.$1 == '/kho/docs').last.$2;
+      expect((q['from'], q['to']), ('2026-12-01', '2026-12-31'));
+      await t.tap(find.byKey(const ValueKey('kho-in-prev')));
+      await t.pumpAndSettle();
+      expect(find.text('Tháng 11/2026'), findsOneWidget);
+      q = server.gets.where((g) => g.$1 == '/kho/docs').last.$2;
+      expect((q['from'], q['to']), ('2026-11-01', '2026-11-30'));
+      final s = server.gets.where((g) => g.$1 == '/kho/docs/summary').last.$2;
+      expect((s['from'], s['to']), ('2026-11-01', '2026-11-30'));
+    });
+
     testWidgets('Nhập hàng: chỉ kho.adjust → chỉ Nhập lẻ 1 cây', (t) async {
       await _pump(
         t,

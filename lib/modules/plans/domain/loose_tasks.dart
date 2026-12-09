@@ -8,6 +8,7 @@ import '../../tasks/tasks_domain.dart';
 /// Tab Chưa xong / Đã xong / Tất cả (web `LOOSE_TABS`).
 enum LooseTab {
   open('Chưa xong'),
+  overdue('Quá hạn'),
   done('Đã xong'),
   all('Tất cả');
 
@@ -69,11 +70,16 @@ List<Task> filterLooseTasks(
   LooseTab tab, {
   String? assignee,
   String? kind,
+  String? today,
 }) {
   final rows = tasks.where((t) {
     if (t.archived) return false;
     final done = looseStatusOf(t.status) == LooseStatus.done;
     if (tab == LooseTab.open && done) return false;
+    if (tab == LooseTab.overdue &&
+        (today == null || !isLooseOverdue(t, today))) {
+      return false;
+    }
     if (tab == LooseTab.done && !done) return false;
     if (assignee != null && !t.assigneeIds.contains(assignee)) return false;
     if (kind != null && t.looseKind != kind) return false;
@@ -98,13 +104,25 @@ List<Task> filterLooseTasks(
   return rows;
 }
 
-/// Số cạnh tab (web `counts`, đếm trên việc đã tải).
-({int open, int done, int all}) looseCounts(List<Task> tasks) {
+/// Số cạnh tab (web `counts`, đếm trên việc đã tải). [today] cho số Quá hạn
+/// (không truyền → 0).
+({int open, int overdue, int done, int all}) looseCounts(
+  List<Task> tasks, {
+  String? today,
+}) {
   final live = tasks.where((t) => !t.archived).toList();
   final done = live
       .where((t) => looseStatusOf(t.status) == LooseStatus.done)
       .length;
-  return (open: live.length - done, done: done, all: live.length);
+  final overdue = today == null
+      ? 0
+      : live.where((t) => isLooseOverdue(t, today)).length;
+  return (
+    open: live.length - done,
+    overdue: overdue,
+    done: done,
+    all: live.length,
+  );
 }
 
 /// Bốn ô đầu màn (`GET /tasks/loose/summary`). Thiếu khoá → 0.

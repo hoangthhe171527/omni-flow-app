@@ -10,14 +10,11 @@ import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_inbound.dart';
 import '../domain/kho_models.dart';
-import 'kho_in_page.dart' show showKhoRangeSheet;
+import 'kho_in_page.dart' show KhoPeriodBar, showKhoRangeSheet;
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart' show KhoGroupAction;
 import 'widgets/kho_ui.dart';
-
-/// Kỳ của danh sách Chuyển kho: tháng này · tháng trước · tuỳ chọn.
-enum _Period { thisMonth, lastMonth, custom }
 
 /// Công ty có từ hai kho đang dùng: API mới cho chuyển kho
 /// (`KhoTransfers.php:29-31`).
@@ -26,7 +23,8 @@ bool khoCanMove(KhoMeta meta) =>
 
 /// Chuyển kho (KHO-5, artifact kho-moves; web `moves-page.tsx`): phiếu CK mới
 /// nhất trước, chia theo tháng; tìm mã phiếu / serial; lọc Kho (nguồn hoặc
-/// đích, lọc trên máy) + kỳ. Khay "Chuyển kho" (`kho.write` + hai kho) mở
+/// đích, lọc trên máy — nút lọc trong ô tìm) + kỳ "Tháng 12/2026 ⌄ ‹ ›" đầu
+/// danh sách (Lọc gọn, duyệt 09/12/2026). Khay "Chuyển kho" (`kho.write` + hai kho) mở
 /// form lập phiếu. Một kho → câu "Công ty đang dùng một kho, chưa cần
 /// chuyển." như web.
 class KhoMovesPage extends ConsumerStatefulWidget {
@@ -39,17 +37,23 @@ class KhoMovesPage extends ConsumerStatefulWidget {
 class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
   String _q = '';
   String? _warehouse;
-  _Period _period = _Period.thisMonth;
+
+  /// Ngày bất kỳ trong tháng đang xem; null = tháng này.
+  String? _month;
   ({String from, String to})? _custom;
 
+  ({String from, String to}) _range(String today) =>
+      _custom ?? khoMonthRange(_month ?? today);
+
   KhoMovesQuery _query(String today) {
-    final r = switch (_period) {
-      _Period.thisMonth => khoMonthRange(today),
-      _Period.lastMonth => khoMonthRange(khoPrevMonth(today)),
-      _Period.custom => _custom ?? khoMonthRange(today),
-    };
+    final r = _range(today);
     return (from: r.from, to: r.to, q: _q);
   }
+
+  void _step(String today, int delta) => setState(() {
+    _month = khoShiftMonth(_custom?.from ?? _month ?? today, delta);
+    _custom = null;
+  });
 
   Future<void> _pickWarehouse(KhoMeta meta) async {
     final r = await showInvOptions<String>(
@@ -63,7 +67,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
   }
 
   Future<void> _pickRange(String today) async {
-    final cur = _custom ?? khoMonthRange(today);
+    final cur = _range(today);
     final r = await showKhoRangeSheet(
       context,
       from: cur.from,
@@ -71,10 +75,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
       today: today,
     );
     if (r != null && mounted) {
-      setState(() {
-        _custom = r;
-        _period = _Period.custom;
-      });
+      setState(() => _custom = r);
     }
   }
 
@@ -99,11 +100,6 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
     final today = ref.watch(khoTodayProvider);
     final query = _query(today);
     final docs = ref.watch(khoMovesProvider(query));
-    final thisMonth = int.parse(today.substring(5, 7));
-    final lastMonth = int.parse(khoPrevMonth(today).substring(5, 7));
-    final customLabel = _custom == null
-        ? 'Tuỳ chọn'
-        : '${KhoUi.dayMonth(_custom!.from)} – ${KhoUi.dayMonth(_custom!.to)}';
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
     final dock = perms.write && multi
@@ -145,11 +141,13 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
           ),
         ];
       }
+      final groups = khoMonthGroups(rows, (x) => x.date, today);
       return [
-        for (final g in khoMonthGroups(rows, (x) => x.date, today)) ...[
+        for (final g in groups) ...[
           OmniGroupSection(
             key: ValueKey('kho-moves-month-${g.label}'),
-            title: g.label,
+            // Một tháng thì kỳ đầu danh sách đã ghi tên tháng.
+            title: groups.length == 1 && _custom == null ? null : g.label,
             dividerIndent: 16,
             children: [
               for (final x in g.docs)
@@ -184,6 +182,11 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
           hint: 'Mã phiếu, serial',
           initialValue: _q,
           onChanged: (v) => setState(() => _q = v.trim()),
+          onFilter: meta.warehouses.length > 1
+              ? () => _pickWarehouse(meta)
+              : null,
+          filterKey: const ValueKey('kho-moves-warehouse'),
+          activeFilters: _warehouse == null ? 0 : 1,
         ),
       ),
       body: OmniDockLayer(
@@ -203,31 +206,13 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
                   : OmniDockLayer.listBottom(context),
             ),
             children: [
-              OmniPillFilter(
-                key: const ValueKey('kho-moves-period'),
-                padding: EdgeInsets.zero,
-                semanticsLabel: 'Kỳ',
-                leading: meta.warehouses.length > 1
-                    ? OmniFilterLeadPill(
-                        key: const ValueKey('kho-moves-warehouse'),
-                        label: 'Kho',
-                        count: _warehouse == null ? 0 : 1,
-                        onTap: () => _pickWarehouse(meta),
-                      )
-                    : null,
-                items: [
-                  OmniPillFilterItem('Tháng $thisMonth'),
-                  OmniPillFilterItem('Tháng $lastMonth'),
-                  OmniPillFilterItem(customLabel),
-                ],
-                index: _period.index,
-                onChanged: (i) {
-                  if (i == 2) {
-                    _pickRange(today);
-                  } else {
-                    setState(() => _period = _Period.values[i]);
-                  }
-                },
+              KhoPeriodBar(
+                keyPrefix: 'kho-moves',
+                range: _range(today),
+                custom: _custom != null,
+                today: today,
+                onPickRange: () => _pickRange(today),
+                onStep: (d) => _step(today, d),
               ),
               if (_warehouse case final w?)
                 OmniActiveFilterRow(
@@ -240,7 +225,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
                     ),
                   ],
                 ),
-              const SizedBox(height: OmniGroupSection.gap),
+              const SizedBox(height: OmniSpacing.xs),
               ...docs.when(
                 loading: () => const [InvSkeleton(count: 3, height: 64)],
                 error: (e, _) => [

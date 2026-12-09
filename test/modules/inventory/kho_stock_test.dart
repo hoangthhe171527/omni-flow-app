@@ -488,7 +488,9 @@ void main() {
       expect(find.text('Lô: EP 58'), findsOneWidget);
       expect(find.text('Màu sắc: Đen'), findsOneWidget);
       expect(find.text('Ngày tồn · Lớn đến nhỏ'), findsOneWidget);
-      expect(find.text('Lọc · 2'), findsOneWidget);
+      // Lọc gọn (09/12/2026): nút Lọc là icon có chấm, số đọc qua nhãn.
+      expect(find.bySemanticsLabel('Lọc, đang lọc 2'), findsOneWidget);
+      expect(find.byKey(const Key('omni-filter-dot')), findsOneWidget);
       // Bỏ viên lô.
       await t.tap(find.byKey(const ValueKey('kho-active-lot')));
       await t.pumpAndSettle();

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../platform/omni_motion_scope.dart';
 import '../tokens/tokens.dart';
+import 'omni_pills.dart';
 
 /// Một viên trong [OmniPillFilter]. [count] > 0 thì hiện huy hiệu số đỏ nhạt —
 /// chỉ dùng cho mục "cần xử lý" (Chưa đọc), không đếm cho mọi viên. [tally]
@@ -78,7 +79,12 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (leading case final lead?) ...[lead, const SizedBox(width: 8)],
+              if (leading case final lead?) ...[
+                lead,
+                const SizedBox(width: 6),
+                const OmniFilterDivider(),
+                const SizedBox(width: 8),
+              ],
               for (var i = 0; i < items.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 OmniPill(
@@ -309,22 +315,30 @@ class OmniPillFilterEmpty extends StatelessWidget {
   }
 }
 
-/// Viên đầu hàng "Lọc · N" (duyệt 04/12/2026, artifact app-0412 › Tồn kho): mở
-/// sheet lọc nhiều chiều. Đang lọc ([count] > 0) → nền xanh nhạt chữ xanh.
+/// Nút đầu hàng mở sheet lọc nhiều chiều.
+///
+/// Mặc định ([iconOnly]) là nút icon ≡ 40 × 34 trong vùng chạm 44 (Lọc gọn,
+/// duyệt 09/12/2026): mặt lọc phụ (người làm, loại, nguồn, kho) nằm trong sheet,
+/// đang lọc ([count] > 0) thì nút có chấm. [label] còn là nhãn đọc màn hình và
+/// chú giải. `iconOnly: false` giữ viên "Lọc · N" (duyệt 04/12/2026) cho chỗ
+/// nhãn là giá trị đang chọn (vd tên kho).
 class OmniFilterLeadPill extends StatelessWidget {
   const OmniFilterLeadPill({
     super.key,
     required this.count,
     required this.onTap,
     this.label = 'Lọc',
+    this.iconOnly = true,
   });
 
   final int count;
   final VoidCallback onTap;
   final String label;
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
+    if (iconOnly) return _icon(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final active = count > 0;
@@ -381,6 +395,155 @@ class OmniFilterLeadPill extends StatelessWidget {
       ),
     );
   }
+}
+
+extension on OmniFilterLeadPill {
+  Widget _icon(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = count > 0;
+    return Semantics(
+      button: true,
+      label: active ? '$label, đang lọc $count' : label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+          },
+          customBorder: const StadiumBorder(),
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: OmniRadius.pillAll,
+                    ),
+                    child: Icon(
+                      LucideIcons.slidersHorizontal,
+                      size: OmniIconSize.sm,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  if (active)
+                    const Positioned(
+                      top: -2,
+                      right: -2,
+                      child: OmniUnreadDot(
+                        key: Key('omni-filter-dot'),
+                        excludeSemantics: true,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Viên chọn kiểu xem "▦ Bảng ⌄" (Lọc gọn, duyệt 09/12/2026): thay phân đoạn
+/// Bảng · Lịch · Tổng quan chiếm cả một hàng — ít khi đổi nên gọn vào menu.
+/// Viên viền mảnh cao 34 trong vùng chạm 44; [onTap] nhận khung của viên để
+/// neo [showOmniAnchoredMenu].
+class OmniMenuChip extends StatelessWidget {
+  const OmniMenuChip({
+    super.key,
+    required this.label,
+    required this.onTap,
+    this.icon,
+    this.semanticsLabel,
+  });
+
+  final String label;
+  final IconData? icon;
+  final ValueChanged<Rect> onTap;
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: semanticsLabel ?? label,
+      excludeSemantics: true,
+      child: Builder(
+        builder: (anchor) => InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: () {
+            final box = anchor.findRenderObject() as RenderBox?;
+            if (box == null || !box.hasSize) return;
+            HapticFeedback.selectionClick();
+            onTap(box.localToGlobal(Offset.zero) & box.size);
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 34),
+                padding: const EdgeInsets.fromLTRB(12, 4, 10, 4),
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  borderRadius: OmniRadius.pillAll,
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: .8),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon case final i?) ...[
+                      Icon(i, size: OmniIconSize.sm, color: scheme.onSurface),
+                      const SizedBox(width: 6),
+                    ],
+                    Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: OmniType.chip.copyWith(
+                        color: scheme.onSurface,
+                        height: 1.2,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(
+                      LucideIcons.chevronDown,
+                      size: 14,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Vạch dọc 1 × 22 ngăn nút Lọc với chip trạng thái (Lọc gọn 09/12/2026).
+class OmniFilterDivider extends StatelessWidget {
+  const OmniFilterDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 1,
+    height: 22,
+    color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .7),
+  );
 }
 
 /// Một giá trị đang lọc: viên mực có ✕ (chạm để gỡ).

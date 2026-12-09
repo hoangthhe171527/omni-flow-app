@@ -361,31 +361,57 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
                     ),
                   ),
                 SliverToBoxAdapter(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OmniSegmented(
+                  child: widget.root
+                      // Lọc gọn (duyệt 09/12/2026): một hàng — kiểu xem
+                      // "Bảng ⌄", Lọc, nhóm cuộn ngang, ⋮.
+                      ? Row(
+                          children: [
+                            _viewChip(),
+                            OmniFilterLeadPill(
+                              key: const Key('board-filter'),
+                              count: _filter.activeCount,
+                              onTap: () => _openFilter(loaded.tasks),
+                            ),
+                            const SizedBox(width: 2),
+                            if (strip != null) ...[
+                              const OmniFilterDivider(),
+                              const SizedBox(width: OmniSpacing.sm),
+                              // Mép phải mờ dần: còn nhóm khi cuộn ngang.
+                              Expanded(
+                                child: ShaderMask(
+                                  blendMode: BlendMode.dstIn,
+                                  shaderCallback: (r) => const LinearGradient(
+                                    colors: [
+                                      Colors.black,
+                                      Colors.black,
+                                      Colors.transparent,
+                                    ],
+                                    stops: [0, .88, 1],
+                                  ).createShader(r),
+                                  child: strip,
+                                ),
+                              ),
+                            ] else
+                              const Spacer(),
+                            if (_view == BoardView.board &&
+                                _layout == BoardLayout.table)
+                              _sortButton(),
+                            _moreButton(
+                              plan,
+                              loaded,
+                              canManage: canManage,
+                              canDelete: canDelete,
+                              vertical: true,
+                            ),
+                          ],
+                        )
+                      : OmniSegmented(
                           key: const Key('board-views'),
                           labels: [for (final v in BoardView.values) v.label],
                           index: _view.index,
                           onChanged: (i) =>
                               setState(() => _view = BoardView.values[i]),
                         ),
-                      ),
-                      if (widget.root) ...[
-                        if (_view == BoardView.board &&
-                            _layout == BoardLayout.table)
-                          _sortButton(),
-                        _moreButton(
-                          plan,
-                          loaded,
-                          canManage: canManage,
-                          canDelete: canDelete,
-                          vertical: true,
-                        ),
-                      ],
-                    ],
-                  ),
                 ),
                 if (loaded.truncated)
                   const SliverToBoxAdapter(
@@ -408,25 +434,11 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
                           setState(() => _filter = BoardFilter.empty),
                     ),
                   ),
-                if (strip != null || widget.root)
+                if (strip != null && !widget.root)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: !widget.root
-                          ? strip
-                          : Row(
-                              children: [
-                                OmniFilterLeadPill(
-                                  key: const Key('board-filter'),
-                                  count: _filter.activeCount,
-                                  onTap: () => _openFilter(loaded.tasks),
-                                ),
-                                if (strip != null) ...[
-                                  const SizedBox(width: OmniSpacing.sm),
-                                  Expanded(child: strip),
-                                ],
-                              ],
-                            ),
+                      child: strip,
                     ),
                   ),
                 ...slivers,
@@ -439,6 +451,45 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
   }
 
   // ── Nút đầu màn ───────────────────────────────────────────────────────────
+
+  /// Viên "▦ Bảng ⌄" của Đàn cơ gốc: menu neo Bảng · Lịch · Tổng quan.
+  Widget _viewChip() => OmniMenuChip(
+    key: const Key('board-views'),
+    icon: _viewIcon(_view),
+    label: _view.label,
+    semanticsLabel: 'Kiểu xem: ${_view.label}',
+    onTap: (anchor) => showOmniAnchoredMenu<void>(
+      context: context,
+      anchor: anchor,
+      menuKey: const Key('board-views-menu'),
+      semanticsLabel: 'Kiểu xem',
+      builder: (menu) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final v in BoardView.values)
+            OmniAnchoredMenuItem(
+              key: Key('board-view-${v.name}'),
+              icon: _viewIcon(v),
+              label: v.label,
+              divider: v.index > 0,
+              trailing: v == _view
+                  ? const Icon(LucideIcons.check, size: OmniIconSize.md)
+                  : null,
+              onTap: () {
+                Navigator.of(menu).pop();
+                if (v != _view) setState(() => _view = v);
+              },
+            ),
+        ],
+      ),
+    ),
+  );
+
+  static IconData _viewIcon(BoardView v) => switch (v) {
+    BoardView.board => LucideIcons.squareKanban,
+    BoardView.calendar => LucideIcons.calendarDays,
+    BoardView.overview => LucideIcons.chartColumn,
+  };
 
   Widget _sortButton() => IconButton(
     key: const Key('board-sort'),

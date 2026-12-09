@@ -170,7 +170,10 @@ void main() {
       );
       expect(server.gets.last.$2['type'], 'CK');
       expect(server.gets.last.$2['from'], '2026-12-01');
-      expect(find.text('Tháng 12'), findsWidgets);
+      // Lọc gọn (09/12/2026): kỳ "Tháng 12/2026 ⌄ ‹ ›" đầu danh sách, Kho
+      // là nút lọc trong ô tìm.
+      expect(find.text('Tháng 12/2026'), findsOneWidget);
+      expect(find.byKey(const ValueKey('kho-moves-warehouse')), findsOneWidget);
       expect(find.text('Kho chính › Kho Q7'), findsOneWidget);
       expect(find.text('2 cây · 4 chiếc'), findsOneWidget);
       expect(find.byKey(const ValueKey('kho-moves-add')), findsOneWidget);

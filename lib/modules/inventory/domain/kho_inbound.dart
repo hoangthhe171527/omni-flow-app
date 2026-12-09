@@ -281,6 +281,14 @@ const _keep = Object();
   return (from: '$y-$mm-01', to: '$y-$mm-${last.toString().padLeft(2, '0')}');
 }
 
+/// Ngày đầu tháng cách tháng của [ymd] [delta] tháng (`YYYY-MM-01`).
+String khoShiftMonth(String ymd, int delta) {
+  final y = int.parse(ymd.substring(0, 4));
+  final m = int.parse(ymd.substring(5, 7));
+  final d = DateTime(y, m + delta, 1);
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-01';
+}
+
 /// Tháng liền trước của [ymd] (`YYYY-MM-DD` ngày bất kỳ trong tháng).
 String khoPrevMonth(String ymd) {
   final y = int.parse(ymd.substring(0, 4));

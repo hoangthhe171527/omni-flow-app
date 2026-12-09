@@ -15,16 +15,14 @@ import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_ui.dart';
 
-/// Kỳ của sổ Nhập kho: tháng này · tháng trước · tuỳ chọn.
-enum _Period { thisMonth, lastMonth, custom }
-
 /// Nhập kho (KHO-4, artifact kho-in; web `inbound-page.tsx`): một sổ cho mọi
 /// lần nhập — lô nhập khẩu, mua trong nước, thu mua của khách, nhập lẻ, hàng
 /// mới, khách trả.
 ///
 /// - Ô tìm mã chứng từ, serial, model + Quét serial.
-/// - Viên Nguồn (sheet) rồi Tháng này · Tháng trước · Tuỳ chọn (khoảng ngày).
-/// - Khối tổng: Giá trị nhập (`kho.cost`) · N lần nhập · Đàn từng cây · Hàng
+/// - Nút lọc Nguồn trong ô tìm (sheet) — Lọc gọn, duyệt 09/12/2026.
+/// - Khối tổng, đầu thẻ là kỳ "Tháng 12/2026 ⌄ ‹ ›" (chạm tên → khoảng ngày
+///   tuỳ chọn): Giá trị nhập (`kho.cost`) · N lần nhập · Đàn từng cây · Hàng
 ///   mới (`GET /kho/docs/summary`, mọi chứng từ khớp lọc, bỏ phiếu huỷ).
 /// - Chứng từ chia theo tuần; chạm lô → lô, phiếu mua → chi tiết phiếu (màn
 ///   con, giữ tab), nhập lẻ → cây.
@@ -41,17 +39,24 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
   KhoInSource? _source;
   String _q = '';
   int _scanSeq = 0;
-  _Period _period = _Period.thisMonth;
+
+  /// Ngày bất kỳ trong tháng đang xem (`YYYY-MM-DD`); null = tháng này.
+  String? _month;
   ({String from, String to})? _custom;
 
+  ({String from, String to}) _range(String today) =>
+      _custom ?? khoMonthRange(_month ?? today);
+
   KhoInQuery _query(String today) {
-    final r = switch (_period) {
-      _Period.thisMonth => khoMonthRange(today),
-      _Period.lastMonth => khoMonthRange(khoPrevMonth(today)),
-      _Period.custom => _custom ?? khoMonthRange(today),
-    };
+    final r = _range(today);
     return KhoInQuery(source: _source, q: _q, from: r.from, to: r.to);
   }
+
+  /// ‹ › đi theo tháng (từ khoảng tuỳ chọn thì lấy tháng của ngày đầu).
+  void _step(String today, int delta) => setState(() {
+    _month = khoShiftMonth(_custom?.from ?? _month ?? today, delta);
+    _custom = null;
+  });
 
   Future<void> _pickSource() async {
     final r = await showInvOptions<KhoInSource>(
@@ -65,7 +70,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
   }
 
   Future<void> _pickRange(String today) async {
-    final cur = _custom ?? khoMonthRange(today);
+    final cur = _range(today);
     final r = await showKhoRangeSheet(
       context,
       from: cur.from,
@@ -73,10 +78,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
       today: today,
     );
     if (r != null && mounted) {
-      setState(() {
-        _custom = r;
-        _period = _Period.custom;
-      });
+      setState(() => _custom = r);
     }
   }
 
@@ -130,11 +132,14 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
     final query = _query(today);
     final docs = ref.watch(khoInDocsProvider(query));
     final summary = ref.watch(khoInSummaryProvider(query));
-    final thisMonth = int.parse(today.substring(5, 7));
-    final lastMonth = int.parse(khoPrevMonth(today).substring(5, 7));
-    final customLabel = _custom == null
-        ? 'Tuỳ chọn'
-        : '${KhoUi.dayMonth(_custom!.from)} – ${KhoUi.dayMonth(_custom!.to)}';
+    final period = KhoPeriodBar(
+      keyPrefix: 'kho-in',
+      range: _range(today),
+      custom: _custom != null,
+      today: today,
+      onPickRange: () => _pickRange(today),
+      onStep: (d) => _step(today, d),
+    );
 
     final dock = perms.canInbound
         ? OmniBottomDock(
@@ -166,13 +171,32 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
           hint: 'Mã chứng từ, serial, model',
           initialValue: _q,
           onChanged: (v) => setState(() => _q = v.trim()),
-          trailing: IconButton(
-            key: const ValueKey('kho-in-scan'),
-            tooltip: 'Quét serial',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            onPressed: _scan,
-            icon: const Icon(LucideIcons.scanBarcode, size: OmniIconSize.md),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                key: const ValueKey('kho-in-scan'),
+                tooltip: 'Quét serial',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                onPressed: _scan,
+                icon: const Icon(
+                  LucideIcons.scanBarcode,
+                  size: OmniIconSize.md,
+                ),
+              ),
+              OmniSearchFilterButton(
+                key: const ValueKey('kho-in-source'),
+                semanticsLabel: _source == null
+                    ? 'Lọc nguồn'
+                    : 'Lọc nguồn · đang bật 1',
+                activeFilters: _source == null ? 0 : 1,
+                onPressed: _pickSource,
+              ),
+            ],
           ),
         ),
       ),
@@ -196,39 +220,6 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
                   : OmniDockLayer.listBottom(context),
             ),
             children: [
-              OmniPillFilter(
-                key: const ValueKey('kho-in-period'),
-                padding: EdgeInsets.zero,
-                semanticsLabel: 'Kỳ',
-                leading: OmniFilterLeadPill(
-                  key: const ValueKey('kho-in-source'),
-                  label: 'Nguồn',
-                  count: _source == null ? 0 : 1,
-                  onTap: _pickSource,
-                ),
-                items: [
-                  OmniPillFilterItem(
-                    'Tháng $thisMonth',
-                    key: const ValueKey('kho-in-this'),
-                  ),
-                  OmniPillFilterItem(
-                    'Tháng $lastMonth',
-                    key: const ValueKey('kho-in-last'),
-                  ),
-                  OmniPillFilterItem(
-                    customLabel,
-                    key: const ValueKey('kho-in-custom'),
-                  ),
-                ],
-                index: _period.index,
-                onChanged: (i) {
-                  if (i == 2) {
-                    _pickRange(today);
-                  } else {
-                    setState(() => _period = _Period.values[i]);
-                  }
-                },
-              ),
               if (_source case final s?)
                 OmniActiveFilterRow(
                   padding: EdgeInsets.zero,
@@ -240,10 +231,11 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
                     ),
                   ],
                 ),
-              const SizedBox(height: OmniGroupSection.gap),
+              const SizedBox(height: OmniSpacing.sm),
               ...docs.when(
                 loading: () => const [InvSkeleton()],
                 error: (e, _) => [
+                  period,
                   OmniEmptyState(
                     key: const ValueKey('kho-in-error'),
                     compact: true,
@@ -255,7 +247,8 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
                     onAction: () => ref.invalidate(khoInDocsProvider(query)),
                   ),
                 ],
-                data: (d) => _content(d, summary.valueOrNull, perms, today),
+                data: (d) =>
+                    _content(d, summary.valueOrNull, perms, today, period),
               ),
             ],
           ),
@@ -269,6 +262,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
     KhoDocsSummary? s,
     KhoInboundPerms perms,
     String today,
+    Widget period,
   ) {
     // Khối tổng chỉ đọc từ máy chủ (`/kho/docs/summary`, cùng lọc kể cả
     // nguồn phiếu mua — API #278); đang tải / lỗi thì "—", không cộng trên
@@ -277,6 +271,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
     return [
       OmniTotalCard(
         key: const ValueKey('kho-in-hero'),
+        header: period,
         label: perms.cost ? 'Giá trị nhập' : 'Số lần nhập',
         trailingLabel: s == null
             ? '— lần nhập'
@@ -477,4 +472,51 @@ class _RangeSheetState extends State<_RangeSheet> {
       ),
     ],
   );
+}
+
+/// Kỳ "Tháng 12/2026 ⌄ ‹ ›" của sổ Kho (Lọc gọn, duyệt 09/12/2026) — thay
+/// hàng chip Tháng này · Tháng trước · Tuỳ chọn. Chạm tên → khoảng ngày tuỳ
+/// chọn; ‹ › đi theo tháng, không đi quá tháng này. Khoá: `<keyPrefix>-period`,
+/// `-custom` (tên kỳ), `-prev`, `-next`.
+class KhoPeriodBar extends StatelessWidget {
+  const KhoPeriodBar({
+    super.key,
+    required this.keyPrefix,
+    required this.range,
+    required this.custom,
+    required this.today,
+    required this.onPickRange,
+    required this.onStep,
+  });
+
+  final String keyPrefix;
+  final ({String from, String to}) range;
+  final bool custom;
+  final String today;
+  final VoidCallback onPickRange;
+  final ValueChanged<int> onStep;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = custom
+        ? '${KhoUi.dayMonth(range.from)} – ${KhoUi.dayMonth(range.to)}'
+        : 'Tháng ${int.parse(range.from.substring(5, 7))}/'
+              '${range.from.substring(0, 4)}';
+    final atLatest =
+        !custom && range.from.substring(0, 7) == today.substring(0, 7);
+    return OmniPeriodBar(
+      key: ValueKey('$keyPrefix-period'),
+      label: label,
+      labelKey: ValueKey('$keyPrefix-custom'),
+      labelTooltip: 'Chọn khoảng ngày',
+      labelSemantics: '$label, chọn khoảng ngày',
+      onTapLabel: onPickRange,
+      prevKey: ValueKey('$keyPrefix-prev'),
+      nextKey: ValueKey('$keyPrefix-next'),
+      prevTooltip: 'Tháng trước',
+      nextTooltip: 'Tháng sau',
+      onPrev: () => onStep(-1),
+      onNext: atLatest ? null : () => onStep(1),
+    );
+  }
 }
