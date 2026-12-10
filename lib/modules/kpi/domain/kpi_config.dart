@@ -537,6 +537,13 @@ const splitModeLabels = {
   'squad': 'Theo tổ',
 };
 
+/// Nhãn ngắn cho ô chọn ba đoạn ở khổ 390 (ô chia đều, không được cắt chữ).
+const splitModeShort = {
+  'percent': 'Tỉ lệ tự đặt',
+  'coefficient': 'Hệ số × công',
+  'squad': 'Theo tổ',
+};
+
 // ── Chỉ tiêu tháng của Bán hàng (`/crm/kpi-targets`) ─────────────────────────
 
 /// Chỉ tiêu CRM của một người trong một tháng. `null` = chưa giao.

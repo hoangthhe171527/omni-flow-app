@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/demo/demo_seed.dart';
+import 'package:omni_app/modules/kpi/domain/kpi_format.dart';
 import 'package:omni_app/modules/kpi/presentation/sales_targets_page.dart';
 import 'package:omni_app/modules/kpi/presentation/workshop_kpi_section.dart';
 import 'package:omni_app/modules/kpi/routes.dart';
@@ -111,5 +112,28 @@ void main() {
     expect(rich('Nhóm · 3 người'), findsOneWidget);
     expect(find.text('riêng: 4%'), findsNothing);
     expect(find.text('theo nhóm'), findsNWidgets(3));
+  });
+
+  testWidgets('link giao KPI đội thợ thiếu kỳ → tháng hiện tại', (t) async {
+    await t.pumpWidget(kpiApp(initial: KpiRoutes.workshopAssignPath));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Giao KPI · ${KpiFormat.monthLabel(thisMonth)}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('link giao chỉ tiêu sai kỳ → tháng hiện tại', (t) async {
+    await t.pumpWidget(
+      kpiApp(
+        initial: '${KpiRoutes.salesAssignPath}?period=2026-13',
+        overrides: [_team],
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(
+      find.text('Giao cho · ${KpiFormat.monthLabel(thisMonth)}'.toUpperCase()),
+      findsOneWidget,
+    );
   });
 }

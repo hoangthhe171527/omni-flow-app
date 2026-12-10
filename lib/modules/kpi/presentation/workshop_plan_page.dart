@@ -312,7 +312,7 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                 const OmniGroupHeader(title: 'Chia trong nhóm'),
                 OmniSegmented(
                   key: const ValueKey('wp-split'),
-                  labels: [for (final l in splitModeLabels.values) l],
+                  labels: [for (final l in splitModeShort.values) l],
                   index: splitModeLabels.keys
                       .toList()
                       .indexOf(_split!)

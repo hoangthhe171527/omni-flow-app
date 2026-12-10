@@ -5,7 +5,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../design/components/components.dart';
 import '../application/pay_items_providers.dart';
-import '../domain/hr_format.dart';
 import '../domain/pay_items.dart';
 import '../routes.dart';
 
@@ -76,7 +75,7 @@ class PayItemsPage extends ConsumerWidget {
             title: label,
             subtitle: [
               for (final p in list.take(4))
-                '${p.name} ${HrFormat.money(pick(p))}',
+                '${p.name} ${valueText('fixed', pick(p))}',
               if (list.length > 4) '+${list.length - 4} người',
             ].join(' · '),
             value: 'mức riêng',

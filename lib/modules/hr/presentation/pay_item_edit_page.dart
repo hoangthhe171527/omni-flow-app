@@ -639,10 +639,10 @@ class _PayItemEditPageState extends ConsumerState<PayItemEditPage> {
                   key: const ValueKey('pie-preview-result'),
                   title:
                       '${preview.now.people} người · '
-                      '${HrFormat.money(preview.now.total)}',
+                      '${HrFormat.number(preview.now.total)}đ',
                   subtitle:
                       '${delta < 0 ? '−' : '+'}'
-                      '${HrFormat.money(delta.abs())} so với bộ khoản đang dùng',
+                      '${HrFormat.number(delta.abs())}đ so với bộ khoản đang dùng',
                   chevron: false,
                 ),
               OmniGroupRow(

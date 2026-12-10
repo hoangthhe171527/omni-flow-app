@@ -1,9 +1,13 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/module/module_route.dart';
 import '../../core/module/nav_destination.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
+import 'application/kpi_providers.dart';
 import 'domain/kpi_permissions.dart';
 import 'presentation/kpi_evidence_page.dart';
 import 'presentation/kpi_my_page.dart';
@@ -79,10 +83,10 @@ class KpiModule extends OmniModule {
       name: KpiRoutes.salesAssign,
       access: _manage,
       rootNavigator: true,
-      builder: (_, state) {
+      builder: (context, state) {
         final q = state.uri.queryParameters;
         return SalesAssignPage(
-          period: q['period'] ?? '',
+          period: _periodOf(context, state),
           templateId: q['template'],
           planId: q['plan'],
         );
@@ -101,8 +105,8 @@ class KpiModule extends OmniModule {
       name: KpiRoutes.workshopAssign,
       access: _manage,
       rootNavigator: true,
-      builder: (_, state) =>
-          WorkshopAssignPage(period: state.uri.queryParameters['period'] ?? ''),
+      builder: (context, state) =>
+          WorkshopAssignPage(period: _periodOf(context, state)),
     ),
   ];
 
@@ -122,4 +126,15 @@ class KpiModule extends OmniModule {
       capabilities: [KpiCapabilities.core],
     ),
   ];
+}
+
+/// Kỳ `?period=YYYY-MM` của link; thiếu hoặc sai dạng → tháng hiện tại, để màn
+/// giao không bao giờ gửi kỳ rỗng.
+String _periodOf(BuildContext context, GoRouterState state) {
+  final p = state.uri.queryParameters['period'] ?? '';
+  if (RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(p)) return p;
+  return ProviderScope.containerOf(
+    context,
+    listen: false,
+  ).read(kpiThisMonthProvider);
 }

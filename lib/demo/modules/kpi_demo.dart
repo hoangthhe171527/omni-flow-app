@@ -11,6 +11,33 @@ import '../demo_seed.dart';
 /// Tên người, đội, mã đơn đều là mẫu.
 
 /// Hoa hồng "x% lợi nhuận, không giới hạn" (một mốc tăng dần ở trần).
+/// Thưởng theo bậc như máy chủ: đạt mốc nhận đủ, bậc `ramp` nội suy từ mốc trước.
+int _rewardOf(Map<String, dynamic>? rule, num value) {
+  if (rule == null || rule['enabled'] != true || value <= 0) return 0;
+  var prevAt = 0.0;
+  var prevAmount = 0;
+  var got = 0;
+  for (final t in (rule['tiers'] as List? ?? const []).cast<Map>()) {
+    final at = (t['at'] as num).toDouble();
+    final amount = (t['amount'] as num).toInt();
+    if (value >= at) {
+      got = amount;
+    } else {
+      if (t['ramp'] == true && value > prevAt) {
+        got =
+            (prevAmount +
+                    (amount - prevAmount) * (value - prevAt) / (at - prevAt))
+                .round();
+      }
+      break;
+    }
+    prevAt = at;
+    prevAmount = amount;
+  }
+  final cap = rule['cap'] as num?;
+  return cap != null && got > cap ? cap.toInt() : got;
+}
+
 Map<String, dynamic> _rateReward(double pct) {
   final at = (100000000000 * 100 / pct).floor();
   return {
@@ -579,7 +606,10 @@ class _KpiDemoStore {
       'reward_rule': rewardRuleOf(
         i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period',
       ),
-      'reward': 0,
+      'reward': _rewardOf(
+        rewardRuleOf(i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'),
+        _salesScores[i] * 1500000,
+      ),
       'deducted': 0,
       'bonus': 0,
       'pool': 0,

@@ -569,7 +569,7 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
           const OmniGroupHeader(title: 'Hoa hồng'),
           OmniSegmented(
             key: const ValueKey('sa-kind'),
-            labels: const ['Không', '% trên số làm ra', 'Theo mức đạt'],
+            labels: const ['Không', 'Theo %', 'Theo mức đạt'],
             index: _kind.index,
             onChanged: (i) => _edit(() => _kind = _Kind.values[i]),
           ),

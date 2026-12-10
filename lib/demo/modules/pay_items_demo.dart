@@ -156,7 +156,10 @@ DemoResponse _invalid(String field, String message) => DemoResponse(422, {
 void registerPayItemsDemo(DemoRoutes r) {
   final s = _PayItemsDemoStore();
   r.get('/hr/payroll-items', (_) => ok(s.items));
-  r.get('/hr/payroll-items/allowances', (_) => ok(s.people));
+  r.get(
+    '/hr/payroll-items/allowances',
+    (_) => ok({'period': _period(), 'truncated': false, 'people': s.people}),
+  );
   r.post('/hr/payroll-items/preview', (req) {
     final list = req.json['items'];
     return ok(
@@ -190,4 +193,9 @@ void registerPayItemsDemo(DemoRoutes r) {
     s.items.removeAt(i);
     return ok(const {'deleted': true});
   });
+}
+
+String _period() {
+  final n = DateTime.now();
+  return '${n.year}-${n.month.toString().padLeft(2, '0')}';
 }
