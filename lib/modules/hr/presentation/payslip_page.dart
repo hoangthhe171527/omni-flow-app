@@ -4,10 +4,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
+import '../../../design/tokens/tokens.dart';
 import '../application/hr_actions.dart';
 import '../application/hr_providers.dart';
 import '../domain/hr_format.dart';
 import '../domain/hr_models.dart';
+import '../domain/payslip_groups.dart';
 import '../domain/vietqr.dart';
 import 'widgets/hr_qr.dart';
 import 'widgets/hr_ui.dart';
@@ -147,13 +149,24 @@ class _PayslipPageState extends ConsumerState<PayslipPage> {
           ),
         ],
       ),
-      if (income.isNotEmpty) ...[
+      // Mỗi nhóm khoản ghi ứng dụng sinh ra số (Nhân sự / Bán hàng / Công
+      // việc) — artifact tách hoa hồng/KPI/phụ cấp 10/12/2026.
+      for (final (group, lines) in groupIncome(income)) ...[
         const SizedBox(height: OmniGroupSection.gap),
         OmniGroupSection(
-          title: 'Thu nhập',
+          key: ValueKey('slip-group-${group.name}'),
+          title: group.title,
+          trailingTitle: group.source == null
+              ? null
+              : Text(
+                  group.source!,
+                  style: OmniType.caption.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
           dividerIndent: 14,
           children: [
-            for (final l in income)
+            for (final l in lines)
               HrStatRow(
                 title: l.name,
                 value: HrFormat.money(l.amount),

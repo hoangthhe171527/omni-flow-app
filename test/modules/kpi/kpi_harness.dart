@@ -49,6 +49,7 @@ Widget kpiApp({
   bool kpiOn = true,
   bool dark = true,
   double? textScale,
+  List<Override> overrides = const [],
 }) {
   final dio = Dio(BaseOptions(baseUrl: 'http://demo.local'))
     ..httpClientAdapter = DemoApiAdapter(
@@ -77,6 +78,7 @@ Widget kpiApp({
           apiCapabilities: const {'kpi.core'},
         ),
       ),
+      ...overrides,
     ],
     child: initial == null
         ? MaterialApp(theme: theme, builder: scaled, home: home)

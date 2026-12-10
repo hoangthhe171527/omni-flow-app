@@ -72,6 +72,9 @@ const tabIcons = <String, IconData>{
   'plans.productivity': OmniFillIcons.gauge,
   'plans.allocation': OmniFillIcons.scales,
   'plans.workSettings': OmniFillIcons.gearSix,
+  // Cài đặt của Bán hàng / Nhân sự (tách hoa hồng/KPI/phụ cấp 10/12/2026).
+  'kpi.salesTargets': OmniFillIcons.handCoins,
+  'hr.payItems': OmniFillIcons.calculator,
   // Tài chính
   'finance.expenses': OmniFillIcons.wallet,
   'finance.summary': OmniFillIcons.chartPieSlice,
@@ -152,6 +155,8 @@ const tabIconsLine = <String, IconData>{
   'plans.productivity': OmniLineIcons.gauge,
   'plans.allocation': OmniLineIcons.scales,
   'plans.workSettings': OmniLineIcons.gearSix,
+  'kpi.salesTargets': OmniLineIcons.handCoins,
+  'hr.payItems': OmniLineIcons.calculator,
   // Tài chính
   'finance.expenses': OmniLineIcons.wallet,
   'finance.summary': OmniLineIcons.chartPieSlice,
@@ -197,6 +202,9 @@ IconData tabIconLineOf(ModuleNavEntry entry) =>
 /// phosphoricons.com, lấy mã từ `phosphor_icons_fill.dart` của gói đó.
 abstract final class OmniFillIcons {
   static const _font = 'PhosphorFill';
+  // Chỉ tiêu & hoa hồng, Phụ cấp & khoản lương (10/12/2026).
+  static const handCoins = IconData(0xea8c, fontFamily: _font);
+  static const calculator = IconData(0xe538, fontFamily: _font);
   // Công việc › Báo cáo + Cài đặt (VIEC-8): Tiến độ, Năng suất xưởng, Phân
   // bổ chi phí tân trang (Cài đặt công việc dùng [gearSix]).
   static const chartLine = IconData(0xe154, fontFamily: _font);
@@ -309,6 +317,8 @@ abstract final class OmniFillIcons {
 /// chọn bằng bản đặc.
 abstract final class OmniLineIcons {
   static const _font = 'PhosphorRegular';
+  static const handCoins = IconData(0xea8c, fontFamily: _font);
+  static const calculator = IconData(0xe538, fontFamily: _font);
   // Công việc › Báo cáo + Cài đặt (VIEC-8).
   static const chartLine = IconData(0xe154, fontFamily: _font);
   static const gauge = IconData(0xe628, fontFamily: _font);

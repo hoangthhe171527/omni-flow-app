@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'kpi_config.dart';
+
 // Mô hình KPI dùng chung, đọc an toàn: khoá thiếu / sai kiểu không làm vỡ màn.
 // Hợp đồng ở omni-flow-api `modules/Kpi` — KpiOverviewService::my/overview,
 // KpiPlanService::present/evidence/addAdjustment, KpiResultCalculator.
@@ -374,6 +376,10 @@ class KpiOverviewRow {
     this.pool = 0,
     this.closed = false,
     this.closedAt,
+    this.source,
+    this.rewardRule,
+    this.splitMode,
+    this.templateId,
   });
 
   factory KpiOverviewRow.fromJson(Map<String, dynamic> j) => KpiOverviewRow(
@@ -386,7 +392,24 @@ class KpiOverviewRow {
     pool: _i(j['pool']),
     closed: _b(j['closed']),
     closedAt: _t(j['closed_at']),
+    source: _s(j['source']),
+    rewardRule: KpiRewardCfg.fromJson(j['reward_rule']),
+    splitMode: _s(j['split_mode']),
+    templateId: _s(j['template_id']),
   );
+
+  /// Nguồn của mục tiêu (`crm` / `tasks` / … / `mixed`, API #310) — màn cài
+  /// đặt của mỗi ứng dụng lọc phần của mình. API cũ: `null`.
+  final String? source;
+
+  /// Cấu hình thưởng đang lưu (API #310).
+  final KpiRewardCfg? rewardRule;
+
+  /// Kiểu chia của chỉ tiêu đội (`percent` / `coefficient` / `squad`).
+  final String? splitMode;
+
+  /// Mẫu đã giao chỉ tiêu này (K5b).
+  final String? templateId;
 
   final String planId;
   final KpiSubject subject;

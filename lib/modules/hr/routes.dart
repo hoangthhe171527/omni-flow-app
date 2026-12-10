@@ -33,4 +33,12 @@ abstract final class HrRoutes {
   /// Phiếu lương. `?period=YYYY-MM`.
   static const payslip = 'hr.payslip';
   static const payslipPath = '/hr/payslip';
+
+  /// Nhân sự › Cài đặt › Phụ cấp & khoản lương (mục `hr_settings`).
+  static const payItems = 'hr.payItems';
+  static const payItemsPath = '/hr/pay-items';
+
+  /// Thêm / sửa một khoản (form toàn màn). `?id=` = khoản đang có.
+  static const payItem = 'hr.payItem';
+  static const payItemPath = '/hr/pay-item';
 }

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../kpi/kpi.dart';
 import '../../team/team.dart';
 import '../application/plans_providers.dart';
 import '../application/work_reports_providers.dart';
@@ -172,6 +173,10 @@ class WorkSettingsPage extends ConsumerWidget {
           ),
         ),
       ],
+      // KPI đội thợ (tách hoa hồng/KPI/phụ cấp 10/12/2026): khối của module
+      // KPI, tự ẩn khi KPI tắt / không có quyền xem.
+      const SizedBox(height: OmniGroupSection.gap),
+      const WorkshopKpiSection(),
     ];
 
     return Scaffold(

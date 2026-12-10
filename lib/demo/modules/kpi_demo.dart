@@ -10,6 +10,20 @@ import '../demo_seed.dart';
 ///
 /// Tên người, đội, mã đơn đều là mẫu.
 
+/// Hoa hồng "x% lợi nhuận, không giới hạn" (một mốc tăng dần ở trần).
+Map<String, dynamic> _rateReward(double pct) {
+  final at = (100000000000 * 100 / pct).floor();
+  return {
+    'enabled': true,
+    'mode': 'tiers',
+    'metric': 'sales.profit',
+    'tiers': [
+      {'at': at, 'amount': (at * pct / 100).round(), 'ramp': true},
+    ],
+    'cap': null,
+  };
+}
+
 const _salesTeam = 'team-ban-hang';
 const _pianoTeam = 'team-dan-dien';
 const _careTeam = 'team-cskh';
@@ -105,6 +119,71 @@ String kpiDemoAt(String ym, int day, String hm, DateTime now) =>
 double _round2(double v) => (v * 100).round() / 100;
 
 class _KpiDemoStore {
+  // Cài đặt của từng ứng dụng (tách hoa hồng/KPI 10/12/2026): mẫu KPI, chỉ
+  // tiêu đã gắn mẫu, cấu hình đã sửa trong phiên.
+  final templates = <String, Map<String, dynamic>>{
+    'tpl-hh-ban-hang': {
+      'id': 'tpl-hh-ban-hang',
+      'name': 'Hoa hồng · Đội Bán hàng',
+      'subject_type': 'person',
+      'auto_next': true,
+      'version': 1,
+      'title': null,
+      'goals': [
+        {'metric': 'sales.profit', 'target': 150000000, 'weight': 100},
+      ],
+      'reward': _rateReward(3),
+      'penalties': {
+        'rules': const [],
+        'pct_on': false,
+        'pct': const [],
+        'cap_pct': 30,
+      },
+      'split': null,
+      'show': {'mine': true, 'rank_names': false},
+    },
+    'tpl-dan-dien': {
+      'id': 'tpl-dan-dien',
+      'name': 'Đội đàn điện · cây duyệt',
+      'subject_type': 'team',
+      'auto_next': true,
+      'version': 1,
+      'title': null,
+      'goals': [
+        {'metric': 'work.trees_approved', 'target': 50, 'weight': 100},
+      ],
+      'reward': {
+        'enabled': true,
+        'mode': 'tiers',
+        'metric': 'work.trees_approved',
+        'tiers': const [],
+        'cap': null,
+      },
+      'penalties': {
+        'rules': const [],
+        'pct_on': false,
+        'pct': const [],
+        'cap_pct': 30,
+      },
+      'split': null,
+      'show': {'mine': true, 'rank_names': false},
+    },
+  };
+
+  /// Chỉ tiêu → mẫu đã giao (người 0–2 thuộc nhóm hoa hồng).
+  final templateOf = <String, String>{};
+
+  /// Chỉ tiêu → cấu hình đã sửa trong phiên (đè lên bản gốc).
+  final patched = <String, Map<String, dynamic>>{};
+
+  /// Thưởng đang lưu của dòng bảng kỳ: bản đã sửa, nếu không thì của mẫu.
+  Map<String, dynamic>? rewardRuleOf(String planId) {
+    final p = patched[planId]?['reward'];
+    if (p is Map) return p.cast<String, dynamic>();
+    final t = templates[templateOf[planId] ?? ''];
+    return t == null ? null : (t['reward'] as Map).cast<String, dynamic>();
+  }
+
   String get month => _ym(VnTime.today());
   String get prev => _shift(month, -1);
 
@@ -116,6 +195,14 @@ class _KpiDemoStore {
   void _seed() {
     if (_seeded) return;
     _seeded = true;
+    // Nhóm hoa hồng: người 0–2 theo mẫu; người 1 có mức riêng 4%.
+    for (final period in [month, _shift(month, -1)]) {
+      for (var i = 0; i < 3; i++) {
+        templateOf[i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'] =
+            'tpl-hh-ban-hang';
+      }
+      patched['kpi-p1-$period'] = {'reward': _rateReward(4)};
+    }
     adjustments['kpi-dan-dien-$month'] = [
       {
         'id': 'adj-seed-1',
@@ -433,12 +520,32 @@ class _KpiDemoStore {
   };
 
   Map<String, dynamic>? plan(String id) {
+    final base = _plan(id);
+    final patch = patched[id];
+    if (base == null || patch == null) return base;
+    final p = (base['plan'] as Map).cast<String, dynamic>();
+    return {
+      ...base,
+      'plan': {...p, ...patch, 'version': (p['version'] as int? ?? 1) + 1},
+    };
+  }
+
+  Map<String, dynamic>? _plan(String id) {
     final period = id.length > 7 ? id.substring(id.length - 7) : '';
     if (!has(period)) return null;
     if (id.startsWith('kpi-dan-dien-')) return _pianoDetail(period);
     if (id.startsWith('kpi-me-')) return _personDetail(_mePlan(period));
     if (id.startsWith('kpi-ban-hang-')) {
       return _personDetail(_salesPlan(period));
+    }
+    // Người 1–3 của đội Bán hàng (cài đặt hoa hồng sửa thưởng từng người).
+    final i = int.tryParse(id.startsWith('kpi-p') ? id.substring(5, 6) : '');
+    if (i != null && i > 0 && i < _salesMembers.length) {
+      final row = (overview(period)['rows'] as List)[i] as Map<String, dynamic>;
+      return _personDetail({
+        ...row,
+        'reward': {...?rewardRuleOf(id), 'n': 0, 'gross': 0},
+      });
     }
     return null;
   }
@@ -458,7 +565,20 @@ class _KpiDemoStore {
       'title': 'Bán hàng – nhân viên',
       'version': 1,
       'score': period == month ? _salesScores[i] : _salesScores[i] - 4,
-      'goals': const [],
+      'goals': [
+        {
+          'metric': 'sales.profit',
+          'target': 150000000,
+          'weight': 100,
+          'value': (_salesScores[i] * 1500000).round(),
+          'pct': _salesScores[i],
+        },
+      ],
+      'source': 'crm',
+      'template_id': templateOf[i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'],
+      'reward_rule': rewardRuleOf(
+        i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period',
+      ),
       'reward': 0,
       'deducted': 0,
       'bonus': 0,
@@ -473,6 +593,7 @@ class _KpiDemoStore {
         for (var i = 0; i < _salesMembers.length; i++) person(i),
         {
           ..._salesPlan(period),
+          'source': 'crm',
           'version': 1,
           'reward': 0,
           'bonus': 0,
@@ -483,6 +604,14 @@ class _KpiDemoStore {
           'plan_id': 'kpi-dan-dien-$period',
           'subject': {'type': 'team', 'id': _pianoTeam, 'name': 'Đội đàn điện'},
           'title': 'Đội đàn điện',
+          'source': 'tasks',
+          'split_mode':
+              ((patched['kpi-dan-dien-$period']?['split'] as Map?)?['mode'] ??
+                      'coefficient')
+                  as String,
+          'reward_rule':
+              rewardRuleOf('kpi-dan-dien-$period') ??
+              (_pianoDetail(period)['plan'] as Map)['reward'],
           'version': 3,
           'score': piano['score'],
           'goals': piano['goals'],
@@ -679,6 +808,63 @@ void registerKpiDemo(DemoRoutes r) {
     s._seed();
     return created(s.addAdjustment(req.params['id']!, req.json));
   });
+  // Cài đặt của từng ứng dụng (tách hoa hồng/KPI/phụ cấp 10/12/2026).
+  r.get('/kpi/templates', (_) => ok(s.templates.values.toList()));
+  r.post('/kpi/templates', (req) {
+    final id = 'tpl-${s.templates.length + 1}';
+    final t = {...req.json, 'id': id, 'version': 1};
+    s.templates[id] = t;
+    return created(t);
+  });
+  r.put('/kpi/templates/{id}', (req) {
+    final cur = s.templates[req.params['id']];
+    if (cur == null) return notFound('Không tìm thấy mẫu.');
+    if (req.json['version'] != cur['version']) {
+      return DemoResponse(409, {
+        'success': false,
+        'message': 'Mẫu vừa được người khác sửa.',
+        'code': 'VERSION',
+      });
+    }
+    final t = {
+      ...cur,
+      ...req.json,
+      'id': cur['id'],
+      'version': (cur['version'] as int) + 1,
+    };
+    s.templates[cur['id'] as String] = t;
+    return ok(t);
+  });
+  r.post('/kpi/templates/{id}/apply', (req) {
+    s._seed();
+    final tid = req.params['id']!;
+    final period =
+        ((req.json['periods'] as List?) ?? [s.month]).first as String;
+    final updated = <Map<String, dynamic>>[];
+    final skipped = <Map<String, dynamic>>[];
+    for (final x in (req.json['subjects'] as List? ?? const [])) {
+      final sub = (x as Map).cast<String, dynamic>();
+      final i = _salesMembers.indexOf(sub['id'] as String);
+      if (i < 0) {
+        skipped.add({'subject': sub, 'period': period, 'reason': 'exists'});
+        continue;
+      }
+      final planId = i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period';
+      s.templateOf[planId] = tid;
+      s.patched.remove(planId);
+      updated.add({'id': planId, 'subject': sub, 'period': period});
+    }
+    return ok({'created': const [], 'updated': updated, 'skipped': skipped});
+  });
+  r.put('/kpi/plans/{id}', (req) {
+    s._seed();
+    final id = req.params['id']!;
+    if (s.plan(id) == null) return notFound('Không tìm thấy chỉ tiêu.');
+    s.patched[id] = {...req.json}..remove('version');
+    return ok(s.plan(id));
+  });
+  r.get('/crm/kpi-targets', (_) => ok(const []));
+  r.put('/crm/kpi-targets', (_) => ok(const []));
   r.delete('/kpi/plans/{id}/adjustments/{aid}', (req) {
     final done = s.voidAdjustment(req.params['id']!, req.params['aid']!);
     return done

@@ -6,4 +6,5 @@ export 'application/kpi_providers.dart'
     show kpiAccessProvider, kpiMyProvider, kpiThisMonthProvider;
 export 'domain/kpi_permissions.dart' show KpiAccess;
 export 'presentation/widgets/kpi_home_card.dart' show KpiHomeCard;
+export 'presentation/workshop_kpi_section.dart' show WorkshopKpiSection;
 export 'routes.dart';

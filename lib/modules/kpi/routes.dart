@@ -13,4 +13,20 @@ abstract final class KpiRoutes {
   /// Trưởng đội: một đội theo tháng. `?period=YYYY-MM`.
   static const team = 'kpi.team';
   static const teamPath = '/kpi/teams/:teamId';
+
+  /// Bán hàng › Cài đặt › Chỉ tiêu & hoa hồng (mục `sales_settings`).
+  static const salesTargets = 'kpi.salesTargets';
+  static const salesTargetsPath = '/kpi/sales-targets';
+
+  /// Giao / sửa chỉ tiêu bán hàng (form toàn màn). `?period=YYYY-MM`,
+  /// `&template=` (nhóm) hoặc `&plan=` (một người).
+  static const salesAssign = 'kpi.salesAssign';
+  static const salesAssignPath = '/kpi/sales-assign';
+
+  /// Công việc › Cài đặt › KPI đội thợ: sửa một chỉ tiêu (`/:planId`) và giao
+  /// mới (`?period=`).
+  static const workshopPlan = 'kpi.workshopPlan';
+  static const workshopPlanPath = '/kpi/workshop/:planId';
+  static const workshopAssign = 'kpi.workshopAssign';
+  static const workshopAssignPath = '/kpi/workshop-assign';
 }

@@ -8,6 +8,10 @@ import 'domain/kpi_permissions.dart';
 import 'presentation/kpi_evidence_page.dart';
 import 'presentation/kpi_my_page.dart';
 import 'presentation/kpi_team_page.dart';
+import 'presentation/sales_assign_page.dart';
+import 'presentation/sales_targets_page.dart';
+import 'presentation/workshop_assign_page.dart';
+import 'presentation/workshop_plan_page.dart';
 import 'routes.dart';
 
 /// **KPI dùng chung** trên app (omni-flow-docs/api/kpi-chung/00 §4, K6): KPI của tôi, bằng
@@ -33,6 +37,7 @@ class KpiModule extends OmniModule {
 
   static const _view = AccessRequirement.any(KpiPermissions.anyView);
   static const _team = AccessRequirement.any(KpiPermissions.team);
+  static const _manage = AccessRequirement.all([KpiPermissions.manage]);
 
   @override
   List<ModuleRoute> routes() => [
@@ -62,6 +67,42 @@ class KpiModule extends OmniModule {
         teamId: state.pathParameters['teamId'] ?? '',
         initialPeriod: state.uri.queryParameters['period'],
       ),
+    ),
+    ModuleRoute(
+      path: KpiRoutes.salesTargetsPath,
+      name: KpiRoutes.salesTargets,
+      access: _team,
+      builder: (_, _) => const SalesTargetsPage(),
+    ),
+    ModuleRoute(
+      path: KpiRoutes.salesAssignPath,
+      name: KpiRoutes.salesAssign,
+      access: _manage,
+      rootNavigator: true,
+      builder: (_, state) {
+        final q = state.uri.queryParameters;
+        return SalesAssignPage(
+          period: q['period'] ?? '',
+          templateId: q['template'],
+          planId: q['plan'],
+        );
+      },
+    ),
+    ModuleRoute(
+      path: KpiRoutes.workshopPlanPath,
+      name: KpiRoutes.workshopPlan,
+      access: _manage,
+      rootNavigator: true,
+      builder: (_, state) =>
+          WorkshopPlanPage(planId: state.pathParameters['planId'] ?? ''),
+    ),
+    ModuleRoute(
+      path: KpiRoutes.workshopAssignPath,
+      name: KpiRoutes.workshopAssign,
+      access: _manage,
+      rootNavigator: true,
+      builder: (_, state) =>
+          WorkshopAssignPage(period: state.uri.queryParameters['period'] ?? ''),
     ),
   ];
 

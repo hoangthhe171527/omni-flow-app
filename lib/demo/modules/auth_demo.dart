@@ -351,6 +351,7 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'sales_overview', 'group': 'reports'},
             {'key': 'reports', 'group': 'reports'},
             {'key': 'activity_log', 'group': 'reports'},
+            {'key': 'sales_settings', 'group': 'settings'},
           ],
         },
         {
@@ -456,6 +457,7 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'hr_workshop_today'},
             {'key': 'hr_approvals'},
             {'key': 'hr_payslip'},
+            {'key': 'hr_settings', 'group': 'settings'},
           ],
         },
         {
