@@ -318,7 +318,8 @@ Map<String, dynamic> newTemplateInput({
   'show': {'mine': true, 'rank_names': false},
 };
 
-/// Chỉ tiêu đang lưu (`GET /kpi/plans/{id}` → `plan`) để sửa.
+/// Chỉ tiêu đang lưu (`GET /kpi/plans/{id}`) để sửa: cấu hình (`plan`) +
+/// ngữ cảnh của đội để xem trước phần chia (người, ngày công, quỹ).
 @immutable
 class KpiPlanConfig {
   const KpiPlanConfig({
@@ -326,11 +327,28 @@ class KpiPlanConfig {
     required this.version,
     required this.config,
     this.subject,
+    this.period = '',
+    this.closed = false,
+    this.members = const [],
+    this.workdays = const {},
+    this.gross = 0,
+    this.deducted = 0,
+    this.bonus = 0,
+    this.pool = 0,
   });
 
   factory KpiPlanConfig.fromJson(Map<String, dynamic> j) {
     final plan = _m(j['plan']);
     final subject = _m(plan['subject']);
+    final result = _m(j['result']);
+    // Ngày công đang dùng: bảng chia của API (tay > chấm công > công chuẩn),
+    // không có thì số nhập tay; người thiếu = đủ công chuẩn.
+    final days = <String, double>{
+      for (final w in _l(plan['workdays']))
+        ?_s(w['membership_id']): _d(w['days']),
+      for (final p in _l(result['payouts']))
+        if (p['workdays'] is num) ?_s(p['membership_id']): _d(p['workdays']),
+    };
     return KpiPlanConfig(
       id: _s(plan['id']) ?? '',
       version: _i(plan['version']),
@@ -340,6 +358,17 @@ class KpiPlanConfig {
         id: _s(subject['id']) ?? '',
         name: _s(plan['subject_name']) ?? '',
       ),
+      period: _s(plan['period']) ?? '',
+      closed: j['closed'] is Map,
+      members: [
+        for (final m in _l(j['members']))
+          (id: _s(m['membership_id']) ?? '', name: _s(m['name']) ?? ''),
+      ],
+      workdays: days,
+      gross: _i(_m(result['reward'])['gross']),
+      deducted: _i(_m(result['deductions'])['deducted']),
+      bonus: _i(result['bonus']),
+      pool: _i(result['pool']),
     );
   }
 
@@ -347,35 +376,27 @@ class KpiPlanConfig {
   final int version;
   final Map<String, dynamic> config;
   final KpiSubject? subject;
+  final String period;
+  final bool closed;
+
+  /// Người của đội (mã thành viên, tên).
+  final List<({String id, String name})> members;
+
+  /// Mã thành viên → ngày công đang dùng.
+  final Map<String, double> workdays;
+  final int gross;
+  final int deducted;
+  final int bonus;
+  final int pool;
 
   KpiRewardCfg get reward =>
       KpiRewardCfg.fromJson(config['reward']) ?? const KpiRewardCfg();
 
-  /// Bản cấu hình đổi [reward] / mục tiêu đầu / kiểu chia / trần phạt —
-  /// khoá còn lại giữ nguyên.
-  Map<String, dynamic> copyWith({
-    KpiRewardCfg? reward,
-    double? firstTarget,
-    String? splitMode,
-    double? capPct,
-  }) {
-    final out = {...config};
-    if (reward != null) out['reward'] = reward.toJson();
-    if (firstTarget != null) {
-      final goals = [
-        for (final g in _l(config['goals'])) {...g},
-      ];
-      if (goals.isNotEmpty) goals.first['target'] = _n(firstTarget);
-      out['goals'] = goals;
-    }
-    if (splitMode != null && config['split'] is Map) {
-      out['split'] = {..._m(config['split']), 'mode': splitMode};
-    }
-    if (capPct != null) {
-      out['penalties'] = {..._m(config['penalties']), 'cap_pct': _n(capPct)};
-    }
-    return out;
-  }
+  /// Bản cấu hình đổi [reward] — khoá còn lại giữ nguyên.
+  Map<String, dynamic> copyWith({KpiRewardCfg? reward}) => {
+    ...config,
+    if (reward != null) 'reward': reward.toJson(),
+  };
 }
 
 /// Kết quả áp mẫu: chỉ tiêu theo người / đội đã tạo hoặc đè thưởng.
@@ -537,10 +558,10 @@ const splitModeLabels = {
   'squad': 'Theo tổ',
 };
 
-/// Nhãn ngắn cho ô chọn ba đoạn ở khổ 390 (ô chia đều, không được cắt chữ).
+/// Nhãn ngắn cho ô chọn kiểu chia ở khổ 390 (như web `rules.split.modes`).
 const splitModeShort = {
-  'percent': 'Tỉ lệ tự đặt',
-  'coefficient': 'Hệ số × công',
+  'percent': '% cố định',
+  'coefficient': 'Hệ số',
   'squad': 'Theo tổ',
 };
 

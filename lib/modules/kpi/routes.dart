@@ -23,10 +23,13 @@ abstract final class KpiRoutes {
   static const salesAssign = 'kpi.salesAssign';
   static const salesAssignPath = '/kpi/sales-assign';
 
-  /// Công việc › Cài đặt › KPI đội thợ: sửa một chỉ tiêu (`/:planId`) và giao
-  /// mới (`?period=`).
+  /// Công việc › Cài đặt › KPI đội thợ: sửa luật một chỉ tiêu (`/:planId`)
+  /// hoặc một mẫu (`/workshop-templates/:templateId`) và giao mới
+  /// (`?period=`).
   static const workshopPlan = 'kpi.workshopPlan';
   static const workshopPlanPath = '/kpi/workshop/:planId';
+  static const workshopTemplate = 'kpi.workshopTemplate';
+  static const workshopTemplatePath = '/kpi/workshop-templates/:templateId';
   static const workshopAssign = 'kpi.workshopAssign';
   static const workshopAssignPath = '/kpi/workshop-assign';
 }

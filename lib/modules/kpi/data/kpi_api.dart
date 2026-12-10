@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/config/app_config.dart';
 import '../domain/kpi_config.dart';
 import '../domain/kpi_models.dart';
+import '../domain/kpi_rules.dart';
 
 /// Lời gọi KPI dùng chung (omni-flow-api `modules/Kpi/Interfaces/routes.php`,
 /// cờ `kpi`). Đường dẫn tương đối `/api/v1`. `/kpi/me` cũ (KPI đội) vẫn ở
@@ -132,6 +133,45 @@ class KpiApi {
     body: {...config, 'version': version},
     headers: {'If-Match': '$version'},
   );
+
+  /// Sửa ngày công một người của chỉ tiêu đội (`PUT /kpi/plans/{id}/workdays/
+  /// {membershipId}`, cần lý do). Không đổi phiên bản cấu hình. Kỳ đã chốt:
+  /// API ghi sang tháng kế (`routed_from` = tháng gốc).
+  Future<({KpiPlanConfig plan, String? routedFrom})> setWorkdays(
+    String planId,
+    String membershipId, {
+    required double days,
+    required String reason,
+  }) async {
+    final j = (await _client.put(
+      '/kpi/plans/${Uri.encodeComponent(planId)}/workdays/'
+      '${Uri.encodeComponent(membershipId)}',
+      body: {
+        'workdays': days == days.roundToDouble() ? days.round() : days,
+        'reason': reason,
+      },
+    )).object;
+    final from = j['routed_from'];
+    return (
+      plan: KpiPlanConfig.fromJson(j),
+      routedFrom: from is String && from.isNotEmpty ? from : null,
+    );
+  }
+
+  /// Kế hoạch đang có (`/projects`, mọi trang) để chọn cột đếm cây.
+  Future<List<KpiProject>> projects() async {
+    final all = <KpiProject>[];
+    for (var page = 1; page <= 20; page++) {
+      final r = await _client.get(
+        '/projects',
+        query: {'page': page, 'per_page': AppConfig.maxPerPage},
+      );
+      all.addAll(r.list.map(KpiProject.fromJson));
+      final p = r.pagination;
+      if (p == null || !p.hasMore || p.nextPage <= page) break;
+    }
+    return all;
+  }
 
   /// Chỉ tiêu tháng của Bán hàng cả năm (`GET /crm/kpi-targets?year=`).
   Future<List<CrmTarget>> crmTargets(int year) async => [

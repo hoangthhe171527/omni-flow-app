@@ -5,6 +5,7 @@ import '../../../security/session/session_controller.dart';
 import '../data/kpi_api.dart';
 import '../domain/kpi_config.dart';
 import '../domain/kpi_models.dart';
+import '../domain/kpi_rules.dart';
 import 'kpi_providers.dart';
 
 /// Cài đặt KPI của từng ứng dụng (tách hoa hồng/KPI/phụ cấp, duyệt
@@ -247,27 +248,47 @@ class KpiSettingsActions {
     return 0;
   }
 
-  /// Sửa một chỉ tiêu đội thợ: mục tiêu đầu, thang thưởng, kiểu chia, trần
-  /// phạt — mọi khoá khác (hệ số, danh mục lỗi, đếm cây) giữ nguyên.
-  Future<void> saveWorkshopPlan(
+  /// Lưu bộ luật của một chỉ tiêu đội thợ (`PUT /kpi/plans/{id}`, If-Match):
+  /// gửi nguyên cấu hình đang sửa — một phiên bản mới.
+  Future<void> saveWorkshopRules(
     String planId, {
     required int version,
-    required KpiPlanConfig base,
-    double? firstTarget,
-    KpiRewardCfg? reward,
-    String? splitMode,
-    double? capPct,
+    required KpiRules rules,
   }) async {
     try {
-      await _api.updatePlan(
+      await _api.updatePlan(planId, rules.config, version);
+    } finally {
+      _refresh();
+    }
+  }
+
+  /// Lưu bộ luật của một mẫu (áp cho các tháng sau; web `templateInputOf`).
+  Future<void> saveWorkshopTemplate(KpiTemplate t, KpiRules rules) async {
+    try {
+      await _api.updateTemplate(t.id, {
+        ...rules.config,
+        'name': t.name,
+        'subject_type': t.subjectType,
+        'auto_next': t.autoNext,
+      }, t.version);
+    } finally {
+      _refresh();
+    }
+  }
+
+  /// Sửa ngày công một người (lưu ngay, cần lý do). Trả chỉ tiêu sau khi ghi.
+  Future<({KpiPlanConfig plan, String? routedFrom})> setWorkdays(
+    String planId,
+    String membershipId, {
+    required double days,
+    required String reason,
+  }) async {
+    try {
+      return await _api.setWorkdays(
         planId,
-        base.copyWith(
-          firstTarget: firstTarget,
-          reward: reward,
-          splitMode: splitMode,
-          capPct: capPct,
-        ),
-        version,
+        membershipId,
+        days: days,
+        reason: reason,
       );
     } finally {
       _refresh();
@@ -310,3 +331,27 @@ final kpiPlanConfigProvider = FutureProvider.autoDispose
     .family<KpiPlanConfig, String>(
       (ref, id) => ref.watch(kpiApiProvider).planConfig(id),
     );
+
+/// Mẫu KPI của đội thợ: mọi mục tiêu thuộc nguồn `tasks` (không phải mẫu hoa
+/// hồng) — mở sửa luật từ Công việc › KPI đội thợ.
+final workshopTemplatesProvider = FutureProvider.autoDispose<List<KpiTemplate>>(
+  (ref) async {
+    final templates = await ref.watch(kpiTemplatesProvider.future);
+    final metrics = await ref.watch(kpiMetricsProvider.future);
+    return [
+      for (final t in templates)
+        if (!isCommissionTemplate(t) &&
+            t.goals.isNotEmpty &&
+            t.goals.every(
+              (g) =>
+                  metrics[g['metric']]?.source?.toLowerCase() == workshopSource,
+            ))
+          t,
+    ]..sort((a, b) => a.name.compareTo(b.name));
+  },
+);
+
+/// Kế hoạch để chọn cột đếm cây.
+final kpiProjectsProvider = FutureProvider.autoDispose<List<KpiProject>>(
+  (ref) => ref.watch(kpiApiProvider).projects(),
+);

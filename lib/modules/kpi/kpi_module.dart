@@ -101,6 +101,15 @@ class KpiModule extends OmniModule {
           WorkshopPlanPage(planId: state.pathParameters['planId'] ?? ''),
     ),
     ModuleRoute(
+      path: KpiRoutes.workshopTemplatePath,
+      name: KpiRoutes.workshopTemplate,
+      access: _manage,
+      rootNavigator: true,
+      builder: (_, state) => WorkshopPlanPage(
+        templateId: state.pathParameters['templateId'] ?? '',
+      ),
+    ),
+    ModuleRoute(
       path: KpiRoutes.workshopAssignPath,
       name: KpiRoutes.workshopAssign,
       access: _manage,

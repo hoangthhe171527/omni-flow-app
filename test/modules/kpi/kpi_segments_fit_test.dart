@@ -36,14 +36,22 @@ void main() {
     await _loadFonts();
   });
 
-  for (final (name, path) in [
-    ('Đội đàn điện', () => '/kpi/workshop/kpi-dan-dien-$thisMonth'),
-    ('Giao chỉ tiêu', () => KpiRoutes.salesAssignPath),
+  for (final (name, path, open) in [
+    (
+      'Đội đàn điện › Chia trong nhóm',
+      () => '/kpi/workshop/kpi-dan-dien-$thisMonth',
+      'wp-split-row',
+    ),
+    ('Giao chỉ tiêu', () => KpiRoutes.salesAssignPath, null),
   ]) {
     testWidgets('$name: không ô phân đoạn nào bị cắt chữ ở 390', (t) async {
       phone(t);
       await t.pumpWidget(kpiApp(initial: path(), overrides: [_team]));
       await settle(t);
+      if (open != null) {
+        await t.tap(find.byKey(ValueKey(open)));
+        await settle(t);
+      }
       final segs = find.byType(OmniSegmented);
       expect(segs, findsWidgets);
       for (final p in t.renderObjectList<RenderParagraph>(
