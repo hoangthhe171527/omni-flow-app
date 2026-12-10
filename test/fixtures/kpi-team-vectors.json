@@ -1,0 +1,96 @@
+{
+  "_doc": "Bộ vector KPI đội (spec nhan-su-kpi/02 §3.5). PHP: tests/Unit/Tasks/TeamBonusCalculatorTest.php. Web: src/modules/hr/testing/kpi-team-vectors.json (bản chép, test so khớp). Số đã kiểm tay trên bản chạy thử v12.",
+  "cases": [
+    {
+      "name": "Đàn điện: 12 mốc nhảy bậc, n=262, phản hồi 4 (1,53% < 3%), chia % 40/25/20/15 theo công",
+      "config": {
+        "weighted": false,
+        "tiers": [
+          {"at": 235, "total": 5800000, "ramp": false}, {"at": 243, "total": 6600000, "ramp": false},
+          {"at": 251, "total": 7200000, "ramp": false}, {"at": 259, "total": 7800000, "ramp": false},
+          {"at": 267, "total": 8400000, "ramp": false}, {"at": 275, "total": 9000000, "ramp": false},
+          {"at": 290, "total": 10200000, "ramp": false}, {"at": 305, "total": 12000000, "ramp": false},
+          {"at": 320, "total": 13500000, "ramp": false}, {"at": 330, "total": 15000000, "ramp": false},
+          {"at": 340, "total": 16500000, "ramp": false}, {"at": 350, "total": 18000000, "ramp": false}
+        ],
+        "quality": {"pct_on": true, "pct": [{"over": 3, "cut": 10}, {"over": 5, "cut": 20}], "qc_on": false, "qc_amount": 100000, "cust_on": false, "cust_amount": 300000, "cap_pct": 100},
+        "split": {
+          "mode": "pct", "workday": true, "std_days": 26, "round": 1000, "squads": [],
+          "members": [
+            {"membership_id": "a", "squad_id": null, "weight": 40, "override_k": null},
+            {"membership_id": "b", "squad_id": null, "weight": 25, "override_k": null},
+            {"membership_id": "c", "squad_id": null, "weight": 20, "override_k": null},
+            {"membership_id": "d", "squad_id": null, "weight": 15, "override_k": null}
+          ]
+        }
+      },
+      "measures": {"trees": 262, "events": {"feedback_fail": 4}, "workdays": {"a": 27, "b": 26, "c": 27, "d": 24}},
+      "expect": {"gross": 7800000, "deducted": 0, "pool": 7800000, "amounts": [3158000, 1972000, 1578000, 1092000], "next": {"at": 267, "need": 5, "gain": 600000}, "next_tier": {"at": 267, "need": 5, "gain": 600000}, "problems": []}
+    },
+    {
+      "name": "Đàn cơ: tăng đều dở dang 42 cây, QC 3 × 100.000, chia theo tổ (Sơn 2, còn lại 1)",
+      "config": {
+        "weighted": false,
+        "tiers": [
+          {"at": 35, "total": 2700000, "ramp": false}, {"at": 40, "total": 5200000, "ramp": true},
+          {"at": 45, "total": 7950000, "ramp": true}, {"at": 50, "total": 10950000, "ramp": true},
+          {"at": 50, "total": 12950000, "ramp": false}
+        ],
+        "quality": {"pct_on": false, "pct": [{"over": 3, "cut": 10}], "qc_on": true, "qc_amount": 100000, "cust_on": true, "cust_amount": 300000, "cap_pct": 100},
+        "split": {
+          "mode": "coef_squad", "workday": true, "std_days": 26, "round": 1000,
+          "squads": [{"id": "s", "name": "Sơn", "k": 2}, {"id": "m", "name": "Chỉnh máy", "k": 1}, {"id": "b", "name": "Body", "k": 1}],
+          "members": [
+            {"membership_id": "rin", "squad_id": "s", "weight": 1, "override_k": null},
+            {"membership_id": "hoang", "squad_id": "m", "weight": 1, "override_k": null},
+            {"membership_id": "b1", "squad_id": "b", "weight": 1, "override_k": null},
+            {"membership_id": "b2", "squad_id": "b", "weight": 1, "override_k": null},
+            {"membership_id": "b3", "squad_id": "b", "weight": 1, "override_k": null},
+            {"membership_id": "b4", "squad_id": "b", "weight": 1, "override_k": null},
+            {"membership_id": "b5", "squad_id": "b", "weight": 1, "override_k": null},
+            {"membership_id": "b6", "squad_id": "b", "weight": 1, "override_k": null}
+          ]
+        }
+      },
+      "measures": {"trees": 42, "events": {"qc_error": 3}, "workdays": {}},
+      "expect": {"gross": 6300000, "deducted": 300000, "pool": 6000000, "amounts": [1338000, 666000, 666000, 666000, 666000, 666000, 666000, 666000], "next": {"at": 43, "need": 1, "gain": 550000}, "next_tier": {"at": 45, "need": 3, "gain": 1650000}, "problems": []}
+    },
+    {
+      "name": "Trần trừ 30%: raw 4.000.000 trên thưởng 10.000.000",
+      "config": {
+        "weighted": false,
+        "tiers": [{"at": 10, "total": 10000000, "ramp": false}],
+        "quality": {"pct_on": false, "pct": [], "qc_on": true, "qc_amount": 1000000, "cust_on": false, "cust_amount": 0, "cap_pct": 30},
+        "split": {"mode": "coef_person", "workday": false, "std_days": 26, "round": 1, "squads": [], "members": [{"membership_id": "x", "squad_id": null, "weight": 1, "override_k": null}]}
+      },
+      "measures": {"trees": 12, "events": {"qc_error": 4}, "workdays": {}},
+      "expect": {"gross": 10000000, "deducted": 3000000, "capped": true, "pool": 7000000, "amounts": [7000000], "next": null, "next_tier": null, "problems": []}
+    },
+    {
+      "name": "Tăng đều dở dang: 10 → 1.000.000 nhảy, 20 → 3.000.000 tăng đều, n = 14",
+      "config": {
+        "weighted": false,
+        "tiers": [{"at": 10, "total": 1000000, "ramp": false}, {"at": 20, "total": 3000000, "ramp": true}],
+        "quality": {"pct_on": false, "pct": [], "qc_on": false, "qc_amount": 0, "cust_on": false, "cust_amount": 0, "cap_pct": 100},
+        "split": {"mode": "pct", "workday": false, "std_days": 26, "round": 1000, "squads": [], "members": [{"membership_id": "x", "squad_id": null, "weight": 60, "override_k": null}, {"membership_id": "y", "squad_id": null, "weight": 30, "override_k": null}]}
+      },
+      "measures": {"trees": 14, "events": {}, "workdays": {}},
+      "expect": {"gross": 1800000, "deducted": 0, "pool": 1800000, "amounts": [1200000, 600000], "next": {"at": 15, "need": 1, "gain": 200000}, "next_tier": {"at": 20, "need": 6, "gain": 1200000}, "problems": ["pct_not_100"]}
+    },
+    {
+      "name": "Hệ số loại đàn: Upright 38 × 1, Grand 2 × 1,5, Phục chế nặng 2 × 1,2 → n = 43,4",
+      "config": {
+        "weighted": true,
+        "kinds": [{"id": "u", "name": "Upright", "k": 1}, {"id": "g", "name": "Grand", "k": 1.5}, {"id": "h", "name": "Phục chế nặng", "k": 1.2}],
+        "tiers": [
+          {"at": 35, "total": 2700000, "ramp": false}, {"at": 40, "total": 5200000, "ramp": true},
+          {"at": 45, "total": 7950000, "ramp": true}
+        ],
+        "quality": {"pct_on": false, "pct": [], "qc_on": false, "qc_amount": 0, "cust_on": false, "cust_amount": 0, "cap_pct": 100},
+        "split": {"mode": "coef_person", "workday": true, "std_days": 26, "round": 1000, "squads": [], "members": [{"membership_id": "x", "squad_id": null, "weight": 1, "override_k": null}, {"membership_id": "y", "squad_id": null, "weight": 1, "override_k": null}]}
+      },
+      "measures": {"trees": 42, "by_kind": {"u": 38, "g": 2, "h": 2}, "events": {}, "workdays": {"x": 26, "y": 13}},
+      "expect": {"gross": 6850000, "deducted": 0, "pool": 6850000, "amounts": [4567000, 2283000], "next": {"at": 44, "need": 1, "gain": 550000}, "next_tier": {"at": 45, "need": 2, "gain": 1100000}, "problems": []}
+    }
+  ]
+}

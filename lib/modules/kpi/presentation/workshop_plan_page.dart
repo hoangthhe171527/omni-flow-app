@@ -9,55 +9,72 @@ import '../application/kpi_providers.dart';
 import '../application/kpi_settings.dart';
 import '../domain/kpi_config.dart';
 import '../domain/kpi_format.dart';
+import '../domain/kpi_rules.dart';
+import 'workshop_rules_pages.dart';
 
-/// Sửa một chỉ tiêu đội thợ trên app (Công việc › KPI đội thợ): chỉ tiêu,
-/// thang thưởng, cách chia trong nhóm, trần trừ lỗi. Hệ số từng người, danh
-/// mục lỗi, cách đếm cây giữ nguyên (sửa trên web `/kpi/rules`) — app gửi lại
-/// nguyên cấu hình, chỉ thay các ô ở đây. Lưu là một phiên bản mới.
+/// Sửa luật KPI đội thợ trên app (Công việc › KPI đội thợ; artifact "App: sửa
+/// đủ luật KPI đội thợ", duyệt 10/12/2026) — đủ như web `/kpi/rules`: chỉ
+/// tiêu, thang thưởng (tăng đều / nhảy bậc), rồi ba màn con Chia trong nhóm ·
+/// Lỗi trừ thưởng · Cây được tính. Mọi sửa đổi ở màn con nằm trong bản nháp
+/// của màn này; MỘT nút Lưu gửi nguyên cấu hình (If-Match) — một phiên bản
+/// mới. Riêng ngày công từng người lưu ngay (cần lý do, như web).
+///
+/// Mở theo chỉ tiêu tháng ([planId]) hoặc theo mẫu ([templateId], áp cho các
+/// tháng sau — không có người / quỹ / ngày công).
 class WorkshopPlanPage extends ConsumerStatefulWidget {
-  const WorkshopPlanPage({super.key, required this.planId});
+  const WorkshopPlanPage({super.key, this.planId, this.templateId})
+    : assert((planId == null) != (templateId == null));
 
-  final String planId;
+  final String? planId;
+  final String? templateId;
 
   @override
   ConsumerState<WorkshopPlanPage> createState() => _WorkshopPlanPageState();
 }
 
 class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
-  KpiPlanConfig? _base;
-  double? _target;
-  List<KpiTierCfg> _tiers = const [];
-  bool _rewardOn = false;
-  String? _split;
-  double _capPct = 30;
+  KpiRules? _base;
+  KpiPlanConfig? _plan;
+  KpiTemplate? _tpl;
+  final _rules = ValueNotifier<KpiRules>(
+    const KpiRules({}, subjectType: 'team'),
+  );
+  final _ctx = ValueNotifier<KpiPlanConfig?>(null);
 
   bool _touched = false;
   bool _busy = false;
   bool _saved = false;
   String? _error;
 
-  void _init(KpiPlanConfig p) {
-    _base = p;
-    final goals = p.config['goals'];
-    final first = goals is List && goals.isNotEmpty && goals.first is Map
-        ? (goals.first as Map)['target']
-        : null;
-    _target = first is num ? first.toDouble() : null;
-    final r = p.reward;
-    _tiers = r.tiers;
-    _rewardOn = r.enabled;
-    final split = p.config['split'];
-    _split = split is Map ? '${split['mode'] ?? 'percent'}' : null;
-    final pen = p.config['penalties'];
-    final cap = pen is Map ? pen['cap_pct'] : null;
-    _capPct = cap is num ? cap.toDouble() : 30;
+  @override
+  void dispose() {
+    _rules.dispose();
+    _ctx.dispose();
+    super.dispose();
   }
 
-  void _edit(VoidCallback f) => setState(() {
-    f();
-    _touched = true;
-    _error = null;
-  });
+  void _initPlan(KpiPlanConfig p) {
+    _plan = p;
+    _ctx.value = p;
+    _base = KpiRules(p.config, subjectType: p.subject?.type ?? 'team');
+    _rules.value = _base!;
+  }
+
+  void _initTemplate(KpiTemplate t) {
+    _tpl = t;
+    _base = KpiRules(kpiConfigOf(t.raw), subjectType: t.subjectType);
+    _rules.value = _base!;
+  }
+
+  bool get _readOnly => _busy || (_plan?.closed ?? false);
+
+  void _edit(KpiRules next) {
+    _rules.value = next;
+    setState(() {
+      _touched = true;
+      _error = null;
+    });
+  }
 
   Future<int?> _num(String title, num? initial, {String unit = 'đ'}) =>
       showOmniMoneyKeypad(
@@ -67,80 +84,141 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
         initial: initial,
       );
 
-  Future<void> _pickTier(int? index) async {
-    final cur = index == null ? null : _tiers[index];
-    final n = (index ?? _tiers.length) + 1;
-    final at = await _num('Mức $n: đạt', cur?.at, unit: '');
+  Future<void> _addTier() async {
+    final tiers = _rules.value.reward.tiers;
+    final n = tiers.length + 1;
+    final at = await _num('Mức $n: đạt', null, unit: '');
     if (at == null || !mounted) return;
-    final amount = await _num('Mức $n: thưởng', cur?.amount);
+    final amount = await _num('Mức $n: thưởng', null);
     if (amount == null || !mounted) return;
-    final t = KpiTierCfg(
-      at: at.toDouble(),
-      amount: amount,
-      ramp: cur?.ramp ?? false,
+    _setTiers([...tiers, KpiTierCfg(at: at.toDouble(), amount: amount)]);
+  }
+
+  Future<void> _editTier(int index) async {
+    final tiers = _rules.value.reward.tiers;
+    final res = await showWorkshopTierSheet(
+      context: context,
+      index: index,
+      tier: tiers[index],
     );
+    if (res == null || !mounted) return;
+    _setTiers([
+      for (var i = 0; i < tiers.length; i++)
+        if (i != index) tiers[i] else ?res.tier,
+    ]);
+  }
+
+  void _setTiers(List<KpiTierCfg> tiers) {
+    final r = _rules.value.reward;
     _edit(
-      () => _tiers = index == null
-          ? [..._tiers, t]
-          : [
-              for (var i = 0; i < _tiers.length; i++)
-                i == index ? t : _tiers[i],
-            ],
+      _rules.value.withReward(
+        KpiRewardCfg(
+          enabled: r.enabled,
+          mode: r.mode,
+          metric: r.metric ?? _rules.value.firstMetric,
+          tiers: tiers,
+          cap: r.cap,
+        ),
+      ),
     );
   }
 
-  String? _problem() {
-    if (_target != null && _target! <= 0) return 'Chỉ tiêu phải lớn hơn 0.';
-    for (var i = 1; i < _tiers.length; i++) {
-      if (_tiers[i].at <= _tiers[i - 1].at) {
-        return 'Các mức thưởng phải tăng dần.';
-      }
-    }
-    if (_rewardOn && _tiers.isEmpty) return 'Thêm ít nhất một mức thưởng.';
-    if (_capPct < 0 || _capPct > 100) return 'Trần trừ lỗi từ 0 đến 100%.';
-    return null;
+  void _setRewardOn(bool on) {
+    final r = _rules.value.reward;
+    _edit(
+      _rules.value.withReward(
+        KpiRewardCfg(
+          enabled: on,
+          mode: r.mode,
+          metric: r.metric ?? _rules.value.firstMetric,
+          tiers: r.tiers,
+          cap: r.cap,
+        ),
+      ),
+    );
   }
+
+  /// Ngày công lưu ngay (không chờ Lưu): cập nhật quỹ / ngày công của màn.
+  Future<void> _saveWorkdays(
+    String membershipId,
+    double days,
+    String reason,
+  ) async {
+    final plan = _plan!;
+    final res = await ref
+        .read(kpiSettingsActionsProvider)
+        .setWorkdays(plan.id, membershipId, days: days, reason: reason);
+    if (!mounted) return;
+    if (res.routedFrom == null) {
+      _ctx.value = res.plan;
+      showOmniToast(context, 'Đã lưu ngày công.');
+    } else {
+      showOmniToast(
+        context,
+        '${KpiFormat.monthLabel(res.routedFrom!)} đã chốt: ghi sang '
+        '${KpiFormat.monthLabel(res.plan.period).toLowerCase()}.',
+      );
+    }
+  }
+
+  Future<void> _push(Widget page) => Navigator.of(
+    context,
+  ).push(omniPageRoute<void>(context: context, builder: (_) => page));
 
   Future<void> _save() async {
-    final base = _base!;
-    final p = _problem();
+    final rules = _rules.value;
+    final p = rules.problem;
     if (p != null) {
       setState(() => _error = p);
       return;
+    }
+    final plan = _plan;
+    if (plan != null &&
+        rules.canCount &&
+        !KpiCountingCfg.same(_base!.counting, rules.counting)) {
+      final ok = await showOmniConfirm(
+        context: context,
+        title: 'Đếm lại cả tháng?',
+        message:
+            'Cột đếm mới áp cho cả '
+            '${KpiFormat.monthLabel(plan.period).toLowerCase()}: số cây '
+            'được đếm lại từ lịch sử duyệt.',
+        confirmLabel: 'Lưu và đếm lại',
+      );
+      if (!ok || !mounted) return;
     }
     setState(() {
       _busy = true;
       _error = null;
     });
-    final r = base.reward;
+    final actions = ref.read(kpiSettingsActionsProvider);
     try {
-      await ref
-          .read(kpiSettingsActionsProvider)
-          .saveWorkshopPlan(
-            widget.planId,
-            version: base.version,
-            base: base,
-            firstTarget: _target,
-            reward: KpiRewardCfg(
-              enabled: _rewardOn,
-              mode: r.mode,
-              metric: r.metric,
-              tiers: _tiers,
-              cap: r.cap,
-            ),
-            splitMode: _split,
-            capPct: _capPct,
-          );
+      if (plan != null) {
+        await actions.saveWorkshopRules(
+          plan.id,
+          version: plan.version,
+          rules: rules,
+        );
+      } else {
+        await actions.saveWorkshopTemplate(_tpl!, rules);
+      }
       if (!mounted) return;
       setState(() => _saved = true);
-      showOmniToast(context, 'Đã lưu KPI của ${base.subject?.name ?? ''}.');
+      showOmniToast(
+        context,
+        plan != null
+            ? 'Đã lưu KPI của ${plan.subject?.name ?? ''}.'
+            : 'Đã lưu mẫu ${_tpl!.name}.',
+      );
       Navigator.of(context).pop();
     } on AppException catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
         _error = e is RequestRejectedException && e.code == '409'
-            ? 'KPI vừa được người khác sửa hoặc kỳ đã chốt. Mở lại để xem bản mới.'
+            ? (plan != null
+                  ? 'KPI vừa được người khác sửa hoặc kỳ đã chốt. Mở lại để xem bản mới.'
+                  : 'Mẫu vừa được người khác sửa. Mở lại để xem bản mới.')
             : e is ValidationException && e.errors.isNotEmpty
             ? e.errors.values.first.first
             : e.message;
@@ -176,47 +254,73 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
         ),
       );
     }
-    final plan = ref.watch(kpiPlanConfigProvider(widget.planId));
-    if (_base == null && plan.hasValue) _init(plan.value!);
-    final base = _base;
-    if (base == null) {
+    final AsyncValue<Object?> source;
+    if (widget.planId case final id?) {
+      final plan = ref.watch(kpiPlanConfigProvider(id));
+      if (_base == null && plan.hasValue) _initPlan(plan.value!);
+      source = plan;
+    } else {
+      final list = ref.watch(kpiTemplatesProvider);
+      final t = list.valueOrNull
+          ?.where((t) => t.id == widget.templateId)
+          .firstOrNull;
+      if (_base == null && t != null) _initTemplate(t);
+      source = list.hasValue && t == null
+          ? AsyncValue.error('missing', StackTrace.empty)
+          : list;
+    }
+    if (_base == null) {
       return Scaffold(
         appBar: const OmniAppBar(title: title),
-        body: plan.hasError
+        body: source.hasError
             ? OmniEmptyState(
                 icon: LucideIcons.circleAlert,
                 tone: OmniEmptyTone.neutral,
-                title: 'Không tải được KPI',
+                title: widget.planId != null
+                    ? 'Không tải được KPI'
+                    : 'Không tìm thấy mẫu',
                 message: 'Máy chủ đang bận hoặc mất kết nối.',
                 actionLabel: 'Thử lại',
-                onAction: () =>
-                    ref.invalidate(kpiPlanConfigProvider(widget.planId)),
+                onAction: () => widget.planId != null
+                    ? ref.invalidate(kpiPlanConfigProvider(widget.planId!))
+                    : ref.invalidate(kpiTemplatesProvider),
               )
             : const OmniSkeletonList(count: 6, height: 56),
       );
     }
+    final rules = _rules.value;
+    final plan = _plan;
     final metrics = ref.watch(kpiMetricsProvider).valueOrNull ?? const {};
-    final goals = base.config['goals'];
-    final firstMetric = goals is List && goals.isNotEmpty && goals.first is Map
-        ? '${(goals.first as Map)['metric']}'
-        : null;
-    final m = firstMetric == null
+    final m = rules.firstMetric == null
         ? null
-        : KpiFormat.metric(firstMetric, metrics);
-    final ro = _busy;
+        : KpiFormat.metric(rules.firstMetric!, metrics);
+    final ro = _readOnly;
+    final reward = rules.reward;
+    final split = rules.split;
+    final pen = rules.penalties;
+    final counting = rules.counting;
+    final target = rules.target;
+    final name = plan?.subject?.name ?? _tpl?.name ?? title;
     return PopScope(
       canPop: _saved || !_touched || _busy,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-        appBar: OmniAppBar(title: base.subject?.name ?? title),
+        appBar: OmniAppBar(title: name),
         body: OmniDockLayer(
           dock: OmniBottomDock(
             action: FilledButton(
               key: const ValueKey('wp-save'),
               onPressed: ro ? null : _save,
-              child: Text(ro ? 'Đang lưu…' : 'Lưu', maxLines: 1),
+              child: Text(
+                _busy
+                    ? 'Đang lưu…'
+                    : plan?.closed == true
+                    ? 'Tháng đã chốt'
+                    : 'Lưu',
+                maxLines: 1,
+              ),
             ),
           ),
           body: ListView(
@@ -238,25 +342,25 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
               ],
               OmniGroupSection(
                 key: const ValueKey('wp-target'),
-                title: 'Chỉ tiêu tháng',
+                title: plan != null ? 'Chỉ tiêu tháng' : 'Chỉ tiêu mỗi tháng',
                 dividerIndent: 14,
                 children: [
                   OmniGroupRow(
                     key: const ValueKey('wp-target-row'),
                     title: m?.label ?? 'Chỉ tiêu',
-                    value: _target == null
+                    value: target == null
                         ? '—'
-                        : KpiFormat.value(_target!, m?.unit ?? ''),
-                    onTap: ro || _target == null
+                        : KpiFormat.value(target, m?.unit ?? ''),
+                    onTap: ro || target == null
                         ? null
                         : () async {
                             final v = await _num(
                               m?.label ?? 'Chỉ tiêu',
-                              _target,
+                              target,
                               unit: m?.unit == 'money' ? 'đ' : '',
                             );
                             if (v != null && mounted) {
-                              _edit(() => _target = v.toDouble());
+                              _edit(_rules.value.withTarget(v.toDouble()));
                             }
                           },
                   ),
@@ -273,83 +377,90 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                     title: 'Có thưởng',
                     chevron: false,
                     trailing: Switch.adaptive(
-                      value: _rewardOn,
-                      onChanged: ro ? null : (v) => _edit(() => _rewardOn = v),
+                      value: reward.enabled,
+                      onChanged: ro ? null : _setRewardOn,
                     ),
                   ),
-                  if (_rewardOn) ...[
-                    for (var i = 0; i < _tiers.length; i++)
+                  if (reward.enabled) ...[
+                    for (var i = 0; i < reward.tiers.length; i++)
                       OmniGroupRow(
                         key: ValueKey('wp-tier-$i'),
                         title:
-                            'Mức ${i + 1}: đạt ${KpiFormat.number(_tiers[i].at)}',
-                        value: KpiFormat.money(_tiers[i].amount),
-                        onTap: ro ? null : () => _pickTier(i),
-                        chevron: false,
-                        trailing: IconButton(
-                          tooltip: 'Bỏ mức ${i + 1}',
-                          icon: const Icon(LucideIcons.x, size: 18),
-                          onPressed: ro
-                              ? null
-                              : () => _edit(
-                                  () => _tiers = [
-                                    for (var j = 0; j < _tiers.length; j++)
-                                      if (j != i) _tiers[j],
-                                  ],
-                                ),
-                        ),
+                            'Mức ${i + 1}: đạt '
+                            '${KpiFormat.number(reward.tiers[i].at)}',
+                        subtitle: !reward.tiers[i].ramp
+                            ? 'Nhảy bậc'
+                            : i == 0
+                            ? 'Tăng đều từ 0'
+                            : 'Tăng đều',
+                        value: KpiFormat.money(reward.tiers[i].amount),
+                        onTap: ro ? null : () => _editTier(i),
                       ),
-                    OmniGroupRow.add(
-                      key: const ValueKey('wp-tier-add'),
-                      title: 'Thêm mức',
-                      onTap: () => _pickTier(null),
-                    ),
+                    if (!ro)
+                      OmniGroupRow.add(
+                        key: const ValueKey('wp-tier-add'),
+                        title: 'Thêm mức',
+                        onTap: _addTier,
+                      ),
                   ],
                 ],
               ),
-              if (_split != null) ...[
-                const SizedBox(height: OmniGroupSection.gap),
-                const OmniGroupHeader(title: 'Chia trong nhóm'),
-                OmniSegmented(
-                  key: const ValueKey('wp-split'),
-                  labels: [for (final l in splitModeShort.values) l],
-                  index: splitModeLabels.keys
-                      .toList()
-                      .indexOf(_split!)
-                      .clamp(0, splitModeLabels.length - 1),
-                  onChanged: (i) =>
-                      _edit(() => _split = splitModeLabels.keys.elementAt(i)),
-                ),
-              ],
               const SizedBox(height: OmniGroupSection.gap),
               OmniGroupSection(
-                key: const ValueKey('wp-penalty'),
-                title: 'Lỗi trừ thưởng',
+                key: const ValueKey('wp-more'),
+                title: split != null ? 'Chia, lỗi, đếm cây' : 'Lỗi, đếm cây',
                 dividerIndent: 14,
                 children: [
+                  if (split != null)
+                    OmniGroupRow(
+                      key: const ValueKey('wp-split-row'),
+                      title: 'Chia trong nhóm',
+                      subtitle: workshopSplitSummary(split),
+                      onTap: () => _push(
+                        WorkshopSplitPage(
+                          rules: _rules,
+                          ctx: _ctx,
+                          readOnly: ro,
+                          onChanged: _edit,
+                          onWorkdays: plan == null || ro ? null : _saveWorkdays,
+                        ),
+                      ),
+                    ),
                   OmniGroupRow(
-                    key: const ValueKey('wp-cap'),
-                    title: 'Trừ tối đa',
-                    value: '${KpiFormat.number(_capPct)}% thưởng',
-                    onTap: ro
-                        ? null
-                        : () async {
-                            final v = await _num(
-                              'Trừ tối đa (% thưởng)',
-                              _capPct,
-                              unit: '%',
-                            );
-                            if (v != null && mounted) {
-                              _edit(() => _capPct = v.toDouble());
-                            }
-                          },
+                    key: const ValueKey('wp-penalty-row'),
+                    title: 'Lỗi trừ thưởng',
+                    subtitle: [
+                      pen.amounts.isEmpty
+                          ? 'Chưa bật loại nào'
+                          : '${pen.amounts.length} loại đang bật',
+                      'trừ tối đa ${KpiFormat.number(pen.capPct)}%',
+                    ].join(' · '),
+                    onTap: () => _push(
+                      WorkshopPenaltyPage(
+                        rules: _rules,
+                        readOnly: ro,
+                        onChanged: _edit,
+                      ),
+                    ),
                   ),
-                  OmniGroupRow(
-                    key: const ValueKey('wp-more'),
-                    title: 'Hệ số, danh mục lỗi, đếm cây',
-                    value: 'Sửa trên web',
-                    chevron: false,
-                  ),
+                  if (rules.canCount)
+                    OmniGroupRow(
+                      key: const ValueKey('wp-count-row'),
+                      title: 'Cây được tính',
+                      subtitle: counting == null
+                          ? 'Theo KPI đội cũ'
+                          : '${counting.sectionIds.length} cột · '
+                                '${counting.projectIds.length} kế hoạch',
+                      onTap: () => _push(
+                        WorkshopCountingPage(
+                          rules: _rules,
+                          teamId: plan?.subject?.id,
+                          recount: plan != null,
+                          readOnly: ro,
+                          onChanged: _edit,
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -358,4 +469,14 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
       ),
     );
   }
+}
+
+/// Dòng phụ "Chia trong nhóm": kiểu chia (× ngày công) · số người.
+@visibleForTesting
+String workshopSplitSummary(KpiSplitCfg s) {
+  final mode = splitModeShort[s.mode] ?? s.mode;
+  return [
+    s.workday ? '$mode × ngày công' : mode,
+    '${s.members.length} người',
+  ].join(' · ');
 }

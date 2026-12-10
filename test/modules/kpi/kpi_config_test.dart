@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/modules/kpi/domain/kpi_config.dart';
+import 'package:omni_app/modules/kpi/domain/kpi_rules.dart';
 import 'package:omni_app/modules/kpi/domain/kpi_models.dart';
 
 KpiOverviewRow row(
@@ -180,11 +181,19 @@ void main() {
     });
     expect(p.version, 7);
     expect(p.config.containsKey('period'), isFalse);
-    final out = p.copyWith(
-      firstTarget: 120,
-      splitMode: 'coefficient',
-      capPct: 20,
-    );
+    final out = KpiRules(p.config, subjectType: 'team')
+        .withTarget(120)
+        .withSplit(
+          KpiSplitCfg.fromJson(
+            p.config['split'] as Map<String, dynamic>,
+          ).copyWith(mode: 'coefficient'),
+        )
+        .withPenalties(
+          KpiPenaltiesCfg.fromJson(
+            p.config['penalties'] as Map<String, dynamic>,
+          ).withCap(20),
+        )
+        .config;
     expect(out['counting'], {
       'approvers': ['m9'],
     });

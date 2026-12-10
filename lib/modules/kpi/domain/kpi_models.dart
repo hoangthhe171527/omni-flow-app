@@ -45,6 +45,7 @@ class KpiMetric {
     required this.label,
     this.unit = 'count',
     this.direction = 'up',
+    this.source,
   });
 
   factory KpiMetric.fromJson(Map<String, dynamic> j) => KpiMetric(
@@ -52,6 +53,7 @@ class KpiMetric {
     label: _s(j['label']) ?? _s(j['key']) ?? '',
     unit: _s(j['unit']) ?? 'count',
     direction: _s(j['direction']) ?? 'up',
+    source: _s(j['source']),
   );
 
   final String key;
@@ -62,6 +64,9 @@ class KpiMetric {
 
   /// `up` | `down` (giảm là tốt).
   final String direction;
+
+  /// Ứng dụng sinh số (`crm`, `tasks`…; `KpiPlanSource`).
+  final String? source;
 
   bool get isMoney => unit == 'money';
 }

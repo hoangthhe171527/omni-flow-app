@@ -146,7 +146,7 @@ abstract final class KpiFormat {
     'customer_defect' => 'Khách báo lỗi',
     'rework' => 'Làm lại',
     'late' => 'Trễ hạn',
-    'qc_error' => 'Lỗi kiểm tra',
+    'qc_error' => 'Lỗi QC',
     'feedback_fail' => 'Phản hồi lỗi',
     _ => kind,
   };

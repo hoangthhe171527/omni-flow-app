@@ -79,7 +79,7 @@ const _metrics = [
     'unit': 'money',
     'scope': 'person',
     'direction': 'up',
-    'source': 'Orders',
+    'source': 'crm',
   },
   {
     'key': 'sales.profit',
@@ -87,7 +87,7 @@ const _metrics = [
     'unit': 'money',
     'scope': 'person',
     'direction': 'up',
-    'source': 'Orders',
+    'source': 'crm',
   },
   {
     'key': 'work.trees_approved',
@@ -95,7 +95,7 @@ const _metrics = [
     'unit': 'count',
     'scope': 'team',
     'direction': 'up',
-    'source': 'Tasks',
+    'source': 'tasks',
   },
 ];
 
@@ -202,6 +202,11 @@ class _KpiDemoStore {
 
   /// Chỉ tiêu → cấu hình đã sửa trong phiên (đè lên bản gốc).
   final patched = <String, Map<String, dynamic>>{};
+
+  /// Ngày công nhập tay của đội đàn điện (`PUT …/workdays/{id}`).
+  final pianoDays = <String, Map<String, dynamic>>{
+    'm-bao': {'membership_id': 'm-bao', 'days': 24, 'reason': 'Nghỉ phép'},
+  };
 
   /// Thưởng đang lưu của dòng bảng kỳ: bản đã sửa, nếu không thì của mẫu.
   Map<String, dynamic>? rewardRuleOf(String planId) {
@@ -419,7 +424,7 @@ class _KpiDemoStore {
           'weight': p.$3,
           'factor': 1,
           'share_weight': p.$3,
-          'workdays': p.$4,
+          'workdays': pianoDays[p.$1]?['days'] ?? p.$4,
           'expected': p.$5 * pool / base,
           'amount': (p.$5 * pool / base / 1000).round() * 1000,
           'name': p.$2,
@@ -490,8 +495,19 @@ class _KpiDemoStore {
         'workday': true,
         'std_days': 26,
         'round': 1000,
+        'squads': const [],
+        'members': [
+          for (final p in _piano)
+            {
+              'membership_id': p.$1,
+              'squad_id': null,
+              'weight': p.$3,
+              'override_k': null,
+            },
+        ],
       },
       'show': {'mine': true, 'rank_names': false},
+      'workdays': pianoDays.values.toList(),
     },
     'closed': closed(period)
         ? {
@@ -895,6 +911,24 @@ void registerKpiDemo(DemoRoutes r) {
   });
   r.get('/crm/kpi-targets', (_) => ok(const []));
   r.put('/crm/kpi-targets', (_) => ok(const []));
+  r.put('/kpi/plans/{id}/workdays/{mid}', (req) {
+    s._seed();
+    final id = req.params['id']!;
+    final mid = req.params['mid']!;
+    if (s.plan(id) == null) return notFound('Không tìm thấy chỉ tiêu.');
+    if (!_piano.any((p) => p.$1 == mid)) {
+      return DemoResponse(422, {
+        'success': false,
+        'message': 'Người này không có trong danh sách chia thưởng của đội.',
+      });
+    }
+    s.pianoDays[mid] = {
+      'membership_id': mid,
+      'days': req.json['workdays'],
+      'reason': req.json['reason'],
+    };
+    return ok({...s.plan(id)!, 'routed_from': null});
+  });
   r.delete('/kpi/plans/{id}/adjustments/{aid}', (req) {
     final done = s.voidAdjustment(req.params['id']!, req.params['aid']!);
     return done

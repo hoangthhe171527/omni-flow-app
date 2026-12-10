@@ -77,6 +77,7 @@ class _WorkshopKpiSectionState extends ConsumerState<WorkshopKpiSection> {
             ],
           ),
         ),
+        if (access.manage) const _WorkshopTemplates(),
       ],
     );
   }
@@ -121,6 +122,47 @@ class _WorkshopKpiSectionState extends ConsumerState<WorkshopKpiSection> {
             )
           : null,
       chevron: canEdit,
+    );
+  }
+}
+
+/// Mẫu KPI đội thợ (áp cho các tháng sau): chạm để sửa luật của mẫu.
+class _WorkshopTemplates extends ConsumerWidget {
+  const _WorkshopTemplates();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final list =
+        ref.watch(workshopTemplatesProvider).valueOrNull ??
+        const <KpiTemplate>[];
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: OmniGroupSection.gap),
+      child: OmniGroupSection(
+        key: const ValueKey('wk-templates'),
+        title: 'Mẫu KPI đội thợ',
+        dividerIndent: 14,
+        children: [
+          for (final t in list)
+            OmniGroupRow(
+              key: ValueKey('wk-tpl-${t.id}'),
+              icon: LucideIcons.fileText,
+              title: t.name,
+              subtitle: [
+                if (t.reward case final r? when r.enabled && r.tiers.isNotEmpty)
+                  'Thưởng tới ${KpiFormat.money(r.tiers.last.amount)} · '
+                      '${r.tiers.length} mức'
+                else
+                  'Chưa có thưởng',
+                if (t.autoNext) 'Tự giao tháng sau',
+              ].join(' · '),
+              onTap: () => context.pushNamed(
+                KpiRoutes.workshopTemplate,
+                pathParameters: {'templateId': t.id},
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
