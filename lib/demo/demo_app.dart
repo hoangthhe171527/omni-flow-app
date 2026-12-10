@@ -27,6 +27,7 @@ import 'modules/kpi_demo.dart';
 import 'modules/work_demo.dart';
 import 'modules/work_documents_demo.dart';
 import 'modules/work_materials_demo.dart';
+import 'modules/pay_items_demo.dart';
 import 'modules/work_reports_demo.dart';
 import 'modules/work_services_demo.dart';
 
@@ -39,6 +40,8 @@ DemoRoutes buildDemoRoutes() {
   registerInboxDemo(routes, links);
   // Nhân sự trước crm (spec nhan-su-kpi/03 §5.3).
   registerHrDemo(routes);
+  // Phụ cấp & khoản lương (tách hoa hồng/KPI/phụ cấp 10/12/2026).
+  registerPayItemsDemo(routes);
   // KPI dùng chung (`/kpi/my`…) — khác `/kpi/me` của KPI đội cũ ở hr_demo.
   registerKpiDemo(routes);
   registerFeedbackDemo(routes);

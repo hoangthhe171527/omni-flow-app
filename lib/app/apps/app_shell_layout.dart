@@ -135,6 +135,16 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.calendarClock,
     selectedIcon: LucideIcons.calendarClock,
   ),
+  // Cài đặt bán hàng (tách hoa hồng/KPI/phụ cấp 10/12/2026): app có phần
+  // Chỉ tiêu & hoa hồng (KPI dùng chung, cần `kpi.core`) — các mục cài đặt
+  // khác của web (kênh, mẫu tin…) chưa có trên app.
+  'sales_settings': AppItemSpec(
+    'kpi.salesTargets',
+    label: 'Chỉ tiêu & hoa hồng',
+    icon: LucideIcons.target,
+    selectedIcon: LucideIcons.target,
+    capabilities: ['kpi.core'],
+  ),
   // Tra cứu kho của Bán hàng mở Tồn kho (như web `/sales/stock`).
   'sales_stock': AppItemSpec(
     'kho.stock',
@@ -474,8 +484,16 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.messageSquareWarning,
     capabilities: ['feedback.core'],
   ),
-  // Nhân sự (nhan-su-kpi/00 §8). `hr_payroll`, `hr_staff`, `hr_settings` là
-  // màn web — app bỏ qua.
+  // Nhân sự (nhan-su-kpi/00 §8). `hr_payroll`, `hr_staff` là màn web — app
+  // bỏ qua. `hr_settings` (tách hoa hồng/KPI/phụ cấp 10/12/2026): app có phần
+  // Phụ cấp & khoản lương — màn tự gác quyền `hr.settings.manage`.
+  'hr_settings': AppItemSpec(
+    'hr.payItems',
+    label: 'Phụ cấp & khoản lương',
+    icon: LucideIcons.wallet,
+    selectedIcon: LucideIcons.wallet,
+    capabilities: ['hr.payroll'],
+  ),
   'hr_clock': AppItemSpec('hr.clock'),
   'hr_timesheet': AppItemSpec('hr.timesheet'),
   'hr_requests': AppItemSpec('hr.requests'),
@@ -531,6 +549,8 @@ const tabLabels = <String, String>{
   'plans.productivity': 'Năng suất',
   'plans.allocation': 'Phân bổ',
   'plans.workSettings': 'Cài đặt',
+  'kpi.salesTargets': 'Hoa hồng',
+  'hr.payItems': 'Phụ cấp',
   'settings.notifications': 'Thông báo',
   'settings.permissions': 'Quyền',
   // Nhân sự (spec 03 §5.1): "Chấm công", "Công", "Đơn từ", "Lương".
@@ -573,8 +593,15 @@ String _flowTabLabel(String flow, String label) {
 /// (web xếp vào nhóm, không phải dòng cài đặt cuối menu): Danh sách kho nằm ở
 /// nhóm Danh mục của Kho (`app-menu-sections.ts`). Cài đặt công việc
 /// (VIEC-8, artifact viec-menu) là ô cuối cột nhóm, sau Báo cáo
-/// (`app_rail.dart`). Mục cài đặt khác chỉ ở web.
-const settingsInAppMenu = {'kho_warehouses', 'work_settings'};
+/// (`app_rail.dart`). Cài đặt bán hàng / nhân sự (tách hoa hồng/KPI/phụ cấp
+/// 10/12/2026) cũng là ô cuối cột: app có phần Chỉ tiêu & hoa hồng, Phụ cấp &
+/// khoản lương. Mục cài đặt khác chỉ ở web.
+const settingsInAppMenu = {
+  'kho_warehouses',
+  'work_settings',
+  'sales_settings',
+  'hr_settings',
+};
 
 /// Khoá của Bàn làm việc — trang mở đầu, không phải ứng dụng trong bản khai báo.
 const homeAppKey = 'home';

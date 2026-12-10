@@ -245,7 +245,7 @@ List<RailEntry> railEntriesOf(ShellApp app) {
 
 /// Mục cài đặt của ứng dụng vẽ ở cuối cột nhóm, có vạch kẻ (artifact
 /// viec-menu: "Báo cáo" rồi "Cài đặt công việc").
-const _trailingSettings = {'work_settings'};
+const _trailingSettings = {'work_settings', 'sales_settings', 'hr_settings'};
 
 RailEntry _single(ShellItem item, {bool divider = false, String? heading}) =>
     RailEntry(

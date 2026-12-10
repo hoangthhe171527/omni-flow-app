@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../core/module/module_route.dart';
@@ -9,6 +10,8 @@ import 'domain/hr_permissions.dart';
 import 'presentation/approvals_page.dart';
 import 'presentation/clock_page.dart';
 import 'presentation/cont_load_page.dart';
+import 'presentation/pay_item_edit_page.dart';
+import 'presentation/pay_items_page.dart';
 import 'presentation/payslip_page.dart';
 import 'presentation/request_form_page.dart';
 import 'presentation/requests_page.dart';
@@ -39,6 +42,9 @@ class HrModule extends OmniModule {
   static const _approve = AccessRequirement.any(HrPermissions.approve);
   static const _payslip = AccessRequirement.all([HrPermissions.payslipsSelf]);
   static const _kpi = AccessRequirement.all([HrPermissions.kpiSelf]);
+  static const _settings = AccessRequirement.all([
+    HrPermissions.settingsManage,
+  ]);
 
   @override
   List<ModuleRoute> routes() => [
@@ -105,6 +111,23 @@ class HrModule extends OmniModule {
       access: _payslip,
       builder: (_, state) =>
           PayslipPage(initialPeriod: state.uri.queryParameters['period']),
+    ),
+    ModuleRoute(
+      path: HrRoutes.payItemsPath,
+      name: HrRoutes.payItems,
+      access: _settings,
+      builder: (context, _) => PayItemsPage(
+        onOpenSales: () => context.pushNamed(PayItemsPage.salesRoute),
+        onOpenWork: () => context.pushNamed(PayItemsPage.workRoute),
+      ),
+    ),
+    ModuleRoute(
+      path: HrRoutes.payItemPath,
+      name: HrRoutes.payItem,
+      access: _settings,
+      rootNavigator: true,
+      builder: (_, state) =>
+          PayItemEditPage(itemId: state.uri.queryParameters['id']),
     ),
   ];
 

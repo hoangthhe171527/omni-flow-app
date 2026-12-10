@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/config/app_config.dart';
+import '../domain/kpi_config.dart';
 import '../domain/kpi_models.dart';
 
 /// Lời gọi KPI dùng chung (omni-flow-api `modules/Kpi/Interfaces/routes.php`,
@@ -67,6 +69,119 @@ class KpiApi {
     '${Uri.encodeComponent(adjustmentId)}',
     body: {'reason': reason},
   );
+  // ── Cài đặt của từng ứng dụng (tách hoa hồng/KPI, API #310) ──────────────
+
+  Future<List<KpiTemplate>> templates() async => [
+    for (final t in (await _client.get('/kpi/templates')).list)
+      KpiTemplate.fromJson(t),
+  ];
+
+  Future<KpiTemplate> createTemplate(Map<String, dynamic> body) async =>
+      KpiTemplate.fromJson(
+        (await _client.post('/kpi/templates', body: body)).object,
+      );
+
+  /// Sửa mẫu: khoá lạc quan bằng `version` (thân) + `If-Match`.
+  Future<KpiTemplate> updateTemplate(
+    String id,
+    Map<String, dynamic> body,
+    int version,
+  ) async => KpiTemplate.fromJson(
+    (await _client.send(
+      'PUT',
+      '/kpi/templates/${Uri.encodeComponent(id)}',
+      body: {...body, 'version': version},
+      headers: {'If-Match': '$version'},
+    )).object,
+  );
+
+  /// Áp mẫu cho đối tượng × kỳ. [onExists] `reward` (API #310): chỉ tiêu đã có
+  /// chỉ bị đè phần thưởng; `skip` (mặc định API) bỏ qua.
+  Future<KpiApplyResult> applyTemplate(
+    String id, {
+    required List<({String type, String id})> subjects,
+    required List<String> periods,
+    String onExists = 'skip',
+  }) async => KpiApplyResult.fromJson(
+    (await _client.post(
+      '/kpi/templates/${Uri.encodeComponent(id)}/apply',
+      body: {
+        'subjects': [
+          for (final x in subjects) {'type': x.type, 'id': x.id},
+        ],
+        'periods': periods,
+        if (onExists != 'skip') 'on_exists': onExists,
+      },
+    )).object,
+  );
+
+  /// Cấu hình đang lưu của chỉ tiêu (để sửa, giữ nguyên khoá chưa biết).
+  Future<KpiPlanConfig> planConfig(String id) async => KpiPlanConfig.fromJson(
+    (await _client.get('/kpi/plans/${Uri.encodeComponent(id)}')).object,
+  );
+
+  /// Sửa cấu hình chỉ tiêu (`PUT /kpi/plans/{id}`): mỗi lần sửa là một phiên
+  /// bản (ai sửa, lúc nào). 409 khi [version] đã cũ hoặc kỳ đã chốt.
+  Future<void> updatePlan(
+    String id,
+    Map<String, dynamic> config,
+    int version,
+  ) => _client.send(
+    'PUT',
+    '/kpi/plans/${Uri.encodeComponent(id)}',
+    body: {...config, 'version': version},
+    headers: {'If-Match': '$version'},
+  );
+
+  /// Chỉ tiêu tháng của Bán hàng cả năm (`GET /crm/kpi-targets?year=`).
+  Future<List<CrmTarget>> crmTargets(int year) async => [
+    for (final r in (await _client.get(
+      '/crm/kpi-targets',
+      query: {'year': year},
+    )).list)
+      CrmTarget(r),
+  ];
+
+  /// Ghi chỉ tiêu một tháng cho những người có trong [items] (API tự ghi đôi
+  /// sang KPI). Không có `crm.kpi_profit` thì gỡ hai khoá lợi nhuận.
+  Future<void> upsertCrmTargets(
+    String periodMonth,
+    List<Map<String, dynamic>> items, {
+    required bool withProfit,
+  }) => _client.put(
+    '/crm/kpi-targets',
+    body: {
+      'period_month': periodMonth,
+      'items': [
+        for (final i in items)
+          if (withProfit)
+            i
+          else
+            {...i}
+              ..remove('target_profit_new')
+              ..remove('target_profit_old'),
+      ],
+    },
+  );
+
+  /// Bộ phận đang hoạt động kèm thành viên (user id) — chọn nhóm bán hàng.
+  Future<List<KpiUnit>> units() async {
+    final all = <KpiUnit>[];
+    for (var page = 1; page <= 20; page++) {
+      final r = await _client.get(
+        '/org-units',
+        query: {'page': page, 'per_page': AppConfig.maxPerPage},
+      );
+      for (final j in r.list) {
+        if ((j['status'] ?? 'active') != 'archived') {
+          all.add(KpiUnit.fromJson(j));
+        }
+      }
+      final p = r.pagination;
+      if (p == null || !p.hasMore || p.nextPage <= page) break;
+    }
+    return all;
+  }
 }
 
 final kpiApiProvider = Provider<KpiApi>(
