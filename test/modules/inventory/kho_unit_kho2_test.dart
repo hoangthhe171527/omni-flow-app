@@ -467,6 +467,31 @@ void main() {
     });
   });
 
+  group('Nguyên kiện (Tạo đơn 9)', () {
+    testWidgets('cây đang giữ cho đơn mở: công tắc ghi PATCH intact', (
+      t,
+    ) async {
+      final s = _Server(orderLines: true);
+      await pump(t, server: s);
+      final row = find.byKey(const ValueKey('kho-unit-intact'));
+      await t.ensureVisible(row);
+      await t.pumpAndSettle();
+      expect(t.widget<Switch>(find.byType(Switch)).value, isFalse);
+      await t.tap(find.byType(Switch));
+      await t.pumpAndSettle();
+      final (path, body) = s.patches.single;
+      expect(path, '/orders/o143/lines/ln-u1/intact');
+      expect(body, {'intact': true});
+      // Đọc lại từ máy chủ sau khi ghi.
+      expect(t.widget<Switch>(find.byType(Switch)).value, isTrue);
+    });
+
+    testWidgets('đơn không trả dòng: không có công tắc', (t) async {
+      await pump(t);
+      expect(find.byKey(const ValueKey('kho-unit-intact')), findsNothing);
+    });
+  });
+
   group('Sửa thông tin cây (đủ ô web)', () {
     KhoUnit unit() => KhoUnitDetail.fromJson(_unit('u2')).unit;
 
@@ -662,9 +687,15 @@ class _Server implements HttpClientAdapter {
     this.blocked,
     this.refurbConfirmed = false,
     this.putFail,
+    this.orderLines = false,
   });
 
   final bool adjust;
+
+  /// `GET /orders/o143` có `lines[]` (dòng cây u1) — công tắc Nguyên kiện.
+  final bool orderLines;
+  bool intact = false;
+  final patches = <(String, Object?)>[];
   final String? blocked;
   final bool refurbConfirmed;
   final Map<String, List<String>>? putFail;
@@ -706,6 +737,18 @@ class _Server implements HttpClientAdapter {
       'id': 'o143',
       'code': 'DH-2026-0143',
       'customer_name': 'Phạm Minh Đức',
+      if (orderLines) ...{
+        'status': 'processing',
+        'lines': [
+          {
+            'id': 'ln-u1',
+            'kind': 'unit',
+            'unit_id': 'u1',
+            'name': 'YAMAHA',
+            'intact': intact,
+          },
+        ],
+      },
     },
     '/orders/o143/units/u1/removal' => _removal,
     '/tasks/loose/project' => {'id': 'loose'},
@@ -788,6 +831,10 @@ class _Server implements HttpClientAdapter {
           'data': const <String, Object>{},
           'meta': _removal,
         });
+      case 'PATCH':
+        patches.add((path, options.data));
+        if (options.data case {'intact': final bool v}) intact = v;
+        return _json({'success': true, 'data': const <String, Object>{}});
       default:
         gets.add(path);
         return _json({'success': true, 'data': _get(path)});

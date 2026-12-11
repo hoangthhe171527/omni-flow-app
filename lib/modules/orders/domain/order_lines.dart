@@ -53,6 +53,7 @@ class OrderLine {
     this.unitId,
     this.itemId,
     this.unitPrice,
+    this.intact = false,
   });
 
   factory OrderLine.fromJson(Map<String, dynamic> j) => OrderLine(
@@ -64,6 +65,7 @@ class OrderLine {
     unitId: j.str('unit_id'),
     itemId: j.str('item_id'),
     unitPrice: j.dbl('unit_price'),
+    intact: j['intact'] == true,
   );
 
   final String id;
@@ -76,6 +78,9 @@ class OrderLine {
 
   /// null = người xem không có quyền giá dòng đơn.
   final double? unitPrice;
+
+  /// Cây Nguyên kiện (Tạo đơn 9): giao ngay, không vào xưởng.
+  final bool intact;
 
   /// Số lượng nguyên của dòng (dòng lẻ số thập phân chỉ tách nguyên dòng).
   int get wholeQty =>

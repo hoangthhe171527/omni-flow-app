@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
+import 'package:omni_app/modules/inventory/domain/sell_money.dart';
 
 /// API bán của Kho giả cho widget test (`POST /orders/from-units`, đơn còn mở,
 /// tìm / tạo khách, tài khoản nhận cọc): dữ liệu trong bộ nhớ, ghi lại mọi lần
@@ -30,6 +31,12 @@ class FakeInventoryApi extends InventoryApi {
   /// Cảnh báo giá trả kèm lần tạo đơn kế tiếp.
   List<PriceWarning> sellWarnings = const [];
 
+  /// Công nợ + hạn mức của khách (Tạo đơn 9); null = không đọc được.
+  ({int debt, int? limit})? credit;
+
+  /// Báo giá đã lưu ("Lưu thành báo giá").
+  final quotes = <Map<String, Object?>>[];
+
   @override
   Future<List<MoneyAccount>> orderMoneyAccounts() async => _accounts;
 
@@ -50,8 +57,13 @@ class FakeInventoryApi extends InventoryApi {
     String? holdUntil,
     String? vatMode,
     num? vatAmount,
+    List<SellExtra> freeLines = const [],
+    List<String> intactUnits = const [],
   }) async {
     sells.add({
+      if (freeLines.isNotEmpty)
+        'free_lines': [for (final x in freeLines) x.toJson()],
+      if (intactUnits.isNotEmpty) 'intact_units': intactUnits,
       'customer_id': customerId,
       'unit_ids': unitIds,
       'prices': prices,
@@ -74,6 +86,37 @@ class FakeInventoryApi extends InventoryApi {
 
   @override
   Future<List<OpenOrder>> openOrders(String customerId) async => _openOrders;
+
+  @override
+  Future<({int debt, int? limit})> customerCredit(String customerId) async =>
+      credit ?? (throw StateError('không đọc được công nợ'));
+
+  @override
+  Future<String> createQuote({
+    required String customerId,
+    required String title,
+    required int total,
+    required List<({String description, int qty, int unitPrice})> lines,
+    Map<String, Object?> metadata = const {},
+    Object? random,
+    DateTime? now,
+  }) async {
+    quotes.add({
+      'customer_id': customerId,
+      'title': title,
+      'total_amount': total,
+      'line_items': [
+        for (final l in lines)
+          {
+            'description': l.description,
+            'qty': l.qty,
+            'unit_price': l.unitPrice,
+          },
+      ],
+      'metadata': metadata,
+    });
+    return 'BG-2026-0001';
+  }
 
   @override
   Future<List<InventoryCustomer>> searchCustomers(String search) async {

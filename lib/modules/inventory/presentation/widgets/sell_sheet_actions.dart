@@ -35,6 +35,8 @@ extension _SellSheetActions on _SellSheetState {
     'vatAmount': _vatAmount,
     'lotQty': {for (final e in _lotQty.entries) '${e.key}': e.value},
     'lotPrice': {for (final e in _lotPrice.entries) '${e.key}': e.value},
+    'extras': [for (final x in _extras) x.toJson()],
+    'intact': [..._intact],
   };
 
   void _restore(Map<String, Object?> d) {
@@ -91,6 +93,22 @@ extension _SellSheetActions on _SellSheetState {
           }
         }
       }
+      if (d['extras'] case final List<dynamic> xs) {
+        _extras
+          ..clear()
+          ..addAll([
+            for (final x in xs.whereType<Map<String, dynamic>>())
+              SellExtra.fromJson(x),
+          ]);
+      }
+      if (d['intact'] case final List<dynamic> ids) {
+        _intact
+          ..clear()
+          ..addAll([
+            for (final id in ids.whereType<String>())
+              if (_units.any((u) => u.id == id)) id,
+          ]);
+      }
       if (d['lotPrice'] case final Map<String, dynamic> q) {
         for (final e in q.entries) {
           final i = int.tryParse(e.key);
@@ -107,7 +125,7 @@ extension _SellSheetActions on _SellSheetState {
   void _setTier(PriceTierKey k) {
     _tier = k;
     final dealer = k == PriceTierKey.wholesale;
-    for (final u in widget.units) {
+    for (final u in _units) {
       final p = u.tierPrice(k) ?? (dealer ? null : u.listPrice);
       if (p != null) _prices[u.id] = p.round();
     }
@@ -157,13 +175,10 @@ extension _SellSheetActions on _SellSheetState {
   }
 
   String _summary() {
-    final total =
-        _chosen.fold<int>(0, (s, u) => s + (_prices[u.id] ?? 0)) +
-        _items.fold<int>(0, (s, i) => s + i.qty * (i.price ?? 0)) +
-        _lotTotal;
+    final grand = _totals(full: true, seeCost: false).grand;
     return [
       ?_customer?.name,
-      if (total > 0) _vnd(total + _vat(total)),
+      if (grand > 0) _vnd(grand),
       if (_deposit > 0) 'cọc ${_vnd(_deposit)}',
     ].join(' · ');
   }
@@ -218,14 +233,126 @@ extension _SellSheetActions on _SellSheetState {
     if (v != null && mounted) _setState(() => i.price = v);
   }
 
-  Future<void> _editPrice(InventoryUnit u) async {
-    final v = await showMoneyKeypad(
-      context: context,
-      title: 'Giá chốt',
-      subtitle: u.name,
-      initial: _prices[u.id],
+  /// Sheet "Sửa cây" (mục 1, 6): giá chốt, Nguyên kiện, gỡ khỏi tấm.
+  Future<void> _editUnit(
+    InventoryUnit u, {
+    required bool seeCost,
+    required bool canIntact,
+  }) async {
+    final r = await showSellUnitSheet(
+      context,
+      unit: u,
+      price: _prices[u.id],
+      intact: _intact.contains(u.id),
+      showCost: seeCost,
+      canIntact: canIntact,
     );
-    if (v != null) _setState(() => _prices[u.id] = v);
+    if (r == null || !mounted) return;
+    _setState(() {
+      if (r.remove) {
+        _units.remove(u);
+        _prices.remove(u.id);
+        _intact.remove(u.id);
+        _errors = _without('units');
+        return;
+      }
+      if (r.price != null) _prices[u.id] = r.price!;
+      if (r.intact) {
+        _intact.add(u.id);
+      } else {
+        _intact.remove(u.id);
+      }
+    });
+  }
+
+  /// "Thêm nhiều cây bằng serial" (mục 7): cây thêm được vào cuối, giá theo
+  /// bậc giá đang chọn.
+  Future<void> _pasteUnits() async {
+    final found = await showSellPasteSheet(
+      context,
+      inCart: {for (final u in _units) u.id},
+    );
+    if (found == null || found.isEmpty || !mounted) return;
+    final meta = ref.read(khoMetaProvider).valueOrNull;
+    final tier = _tier ?? PriceTierKey.retail;
+    final dealer = tier == PriceTierKey.wholesale;
+    _setState(() {
+      for (final k in found) {
+        final u = khoUnitAsInventory(k, kindName: meta?.kindName(k.kindId));
+        _units.add(u);
+        final p = u.tierPrice(tier) ?? (dealer ? null : u.listPrice);
+        _prices[u.id] = (p ?? u.suggestedPrice).round();
+      }
+    });
+  }
+
+  Future<void> _addExtra({required bool seeCost}) async {
+    final x = await showExtraLineSheet(context, showCost: seeCost);
+    if (x == null || x is SellExtraRemoved || !mounted) return;
+    _setState(() => _extras.add(x));
+  }
+
+  Future<void> _editExtra(int i, {required bool seeCost}) async {
+    final x = await showExtraLineSheet(
+      context,
+      showCost: seeCost,
+      initial: _extras[i],
+    );
+    if (x == null || !mounted || i >= _extras.length) return;
+    _setState(() {
+      if (x is SellExtraRemoved) {
+        _extras.removeAt(i);
+      } else {
+        _extras[i] = x;
+      }
+    });
+  }
+
+  /// "Lưu thành báo giá" (mục 5): cùng dòng và giá của tấm (giá chưa VAT khi
+  /// "Đã gồm VAT"), không giữ hàng, không tạo đơn.
+  Future<void> _saveQuote() async {
+    final customer = _customer;
+    if (customer == null) return;
+    final seeCost = ref.read(khoPermsProvider).cost;
+    final money = _totals(full: true, seeCost: seeCost);
+    final items = _itemsNow;
+    var i = 0;
+    ({String description, int qty, int unitPrice}) line(
+      String description,
+      int qty,
+      int typed,
+    ) => (description: description, qty: qty, unitPrice: money.net(i++, typed));
+    final lines = [
+      for (final u in _units)
+        line([u.name, ?u.serial].join(' · '), 1, _prices[u.id] ?? 0),
+      for (final it in items) line(it.product.name, it.qty, it.price ?? 0),
+      for (var n = 0; n < widget.presale.length; n++)
+        line(widget.presale[n].label, _lotQty[n] ?? 0, _lotPrice[n] ?? 0),
+      for (final x in _extras) line(x.name, x.qty, x.unitPrice),
+    ].where((l) => l.qty > 0).toList();
+    _setState(() => _saving = true);
+    try {
+      final no = await _api.createQuote(
+        customerId: customer.id,
+        title: _summary(),
+        total: money.grand,
+        lines: lines,
+        metadata: {
+          'source': 'sell_sheet',
+          if (_vatMode != null) ...{
+            'vat_mode': money.split != null ? 'custom' : _vatMode,
+            'vat_amount': money.vat,
+          },
+        },
+      );
+      if (mounted) {
+        Navigator.of(context).pop(SellDone('Đã lưu báo giá $no.'));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      _setState(() => _saving = false);
+      InvUi.toast(context, sellErrorText(e));
+    }
   }
 
   Future<void> _editDeposit() async {
@@ -303,6 +430,7 @@ extension _SellSheetActions on _SellSheetState {
     SellKind kind,
     List<OpenOrder> open, {
     bool needHold = false,
+    String label = 'Tạo đơn',
   }) async {
     // Chưa cọc mà chưa có "Giữ đến": mở chọn ngày ngay, chọn xong thì tạo.
     if (needHold && _holdUntil == null) {
@@ -310,25 +438,48 @@ extension _SellSheetActions on _SellSheetState {
       await _pickHoldUntil();
       if (_holdUntil == null || !mounted) return;
     }
+    final full = kind == SellKind.order;
+    final kho = ref.read(khoPermsProvider);
+    final money = _totals(full: full, seeCost: kho.cost);
+    // Dưới sàn / dưới vốn / vượt hạn mức nợ (mục 3): hỏi lại một lần.
+    if (!await _confirmRisks(
+          money: money,
+          seeCost: kho.cost,
+          label: label,
+          full: full,
+        ) ||
+        !mounted) {
+      return;
+    }
     final units = _chosen;
     final ids = [for (final u in units) u.id];
-    final prices = {for (final u in units) u.id: _prices[u.id] ?? 0};
+    final nU = units.length;
+    // "Đã gồm VAT": mỗi đơn giá gửi đi là giá chưa VAT (cùng chỉ số dòng).
+    final prices = {
+      for (final (i, u) in units.indexed)
+        u.id: money.net(i, _prices[u.id] ?? 0),
+    };
     final n = units.length;
-    final items = _canItems
-        ? [
-            for (final i in _items)
-              if (i.qty > 0)
-                SellItem(productId: i.product.id, qty: i.qty, price: i.price),
-          ]
-        : const <SellItem>[];
+    final itemsNow = _itemsNow;
+    final items = [
+      for (final (i, it) in itemsNow.indexed)
+        if (it.qty > 0)
+          SellItem(
+            productId: it.product.id,
+            qty: it.qty,
+            price: it.price == null ? null : money.net(nU + i, it.price!),
+          ),
+    ];
+    final nI = itemsNow.length;
     // `lotIndex[N]` = dòng hộp của `lot_lines.N` (gắn lỗi 422 về đúng dòng).
     final lotIndex = <int>[];
     final lotLines = <Map<String, Object?>>[];
     for (final e in _lotQty.entries) {
       if (e.value <= 0) continue;
+      final typed = _lotPrice[e.key];
       final rows = widget.presale[e.key].toPayload(
         e.value,
-        price: _lotPrice[e.key],
+        price: typed == null ? null : money.net(nU + nI + e.key, typed),
       );
       lotLines.addAll(rows);
       lotIndex.addAll(List.filled(rows.length, e.key));
@@ -341,7 +492,6 @@ extension _SellSheetActions on _SellSheetState {
       final appendTo = kind == SellKind.append ? open.first : null;
       // Đơn mới: cọc thành đợt thu "Cọc" (ngày, hình thức, tài khoản) + hẹn
       // giao + ghi chú, như web `SellUnitsDialog`.
-      final full = appendTo == null;
       final paid = full && _deposit > 0;
       final order = await _api.sell(
         customerId: _customer!.id,
@@ -362,8 +512,31 @@ extension _SellSheetActions on _SellSheetState {
             ? InventoryFormat.isoDay(_holdUntil!)
             : null,
         lotLines: lotLines,
-        vatMode: full ? _vatMode : null,
-        vatAmount: full && _vatMode == 'custom' ? _vatAmount : null,
+        // "Đã gồm VAT" gửi như "Tự nhập": số VAT máy đã tách.
+        vatMode: !full
+            ? null
+            : money.split != null
+            ? 'custom'
+            : _vatMode,
+        vatAmount: !full
+            ? null
+            : money.split != null
+            ? money.vat
+            : _vatMode == 'custom'
+            ? _vatAmount
+            : null,
+        freeLines: [
+          for (final (i, x) in _extras.indexed)
+            x.withPrice(
+              money.net(nU + nI + widget.presale.length + i, x.unitPrice),
+            ),
+        ],
+        intactUnits: kho.write
+            ? [
+                for (final u in units)
+                  if (_intact.contains(u.id)) u.id,
+              ]
+            : const [],
       );
       final warning = priceWarningText(order.warnings, _vnd);
       final what = n > 0

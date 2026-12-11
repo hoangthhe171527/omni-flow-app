@@ -138,11 +138,9 @@ void main() {
         findsOneWidget,
       );
       expect(saveButton(t).onPressed, isNull);
-      // Không mở được bàn phím giá của cây bị khoá.
       final row = t.widget<OmniGroupRow>(
         find.byKey(const ValueKey('inv-sell-price-s2')),
       );
-      expect(row.onTap, isNull);
       expect(row.destructive, isTrue);
       expect(api.sells, isEmpty);
 
@@ -152,6 +150,27 @@ void main() {
       await pickLong(t);
       expect(find.text('9911 · Dành bán lẻ'), findsOneWidget);
       expect(saveButton(t).onPressed, isNotNull);
+    });
+
+    testWidgets('khách đại lý: chạm cây bị khoá → Sửa cây → Gỡ khỏi đơn, '
+        'lưu được (Tạo đơn 9)', (t) async {
+      final api = await pump(
+        t,
+        units: [inStock, retail],
+        customers: const [long, dealer],
+      );
+      await t.tap(find.byKey(const ValueKey('inv-cust-c2')));
+      await t.pumpAndSettle();
+      expect(saveButton(t).onPressed, isNull);
+      await t.tap(find.byKey(const ValueKey('inv-sell-price-s2')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('sell-unit-remove')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('inv-sell-price-s2')), findsNothing);
+      expect(saveButton(t).onPressed, isNotNull);
+      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
+      await t.pumpAndSettle();
+      expect(api.sells.single['unit_ids'], ['s1']);
     });
 
     testWidgets('khách đại lý, không có cây Dành bán lẻ: lưu được', (t) async {

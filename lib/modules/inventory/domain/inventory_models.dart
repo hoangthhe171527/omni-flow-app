@@ -93,6 +93,8 @@ class InventoryUnit {
     this.orderId,
     this.receivedAt,
     this.retailOnly = false,
+    this.cost,
+    this.floor,
   });
 
   final String id;
@@ -124,6 +126,12 @@ class InventoryUnit {
   /// Cây "Dành bán lẻ" (`retail_only`, Kho Đợt 3a KH-11): khách đại lý không
   /// mua được — tấm Bán khoá ngay khi chọn khách đại lý (như web).
   final bool retailOnly;
+
+  /// Giá vốn (`cost`): chỉ có khi người xem có `kho.cost`.
+  final double? cost;
+
+  /// Giá sàn (`floor`): bán dưới sàn thì tấm Bán hỏi lại.
+  final double? floor;
 
   /// Giá của cây theo bậc (như web `unitTierPrice`): sỉ, lẻ; bậc 3 không có
   /// giá riêng cho cây → null.

@@ -182,6 +182,51 @@ class OrderUnitsPage extends ConsumerWidget {
       if (done) bumpOrders(ref);
     }
 
+    // Dòng khác (Tạo đơn 9): ghi đơn + đơn còn mở; giá vốn chỉ khi xem được
+    // giá đơn (`orders.cost`, như web).
+    final extras = d.extras;
+    final canExtra = canWrite && d.status.open;
+    final extrasTotal = extras.any((l) => l.amount == null)
+        ? null
+        : extras.fold<double>(0, (a, l) => a + (l.amount ?? 0));
+    Future<void> addExtra() async {
+      final line = await showExtraLineSheet(
+        context,
+        showCost: ref.read(accessProvider).can('orders.cost'),
+      );
+      if (line == null || line is SellExtraRemoved || !context.mounted) {
+        return;
+      }
+      try {
+        await addOrderExtraLine(ref, orderId, line);
+        if (context.mounted) {
+          InvUi.toast(context, 'Đã thêm ${line.name}.');
+        }
+      } catch (e) {
+        if (context.mounted) InvUi.toast(context, InvUi.error(e));
+      }
+    }
+
+    Future<void> removeExtra(OrderLine l) async {
+      final amount = l.amount;
+      final ok = await showOmniConfirm(
+        context: context,
+        title: 'Gỡ ${l.name} khỏi đơn?',
+        message: amount == null
+            ? 'Dòng khác không chạm kho.'
+            : 'Giá trị đơn còn ${OrderUi.vnd(d.value - amount)}.',
+        confirmLabel: 'Gỡ khỏi đơn',
+        destructive: true,
+      );
+      if (!ok || !context.mounted) return;
+      try {
+        await removeOrderExtraLine(ref, orderId, l.id);
+        if (context.mounted) InvUi.toast(context, 'Đã gỡ ${l.name}.');
+      } catch (e) {
+        if (context.mounted) InvUi.toast(context, InvUi.error(e));
+      }
+    }
+
     // Thu đàn cũ đổi mới (KHO-4, web `TradeIn` ở khối Thanh toán): Kho Đợt 3a
     // + `kho.write`; đơn chưa huỷ còn phải thu (API trừ tối đa phần còn thu).
     final canTradeIn =
@@ -249,6 +294,29 @@ class OrderUnitsPage extends ConsumerWidget {
               _PendingRow(
                 line: l,
                 onRemove: canRemove ? () => removePending(l) : null,
+              ),
+          ],
+        ),
+      // Dòng khác (Tạo đơn 9): tổng ở đầu nhóm, vuốt "Gỡ" như dòng cây.
+      if (extras.isNotEmpty || canExtra)
+        OmniGroupSection(
+          key: const ValueKey('order-group-extras'),
+          title: extras.isEmpty ? 'Dòng khác' : 'Dòng khác · ${extras.length}',
+          trailingTitle: extras.isEmpty || extrasTotal == null
+              ? null
+              : _Sum(OrderUi.vnd(extrasTotal)),
+          dividerIndent: 16,
+          children: [
+            for (final l in extras)
+              _ExtraRow(
+                line: l,
+                onRemove: canExtra ? () => removeExtra(l) : null,
+              ),
+            if (canExtra)
+              OmniGroupRow.add(
+                key: const ValueKey('order-extra-add'),
+                title: 'Thêm dòng khác',
+                onTap: addExtra,
               ),
           ],
         ),

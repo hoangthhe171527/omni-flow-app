@@ -498,6 +498,15 @@ bool _inTab(Map<String, dynamic> u, String tab) => switch (tab) {
 
 /// Lọc như `KhoUnits::filters` (bỏ cột [skip] — dùng cho giá trị cột).
 bool _matches(Map<String, dynamic> u, DemoRequest req, {String? skip}) {
+  // "Thêm nhiều cây" của tấm Bán (`serials=a,b`): khớp serial bỏ khoảng trắng.
+  final serials = req.q('serials');
+  if (serials != null &&
+      !serials
+          .split(',')
+          .map((s) => s.replaceAll(' ', '').toUpperCase())
+          .contains('${u['serial'] ?? ''}'.replaceAll(' ', '').toUpperCase())) {
+    return false;
+  }
   final q = req.q('q')?.toLowerCase();
   if (q != null &&
       ![
@@ -557,6 +566,8 @@ int _cmp(Object? a, Object? b) {
 }
 
 Map<String, dynamic> _present(Map<String, dynamic> u) => {
+  // Giá sàn demo: vốn + 15%, tròn 100.000 (API: `floor` của cây).
+  if (u['cost'] case final int c) 'floor': (c * 1.15 / 100000).round() * 100000,
   ...u,
   'supplier_id': _lotSupplier[u['lot_id']],
   'attrs': _attrsView(u, const ['color', 'size', 'pedal']),

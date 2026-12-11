@@ -1,11 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/error/app_exception.dart';
 import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/utils/json.dart';
 import '../../customers/customers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/inventory_models.dart';
+import '../domain/sell_money.dart';
 
 final inventoryApiProvider = Provider<InventoryApi>((ref) {
   return InventoryApi(
@@ -95,6 +99,8 @@ class InventoryApi {
     String? holdUntil,
     String? vatMode,
     num? vatAmount,
+    List<SellExtra> freeLines = const [],
+    List<String> intactUnits = const [],
   }) async {
     const path = '/orders/from-units';
     final body = <String, Object?>{
@@ -105,6 +111,11 @@ class InventoryApi {
       // Đặt trước theo lô (treo A1): cây `{lot_id, iid}`, hàng mới chờ lô
       // `{lot_id, nid, qty}`; lỗi 422 `lot_lines.N.*`.
       if (lotLines.isNotEmpty) 'lot_lines': lotLines,
+      // Dòng khác (Tạo đơn 9): phí, phụ kiện gõ tay — không chạm kho.
+      if (freeLines.isNotEmpty)
+        'free_lines': [for (final x in freeLines) x.toJson()],
+      // Cây Nguyên kiện: giao ngay, không vào xưởng (API đòi `kho.write`).
+      if (intactUnits.isNotEmpty) 'intact_units': intactUnits,
       if (prices != null && prices.isNotEmpty) 'prices': prices,
       'order_id': ?orderId,
       if (deposit != null && deposit > 0) ...{
@@ -185,6 +196,90 @@ class InventoryApi {
           ),
     ];
   }
+
+  /// Công nợ + hạn mức của khách (`GET /customers/{id}/summary`): `debt`
+  /// (thiếu thì `outstanding`), `credit_limit` (null / 0 = không giới hạn).
+  Future<({int debt, int? limit})> customerCredit(String customerId) async {
+    final o = (await _api.get('/customers/${_e(customerId)}/summary')).object;
+    return (
+      debt: (o.dbl('debt') ?? o.dbl('outstanding') ?? 0).round(),
+      limit: o.dbl('credit_limit')?.round(),
+    );
+  }
+
+  /// "Lưu thành báo giá" (`POST /quotes`): số `BG-YYYY-xxxx` ngẫu nhiên;
+  /// trùng số (409) thì sinh số mới, thử tối đa 5 lần như web
+  /// `createQuoteWithUniqueNumber`. Trả số báo giá.
+  Future<String> createQuote({
+    required String customerId,
+    required String title,
+    required int total,
+    required List<({String description, int qty, int unitPrice})> lines,
+    Map<String, Object?> metadata = const {},
+    math.Random? random,
+    DateTime? now,
+  }) async {
+    final rnd = random ?? math.Random.secure();
+    final year = (now ?? DateTime.now()).year;
+    String quoteNo() =>
+        'BG-$year-${rnd.nextInt(10000).toString().padLeft(4, '0')}';
+    var no = quoteNo();
+    for (var attempt = 1; ; attempt++) {
+      try {
+        final res = await _api.post(
+          '/quotes',
+          body: {
+            'quote_no': no,
+            'customer_id': customerId,
+            'title': title,
+            'total_amount': total,
+            'line_items': [
+              for (final (i, l) in lines.indexed)
+                {
+                  'id': 'l${i + 1}',
+                  'description': l.description,
+                  'qty': l.qty,
+                  'unit_price': l.unitPrice,
+                },
+            ],
+            'metadata': metadata,
+          },
+        );
+        return res.object.str('quote_no') ?? no;
+      } on RequestRejectedException catch (e) {
+        if (e.code != '409' || attempt >= 5) rethrow;
+        no = quoteNo();
+      }
+    }
+  }
+
+  /// Dòng của một cây trong đơn (`GET /orders/{id}` → `lines[]`): id dòng +
+  /// cờ Nguyên kiện, và đơn còn mở không. null = cây không có dòng trong đơn.
+  Future<({String lineId, bool intact, bool open})?> orderUnitLine(
+    String orderId,
+    String unitId,
+  ) async {
+    final o = (await _api.get('/orders/${_e(orderId)}')).object;
+    final open = !_closedOrderStatuses.contains(o.str('status'));
+    for (final l in o.mapList('lines')) {
+      if (l.str('kind') == 'unit' && l.str('unit_id') == unitId) {
+        return (
+          lineId: l.strOr('id', ''),
+          intact: l['intact'] == true,
+          open: open,
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Bật / tắt Nguyên kiện một dòng cây (`PATCH /orders/{id}/lines/{lineId}
+  /// /intact`, quyền `kho.write`): giao ngay, không vào xưởng.
+  Future<void> setLineIntact(String orderId, String lineId, bool intact) =>
+      _api.patch(
+        '/orders/${_e(orderId)}/lines/${_e(lineId)}/intact',
+        body: {'intact': intact},
+      );
 
   /// Tìm khách theo tên / SĐT (`GET /customers?search=`).
   Future<List<InventoryCustomer>> searchCustomers(String search) async {

@@ -202,6 +202,12 @@ class _UnitRow extends StatelessWidget {
               : OmniStatusLabel(label: Formatters.dayMonth(u.deliveredAt!)))
         : w != null && w.total > 0
         ? _ProgressLabel(done: w.done, total: w.total)
+        // Nguyên kiện (Tạo đơn 9): nhãn trên dòng; bật / tắt ở Chi tiết cây.
+        : u.intact
+        ? const OmniStatusLabel(
+            key: ValueKey('order-unit-intact'),
+            label: 'Nguyên kiện',
+          )
         : null;
     final sub = [?u.serial, if (line2 != null && line2.isNotEmpty) line2];
 
@@ -270,6 +276,49 @@ class _PendingRow extends StatelessWidget {
       },
       child: OmniSwipeActions(
         key: ValueKey('order-pending-swipe-${l.lineId}'),
+        actions: [
+          OmniSwipeAction(
+            label: 'Gỡ',
+            icon: LucideIcons.x,
+            color: OmniColors.dangerSurface,
+            onTap: remove,
+          ),
+        ],
+        child: row,
+      ),
+    );
+  }
+}
+
+/// Một "Dòng khác" (Tạo đơn 9): tên, "SL × đơn giá", thành tiền khi có quyền
+/// giá; vuốt trái → "Gỡ" (cùng việc trong thao tác trợ năng), như [_UnitRow].
+class _ExtraRow extends StatelessWidget {
+  const _ExtraRow({required this.line, this.onRemove});
+  final OrderLine line;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = line;
+    final price = l.unitPrice;
+    final row = OmniMoneyRow(
+      key: ValueKey('order-extra-${l.id}'),
+      title: l.name.isEmpty ? '—' : l.name,
+      amount: l.amount == null ? null : OrderUi.vnd(l.amount),
+      subtitle: Text(
+        price == null
+            ? '${l.wholeQty} × —'
+            : '${l.wholeQty} × ${OrderUi.vnd(price)}',
+      ),
+    );
+    final remove = onRemove;
+    if (remove == null) return row;
+    return Semantics(
+      customSemanticsActions: {
+        const CustomSemanticsAction(label: 'Gỡ khỏi đơn'): remove,
+      },
+      child: OmniSwipeActions(
+        key: ValueKey('order-extra-swipe-${l.id}'),
         actions: [
           OmniSwipeAction(
             label: 'Gỡ',
