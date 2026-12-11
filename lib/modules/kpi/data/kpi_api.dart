@@ -182,8 +182,8 @@ class KpiApi {
       CrmTarget(r),
   ];
 
-  /// Ghi chỉ tiêu một tháng cho những người có trong [items] (API tự ghi đôi
-  /// sang KPI). Không có `crm.kpi_profit` thì gỡ hai khoá lợi nhuận.
+  /// Ghi chỉ tiêu một tháng cho những người có trong [items] (API lưu thẳng
+  /// vào KPI dùng chung). Không có `crm.kpi_profit` thì gỡ hai khoá lợi nhuận.
   Future<void> upsertCrmTargets(
     String periodMonth,
     List<Map<String, dynamic>> items, {
