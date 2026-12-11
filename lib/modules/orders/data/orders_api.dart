@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_envelope.dart';
 import '../../../core/utils/json.dart';
@@ -10,16 +11,23 @@ import '../domain/order_units.dart';
 import '../domain/preorders.dart';
 
 final ordersApiProvider = Provider<OrdersApi>((ref) {
-  return OrdersApi(ref.watch(apiClientProvider));
+  return OrdersApi(
+    ref.watch(apiClientProvider),
+    ref.watch(idempotencyKeysProvider),
+  );
 });
 
 /// Client `/orders/*` của app: danh sách, chi tiết theo cây, ghi thu. Tách
 /// khỏi `InventoryApi` ngày 29/11/2026; tạo đơn từ cây (`POST
 /// /orders/from-units`) vẫn nằm ở Kho vì nó đi từ màn bán của Kho.
 class OrdersApi {
-  OrdersApi(this._api);
+  OrdersApi(this._api, [IdempotencyKeys? keys])
+    : _keys = keys ?? IdempotencyKeys();
 
   final ApiClient _api;
+
+  /// Khoá chống gửi lặp cho lệnh thêm dòng khác (`idempotency`).
+  final IdempotencyKeys _keys;
 
   static String _e(String id) => Uri.encodeComponent(id);
 
@@ -236,6 +244,23 @@ class OrdersApi {
     final meta = res.raw['meta'];
     return meta is Map ? (meta['value_after'] as num?)?.toDouble() : null;
   }
+
+  /// Thêm một "Dòng khác" vào đơn còn mở (`POST /orders/{id}/extra-lines`,
+  /// Tạo đơn 9): phí, phụ kiện gõ tay — không chạm kho. Một khoá cho một
+  /// lượt gửi: bấm lại khi chưa có câu trả lời không thêm hai dòng.
+  Future<void> addExtraLine(String orderId, SellExtra line) async {
+    final path = '/orders/${_e(orderId)}/extra-lines';
+    final body = line.toJson();
+    await _keys.run(
+      IdempotencyKeys.signature('POST', path, body),
+      (headers) => _api.send('POST', path, body: body, headers: headers),
+    );
+  }
+
+  /// Gỡ một dòng khác (`DELETE /orders/{id}/extra-lines/{lineId}`). 422 mang
+  /// câu của server (đơn đã giao / huỷ, đã thu vượt giá trị mới).
+  Future<void> removeExtraLine(String orderId, String lineId) =>
+      _api.delete('/orders/${_e(orderId)}/extra-lines/${_e(lineId)}');
 
   /// Ghi một đợt thu: `POST /orders/{id}/payments` (như web). [accountId]
   /// = tài khoản nhận (Sổ quỹ); null thì không gửi (API nhận thiếu). Tháng đã

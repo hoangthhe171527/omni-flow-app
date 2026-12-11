@@ -345,6 +345,11 @@ class KhoUnitPage extends ConsumerWidget {
     final router = GoRouter.maybeOf(context);
     final o = ref.watch(khoHoldOrderProvider(orderId)).valueOrNull;
     final code = o?.code ?? '';
+    final line = u.sale == KhoSale.reserved && ref.watch(khoPermsProvider).write
+        ? ref
+              .watch(khoUnitOrderLineProvider((orderId: orderId, unitId: u.id)))
+              .valueOrNull
+        : null;
     return OmniGroupSection(
       title: u.sale == KhoSale.reserved ? 'Giữ cho đơn' : 'Đơn hàng',
       dividerIndent: 14,
@@ -361,6 +366,10 @@ class KhoUnitPage extends ConsumerWidget {
                   pathParameters: {'orderId': orderId},
                 ),
         ),
+        // Nguyên kiện (Tạo đơn 9): cây đang giữ cho đơn còn mở, quyền sửa
+        // Kho.
+        if (line != null && line.open && line.lineId.isNotEmpty)
+          _IntactRow(orderId: orderId, line: line),
       ],
     );
   }
@@ -892,6 +901,54 @@ class KhoUnitCardPage extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Công tắc Nguyên kiện của cây đang giữ cho đơn (`PATCH /orders/{id}/lines
+/// /{lineId}/intact`): giao ngay, không vào xưởng.
+class _IntactRow extends ConsumerStatefulWidget {
+  const _IntactRow({required this.orderId, required this.line});
+  final String orderId;
+  final ({String lineId, bool intact, bool open}) line;
+
+  @override
+  ConsumerState<_IntactRow> createState() => _IntactRowState();
+}
+
+class _IntactRowState extends ConsumerState<_IntactRow> {
+  bool _busy = false;
+
+  Future<void> _set(String lineId, bool v) async {
+    setState(() => _busy = true);
+    try {
+      await ref
+          .read(inventoryApiProvider)
+          .setLineIntact(widget.orderId, lineId, v);
+      bumpInventory(ref);
+      if (mounted) {
+        InvUi.toast(context, v ? 'Đã đặt Nguyên kiện.' : 'Đã bỏ Nguyên kiện.');
+      }
+    } catch (e) {
+      if (mounted) InvUi.toast(context, InvUi.error(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final line = widget.line;
+    return OmniGroupRow(
+      key: const ValueKey('kho-unit-intact'),
+      title: 'Nguyên kiện',
+      subtitle: 'Giao ngay, không vào xưởng',
+      chevron: false,
+      trailing: Switch.adaptive(
+        value: line.intact,
+        onChanged: _busy ? null : (v) => _set(line.lineId, v),
+      ),
+      onTap: _busy ? null : () => _set(line.lineId, !line.intact),
     );
   }
 }

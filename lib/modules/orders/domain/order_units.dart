@@ -226,6 +226,7 @@ class OrderUnit {
     this.work,
     this.issue,
     this.epFault,
+    this.intact = false,
   });
 
   factory OrderUnit.fromJson(Map<String, dynamic> j) => OrderUnit(
@@ -243,6 +244,7 @@ class OrderUnit {
     work: OrderUnitWork.parse(j['work']),
     issue: OrderUnitIssue.parse(j['issue']),
     epFault: OrderUnitEpFault.parse(j['ep_fault']),
+    intact: j['intact'] == true,
   );
 
   final String id;
@@ -261,6 +263,9 @@ class OrderUnit {
 
   /// Lỗi / Không thấy ở Đàn điện đã được admin xác nhận (Đợt 3b DD-23).
   final OrderUnitEpFault? epFault;
+
+  /// Nguyên kiện (Tạo đơn 9): giao ngay, không vào xưởng.
+  final bool intact;
 
   /// Việc để mở khi chạm dòng: việc mang cờ, không thì việc xưởng.
   String? get taskId => issue?.taskId ?? epFault?.taskId ?? work?.taskId;
@@ -416,6 +421,12 @@ class OrderUnits {
   /// Mọi dòng đơn, gọn (`lines[]`, treo D #46): khay Tách đơn, phiếu in.
   /// API cũ không gửi → rỗng (ẩn Tách đơn; phiếu in dựng từ cây + dòng chờ).
   final List<OrderLine> lines;
+
+  /// "Dòng khác" (Tạo đơn 9): phí, phụ kiện gõ tay — không chạm kho.
+  List<OrderLine> get extras => [
+    for (final l in lines)
+      if (l.kind == OrderLineKind.free) l,
+  ];
 
   /// Chưa cọc mà giữ hàng: "Giữ đến" bắt buộc, không gỡ được (API 422).
   bool get holdRequired => holdsStock && !hasDeposit;

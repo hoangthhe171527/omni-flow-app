@@ -254,6 +254,26 @@ Future<String> splitOrder(
   return id;
 }
 
+/// Thêm một dòng khác vào đơn rồi báo đơn đọc lại (không chạm kho).
+Future<void> addOrderExtraLine(
+  WidgetRef ref,
+  String orderId,
+  SellExtra line,
+) async {
+  await ref.read(ordersApiProvider).addExtraLine(orderId, line);
+  bumpOrders(ref);
+}
+
+/// Gỡ một dòng khác khỏi đơn rồi báo đơn đọc lại.
+Future<void> removeOrderExtraLine(
+  WidgetRef ref,
+  String orderId,
+  String lineId,
+) async {
+  await ref.read(ordersApiProvider).removeExtraLine(orderId, lineId);
+  bumpOrders(ref);
+}
+
 /// Ghi một đợt thu cho đơn rồi báo danh sách / chi tiết đơn đọc lại.
 Future<void> recordOrderPayment(
   WidgetRef ref,

@@ -37,6 +37,10 @@ export 'domain/kho_lot_models.dart'
         KhoSupplier;
 export 'presentation/widgets/kho_ui.dart' show KhoUi;
 export 'presentation/widgets/money_keypad_sheet.dart' show showMoneyKeypad;
+// Dòng khác (Tạo đơn 9): tấm Bán và trang đơn dùng chung sheet nhập.
+export 'domain/sell_money.dart' show SellExtra;
+export 'presentation/widgets/extra_line_sheet.dart'
+    show showExtraLineSheet, SellExtraRemoved, extraLineSubtitle;
 // Tệp kèm khoản lô của Nhập khẩu (NK-B): chọn, tải, mở, dòng tệp.
 export 'presentation/widgets/kho_files_ui.dart'
     show KhoFileRow, openKhoFile, pickAndUploadKhoFile, showKhoFileSource;

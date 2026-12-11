@@ -62,6 +62,23 @@ void registerCrmDemo(DemoRoutes r, [DemoLinks? links]) {
         : ok(s.summaryJson(c));
   });
   r.post('/customers', s.createCustomer);
+  // "Lưu thành báo giá" của tấm Bán (Tạo đơn 9).
+  r.post('/quotes', (req) {
+    final no = req.json['quote_no'];
+    if (no is! String || no.isEmpty) {
+      return DemoResponse(422, {
+        'success': false,
+        'message': 'Thiếu số báo giá.',
+        'errors': {
+          'quote_no': ['Thiếu số báo giá.'],
+        },
+      });
+    }
+    return DemoResponse(201, {
+      'success': true,
+      'data': {'id': 'q-$no', 'quote_no': no, ...req.json},
+    });
+  });
   r.put('/customers/{id}', s.updateCustomer);
   r.patch('/customers/{id}', s.updateCustomer);
   r.delete('/customers/{id}', (req) {
@@ -230,6 +247,8 @@ class _CrmStore {
       'orders': {'count': count, 'total_amount': total},
       'paid': total,
       'outstanding': 0,
+      'debt': c['debt'] ?? 0,
+      'credit_limit': c['credit_limit'],
       'last_order_at': c['last_order_at'],
       'opportunities_count': opportunities.values
           .where((o) => o['customer_id'] == id)

@@ -38,6 +38,22 @@ mixin _KhoStockCalls on _KhoApiBase {
     );
   }
 
+  /// "Thêm nhiều cây" của tấm Bán: cây khớp các serial dán vào, mọi trạng
+  /// thái trong kho (tấm tự báo cây đã giữ). Tối đa 100 serial một lượt.
+  Future<List<KhoUnit>> unitsBySerials(List<String> serials) async {
+    if (serials.isEmpty) return const [];
+    final res = await _api.get(
+      '/kho/units',
+      query: {
+        'tab': 'all',
+        'serials': serials.join(','),
+        'page': 1,
+        'per_page': 100,
+      },
+    );
+    return res.list.map(KhoUnit.fromJson).toList();
+  }
+
   Future<KhoUnitSummary> unitSummary({
     String? q,
     String? kindId,

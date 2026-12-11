@@ -28,6 +28,8 @@ InventoryUnit khoUnitAsInventory(KhoUnit u, {String? kindName}) =>
       orderId: u.orderId,
       receivedAt: u.receivedAt,
       retailOnly: u.retailOnly,
+      cost: u.cost,
+      floor: u.floor,
     );
 
 /// Mã Hàng mới → dòng Hàng mới của tấm bán (`items[].product_id` = id
@@ -43,4 +45,6 @@ InvProduct khoItemAsProduct(KhoItem i) => InvProduct(
   },
   onHand: i.available,
   available: i.available,
+  // Giá vốn bình quân (chỉ người có `kho.cost`): lãi dự kiến của tấm Bán.
+  fixedCost: i.avgCost,
 );
