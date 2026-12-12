@@ -265,6 +265,7 @@ void main() {
       Object? points = 4,
       Map<String, dynamic>? subject,
       List<String> dependsOn = const [],
+      Map<String, dynamic>? recurrence,
     }) => {
       'id': 't1',
       'title': 'KAWAI KU-2 · 1873320',
@@ -284,6 +285,7 @@ void main() {
       'points': points,
       'subject': ?subject,
       'depends_on': dependsOn,
+      'recurrence': ?recurrence,
     };
 
     Future<void> pump(
@@ -479,7 +481,7 @@ void main() {
       expect(api.calls.last, ('subject', null));
     });
 
-    testWidgets('Lặp lại: Hàng tuần, mỗi 2 tuần → PUT recurrence', (t) async {
+    testWidgets('Lặp lại: Hằng tuần, mỗi 2 tuần → PUT recurrence', (t) async {
       await pump(t, json());
       await more(t);
       expect(
@@ -491,7 +493,7 @@ void main() {
       );
       await t.tap(find.byKey(const Key('more-repeat')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Hàng tuần'));
+      await t.tap(find.text('Tuần'));
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Thêm 1 tuần'));
       await t.pump();
@@ -500,6 +502,55 @@ void main() {
       expect(api.calls.last.$1, 'recurrence');
       expect(api.calls.last.$2, {'freq': 'weekly', 'interval': 2});
       expect(find.text('Mỗi 2 tuần'), findsOneWidget);
+    });
+
+    testWidgets('Lặp lại: sửa trên app giữ thứ đã chọn trên web và bỏ lần lỡ '
+        '(Bán hàng Đợt 3 — trước đây bị xoá lặng)', (t) async {
+      await pump(
+        t,
+        json(
+          recurrence: {
+            'freq': 'weekly',
+            'interval': 1,
+            'weekdays': [4, 1],
+            'catch_up': false,
+          },
+        ),
+      );
+      await more(t);
+      expect(find.text('Thứ 2, Thứ 5 hằng tuần'), findsOneWidget);
+      await t.tap(find.byKey(const Key('more-repeat')));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Thêm 1 tuần'));
+      await t.pump();
+      await t.tap(find.byKey(const Key('repeat-save')));
+      await t.pumpAndSettle();
+      expect(api.calls.last.$2, {
+        'freq': 'weekly',
+        'interval': 2,
+        'weekdays': [1, 4],
+        'catch_up': false,
+      });
+    });
+
+    testWidgets('Lặp lại: chọn thứ T2 + T6 → PUT weekdays', (t) async {
+      await pump(t, json());
+      await more(t);
+      await t.tap(find.byKey(const Key('more-repeat')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Tuần'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('day-5')));
+      await t.tap(find.byKey(const ValueKey('day-1')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('repeat-save')));
+      await t.pumpAndSettle();
+      expect(api.calls.last.$2, {
+        'freq': 'weekly',
+        'interval': 1,
+        'weekdays': [1, 5],
+      });
+      expect(find.text('Thứ 2, Thứ 6 hằng tuần'), findsOneWidget);
     });
 
     testWidgets('Phụ thuộc: tích việc chưa xong → "Lưu · chờ 1 việc" → PUT '

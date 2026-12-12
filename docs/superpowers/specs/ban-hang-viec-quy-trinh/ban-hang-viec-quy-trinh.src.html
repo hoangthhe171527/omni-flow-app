@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bán hàng mới trên app — Việc cần làm và Quy trình</title>
+<meta name="claude:search" content="Bản so sánh hai khung điện thoại cho app quản lý bán hàng: bên trái màn đang chạy, bên phải đề xuất. Gồm tab Việc có thẻ đơn cần xử lý, danh sách đơn chờ duyệt, giữ hàng quá hạn, giao hàng, thu tiền, hộp thoại duyệt đơn, màn quy trình bán hàng sáu bước và quy định lương, sheet lặp lại theo thứ trong tuần. Có chế độ sáng và tối.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+<style>{{KIT}}</style>
+<style>
+/* Riêng artifact này: tiền tố vq- để không đè class kit. */
+.p .vq-none{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 40px;text-align:center;color:var(--a-muted);font-size:15px;line-height:22px;height:100%}
+.p .vq-none svg{width:28px;height:28px;opacity:.7}
+.p .vq-pf{display:flex;gap:8px;margin:10px 0 2px;overflow:hidden}
+.p .vq-pf span{flex:none;height:34px;padding:0 14px;border-radius:999px;background:var(--a-fill);display:flex;align-items:center;gap:6px;font:var(--t-chip);white-space:nowrap}
+.p .vq-pf span.on{background:var(--a-ink);color:var(--a-card);font-weight:600}
+.p .vq-pf em{font-style:normal;font-size:12px;font-weight:600;color:var(--a-muted);font-variant-numeric:tabular-nums}
+.p .vq-pf span.on em{color:var(--a-card);opacity:.8}
+.p .vq-pf em.hot{color:var(--a-red-ink)}
+.p .vq-srow{display:flex;gap:8px;align-items:center}
+.p .vq-srow .sf{flex:1}
+.p .vq-srow .ibtn{margin-right:-6px}
+.p .vq-today{cursor:pointer}
+.p .vq-today b.amb{color:var(--a-amber-ink)}
+.p .r.vq-ap{grid-template-columns:minmax(0,1fr) auto}
+.p .vq-btn{all:unset;box-sizing:border-box;height:32px;padding:0 16px;border-radius:999px;border:1.5px solid var(--a-blue-ink);color:var(--a-blue-ink);font-size:14px;font-weight:600;display:flex;align-items:center;justify-self:end;position:relative;cursor:pointer}
+.p .vq-btn::after{content:"";position:absolute;inset:-6px -2px}
+.p .r .s.vq-full{grid-column:1/-1;white-space:normal}
+.p .vq-red{color:var(--a-red-ink)}
+.p .vq-add{color:var(--a-blue-ink);font-size:15px;font-weight:500;display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;position:relative}
+.p .vq-add svg{width:20px;height:20px}
+.p .r + .vq-add::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--a-sep)}
+.p .vq-chip{display:inline-flex;align-items:center;gap:4px;height:34px;padding:0 12px;border-radius:999px;background:var(--a-fill);font:var(--t-chip);white-space:nowrap;margin:2px 0 4px}
+.p .vq-chip svg{width:15px;height:15px;opacity:.7;transform:rotate(90deg)}
+.p .vq-chip small{color:var(--a-muted);font-size:13px}
+.p .todo .vq-no{width:30px;height:30px;border-radius:50%;background:var(--a-fill);display:grid;place-items:center;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+.p .todo .r .s{white-space:normal;grid-column:2}
+.p .todo .r .n{grid-column:2}
+.p .todo .r > svg{grid-row:1/span 2;grid-column:3;width:16px;height:16px;color:var(--a-muted);opacity:.6}
+.p .todo .r > .vq-no{grid-row:1/span 2}
+.p .kv.vq-tall{height:auto;min-height:52px;padding-top:9px;padding-bottom:9px;white-space:normal;align-items:flex-start}
+.p .kv.vq-tall > span:first-child{display:flex;flex-direction:column;gap:1px;line-height:20px}
+.p .kv.vq-tall small{font-size:13px;color:var(--a-muted)}
+.p .kv .val.ink{color:var(--a-ink);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.p .vq-f{display:flex;flex-direction:column;gap:2px;padding:10px 16px;position:relative;font-size:15px;line-height:21px}
+.p .vq-f + .vq-f::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--a-border)}
+.p .vq-f small{font-size:13px;color:var(--a-muted)}
+.p .vq-note{background:var(--a-amber-tint);color:var(--a-amber-ink);border-radius:14px;padding:10px 14px;font-size:14px;line-height:20px}
+.p .vq-wd{display:grid;grid-template-columns:repeat(7,44px);justify-content:space-between}
+.p .vq-wd span{width:44px;height:44px;border-radius:50%;background:var(--a-fill);display:grid;place-items:center;font-size:14px;font-weight:500}
+.p .vq-wd span.on{background:var(--a-ink);color:var(--a-card);font-weight:600}
+.p .vq-lb{font-size:13px;color:var(--a-muted);padding:0 4px;margin-bottom:-8px}
+.p .sheet .seg2{margin:0}
+.p .vq-step{display:flex;align-items:center;gap:14px;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.p .vq-step i{width:34px;height:34px;border-radius:50%;background:var(--a-card);display:grid;place-items:center;font-style:normal;font-size:20px;color:var(--a-blue-ink)}
+.p .vq-al{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:7;width:290px;border-radius:16px;background:var(--a-card);overflow:hidden;box-shadow:var(--a-shadow-raised)}
+.p .vq-al .b1{padding:20px 18px 16px;display:flex;flex-direction:column;gap:8px;text-align:center}
+.p .vq-al h4{margin:0;font-size:17px;font-weight:600;line-height:22px}
+.p .vq-al p{margin:0;font-size:14px;line-height:20px;color:var(--a-ink2)}
+.p .vq-al .acts{display:flex;border-top:.5px solid var(--a-border)}
+.p .vq-al .acts button{all:unset;flex:1;height:46px;display:flex;align-items:center;justify-content:center;font-size:16px;color:var(--a-blue-ink);cursor:pointer}
+.p .vq-al .acts button + button{border-left:.5px solid var(--a-border)}
+.p .vq-al .acts button.strong{font-weight:600}
+</style>
+{{ICONS}}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="t-house" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="t-bell" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+</svg>
+
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">Viomni · App · Bán hàng mới Đợt 3c</span>
+    <h1>Việc cần làm và Quy trình bán hàng trên app, theo web vừa merge</h1>
+    <p class="lede">Bên trái vẽ từ code app <code>origin/main</code> (c49503da), chưa chụp máy. Bên phải: đơn cần xử lý ở đầu tab Việc, màn Quy trình bán hàng chỉ để xem, lặp theo thứ / ngày như web. Tên người, khách, số tiền là mẫu.</p>
+  </header>
+
+  <section aria-label="So sánh">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Chọn màn">
+        <button type="button" data-screen="viec" aria-pressed="true">Tab Việc</button>
+        <button type="button" data-screen="can" aria-pressed="false">Đơn cần xử lý</button>
+        <button type="button" data-screen="duyet" aria-pressed="false">Duyệt đơn</button>
+        <button type="button" data-screen="qt" aria-pressed="false">Quy trình</button>
+        <button type="button" data-screen="buoc" aria-pressed="false">Một bước</button>
+        <button type="button" data-screen="luong" aria-pressed="false">Quy định lương</button>
+        <button type="button" data-screen="lap" aria-pressed="false">Lặp lại</button>
+      </div>
+      <div class="seg" role="group" aria-label="Chế độ màu">
+        <button type="button" data-th="light" aria-pressed="false">Sáng</button>
+        <button type="button" data-th="dark" aria-pressed="false">Tối</button>
+      </div>
+    </div>
+    <div class="stage">
+      <!-- ================= ĐANG CHẠY (code origin/main c49503da) ================= -->
+      <div class="col">
+        <span class="tag old"><i></i>Đang chạy</span>
+        <div class="ph-hold"><div class="phone p">
+          <div class="island"></div><div class="home"></div>
+
+          <div class="scr" data-s="viec" id="o-viec">
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll">
+              <div class="hdr"><span class="ttl2">Việc của tôi</span><span class="ibtn" aria-label="Thông báo"><svg class="i"><use href="#i-bell"/></svg><i class="ndot"></i></span></div>
+              <div class="vq-srow"><div class="sf"><svg class="i"><use href="#i-search"/></svg><span class="sp">Tìm đàn</span></div><span class="ibtn" aria-label="Chia sẻ Excel"><svg class="i"><use href="#i-share"/></svg></span></div>
+              <div class="vq-pf"><span class="on">Hôm nay<em>3</em></span><span>Quá hạn<em class="hot">2</em></span><span>Sắp tới</span><span>Tất cả</span></div>
+              <div class="hdr2"><span>Việc chung</span><span class="sum">2 việc</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Gọi lại chị Hà hỏi lịch giao</span><span></span><span class="s">Hạn hôm nay</span><span class="pill amb">Đang làm</span></div>
+                <div class="r"><span class="n">Gửi báo giá cho Trường Hoa Sen</span><span></span><span class="s">Hạn hôm nay · Hàng tuần</span><span class="pill gray">Chưa làm</span></div>
+              </div>
+              <div class="hdr2"><span>Đàn cơ tháng 12</span><span class="sum">1 việc</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">YAMAHA U3H · 2076942</span><span></span><span class="s">Hạn hôm nay · 3/5 công đoạn</span><span class="pill amb">Đang làm</span></div>
+              </div>
+            </div>
+            <div class="tabs"><span><i class="ti"><svg class="tb"><use href="#t-house"/></svg></i>Tổng quan</span><span class="on"><i class="ti"><svg class="tb"><use href="#t-check-f"/></svg></i>Việc</span><span><i class="ti"><svg class="tb"><use href="#t-bell"/></svg><i class="ndot"></i></i>Thông báo</span><span><i class="ti"><svg class="tb"><use href="#t-chat"/></svg></i>Nhắn tin</span><span><i class="ti"><svg class="tb"><use href="#t-grid"/></svg></i>Tất cả</span></div>
+          </div>
+
+          <div class="scr" data-s="can" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="vq-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Đơn chờ duyệt, chờ giao, còn nợ phải mở Đơn hàng và lọc từng loại; không xem được đơn của cả đội.</div></div>
+          </div>
+          <div class="scr" data-s="duyet" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="vq-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có lối duyệt nhanh. Phải mở từng đơn rồi đổi trạng thái.</div></div>
+          </div>
+          <div class="scr" data-s="qt" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="vq-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. API đã khai mục Quy trình bán hàng, app chưa có màn nên bỏ qua.</div></div>
+          </div>
+          <div class="scr" data-s="buoc" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="vq-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có.</div></div>
+          </div>
+          <div class="scr" data-s="luong" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="vq-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Sale không xem được cách tính hoa hồng, chỉ tiêu, thưởng của mình trên app.</div></div>
+          </div>
+
+          <div class="scr" data-s="lap" hidden>
+            <div class="under" data-clone="o-viec"></div>
+            <div class="dim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="shd"><div class="ttl">Lặp lại</div><button type="button" class="close" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="seg2 eq"><span>Không lặp</span><span>Hàng ngày</span><span class="on">Hàng tuần</span><span>Hàng tháng</span></div>
+              <div class="grp">
+                <div class="kv"><span>Mỗi</span><span class="vq-step"><i>−</i>1 tuần<i>+</i></span></div>
+                <div class="kv"><span>Đến ngày</span><span class="val">Không giới hạn<svg class="i"><use href="#i-chev"/></svg></span></div>
+              </div>
+              <button type="button" class="bigbtn">Lưu</button>
+            </div>
+          </div>
+        </div></div>
+        <ul class="pts bad" data-pts="o"></ul>
+      </div>
+
+      <!-- ================= ĐỀ XUẤT ================= -->
+      <div class="col">
+        <span class="tag new"><i></i>Đề xuất</span>
+        <div class="ph-hold"><div class="phone p">
+          <div class="island"></div><div class="home"></div>
+
+          <!-- 1. Tab Việc -->
+          <div class="scr" data-s="viec" id="p-viec">
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll">
+              <div class="hdr"><span class="ttl2">Việc của tôi</span><span class="ibtn" aria-label="Thông báo"><svg class="i"><use href="#i-bell"/></svg><i class="ndot"></i></span></div>
+              <div class="vq-srow"><div class="sf"><svg class="i"><use href="#i-search"/></svg><span class="sp">Tìm đàn</span></div><span class="ibtn" aria-label="Chia sẻ Excel"><svg class="i"><use href="#i-share"/></svg></span></div>
+              <div class="hdr2"><span>Đơn cần xử lý</span><span class="act">Xem</span></div>
+              <div class="today tnum vq-today" role="button" aria-label="Đơn cần xử lý: 2 chờ duyệt, 3 giao hàng, 2 thu tiền"><div><b>2</b><span>Chờ duyệt</span></div><div><b>3</b><span>Giao hàng</span></div><div><b>2</b><span>Thu tiền</span></div></div>
+              <div class="vq-pf"><span class="on">Hôm nay<em>3</em></span><span>Quá hạn<em class="hot">2</em></span><span>Sắp tới</span><span>Tất cả</span></div>
+              <div class="hdr2"><span>Việc của tôi</span><span class="sum">2 việc</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Gọi lại chị Hà hỏi lịch giao</span><span></span><span class="s">Hạn hôm nay</span><span class="pill amb">Đang làm</span></div>
+                <div class="r"><span class="n">Gửi báo giá cho Trường Hoa Sen</span><span></span><span class="s">Hạn hôm nay · Thứ 2, Thứ 5 hằng tuần</span><span class="pill gray">Chưa làm</span></div>
+                <div class="vq-add"><svg class="i"><use href="#i-plus"/></svg>Thêm việc cần làm</div>
+              </div>
+              <div class="hdr2"><span>Đàn cơ tháng 12</span><span class="sum">1 việc</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">YAMAHA U3H · 2076942</span><span></span><span class="s">Hạn hôm nay · 3/5 công đoạn</span><span class="pill amb">Đang làm</span></div>
+              </div>
+            </div>
+            <div class="tabs"><span><i class="ti"><svg class="tb"><use href="#t-house"/></svg></i>Tổng quan</span><span class="on"><i class="ti"><svg class="tb"><use href="#t-check-f"/></svg></i>Việc</span><span><i class="ti"><svg class="tb"><use href="#t-bell"/></svg><i class="ndot"></i></i>Thông báo</span><span><i class="ti"><svg class="tb"><use href="#t-chat"/></svg></i>Nhắn tin</span><span><i class="ti"><svg class="tb"><use href="#t-grid"/></svg></i>Tất cả</span></div>
+          </div>
+
+          <!-- 2. Đơn cần xử lý -->
+          <div class="scr" data-s="can" id="p-can" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Đơn cần xử lý</span><span></span></div>
+              <span class="vq-chip"><small>Xem của</small> Cả đội<svg class="i"><use href="#i-chev"/></svg></span>
+              <div class="hdr2"><span>Chờ duyệt · 2</span><span class="sum">96.500.000đ</span></div>
+              <div class="grp">
+                <div class="r vq-ap"><span class="n">Lê Thu Hà</span><span class="amt tnum">58.000.000đ</span><span class="s">DH-1212-031 · Minh · 1 cây</span><button type="button" class="vq-btn">Duyệt</button></div>
+                <div class="r vq-ap"><span class="n">Trường Mầm non Hoa Sen</span><span class="amt tnum">38.500.000đ</span><span class="s">DH-1212-029 · Lan · <span class="vq-red">dưới giá vốn</span></span><button type="button" class="vq-btn">Duyệt</button></div>
+              </div>
+              <div class="hdr2"><span>Giữ hàng quá hạn chưa cọc · 1</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Nguyễn Hoàng Long</span><span class="amt tnum">64.500.000đ</span><span class="s">DH-1205-014 · Minh</span><span class="pill red">Quá hạn giữ 4 ngày</span></div>
+              </div>
+              <div class="hdr2"><span>Giao hàng · 3</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Phạm Minh Đức</span><span class="amt tnum">203.500.000đ</span><span class="s">DH-1210-022 · Lan · hẹn 14/12</span><span class="pill blue">Giao một phần</span></div>
+                <div class="r"><span class="n">Vũ Thanh Bình</span><span class="amt tnum">35.500.000đ</span><span class="s">DH-1211-025 · Minh · hẹn 15/12</span><span class="pill gray">Đã chốt</span></div>
+                <div class="r"><span class="n">Đỗ Quang Huy</span><span class="amt tnum">26.000.000đ</span><span class="s">DH-1211-027 · Minh</span><span class="pill gray">Đã chốt</span></div>
+              </div>
+              <div class="hdr2"><span>Thu tiền · 2</span><span class="sum">45.500.000đ</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Phạm Minh Đức</span><span class="amt tnum">40.000.000đ</span><span class="s vq-full">DH-1210-022 · Tổng 203.500.000đ · đã thu 163.500.000đ</span></div>
+                <div class="r"><span class="n">Trần Văn Nam</span><span class="amt tnum">5.500.000đ</span><span class="s vq-full">DH-1209-018 · Tổng 28.900.000đ · đã thu 23.400.000đ</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Duyệt đơn -->
+          <div class="scr" data-s="duyet" hidden>
+            <div class="under" data-clone="p-can"></div>
+            <div class="dim" style="z-index:6"></div>
+            <div class="vq-al" role="alertdialog" aria-label="Duyệt đơn DH-1212-031?">
+              <div class="b1">
+                <h4>Duyệt đơn DH-1212-031?</h4>
+                <p>Lê Thu Hà · 58.000.000đ. Đơn chuyển sang Đã chốt.</p>
+              </div>
+              <div class="acts"><button type="button">Huỷ</button><button type="button" class="strong">Duyệt</button></div>
+            </div>
+          </div>
+
+          <!-- 4. Quy trình -->
+          <div class="scr" data-s="qt" id="p-qt" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Quy trình bán hàng</span><span></span></div>
+              <div class="hdr2"><span>Các bước · 6</span></div>
+              <div class="grp todo">
+                <div class="r"><span class="vq-no">1</span><span class="n">Tiếp nhận khách</span><span class="s">Sale · Trong ngày nhận tin</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r"><span class="vq-no">2</span><span class="n">Tư vấn, báo giá</span><span class="s">Sale · Trước khi hẹn khách xem đàn</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r"><span class="vq-no">3</span><span class="n">Chốt đơn</span><span class="s">Sale · Ngay khi khách đồng ý mua</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r"><span class="vq-no">4</span><span class="n">Thu tiền</span><span class="s">Sale · Ngay khi nhận tiền</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r"><span class="vq-no">5</span><span class="n">Chuẩn bị, giao hàng</span><span class="s">Sale, kỹ thuật, vận chuyển · Theo lịch hẹn</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r"><span class="vq-no">6</span><span class="n">Hậu mãi</span><span class="s">Sale · Trong 7 ngày sau khi giao</span><svg class="i"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Quy định lương · 12/2026</span></div>
+              <div class="grp">
+                <div class="kv"><span>Hoa hồng tính khi</span><span class="val ink">Đơn đã giao</span></div>
+                <div class="kv"><span>Hoa hồng</span><span class="val">Lũy tiến · 2 mức<svg class="i"><use href="#i-chev"/></svg></span></div>
+                <div class="kv"><span>Chỉ tiêu doanh thu</span><span class="val ink">500.000.000đ</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Một bước -->
+          <div class="scr" data-s="buoc" hidden>
+            <div class="under" data-clone="p-qt"></div>
+            <div class="dim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="shd"><div class="ttl">Tư vấn, báo giá<small>Bước 2 / 6</small></div><button type="button" class="close" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="grp">
+                <div class="vq-f"><small>Việc cần làm</small>Chọn đàn còn trong Tồn kho, báo giá lẻ hoặc sỉ theo Bảng giá.</div>
+                <div class="vq-f"><small>Người phụ trách</small>Sale</div>
+                <div class="vq-f"><small>Cập nhật trong app</small>Báo giá</div>
+                <div class="vq-f"><small>Thời hạn</small>Trước khi hẹn khách xem đàn</div>
+              </div>
+              <div class="vq-note">Lưu ý: Kiểm tra đàn còn hàng và tình trạng tân trang trước khi báo giá.</div>
+            </div>
+          </div>
+
+          <!-- 6. Quy định lương -->
+          <div class="scr" data-s="luong" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Quy trình bán hàng</span><span></span></div>
+              <span class="vq-chip"><small>Của</small> Minh<svg class="i"><use href="#i-chev"/></svg></span>
+              <div class="hdr2"><span>Hoa hồng · tính khi đơn đã giao</span></div>
+              <div class="grp">
+                <div class="kv vq-tall"><span>Mức 1<small>0đ – 50.000.000đ lợi nhuận</small></span><span class="val ink">3%</span></div>
+                <div class="kv vq-tall"><span>Mức 2<small>50.000.000đ trở lên</small></span><span class="val ink">5%</span></div>
+                <div class="kv"><span>Cách tính</span><span class="val ink">Lũy tiến từng phần</span></div>
+              </div>
+              <div class="hdr2"><span>Chỉ tiêu và điểm KPI</span></div>
+              <div class="grp">
+                <div class="kv"><span>Doanh thu tháng</span><span class="val ink">500.000.000đ</span></div>
+                <div class="kv"><span>Lợi nhuận tháng</span><span class="val ink">80.000.000đ</span></div>
+                <div class="kv vq-tall"><span>Điểm KPI<small>70% doanh thu + 30% lợi nhuận</small></span><span class="val ink">trần 120%</span></div>
+              </div>
+              <div class="hdr2"><span>Thưởng KPI · lấy mốc cao nhất</span></div>
+              <div class="grp">
+                <div class="kv"><span>Đạt 80% chỉ tiêu</span><span class="val ink">1.000.000đ</span></div>
+                <div class="kv"><span>Đạt 100% chỉ tiêu</span><span class="val ink">3.000.000đ</span></div>
+                <div class="kv vq-tall"><span>Dẫn đầu thi đua tháng<small>theo doanh thu · phải đạt chỉ tiêu</small></span><span class="val ink">2.000.000đ</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 7. Lặp lại -->
+          <div class="scr" data-s="lap" hidden>
+            <div class="under" data-clone="p-viec"></div>
+            <div class="dim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="shd"><div class="ttl">Lặp lại</div><button type="button" class="close" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="seg2 eq"><span>Một lần</span><span>Hằng ngày</span><span class="on">Hằng tuần</span><span>Hằng tháng</span></div>
+              <div class="vq-lb">Làm vào các ngày</div>
+              <div class="vq-wd"><span class="on">T2</span><span>T3</span><span>T4</span><span class="on">T5</span><span>T6</span><span>T7</span><span>CN</span></div>
+              <div class="grp">
+                <div class="kv"><span>Mỗi</span><span class="vq-step"><i>−</i>1 tuần<i>+</i></span></div>
+                <div class="kv"><span>Đến ngày</span><span class="val">Không giới hạn<svg class="i"><use href="#i-chev"/></svg></span></div>
+              </div>
+              <button type="button" class="bigbtn">Lưu</button>
+            </div>
+          </div>
+        </div></div>
+        <ul class="pts good" data-pts="p"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide" aria-labelledby="h-chot">
+    <h2 id="h-chot">Cần chốt</h2>
+    <div class="box"><span class="num">1</span><h3>Đơn cần xử lý nằm ở đầu tab Việc</h3><p>Tab Việc là việc hằng ngày của cả thợ lẫn sale. Thẻ chỉ hiện với người có quyền Việc cần làm của Bán hàng, nên thợ không thấy. Khác: đưa thành mục riêng trong Bán hàng và để tab Việc như cũ.</p></div>
+    <div class="box"><span class="num">2</span><h3>Quy trình trên app chỉ để xem</h3><p>Sửa các bước và sửa hoa hồng chỉ làm trên web, đúng luật "cấu hình chỉ làm trên web" của app. Khác: thêm nút Sửa trên app cho admin.</p></div>
+    <div class="box"><span class="num">3</span><h3>Nhóm "Việc chung" đổi tên thành "Việc của tôi", có dòng Thêm việc cần làm</h3><p>Việc không thuộc kế hoạch nào. Dòng thêm mở ô nhập tên + Lặp lại, giống web. Khác: giữ tên "Việc chung" và không thêm.</p></div>
+  </section>
+</div>
+
+<script>window.KIT_POINTS = {
+  viec: { o: ['Sale không thấy đơn chờ duyệt, chờ giao, còn nợ', 'Việc không thuộc kế hoạch gom vào "Việc chung"; không thêm nhanh được'],
+          p: ['Thẻ Đơn cần xử lý: 3 số chạm được, chỉ hiện với người có quyền Việc cần làm của Bán hàng', 'Nhóm "Việc của tôi" + dòng Thêm việc cần làm; lặp ghi rõ ngày như web'] },
+  can: { o: ['Chưa có'],
+         p: ['Bốn nhóm như web: Chờ duyệt, Giữ hàng quá hạn chưa cọc, Giao hàng, Thu tiền', 'Người xem cả đội chọn Cả đội hoặc từng sale; sale chỉ thấy đơn của mình, không có nhóm Giữ hàng', 'Nút Duyệt trên dòng chỉ với người có quyền sửa đơn; chạm dòng mở chi tiết đơn', 'Thu tiền: số lớn là còn nợ, dòng phụ ghi mã đơn, tổng, đã thu (xuống dòng, không cắt số)'] },
+  duyet: { o: ['Chưa có'], p: ['Hộp thoại nêu mã đơn, khách, số tiền (đơn có tiền: hỏi một lần)', 'Duyệt xong: dòng chuyển sang nhóm Giao hàng, hiện toast'] },
+  qt: { o: ['Chưa có'], p: ['Sáu bước của công ty (admin sửa trên web), mỗi dòng: tên, người làm, thời hạn', 'Phần Quy định lương ngay dưới, cùng một màn như web', 'Vào từ Bán hàng › Tất cả › Quy trình'] },
+  buoc: { o: ['Chưa có'], p: ['Sheet đọc đủ 4 trường + Lưu ý', 'Lưu ý nền hổ phách nhạt, như web'] },
+  luong: { o: ['Chưa có'], p: ['Đọc từ chỉ tiêu KPI tháng: bậc hoa hồng, chỉ tiêu, điểm, trần, mốc thưởng, thưởng dẫn đầu', 'Người xem được KPI cả đội chọn từng sale; sale chỉ thấy của mình', 'Không có thẻ Lương cứng (dữ liệu Nhân sự), như web'] },
+  lap: { o: ['Chỉ có kiểu lặp + mỗi N + đến ngày; việc web đặt "Thứ 2, Thứ 5" hiện thành "Hàng tuần"', 'Lưu trên app làm mất ngày đã chọn ở web', 'Chữ "Hàng ngày" khác web "Hằng ngày"'],
+         p: ['Hằng tuần: chọn các ngày (vùng chạm 44)', 'Hằng tháng: chọn ngày trong tháng (1–28)', 'Lưu giữ nguyên ngày và cách bỏ lần lỡ đã đặt ở web'] }
+};</script>
+<script>{{KITJS}}</script>

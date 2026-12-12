@@ -46,6 +46,7 @@ mixin _TaskEditCalls on _TasksApiBase {
     double? order,
     List<String> assigneeIds = const [],
     DateTime? dueDate,
+    TaskRecurrence? recurrence,
   }) async {
     final response = await _client.post(
       _base,
@@ -58,6 +59,7 @@ mixin _TaskEditCalls on _TasksApiBase {
         // API nhận `YYYY-MM-DD` và tự hiểu theo múi giờ nghiệp vụ. Gửi cả giờ
         // là mời nó lệch một ngày ở hai đầu tháng.
         if (dueDate != null) 'due_date': ymd(dueDate),
+        if (recurrence != null) 'recurrence': recurrence.toJson(),
       },
     );
 

@@ -28,6 +28,7 @@ import 'modules/work_demo.dart';
 import 'modules/work_documents_demo.dart';
 import 'modules/work_materials_demo.dart';
 import 'modules/pay_items_demo.dart';
+import 'modules/sales_demo.dart';
 import 'modules/work_reports_demo.dart';
 import 'modules/work_services_demo.dart';
 
@@ -44,6 +45,7 @@ DemoRoutes buildDemoRoutes() {
   registerPayItemsDemo(routes);
   // KPI dùng chung (`/kpi/my`…) — khác `/kpi/me` của KPI đội cũ ở hr_demo.
   registerKpiDemo(routes);
+  registerSalesDemo(routes);
   registerFeedbackDemo(routes);
   registerMcpDemo(routes);
   // Đàn điện (VIEC-3): `/tasks/ep*` trước `/tasks/{id}` của Công việc và

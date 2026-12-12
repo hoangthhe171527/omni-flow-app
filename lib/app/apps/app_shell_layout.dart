@@ -145,6 +145,14 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.target,
     capabilities: ['kpi.core'],
   ),
+  // Quy trình bán hàng (Bán hàng mới Đợt 3c, web `/crm/sales-process`): các
+  // bước + quy định lương, chỉ để xem trên app.
+  'sales_process': AppItemSpec(
+    'sales.process',
+    label: 'Quy trình bán hàng',
+    icon: LucideIcons.listOrdered,
+    selectedIcon: LucideIcons.listOrdered,
+  ),
   // Tra cứu kho của Bán hàng mở Tồn kho (như web `/sales/stock`).
   'sales_stock': AppItemSpec(
     'kho.stock',
@@ -522,6 +530,7 @@ const tabLabels = <String, String>{
   'kho.nxt': 'Nhập xuất',
   'kho.flow': 'Luồng',
   'orders.preorders': 'Đặt trước',
+  'sales.process': 'Quy trình',
   'import.track': 'Theo dõi',
   'import.process': 'Quy trình',
   'import.costs': 'Chi phí',

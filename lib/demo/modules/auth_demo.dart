@@ -348,6 +348,7 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'orders'},
             {'key': 'sales_preorders'},
             {'key': 'sales_stock'},
+            {'key': 'sales_process'},
             {'key': 'sales_overview', 'group': 'reports'},
             {'key': 'reports', 'group': 'reports'},
             {'key': 'activity_log', 'group': 'reports'},

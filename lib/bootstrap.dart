@@ -39,6 +39,7 @@ import 'modules/opportunities/opportunities.dart'
 import 'modules/opportunities/opportunities_module.dart';
 import 'modules/plans/plans_module.dart';
 import 'modules/platform/platform_module.dart';
+import 'modules/sales/sales_module.dart';
 import 'modules/settings/settings_module.dart';
 import 'modules/tasks/tasks_module.dart';
 import 'modules/team/team_module.dart';
@@ -61,6 +62,7 @@ const List<OmniModule> appModules = [
   FinanceModule(),
   InventoryModule(),
   OrdersModule(),
+  SalesModule(),
   HrModule(),
   KpiModule(),
   ImportModule(),

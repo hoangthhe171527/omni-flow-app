@@ -17,6 +17,7 @@ export 'omni_collapsible_card.dart';
 export 'omni_conversation_row.dart';
 export 'omni_dashed_box.dart';
 export 'omni_dashed_circle.dart';
+export 'omni_day_picker.dart';
 export 'omni_feedback.dart';
 export 'omni_filter_sheet.dart';
 export 'omni_glass.dart';

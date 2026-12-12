@@ -1,0 +1,43 @@
+import '../../core/module/module_route.dart';
+import '../../core/module/omni_module.dart';
+import '../../security/guard/access_requirement.dart';
+import 'domain/sales_todo.dart';
+import 'presentation/sales_process_page.dart';
+import 'presentation/sales_todo_page.dart';
+import 'routes.dart';
+
+/// Bán hàng mới (artifact ADiCY6yX95TPBTUxK9yfJa, Đợt 3c): Đơn cần xử lý và
+/// Quy trình bán hàng. Không có mục điều hướng riêng: "Đơn cần xử lý" mở từ
+/// thẻ ở đầu tab Việc, "Quy trình bán hàng" là mục `sales_process` của ứng
+/// dụng Bán hàng (`app_shell_layout.dart`).
+class SalesModule extends OmniModule {
+  const SalesModule();
+
+  @override
+  String get id => 'sales';
+
+  @override
+  String get title => 'Bán hàng';
+
+  @override
+  List<String> get permissions => SalesPermissions.processRead;
+
+  @override
+  List<ModuleRoute> routes() => [
+    ModuleRoute(
+      path: SalesRoutes.todoPath,
+      name: SalesRoutes.todo,
+      rootNavigator: true,
+      access: const AccessRequirement.all([SalesPermissions.todoRead]),
+      builder: (_, _) => const SalesTodoPage(),
+    ),
+    ModuleRoute(
+      path: SalesRoutes.processPath,
+      name: SalesRoutes.process,
+      // Như Đơn đặt trước: mục của Bán hàng › Thêm, mở đè lên khung.
+      rootNavigator: true,
+      access: const AccessRequirement.any(SalesPermissions.processRead),
+      builder: (_, _) => const SalesProcessPage(),
+    ),
+  ];
+}

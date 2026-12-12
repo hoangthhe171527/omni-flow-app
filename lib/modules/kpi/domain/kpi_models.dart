@@ -251,6 +251,8 @@ class KpiItem {
     this.pool = 0,
     this.mine,
     this.rank,
+    this.commissionRule,
+    this.scoreCap,
   });
 
   factory KpiItem.fromJson(Map<String, dynamic> j) {
@@ -268,8 +270,19 @@ class KpiItem {
       pool: _i(j['pool']),
       mine: KpiMine.fromJson(j['mine']),
       rank: KpiRank.fromJson(j['rank']),
+      commissionRule: j['commission_rule'] is Map
+          ? _m(j['commission_rule'])
+          : null,
+      scoreCap: _dOrNull(j['score_cap']),
     );
   }
+
+  /// Công thức hoa hồng đã lưu của chỉ tiêu cá nhân (`commission_rule`, API
+  /// #316) — Quy trình bán hàng đọc để hiện "Quy định lương". Null = không có.
+  final Map<String, dynamic>? commissionRule;
+
+  /// Trần % mức đạt mỗi chỉ tiêu (`score_cap`); null = không trần.
+  final double? scoreCap;
 
   final String planId;
   final KpiSubject subject;
@@ -385,6 +398,8 @@ class KpiOverviewRow {
     this.rewardRule,
     this.splitMode,
     this.templateId,
+    this.commissionRule,
+    this.scoreCap,
   });
 
   factory KpiOverviewRow.fromJson(Map<String, dynamic> j) => KpiOverviewRow(
@@ -401,7 +416,15 @@ class KpiOverviewRow {
     rewardRule: KpiRewardCfg.fromJson(j['reward_rule']),
     splitMode: _s(j['split_mode']),
     templateId: _s(j['template_id']),
+    commissionRule: j['commission_rule'] is Map
+        ? _m(j['commission_rule'])
+        : null,
+    scoreCap: _dOrNull(j['score_cap']),
   );
+
+  /// Như [KpiItem.commissionRule].
+  final Map<String, dynamic>? commissionRule;
+  final double? scoreCap;
 
   /// Nguồn của mục tiêu (`crm` / `tasks` / … / `mixed`, API #310) — màn cài
   /// đặt của mỗi ứng dụng lọc phần của mình. API cũ: `null`.

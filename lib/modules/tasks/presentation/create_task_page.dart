@@ -7,10 +7,12 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../../security/session/session_controller.dart';
 import '../../team/team.dart';
 import '../data/tasks_api.dart';
 import '../domain/task.dart';
 import 'widgets/assign_task_sheet.dart';
+import 'widgets/task_detail/repeat_sheet.dart';
 
 /// Bối cảnh đi kèm khi mở màn tạo việc từ một cái bảng.
 ///
@@ -24,6 +26,7 @@ class CreateTaskArgs {
     this.order,
     this.sections = const [],
     this.initialTitle,
+    this.personal = false,
   });
 
   final String? planId;
@@ -33,6 +36,11 @@ class CreateTaskArgs {
 
   /// Tên việc điền sẵn (vd "Liên hệ {khách}" từ hộp thư).
   final String? initialTitle;
+
+  /// "Thêm việc cần làm" (Bán hàng Đợt 3, nhóm Việc của tôi): việc cá nhân
+  /// giao cho chính mình, không kế hoạch, có Lặp lại — như web
+  /// `personal-todo-form.tsx`.
+  final bool personal;
 }
 
 /// Tạo một công việc, từ điện thoại.
@@ -53,10 +61,15 @@ class CreateTaskPage extends ConsumerStatefulWidget {
     this.order,
     this.sections = const [],
     this.initialTitle,
+    this.personal = false,
   });
 
   /// Tên việc điền sẵn.
   final String? initialTitle;
+
+  /// Việc cá nhân ([CreateTaskArgs.personal]): người phụ trách là chính mình
+  /// (ẩn dòng chọn người), có dòng Lặp lại.
+  final bool personal;
 
   /// Dự án việc này thuộc về. Null = việc rời, không nằm trên bảng nào.
   final String? planId;
@@ -76,6 +89,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
   final _title = TextEditingController();
   late String? _sectionId = widget.sectionId;
   List<String> _assigneeIds = const [];
+  TaskRecurrence? _recurrence;
   DateTime? _dueDate;
   bool _saving = false;
   String? _error;
@@ -85,6 +99,10 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
     super.initState();
     final initial = widget.initialTitle;
     if (initial != null) _title.text = initial;
+    if (widget.personal) {
+      final me = ref.read(sessionProvider).user?.id;
+      if (me != null) _assigneeIds = [me];
+    }
   }
 
   @override
@@ -98,7 +116,8 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
   /// Đã gõ / chọn gì chưa: có thì rời màn phải hỏi trước (khuôn 4).
   bool get _dirty =>
       _title.text.trim() != (widget.initialTitle ?? '').trim() ||
-      _assigneeIds.isNotEmpty ||
+      (!widget.personal && _assigneeIds.isNotEmpty) ||
+      _recurrence != null ||
       _dueDate != null ||
       _sectionId != widget.sectionId;
 
@@ -139,7 +158,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
   ) {
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Việc mới',
+        title: widget.personal ? 'Thêm việc cần làm' : 'Việc mới',
         close: true,
         fallbackBack: () => context.go('/tasks'),
       ),
@@ -212,15 +231,16 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
                   value: _sectionName,
                   onTap: _pickSection,
                 ),
-              OmniGroupRow(
-                title: 'Người phụ trách',
-                value: _assigneeIds.isEmpty
-                    ? 'Chưa gán ai'
-                    : _assigneeIds
-                          .map((id) => names[id]?.name ?? 'Người đã rời')
-                          .join(', '),
-                onTap: _pickAssignees,
-              ),
+              if (!widget.personal)
+                OmniGroupRow(
+                  title: 'Người phụ trách',
+                  value: _assigneeIds.isEmpty
+                      ? 'Chưa gán ai'
+                      : _assigneeIds
+                            .map((id) => names[id]?.name ?? 'Người đã rời')
+                            .join(', '),
+                  onTap: _pickAssignees,
+                ),
               OmniGroupRow(
                 title: 'Hạn',
                 value: _dueDate == null
@@ -238,6 +258,17 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
                         tooltip: 'Xoá Hạn',
                       ),
               ),
+              if (widget.personal)
+                OmniGroupRow(
+                  key: const Key('create-task-repeat'),
+                  title: 'Lặp lại',
+                  value: _recurrence?.summary ?? 'Không lặp',
+                  onTap: () => showRepeatSheet(
+                    context,
+                    current: _recurrence,
+                    onSave: (r) async => setState(() => _recurrence = r),
+                  ),
+                ),
             ],
           ),
           if (_error != null) ...[
@@ -262,7 +293,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
                     height: 20,
                     child: CircularProgressIndicator.adaptive(strokeWidth: 2),
                   )
-                : const Text('Tạo việc'),
+                : Text(widget.personal ? 'Thêm việc' : 'Tạo việc'),
           ),
         ],
       ),
@@ -330,6 +361,25 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
       _error = null;
     });
 
+    // Việc cá nhân lặp: luôn bỏ lần lỡ (web `personalTodoRecurrence`), chưa
+    // đặt hạn thì hạn là lần đầu tiên khớp lịch lặp.
+    final r = _recurrence;
+    final recurrence = r == null
+        ? null
+        : TaskRecurrence(
+            freq: r.freq,
+            interval: r.interval,
+            until: r.until,
+            weekdays: r.weekdays,
+            monthDay: r.monthDay,
+            catchUp: false,
+          );
+    final due =
+        _dueDate ??
+        (recurrence == null
+            ? null
+            : firstOccurrence(recurrence, DateTime.now()));
+
     try {
       final task = await ref
           .read(tasksApiProvider)
@@ -340,7 +390,8 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
             // Chỉ giữ vị trí gợi ý khi người dùng không đổi sang nhóm khác.
             order: _sectionId == widget.sectionId ? widget.order : null,
             assigneeIds: _assigneeIds,
-            dueDate: _dueDate,
+            dueDate: due,
+            recurrence: recurrence,
           );
 
       if (!mounted) return;

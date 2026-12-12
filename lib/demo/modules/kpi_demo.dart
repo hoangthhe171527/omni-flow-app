@@ -618,6 +618,9 @@ class _KpiDemoStore {
         },
       ],
       'source': 'crm',
+      // Công thức hoa hồng (Bán hàng mới Đợt 2a) cho màn Quy trình bán hàng.
+      'commission_rule': _demoCommission,
+      'score_cap': 120,
       'template_id': templateOf[i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'],
       'reward_rule': rewardRuleOf(
         i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period',
@@ -936,3 +939,27 @@ void registerKpiDemo(DemoRoutes r) {
         : notFound('Không tìm thấy thưởng/phạt còn hiệu lực.');
   });
 }
+
+/// Công thức hoa hồng mẫu: lợi nhuận lũy tiến 3% / 5%, thưởng mốc 80% / 100%,
+/// dẫn đầu theo doanh thu (`commission_rule`, API #316).
+const _demoCommission = {
+  'lines': [
+    {
+      'metric': 'sales.profit',
+      'mode': 'prog',
+      'tiers': [
+        {'from': 0, 'to': 50000000, 'rate': 3},
+        {'from': 50000000, 'to': null, 'rate': 5},
+      ],
+    },
+  ],
+  'score_bonus': {
+    'mode': 'max',
+    'marks': [
+      {'at': 80, 'amount': 1000000},
+      {'at': 100, 'amount': 3000000},
+    ],
+  },
+  'target_bonus': <Object>[],
+  'lead_bonus': {'by': 'sales.revenue', 'amount': 2000000, 'need_target': true},
+};
