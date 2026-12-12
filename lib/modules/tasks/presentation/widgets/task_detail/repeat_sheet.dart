@@ -10,10 +10,11 @@ import '../../../domain/task_recurrence.dart';
 /// Ghi lặp lại; ném [AppException] thì sheet ở lại và báo lỗi.
 typedef RecurrenceSave = Future<void> Function(TaskRecurrence? recurrence);
 
-/// Sheet "Lặp lại" (artifact viec-lap-lai; web `detail-fields.tsx`): bốn kiểu
-/// Không lặp · Hàng ngày · Hàng tuần · Hàng tháng; có lặp thì "Mỗi N …" và
-/// "Đến ngày" (tuỳ chọn). Lưu → `PUT /tasks/{id} {recurrence}`; 422 hiện dưới
-/// đúng ô (`recurrence.interval`, `recurrence.until`).
+/// Sheet "Lặp lại" (artifact viec-lap-lai, Bán hàng Đợt 3 `lap`; web
+/// `personal-todo-form.tsx`): bốn kiểu Một lần · Hằng ngày · Hằng tuần · Hằng
+/// tháng; hằng tuần chọn các thứ (T2 … CN), hằng tháng chọn ngày 1–28; có lặp
+/// thì "Mỗi N …" và "Đến ngày" (tuỳ chọn). Lưu → `PUT /tasks/{id}
+/// {recurrence}` giữ nguyên `catch_up` đang có; 422 hiện dưới đúng ô.
 Future<void> showRepeatSheet(
   BuildContext context, {
   required TaskRecurrence? current,
@@ -36,16 +37,47 @@ class _RepeatSheet extends StatefulWidget {
 class _RepeatSheetState extends State<_RepeatSheet> {
   static const _freqs = [null, 'daily', 'weekly', 'monthly'];
 
+  static const _fields = [
+    'recurrence.interval',
+    'recurrence.until',
+    'recurrence.weekdays',
+    'recurrence.month_day',
+  ];
+
   late String? _freq = widget.current?.freq;
   late int _interval = widget.current?.interval ?? 1;
   late DateTime? _until = widget.current?.until;
+  late List<int> _weekdays = widget.current?.weekdays ?? const [];
+
+  /// Null = theo ngày hạn (API). Chuyển sang Hằng tháng từ kiểu khác thì
+  /// chọn sẵn ngày hôm nay; việc đang lặp theo hạn thì giữ null tới khi người
+  /// dùng bấm "Chọn ngày" — không tự ghi một ngày họ chưa chọn.
+  late int? _monthDay = widget.current?.monthDay;
+
+  static int get _today => DateTime.now().day.clamp(1, kRecurrenceMaxMonthDay);
   bool _busy = false;
   Map<String, String> _errors = const {};
   String? _error;
 
   TaskRecurrence? get _value => _freq == null
       ? null
-      : TaskRecurrence(freq: _freq!, interval: _interval, until: _until);
+      : TaskRecurrence(
+          freq: _freq!,
+          interval: _interval,
+          until: _until,
+          weekdays: _weekdays,
+          monthDay: _monthDay,
+          catchUp: widget.current?.catchUp,
+        );
+
+  void _toggleDay(int d) => setState(() {
+    _weekdays = _weekdays.contains(d)
+        ? [
+            for (final x in _weekdays)
+              if (x != d) x,
+          ]
+        : normalizeWeekdays([..._weekdays, d]);
+  });
 
   Future<void> _pickUntil() async {
     final today = DateUtils.dateOnly(DateTime.now());
@@ -74,10 +106,7 @@ class _RepeatSheetState extends State<_RepeatSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _errors = {
-          for (final k in const ['recurrence.interval', 'recurrence.until'])
-            k: ?e.firstFor(k),
-        };
+        _errors = {for (final k in _fields) k: ?e.firstFor(k)};
         _error = _errors.isEmpty ? e.message : null;
       });
     } on AppException catch (e) {
@@ -105,16 +134,70 @@ class _RepeatSheetState extends State<_RepeatSheet> {
       children: [
         OmniSegmented(
           key: const Key('repeat-freq'),
-          labels: [
-            'Không lặp',
-            for (final f in _freqs.skip(1)) taskRecurrenceFreqs[f]!,
-          ],
+          // Nhãn ngắn để bốn ô vừa khung 390 không cắt chữ; câu tóm tắt
+          // vẫn dùng "Hằng tuần…" (taskRecurrenceFreqs).
+          labels: const ['Một lần', 'Ngày', 'Tuần', 'Tháng'],
           index: _freqs.indexOf(_freq),
-          onChanged: (i) => setState(() => _freq = _freqs[i]),
+          onChanged: (i) => setState(() {
+            _freq = _freqs[i];
+            if (_freq == 'monthly' &&
+                _monthDay == null &&
+                widget.current?.freq != 'monthly') {
+              _monthDay = _today;
+            }
+          }),
         ),
+        if (value != null && value.isWeekly) ...[
+          Text(
+            'Làm vào các ngày',
+            style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
+          ),
+          OmniDayPicker(
+            key: const Key('repeat-weekdays'),
+            days: [
+              for (final d in taskWeekdayOrder)
+                (
+                  value: d,
+                  label: taskWeekdayShort[d]!,
+                  semantics: taskWeekdayLong[d]!,
+                ),
+            ],
+            selected: _weekdays.toSet(),
+            onToggle: _busy ? null : _toggleDay,
+          ),
+          if (_errors['recurrence.weekdays'] case final e?)
+            Text(e, style: OmniType.bodySm.copyWith(color: scheme.error)),
+        ],
         if (value != null)
           OmniGroupSection(
             children: [
+              if (value.isMonthly)
+                OmniGroupRow(
+                  key: const Key('repeat-month-day'),
+                  title: 'Ngày trong tháng',
+                  icon: LucideIcons.calendarDays,
+                  chevron: false,
+                  value: _monthDay == null ? 'Theo ngày hạn' : null,
+                  error: _errors['recurrence.month_day'],
+                  trailing: _monthDay == null
+                      ? TextButton(
+                          key: const Key('repeat-month-day-pick'),
+                          onPressed: _busy
+                              ? null
+                              : () => setState(() => _monthDay = _today),
+                          child: const Text('Chọn ngày'),
+                        )
+                      : OmniStepper(
+                          value: _monthDay!,
+                          min: 1,
+                          max: kRecurrenceMaxMonthDay,
+                          decrementLabel: 'Lùi 1 ngày',
+                          incrementLabel: 'Tới 1 ngày',
+                          onChanged: _busy
+                              ? null
+                              : (n) => setState(() => _monthDay = n),
+                        ),
+                ),
               OmniGroupRow(
                 key: const Key('repeat-interval'),
                 title: 'Mỗi',

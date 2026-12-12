@@ -251,6 +251,7 @@ class _Tasks implements TasksApi {
     double? order,
     List<String> assigneeIds = const [],
     DateTime? dueDate,
+    TaskRecurrence? recurrence,
   }) async {
     if (fail case final e?) throw e;
     created.add(title);

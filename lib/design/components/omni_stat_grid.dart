@@ -141,15 +141,19 @@ class _Tile extends StatelessWidget {
 /// này). 2–3 ô, ngăn bằng đường kẻ dọc; nhãn một dòng xám, số đậm đủ số (không
 /// thu, không cắt — chật thì xuống dòng).
 class OmniStatStrip extends StatelessWidget {
-  const OmniStatStrip({super.key, required this.stats});
+  const OmniStatStrip({super.key, required this.stats, this.onTap});
 
   final List<OmniGridStat> stats;
+
+  /// Chạm cả dải (vd "Đơn cần xử lý" ở tab Việc mở màn đơn).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return OmniCard(
       padding: const EdgeInsets.symmetric(vertical: OmniSpacing.sm + 2),
+      onTap: onTap,
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,

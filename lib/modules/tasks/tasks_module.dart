@@ -65,6 +65,7 @@ class TasksModule extends OmniModule {
           order: args.order,
           sections: args.sections,
           initialTitle: args.initialTitle,
+          personal: args.personal,
         );
       },
     ),

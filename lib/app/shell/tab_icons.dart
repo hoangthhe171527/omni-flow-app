@@ -23,6 +23,7 @@ const tabIcons = <String, IconData>{
   'opportunities.pipeline': OmniFillIcons.trendUp,
   'inventory.orders': OmniFillIcons.receipt,
   'orders.preorders': OmniFillIcons.calendarCheck,
+  'sales.process': OmniFillIcons.listNumbers,
   // Kho (Kho mới `/kho/*`; Kho cũ gỡ 03/12/2026)
   'kho.stock': OmniFillIcons.package,
   'kho.lots': OmniFillIcons.truck,
@@ -111,6 +112,7 @@ const tabIconsLine = <String, IconData>{
   'opportunities.pipeline': OmniLineIcons.trendUp,
   'inventory.orders': OmniLineIcons.receipt,
   'orders.preorders': OmniLineIcons.calendarCheck,
+  'sales.process': OmniLineIcons.listNumbers,
   // Kho
   'kho.stock': OmniLineIcons.package,
   'kho.lots': OmniLineIcons.truck,
@@ -281,6 +283,8 @@ abstract final class OmniFillIcons {
   static const table = IconData(0xe476, fontFamily: _font);
   static const notebook = IconData(0xe34e, fontFamily: _font);
   static const flowArrow = IconData(0xe6ec, fontFamily: _font);
+  // Quy trình bán hàng (Bán hàng mới Đợt 3c).
+  static const listNumbers = IconData(0xe2f6, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
   // Phosphor "ListChecks" — Quy trình nhập khẩu (NK-8).
@@ -381,6 +385,8 @@ abstract final class OmniLineIcons {
   static const table = IconData(0xe476, fontFamily: _font);
   static const notebook = IconData(0xe34e, fontFamily: _font);
   static const flowArrow = IconData(0xe6ec, fontFamily: _font);
+  // Quy trình bán hàng (Bán hàng mới Đợt 3c).
+  static const listNumbers = IconData(0xe2f6, fontFamily: _font);
   static const image = IconData(0xe2ca, fontFamily: _font);
   static const kanban = IconData(0xeb54, fontFamily: _font);
   static const listChecks = IconData(0xeadc, fontFamily: _font);

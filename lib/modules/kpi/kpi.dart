@@ -3,7 +3,13 @@
 library;
 
 export 'application/kpi_providers.dart'
-    show kpiAccessProvider, kpiMyProvider, kpiThisMonthProvider;
+    show
+        kpiAccessProvider,
+        kpiMyProvider,
+        kpiOverviewProvider,
+        kpiThisMonthProvider;
+export 'domain/kpi_models.dart'
+    show KpiGoal, KpiItem, KpiMy, KpiOverview, KpiOverviewRow, KpiSubject;
 export 'domain/kpi_permissions.dart' show KpiAccess;
 export 'presentation/widgets/kpi_home_card.dart' show KpiHomeCard;
 export 'presentation/workshop_kpi_section.dart' show WorkshopKpiSection;

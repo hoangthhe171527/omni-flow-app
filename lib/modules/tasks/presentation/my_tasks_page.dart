@@ -15,6 +15,7 @@ import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
+import '../../sales/sales.dart';
 import '../application/task_bulk_actions.dart';
 import '../application/tasks_providers.dart';
 import '../data/tasks_api.dart';
@@ -22,6 +23,7 @@ import '../domain/task.dart';
 import '../domain/task_status_labels.dart';
 import '../routes.dart';
 import '../tasks_module.dart';
+import 'create_task_page.dart';
 import 'widgets/task_card.dart';
 
 /// The work assigned to whoever is signed in.
@@ -83,6 +85,10 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
     final canManageAll = ref.watch(
       taskAccessProvider.select((a) => a.isAssigner),
     );
+    // Đơn cần xử lý (Bán hàng Đợt 3, câu chốt 1): chỉ người có quyền Việc cần
+    // làm của Bán hàng — thợ không thấy thẻ, tab Việc của họ như cũ.
+    final salesCard = ref.watch(salesAccessProvider.select((a) => a.todo));
+    final canCreate = ref.watch(taskAccessProvider.select((a) => a.canCreate));
 
     return Scaffold(
       // Thanh trên kiểu B: tiêu đề lớn, chuông, tài khoản; dưới là ô tìm cây
@@ -156,14 +162,18 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
               child: OmniAsyncView(
                 value: tasks,
                 onRetry: () => ref.invalidate(myTasksProvider),
-                isEmpty: (state) => state.items.isEmpty,
+                // Có thẻ đơn thì danh sách trống vẫn vẽ thẻ + câu trống bên dưới.
+                isEmpty: (state) => state.items.isEmpty && !salesCard,
                 empty: OmniEmptyState(
                   icon: LucideIcons.listChecks,
                   title: _emptyTitle(bucket),
                   message: _emptyMessage(bucket),
                 ),
                 data: (state) {
-                  final groups = _groupByPlan(state.items);
+                  final groups = _groupByPlan(
+                    state.items,
+                    withPersonal: canCreate && state.items.isNotEmpty,
+                  );
                   final scheme = Theme.of(context).colorScheme;
                   // Nhóm LƯỜI (rà soát kiến trúc 27/11/2026): một dự án có thể
                   // có hàng trăm việc qua nhiều trang; chỉ dựng thẻ trong tầm
@@ -185,6 +195,21 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
                         ),
                         sliver: SliverMainAxisGroup(
                           slivers: [
+                            if (salesCard && _selected.isEmpty) ...[
+                              const SliverToBoxAdapter(child: SalesTodoCard()),
+                              const SliverToBoxAdapter(
+                                child: SizedBox(height: OmniGroupSection.gap),
+                              ),
+                            ],
+                            if (state.items.isEmpty)
+                              SliverToBoxAdapter(
+                                child: OmniEmptyState(
+                                  compact: true,
+                                  icon: LucideIcons.listChecks,
+                                  title: _emptyTitle(bucket),
+                                  message: _emptyMessage(bucket),
+                                ),
+                              ),
                             for (var g = 0; g < groups.length; g++) ...[
                               if (g > 0)
                                 const SliverToBoxAdapter(
@@ -195,6 +220,7 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
                                 scheme: scheme,
                                 currentUserId: currentUserId,
                                 canManageAll: canManageAll,
+                                canCreate: canCreate,
                               ),
                             ],
                           ],
@@ -390,24 +416,36 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
   }
 
   Widget _taskGroup(
-    ({String title, List<Task> tasks}) group, {
+    ({String title, List<Task> tasks, bool personal}) group, {
     required ColorScheme scheme,
     required String? currentUserId,
     required bool canManageAll,
+    required bool canCreate,
   }) {
     final tasks = group.tasks;
+    // Nhóm việc cá nhân có dòng "Thêm việc cần làm" cuối nhóm (câu chốt 3).
+    final addRow = group.personal && canCreate && _selected.isEmpty;
     return OmniSliverGroup(
       title: group.title,
-      trailingTitle: Text(
-        '${tasks.length} việc',
-        style: OmniType.caption.copyWith(
-          color: scheme.onSurfaceVariant,
-          fontFeatures: OmniType.tabular,
-        ),
-      ),
+      trailingTitle: tasks.isEmpty
+          ? null
+          : Text(
+              '${tasks.length} việc',
+              style: OmniType.caption.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontFeatures: OmniType.tabular,
+              ),
+            ),
       dividerIndent: 14,
-      itemCount: tasks.length,
+      itemCount: tasks.length + (addRow ? 1 : 0),
       itemBuilder: (context, i) {
+        if (i == tasks.length) {
+          return OmniGroupRow.add(
+            key: const ValueKey('my-tasks-add-personal'),
+            title: 'Thêm việc cần làm',
+            onTap: _addPersonal,
+          );
+        }
         final task = tasks[i];
         final selecting = _selected.isNotEmpty;
         final picked = _selected.contains(task.id);
@@ -451,6 +489,18 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
         );
       },
     );
+  }
+
+  /// "Thêm việc cần làm": màn tạo việc ở chế độ cá nhân (giao cho chính mình,
+  /// có Lặp lại); tạo xong thì nạp lại danh sách.
+  Future<void> _addPersonal() async {
+    final id = await context.pushNamed<String>(
+      TaskRoutes.create,
+      extra: const CreateTaskArgs(personal: true),
+    );
+    if (id != null && mounted) {
+      await ref.read(myTasksProvider.notifier).refresh();
+    }
   }
 
   /// Tick (hoặc bỏ tick) một công đoạn thẳng từ danh sách.
@@ -536,15 +586,32 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
     _ => null,
   };
 
-  List<({String title, List<Task> tasks})> _groupByPlan(List<Task> items) {
-    final map = <String, List<Task>>{};
+  /// Việc không thuộc kế hoạch nào = việc cá nhân (web "Việc cần làm của
+  /// tôi"). Tên cũ "Việc chung" đổi theo câu chốt 3 (Bán hàng Đợt 3).
+  static const _personalTitle = 'Việc của tôi';
+
+  /// Gom theo kế hoạch; [withPersonal] thêm nhóm việc cá nhân (rỗng) ở cuối
+  /// khi chưa có, để luôn có dòng "Thêm việc cần làm".
+  List<({String title, List<Task> tasks, bool personal})> _groupByPlan(
+    List<Task> items, {
+    bool withPersonal = false,
+  }) {
+    // Khoá null = việc cá nhân: kế hoạch nào tình cờ tên "Việc của tôi"
+    // cũng không gộp nhầm vào nhóm cá nhân.
+    final map = <String?, List<Task>>{};
     for (final task in items) {
       final raw = task.projectName?.trim();
-      final key = (raw != null && raw.isNotEmpty) ? raw : 'Việc chung';
+      final key = (raw != null && raw.isNotEmpty) ? raw : null;
       map.putIfAbsent(key, () => []).add(task);
     }
+    if (withPersonal) map.putIfAbsent(null, () => []);
     return [
-      for (final entry in map.entries) (title: entry.key, tasks: entry.value),
+      for (final entry in map.entries)
+        (
+          title: entry.key ?? _personalTitle,
+          tasks: entry.value,
+          personal: entry.key == null,
+        ),
     ];
   }
 }
