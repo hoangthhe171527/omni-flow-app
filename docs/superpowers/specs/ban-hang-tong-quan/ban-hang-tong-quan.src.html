@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bán hàng mới trên app — Tổng quan bán hàng</title>
+<meta name="claude:search" content="Đề xuất màn Tổng quan bán hàng cho app điện thoại: doanh thu theo mốc đơn so với chỉ tiêu, lợi nhuận, hoa hồng và thưởng tạm tính, chi tiết KPI, biểu đồ 6 tháng, thi đua, đơn gần đây; chế độ Cả đội có Cần xử lý và bảng từng người; sheet chọn người. Có chế độ sáng và tối.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+<style>{{KIT}}</style>
+<style>
+/* Riêng artifact này: tiền tố so- để không đè class kit. */
+.p .so-none{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 40px;text-align:center;color:var(--a-muted);font-size:15px;line-height:22px;height:100%}
+.p .so-none svg{width:28px;height:28px;opacity:.7}
+.p .so-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 4px}
+.p .so-chip{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 12px;border-radius:999px;background:var(--a-fill);font:var(--t-chip);white-space:nowrap}
+.p .so-chip svg{width:15px;height:15px;opacity:.7;transform:rotate(90deg)}
+.p .so-chip small{color:var(--a-muted);font-size:13px}
+.p .so-mon{display:inline-flex;align-items:center;height:36px;border-radius:999px;background:var(--a-fill);font:600 14px/1 var(--font);white-space:nowrap;font-variant-numeric:tabular-nums}
+.p .so-mon i{width:36px;height:36px;display:grid;place-items:center;color:var(--a-blue-ink);position:relative}
+.p .so-mon i::after{content:"";position:absolute;inset:-4px}
+.p .so-mon i.off{color:var(--a-fill2)}
+.p .so-mon i svg{width:18px;height:18px}
+.p .so-mon i.nx svg{transform:rotate(0)}
+.p .so-mon i.pv svg{transform:rotate(180deg)}
+.p .so-todo{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;background:var(--a-amber-tint);color:var(--a-amber-ink);border-radius:14px;padding:10px 12px 10px 16px;margin-top:10px}
+.p .so-todo b{font-size:15px;font-weight:600}
+.p .so-todo span{font-size:13px;grid-column:1;white-space:nowrap}
+.p .so-todo svg{grid-row:1/span 2;grid-column:2;width:16px;height:16px}
+.p .hero.so-h{margin-top:12px}
+.p .so-prog{height:6px;border-radius:999px;background:var(--a-fill);overflow:hidden;margin:8px 0 6px}
+.p .so-prog i{display:block;height:100%;border-radius:999px;background:var(--a-ink)}
+.p .r .so-prog{grid-column:1/-1;margin:4px 0 0}
+.p .hero .lb b{color:var(--a-ink);font-weight:600;font-variant-numeric:tabular-nums}
+.p .r .s.so-w{white-space:normal;grid-column:1/-1}
+.p .r .amt.neg{color:var(--a-red-ink)}
+.p .r.so-rk{grid-template-columns:auto minmax(0,1fr) auto}
+.p .r.so-rk .so-no{grid-row:1/span 2;width:28px;height:28px;border-radius:50%;background:var(--a-fill);display:grid;place-items:center;font:700 13px/1 var(--font);font-variant-numeric:tabular-nums}
+.p .r.so-rk .so-no.top{background:var(--a-ink);color:var(--a-card)}
+.p .r.so-rk .s{grid-column:2/-1}
+.p .r.so-rk .n small{font-weight:400;color:var(--a-muted)}
+.p .r.so-go{grid-template-columns:minmax(0,1fr) auto auto}
+.p .r.so-go > svg{grid-row:1/span 2;grid-column:3;width:16px;height:16px;color:var(--a-muted);opacity:.6}
+.p .r.so-go .s{grid-column:1/span 2}
+.p .r.so-al{grid-template-columns:minmax(0,1fr) auto;padding-top:13px;padding-bottom:13px}
+.p .r.so-al .lead{font:var(--t-list-title)}
+.p .r.so-al .lead svg{width:18px;height:18px}
+.p .r.so-al .lead.amb svg{color:var(--a-amber-ink)}
+.p .r.so-al > svg{width:16px;height:16px;color:var(--a-muted);opacity:.6}
+.p .so-ch{background:var(--a-card);border-radius:16px;box-shadow:var(--a-shadow-group);padding:12px 16px 10px}
+.p .so-ch .cap{font-size:13px;color:var(--a-muted);display:flex;justify-content:space-between;white-space:nowrap}
+.p .so-ch .cap b{color:var(--a-ink);font-weight:600;font-variant-numeric:tabular-nums}
+.p .so-ch .bars{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;align-items:end;height:112px;margin-top:10px}
+.p .so-ch .bars span{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px;height:100%;font-size:12px;color:var(--a-muted);font-variant-numeric:tabular-nums}
+.p .so-ch .bars i{display:block;width:100%;max-width:30px;border-radius:6px 6px 3px 3px;background:var(--a-fill2)}
+.p .so-ch .bars span.on i{background:var(--a-ink)}
+.p .so-ch .bars span.on{color:var(--a-ink);font-weight:600}
+.p .so-sel .r{grid-template-columns:auto minmax(0,1fr) auto}
+.p .so-sel .r .av{grid-row:1/span 2;margin:0}
+.p .so-sel .r .s{grid-column:2}
+.p .so-sel .r .ck{grid-row:1/span 2;grid-column:3;width:20px;height:20px;color:var(--a-blue-ink)}
+.p .so-sel .r.team .av{background:var(--a-fill);color:var(--a-ink)}
+.p .so-sel .r.team .av svg{width:18px;height:18px}
+.p .so-empty{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:22px 24px;color:var(--a-muted);font-size:14px;line-height:20px}
+.p .so-empty b{color:var(--a-ink);font-size:15px;font-weight:600}
+.p .so-link{color:var(--a-blue-ink);font-weight:600;font-size:15px}
+</style>
+{{ICONS}}
+
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">Viomni · App · Bán hàng mới, phần còn thiếu</span>
+    <h1>Tổng quan bán hàng trên app, theo web /crm/overview vừa merge</h1>
+    <p class="lede">App chưa có màn này: mục <code>sales_overview</code> của Bán hàng bị bỏ qua (code app <code>main</code> e48e49a0). Bên phải: số theo mốc đơn từ <code>GET /sales/summary</code> + chỉ tiêu KPI dùng chung, như web. Tên người, khách, số tiền là mẫu.</p>
+  </header>
+
+  <section aria-label="So sánh">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Chọn màn">
+        <button type="button" data-screen="toi" aria-pressed="true">Của tôi</button>
+        <button type="button" data-screen="toi2" aria-pressed="false">Của tôi (cuộn)</button>
+        <button type="button" data-screen="doi" aria-pressed="false">Cả đội</button>
+        <button type="button" data-screen="doi2" aria-pressed="false">Cả đội (cuộn)</button>
+        <button type="button" data-screen="chon" aria-pressed="false">Chọn người</button>
+        <button type="button" data-screen="trong" aria-pressed="false">Chưa có số</button>
+      </div>
+      <div class="seg" role="group" aria-label="Chế độ màu">
+        <button type="button" data-th="light" aria-pressed="false">Sáng</button>
+        <button type="button" data-th="dark" aria-pressed="false">Tối</button>
+      </div>
+    </div>
+    <div class="stage">
+      <!-- ================= ĐANG CHẠY (code main e48e49a0) ================= -->
+      <div class="col">
+        <span class="tag old"><i></i>Đang chạy</span>
+        <div class="ph-hold"><div class="phone p">
+          <div class="island"></div><div class="home"></div>
+          <div class="scr" data-s="toi"><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="so-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Bán hàng trên app không có mục Tổng quan; sale không xem được doanh thu, % chỉ tiêu, hoa hồng tạm tính của tháng.</div></div></div>
+          <div class="scr" data-s="toi2" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="so-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Thẻ Doanh thu ở tab Tổng quan là doanh thu cả công ty theo tiền thu (revenue-series), không theo mốc đơn, không có chỉ tiêu từng người.</div></div></div>
+          <div class="scr" data-s="doi" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="so-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Quản lý không xem được số của cả đội và từng sale trên app.</div></div></div>
+          <div class="scr" data-s="doi2" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="so-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có.</div></div></div>
+          <div class="scr" data-s="chon" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="so-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có.</div></div></div>
+          <div class="scr" data-s="trong" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="so-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có.</div></div></div>
+        </div></div>
+        <ul class="pts bad" data-pts="o"></ul>
+      </div>
+
+      <!-- ================= ĐỀ XUẤT ================= -->
+      <div class="col">
+        <span class="tag new"><i></i>Đề xuất</span>
+        <div class="ph-hold"><div class="phone p">
+          <div class="island"></div><div class="home"></div>
+
+          <!-- 1. Của tôi -->
+          <div class="scr" data-s="toi" id="p-toi">
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Tổng quan bán hàng</span><span></span></div>
+              <div class="so-bar"><span></span><span class="so-mon"><i class="pv" aria-label="Tháng trước"><svg class="i"><use href="#i-chev"/></svg></i>Tháng 12/2026<i class="nx off" aria-label="Tháng sau"><svg class="i"><use href="#i-chev"/></svg></i></span></div>
+              <div class="so-todo" role="button"><b>3 việc cần làm</b><span>2 đơn chưa giao · 1 đơn chưa thu đủ</span><svg class="i"><use href="#i-chev"/></svg></div>
+              <div class="hero so-h">
+                <div class="lb"><span>Doanh thu · theo đơn đã giao</span><b>72%</b></div>
+                <div class="v">108.500.000đ</div>
+                <div class="so-prog"><i style="width:72%"></i></div>
+                <div class="meta">Chỉ tiêu 150.000.000đ</div>
+              </div>
+              <div class="grp" style="margin-top:12px">
+                <div class="r"><span class="n">Lợi nhuận</span><span class="amt">21.400.000đ</span><span class="s">61% chỉ tiêu 35.000.000đ</span><span></span><span class="so-prog"><i style="width:61%"></i></span></div>
+                <div class="r"><span class="n">Hoa hồng và thưởng tạm tính</span><span class="amt">3.210.000đ</span><span class="s so-w">KPI 65% · 6 đơn · Mức 2 · 3%<br>Còn 13.600.000đ lợi nhuận để lên mức 3</span></div>
+              </div>
+              <div class="hdr2"><span>Chi tiết KPI · 3 chỉ tiêu</span><span class="sum">65 điểm</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Doanh thu</span><span class="amt">72%</span><span class="s so-w">108.500.000đ / 150.000.000đ · trọng số 40%</span></div>
+                <div class="r"><span class="n">Lợi nhuận</span><span class="amt">61%</span><span class="s so-w">21.400.000đ / 35.000.000đ · trọng số 40%</span></div>
+                <div class="r"><span class="n">Khách mới</span><span class="amt">60%</span><span class="s">3 / 5 khách · trọng số 20%</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Của tôi (cuộn) -->
+          <div class="scr" data-s="toi2" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Tổng quan bán hàng</span><span></span></div>
+              <div class="hdr2" style="padding-top:4px"><span>Doanh thu theo tháng</span></div>
+              <div class="so-ch">
+                <div class="cap"><span>Tháng 12/2026</span><b>108.500.000đ</b></div>
+                <div class="bars"><span><i style="height:52%"></i>T7</span><span><i style="height:60%"></i>T8</span><span><i style="height:76%"></i>T9</span><span><i style="height:64%"></i>T10</span><span><i style="height:85%"></i>T11</span><span class="on"><i style="height:69%"></i>T12</span></div>
+              </div>
+              <div class="hdr2"><span>Thi đua tháng 12</span><span class="sum">theo lợi nhuận</span></div>
+              <div class="grp">
+                <div class="r so-rk"><span class="so-no top">1</span><span class="n">Lê Minh Khoa</span><span class="amt">28.900.000đ</span><span class="s">8 đơn · doanh thu 142.000.000đ</span></div>
+                <div class="r so-rk"><span class="so-no">2</span><span class="n">Nguyễn Thu Trang <small>(bạn)</small></span><span class="amt">21.400.000đ</span><span class="s">6 đơn · doanh thu 108.500.000đ</span></div>
+                <div class="r so-rk"><span class="so-no">3</span><span class="n">Phạm Hải Yến</span><span class="amt">12.300.000đ</span><span class="s">4 đơn · doanh thu 76.000.000đ</span></div>
+                <div class="r so-rk"><span class="so-no">4</span><span class="n">Trần Đức Anh</span><span class="amt neg">−2.100.000đ</span><span class="s">3 đơn · doanh thu 49.000.000đ</span></div>
+              </div>
+              <div class="hdr2"><span>Đơn hàng gần đây</span><span class="act">Xem tất cả</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Lê Thu Hà</span><span class="amt">68.000.000đ</span><span class="s">DH-1212-031 · 12/12</span><span class="pill gray">Đã giao</span></div>
+                <div class="r"><span class="n">Trường Mầm non Hoa Sen</span><span class="amt">40.500.000đ</span><span class="s">DH-1210-024 · 10/12</span><span class="pill blue">Chờ giao</span><span class="s so-w">Còn nợ 20.500.000đ</span></div>
+                <div class="r"><span class="n">Vũ Thanh Bình</span><span class="amt">18.900.000đ</span><span class="s">DH-1208-019 · 08/12</span><span class="pill amb">Chờ duyệt</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Cả đội -->
+          <div class="scr" data-s="doi" id="p-doi" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Tổng quan bán hàng</span><span></span></div>
+              <div class="so-bar"><span class="so-chip" role="button"><small>Xem của</small> Cả đội<svg class="i"><use href="#i-chev"/></svg></span><span class="so-mon"><i class="pv" aria-label="Tháng trước"><svg class="i"><use href="#i-chev"/></svg></i>Tháng 12/2026<i class="nx off" aria-label="Tháng sau"><svg class="i"><use href="#i-chev"/></svg></i></span></div>
+              <div class="hdr2"><span>Cần xử lý</span></div>
+              <div class="grp">
+                <div class="r so-al"><span class="lead amb"><svg class="i"><use href="#i-alert"/></svg>2 đơn chờ duyệt</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r so-al"><span class="lead"><svg class="i"><use href="#i-alert"/></svg>1 đơn giữ hàng quá hạn chưa cọc</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r so-al"><span class="lead"><svg class="i"><use href="#i-alert"/></svg>1 đơn bán dưới giá vốn</span><svg class="i"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hero so-h">
+                <div class="lb"><span>Doanh thu cả đội · theo đơn đã giao</span><b>66%</b></div>
+                <div class="v">375.500.000đ</div>
+                <div class="so-prog"><i style="width:66%"></i></div>
+                <div class="meta">Chỉ tiêu 570.000.000đ · 21 đơn</div>
+              </div>
+              <div class="grp" style="margin-top:12px">
+                <div class="r"><span class="n">Lợi nhuận cả đội</span><span class="amt">60.500.000đ</span><span class="s">45% chỉ tiêu 135.000.000đ</span><span></span><span class="so-prog"><i style="width:45%"></i></span></div>
+                <div class="r"><span class="n">Hoa hồng và thưởng tạm tính</span><span class="amt">9.230.000đ</span><span class="s">Phải trả cho 4 người</span></div>
+                <div class="r"><span class="n">Đơn đang tồn</span><span class="amt">7 chưa giao</span><span class="s so-w">4 đơn chưa thu đủ · công nợ 46.200.000đ</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Cả đội (cuộn) -->
+          <div class="scr" data-s="doi2" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Tổng quan bán hàng</span><span></span></div>
+              <div class="hdr2" style="padding-top:4px"><span>Từng người · 4</span><span class="sum">theo lợi nhuận</span></div>
+              <div class="grp">
+                <div class="r so-go"><span class="n">Lê Minh Khoa</span><span class="amt">142.000.000đ</span><span class="s so-w" style="grid-column:1/span 2">95% chỉ tiêu · KPI 92% · lợi nhuận 28.900.000đ<br>8 đơn · hoa hồng 4.870.000đ</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r so-go"><span class="n">Nguyễn Thu Trang</span><span class="amt">108.500.000đ</span><span class="s so-w" style="grid-column:1/span 2">72% chỉ tiêu · KPI 65% · lợi nhuận 21.400.000đ<br>6 đơn · hoa hồng 3.210.000đ · 2 chưa giao</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r so-go"><span class="n">Phạm Hải Yến</span><span class="amt">76.000.000đ</span><span class="s so-w" style="grid-column:1/span 2">51% chỉ tiêu · KPI 47% · lợi nhuận 12.300.000đ<br>4 đơn · hoa hồng 1.150.000đ · 1 chưa thu đủ</span><svg class="i"><use href="#i-chev"/></svg></div>
+                <div class="r so-go"><span class="n">Trần Đức Anh</span><span class="amt">49.000.000đ</span><span class="s so-w" style="grid-column:1/span 2">41% chỉ tiêu · KPI 30% · lợi nhuận <span style="color:var(--a-red-ink)">−2.100.000đ</span><br>3 đơn · chưa có hoa hồng</span><svg class="i"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Doanh thu cả đội theo tháng</span></div>
+              <div class="so-ch">
+                <div class="cap"><span>Tháng 12/2026</span><b>375.500.000đ</b></div>
+                <div class="bars"><span><i style="height:58%"></i>T7</span><span><i style="height:62%"></i>T8</span><span><i style="height:80%"></i>T9</span><span><i style="height:71%"></i>T10</span><span><i style="height:89%"></i>T11</span><span class="on"><i style="height:75%"></i>T12</span></div>
+              </div>
+              <div class="hdr2"><span>Đơn hàng gần đây</span><span class="act">Xem tất cả</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Lê Thu Hà</span><span class="amt">68.000.000đ</span><span class="s">DH-1212-031 · Trang · 12/12</span><span class="pill gray">Đã giao</span></div>
+                <div class="r"><span class="n">Nguyễn Hoàng Long</span><span class="amt">64.500.000đ</span><span class="s">DH-1211-028 · Khoa · 11/12</span><span class="pill red">Quá hạn giữ</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5. Chọn người -->
+          <div class="scr" data-s="chon" hidden>
+            <div class="under" data-clone="p-doi"></div>
+            <div class="dim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="shd"><div class="ttl">Xem số của</div><button type="button" class="close" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="grp so-sel">
+                <div class="r team"><span class="av"><svg class="i"><use href="#i-users"/></svg></span><span class="n">Cả đội</span><span class="s">4 người</span><svg class="i ck"><use href="#i-check"/></svg></div>
+                <div class="r"><span class="av">K</span><span class="n">Lê Minh Khoa</span><span class="s">142.000.000đ · 95% chỉ tiêu</span></div>
+                <div class="r"><span class="av">T</span><span class="n">Nguyễn Thu Trang</span><span class="s">108.500.000đ · 72% chỉ tiêu</span></div>
+                <div class="r"><span class="av">Y</span><span class="n">Phạm Hải Yến</span><span class="s">76.000.000đ · 51% chỉ tiêu</span></div>
+                <div class="r"><span class="av">A</span><span class="n">Trần Đức Anh</span><span class="s">49.000.000đ · 41% chỉ tiêu</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. Chưa có số -->
+          <div class="scr" data-s="trong" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Tổng quan bán hàng</span><span></span></div>
+              <div class="so-bar"><span></span><span class="so-mon"><i class="pv" aria-label="Tháng trước"><svg class="i"><use href="#i-chev"/></svg></i>Tháng 6/2026<i class="nx" aria-label="Tháng sau"><svg class="i"><use href="#i-chev"/></svg></i></span></div>
+              <div class="hero so-h">
+                <div class="lb"><span>Doanh thu · theo đơn đã giao</span></div>
+                <div class="v">0đ</div>
+                <div class="meta">Chưa đặt chỉ tiêu · 0 đơn</div>
+              </div>
+              <div class="grp" style="margin-top:12px">
+                <div class="r"><span class="n">Lợi nhuận</span><span class="amt">0đ</span><span class="s">Chưa đặt chỉ tiêu</span></div>
+                <div class="r"><span class="n">Hoa hồng và thưởng tạm tính</span><span class="amt">0đ</span><span class="s">Chưa đặt chỉ tiêu · 0 đơn</span></div>
+              </div>
+              <div class="hdr2"><span>Thi đua tháng 6</span></div>
+              <div class="grp"><div class="so-empty"><b>Chưa có số của ai trong tháng này</b>Đơn đạt mốc "đã giao" sẽ hiện ở đây.</div></div>
+            </div>
+          </div>
+        </div></div>
+        <ul class="pts good" data-pts="p"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide" aria-labelledby="h-chot">
+    <h2 id="h-chot">Cần chốt</h2>
+    <div class="box"><span class="num">1</span><h3>Vào từ Bán hàng › Tổng quan bán hàng, như web</h3><p>Tab Tổng quan (trang chủ app) giữ thẻ Doanh thu cả công ty như cũ. Khác: thay thẻ đó bằng thẻ gọn "Doanh thu của tôi · 72% chỉ tiêu" dẫn vào màn này.</p></div>
+    <div class="box"><span class="num">2</span><h3>Hoa hồng tạm tính chữ màu mực, không xanh lá như web</h3><p>Luật màu app: xanh lá chỉ cho công tắc, thành công, tiền vào có dấu ±. Số tạm tính chưa phải tiền đã nhận. Khác: theo web, chữ xanh lá.</p></div>
+    <div class="box"><span class="num">3</span><h3>Giữ khối Đơn hàng gần đây (3 đơn)</h3><p>Có "Xem tất cả" mở Đơn hàng. Khác: bỏ khối này vì app đã có tab Đơn hàng, màn ngắn hơn.</p></div>
+  </section>
+</div>
+
+<script>window.KIT_POINTS = {
+  toi: { o: ['Chưa có mục Tổng quan trong Bán hàng'],
+         p: ['Số theo mốc đơn công ty chọn (ở đây: đã giao), cùng nguồn với KPI và lương', '% chỉ tiêu lấy từ KPI dùng chung (tiền hàng, chưa VAT); doanh thu hiện gồm VAT', 'Dòng "3 việc cần làm" mở Đơn cần xử lý ở tab Việc', 'Mức hoa hồng + còn bao nhiêu để lên mức, như web', 'Chọn tháng: ‹ › ; tháng sau tháng hiện tại bị tắt'] },
+  toi2: { o: ['Thẻ Doanh thu ở trang chủ là cả công ty, theo tiền thu'],
+          p: ['Biểu đồ 6 tháng; chạm cột để xem số tháng đó', 'Thi đua xếp theo lợi nhuận, như web; lỗ hiện đỏ có dấu −', 'Đơn gần đây: dòng phụ ghi còn nợ khi chưa thu đủ'] },
+  doi: { o: ['Chưa có'],
+         p: ['Chỉ người xem được nhiều người mới thấy chip "Xem của"', 'Cần xử lý: chờ duyệt, giữ hàng quá hạn, dưới giá vốn; chạm mở danh sách đơn đã lọc', 'Tổng chỉ tiêu cả đội = cộng chỉ tiêu từng người'] },
+  doi2: { o: ['Chưa có'],
+          p: ['Bảng 9 cột của web thành dòng 2 tầng: số lớn là doanh thu, dòng phụ là % chỉ tiêu, KPI, lợi nhuận, hoa hồng, đơn tồn', 'Chạm một người: xem số của người đó (như chọn trong chip)'] },
+  chon: { o: ['Chưa có'], p: ['Sheet chọn Cả đội hoặc từng sale, xếp theo lợi nhuận', 'Chọn xong đóng sheet, màn đổi số'] },
+  trong: { o: ['Chưa có'], p: ['Tháng chưa có đơn: số 0đ đầy đủ, "Chưa đặt chỉ tiêu", không thanh tiến độ', 'Lỗi tải: màn lỗi có Thử lại, không hiện 0đ'] }
+};</script>
+<script>{{KITJS}}</script>
+</body>
+</html>

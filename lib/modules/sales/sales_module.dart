@@ -2,12 +2,13 @@ import '../../core/module/module_route.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/sales_todo.dart';
+import 'presentation/sales_overview_page.dart';
 import 'presentation/sales_process_page.dart';
 import 'presentation/sales_todo_page.dart';
 import 'routes.dart';
 
-/// Bán hàng mới (artifact ADiCY6yX95TPBTUxK9yfJa, Đợt 3c): Đơn cần xử lý và
-/// Quy trình bán hàng. Không có mục điều hướng riêng: "Đơn cần xử lý" mở từ
+/// Bán hàng mới (artifact ADiCY6yX95TPBTUxK9yfJa, Đợt 3c): Đơn cần xử lý,
+/// Quy trình bán hàng và Tổng quan bán hàng (mục `sales_overview`). Không có mục điều hướng riêng: "Đơn cần xử lý" mở từ
 /// thẻ ở đầu tab Việc, "Quy trình bán hàng" là mục `sales_process` của ứng
 /// dụng Bán hàng (`app_shell_layout.dart`).
 class SalesModule extends OmniModule {
@@ -38,6 +39,13 @@ class SalesModule extends OmniModule {
       rootNavigator: true,
       access: const AccessRequirement.any(SalesPermissions.processRead),
       builder: (_, _) => const SalesProcessPage(),
+    ),
+    ModuleRoute(
+      path: SalesRoutes.overviewPath,
+      name: SalesRoutes.overview,
+      rootNavigator: true,
+      access: const AccessRequirement.any(SalesPermissions.overviewRead),
+      builder: (_, _) => const SalesOverviewPage(),
     ),
   ];
 }

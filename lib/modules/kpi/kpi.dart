@@ -12,5 +12,6 @@ export 'domain/kpi_models.dart'
     show KpiGoal, KpiItem, KpiMy, KpiOverview, KpiOverviewRow, KpiSubject;
 export 'domain/kpi_permissions.dart' show KpiAccess;
 export 'presentation/widgets/kpi_home_card.dart' show KpiHomeCard;
+export 'presentation/widgets/kpi_ui.dart' show KpiMonthBar;
 export 'presentation/workshop_kpi_section.dart' show WorkshopKpiSection;
 export 'routes.dart';

@@ -7,6 +7,7 @@ import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/sales/data/sales_api.dart';
 import 'package:omni_app/modules/sales/domain/sales_process.dart';
+import 'package:omni_app/modules/sales/domain/sales_summary.dart';
 import 'package:omni_app/modules/sales/domain/sales_todo.dart';
 import 'package:omni_app/modules/sales/presentation/sales_todo_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -52,6 +53,10 @@ class _Api implements SalesApi {
 
   @override
   Future<SalesProcess> process() async => const SalesProcess();
+
+  @override
+  Future<SalesSummary> summary(String month, {String? userId}) =>
+      throw UnimplementedError();
 
   @override
   Future<void> approve(String orderId) async {

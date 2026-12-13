@@ -24,6 +24,7 @@ const tabIcons = <String, IconData>{
   'inventory.orders': OmniFillIcons.receipt,
   'orders.preorders': OmniFillIcons.calendarCheck,
   'sales.process': OmniFillIcons.listNumbers,
+  'sales.overview': OmniFillIcons.chartLineUp,
   // Kho (Kho mới `/kho/*`; Kho cũ gỡ 03/12/2026)
   'kho.stock': OmniFillIcons.package,
   'kho.lots': OmniFillIcons.truck,
@@ -113,6 +114,7 @@ const tabIconsLine = <String, IconData>{
   'inventory.orders': OmniLineIcons.receipt,
   'orders.preorders': OmniLineIcons.calendarCheck,
   'sales.process': OmniLineIcons.listNumbers,
+  'sales.overview': OmniLineIcons.chartLineUp,
   // Kho
   'kho.stock': OmniLineIcons.package,
   'kho.lots': OmniLineIcons.truck,
@@ -210,6 +212,7 @@ abstract final class OmniFillIcons {
   // Công việc › Báo cáo + Cài đặt (VIEC-8): Tiến độ, Năng suất xưởng, Phân
   // bổ chi phí tân trang (Cài đặt công việc dùng [gearSix]).
   static const chartLine = IconData(0xe154, fontFamily: _font);
+  static const chartLineUp = IconData(0xe156, fontFamily: _font);
   static const gauge = IconData(0xe628, fontFamily: _font);
   static const scales = IconData(0xe750, fontFamily: _font);
 
@@ -325,6 +328,7 @@ abstract final class OmniLineIcons {
   static const calculator = IconData(0xe538, fontFamily: _font);
   // Công việc › Báo cáo + Cài đặt (VIEC-8).
   static const chartLine = IconData(0xe154, fontFamily: _font);
+  static const chartLineUp = IconData(0xe156, fontFamily: _font);
   static const gauge = IconData(0xe628, fontFamily: _font);
   static const scales = IconData(0xe750, fontFamily: _font);
   static const gearSix = IconData(0xe272, fontFamily: _font);

@@ -12,4 +12,9 @@ abstract final class SalesRoutes {
   /// ứng dụng Bán hàng.
   static const process = 'sales.process';
   static const processPath = '/sales/process';
+
+  /// Tổng quan bán hàng (web `/crm/overview`): mục `sales_overview` của ứng
+  /// dụng Bán hàng.
+  static const overview = 'sales.overview';
+  static const overviewPath = '/sales/overview';
 }
