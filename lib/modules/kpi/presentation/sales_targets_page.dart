@@ -155,7 +155,7 @@ String commissionText(
     CommissionTiers(:final tiers) =>
       short || tiers.isEmpty
           ? 'Theo mức đạt'
-          : 'Theo mức đạt · đạt ${KpiFormat.number(tiers.last.at)} → '
+          : 'Theo mức đạt · đạt ${KpiFormat.number(tiers.last.at)} được '
                 '${KpiFormat.money(tiers.last.amount)}',
   };
 }

@@ -487,8 +487,7 @@ class _StepNo extends StatelessWidget {
       ),
       child: Text(
         '$n',
-        style: OmniType.bodyStrong.copyWith(
-          fontSize: 14,
+        style: OmniType.bodySm.copyWith(
           fontWeight: FontWeight.w700,
           fontFeatures: OmniType.tabular,
         ),

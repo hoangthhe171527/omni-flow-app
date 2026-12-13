@@ -290,7 +290,7 @@ class OmniAnchoredMenuItem extends StatelessWidget {
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 52),
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: divider
               ? BoxDecoration(
                   border: Border(
@@ -317,7 +317,8 @@ class OmniAnchoredMenuItem extends StatelessWidget {
               Expanded(
                 child: Text(
                   label,
-                  maxLines: 1,
+                  // Tên dài xuống dòng (tối đa 2), không cắt "(bạn)".
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: OmniType.body.copyWith(
                     fontWeight: FontWeight.w500,

@@ -153,6 +153,15 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.listOrdered,
     selectedIcon: LucideIcons.listOrdered,
   ),
+  // Tổng quan bán hàng (artifact KAsVDob54ibCKkgLi4yErT, duyệt 13/12/2026;
+  // web `/crm/overview`): doanh số theo mốc đơn + chỉ tiêu KPI. Route tự gác
+  // quyền; cờ `crm_overview` do API khai mục.
+  'sales_overview': AppItemSpec(
+    'sales.overview',
+    label: 'Tổng quan bán hàng',
+    icon: LucideIcons.chartColumn,
+    selectedIcon: LucideIcons.chartColumn,
+  ),
   // Tra cứu kho của Bán hàng mở Tồn kho (như web `/sales/stock`).
   'sales_stock': AppItemSpec(
     'kho.stock',
@@ -531,6 +540,7 @@ const tabLabels = <String, String>{
   'kho.flow': 'Luồng',
   'orders.preorders': 'Đặt trước',
   'sales.process': 'Quy trình',
+  'sales.overview': 'Tổng quan',
   'import.track': 'Theo dõi',
   'import.process': 'Quy trình',
   'import.costs': 'Chi phí',

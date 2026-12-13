@@ -533,14 +533,18 @@ class OmniMenuChip extends StatelessWidget {
                       Icon(i, size: OmniIconSize.sm, color: scheme.onSurface),
                       const SizedBox(width: 6),
                     ],
-                    Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: OmniType.chip.copyWith(
-                        color: scheme.onSurface,
-                        height: 1.2,
-                        fontWeight: FontWeight.w600,
+                    // Tên dài (người, kho) co lại và xuống tối đa 2 dòng
+                    // thay vì tràn ra ngoài chip.
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: OmniType.chip.copyWith(
+                          color: scheme.onSurface,
+                          height: 1.2,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 4),

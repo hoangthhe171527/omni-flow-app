@@ -9,6 +9,10 @@ void registerSalesDemo(DemoRoutes r) {
 
   r.get('/sales/todo', (req) => ok(store.todo(req.q('user_id'))));
   r.get('/sales/process', (_) => ok({'steps': null, 'count_when': 'deliver'}));
+  r.get(
+    '/sales/summary',
+    (req) => ok(_summary(req.q('month') ?? '2026-12', req.q('user_id'))),
+  );
   r.patch('/orders/{id}/status', (req) {
     final id = req.params['id'];
     final o = store.wait.where((o) => o['id'] == id).firstOrNull;
@@ -167,4 +171,118 @@ class _SalesTodoStore {
       'groups': g,
     };
   }
+}
+
+/// `GET /sales/summary` của demo: ba người bán, số của "Người dùng Demo" khớp
+/// chỉ tiêu `/kpi/my` của demo (tiền hàng 412.500.000đ, lợi nhuận
+/// 98.200.000đ); doanh thu hiện GỒM VAT 10%.
+Map<String, dynamic> _summary(String month, String? userId) {
+  Map<String, dynamic> person(
+    DemoPerson p,
+    int revNet,
+    int profitNet,
+    int orders, {
+    int ship = 0,
+    int owe = 0,
+  }) => {
+    'user_id': p.id,
+    'name': p.name,
+    'membership_id': p.membershipId,
+    'basis': 'credit',
+    'revenue': (revNet * 1.1).round(),
+    'revenue_net': revNet,
+    'profit': profitNet + (revNet * .1).round(),
+    'profit_net': profitNet,
+    'orders': orders,
+    'owe_amount': owe * 20500000,
+    'todo': {'wait': 0, 'ship': ship, 'owe': owe, 'hold': 0},
+  };
+  final all = [
+    person(demoPeople[0], 412500000, 98200000, 9, ship: 2, owe: 1),
+    person(demoPeople[1], 286000000, 61500000, 7, ship: 1),
+    person(demoPeople[2], 154000000, -2100000, 4, owe: 1),
+  ];
+  final people = userId == null
+      ? all
+      : all.where((p) => p['user_id'] == userId).toList();
+  int sum(String k) => people.fold(0, (s, p) => s + (p[k] as int));
+  final y = int.tryParse(month.split('-').first) ?? 2026;
+  final m = int.tryParse(month.split('-').last) ?? 12;
+  // Cột tháng đang xem bằng đúng doanh thu, các tháng trước theo tỉ lệ.
+  final total = sum('revenue');
+  return {
+    'month': month,
+    'basis': 'credit',
+    'count_when': 'deliver',
+    'credit_from': '2026-06',
+    'scope_user_ids': null,
+    'people': people,
+    'team': {
+      'revenue': sum('revenue'),
+      'revenue_net': sum('revenue_net'),
+      'profit': sum('profit'),
+      'profit_net': sum('profit_net'),
+      'orders': sum('orders'),
+      'owe_amount': sum('owe_amount'),
+      'below_cost': userId == null ? 1 : 0,
+      'todo': {
+        'wait': userId == null ? 2 : 0,
+        'ship': people.fold(0, (s, p) => s + (p['todo']['ship'] as int)),
+        'owe': people.fold(0, (s, p) => s + (p['todo']['owe'] as int)),
+        'hold': userId == null ? 1 : 0,
+      },
+    },
+    'series': [
+      for (var i = 5; i >= 0; i--)
+        {
+          'month': _ym(y, m - i),
+          'basis': 'credit',
+          'revenue': ([720, 810, 905, 780, 960, 940][5 - i] / 940 * total)
+              .round(),
+          'revenue_net': 0,
+          'profit': 0,
+          'profit_net': 0,
+          'orders': 0,
+        },
+    ],
+    'recent_orders': [
+      {
+        'id': 'so-1',
+        'code': 'DH-1212-031',
+        'status': 'delivered',
+        'rep': demoPeople[0].id,
+        'customer_id': 'c-1',
+        'customer_name': 'Lê Thu Hà',
+        'product': 'YAMAHA U3H',
+        'total': 68000000,
+        'paid': 68000000,
+        'outstanding': 0,
+        'closed_at': '2026-12-12T09:00:00+07:00',
+        'created_at': '2026-12-11T09:00:00+07:00',
+        'hold_until': null,
+        'below_cost': false,
+      },
+      {
+        'id': 'so-2',
+        'code': 'DH-1210-024',
+        'status': 'processing',
+        'rep': demoPeople[0].id,
+        'customer_id': 'c-2',
+        'customer_name': 'Trường Mầm non Hoa Sen',
+        'product': 'KAWAI BL-71',
+        'total': 40500000,
+        'paid': 20000000,
+        'outstanding': 20500000,
+        'closed_at': null,
+        'created_at': '2026-12-10T09:00:00+07:00',
+        'hold_until': null,
+        'below_cost': false,
+      },
+    ],
+  };
+}
+
+String _ym(int y, int m) {
+  final d = DateTime(y, m);
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}';
 }

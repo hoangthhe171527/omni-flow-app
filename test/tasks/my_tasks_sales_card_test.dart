@@ -10,6 +10,7 @@ import 'package:omni_app/modules/notifications/data/notifications_api.dart';
 import 'package:omni_app/modules/notifications/domain/app_notification.dart';
 import 'package:omni_app/modules/sales/data/sales_api.dart';
 import 'package:omni_app/modules/sales/domain/sales_process.dart';
+import 'package:omni_app/modules/sales/domain/sales_summary.dart';
 import 'package:omni_app/modules/sales/domain/sales_todo.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
@@ -141,6 +142,10 @@ class _Sales implements SalesApi {
 
   @override
   Future<SalesProcess> process() async => const SalesProcess();
+
+  @override
+  Future<SalesSummary> summary(String month, {String? userId}) =>
+      throw UnimplementedError();
 
   @override
   Future<void> approve(String orderId) async {}

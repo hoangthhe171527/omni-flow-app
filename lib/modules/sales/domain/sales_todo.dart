@@ -10,6 +10,13 @@ abstract final class SalesPermissions {
   /// Duyệt đơn (`PATCH /orders/{id}/status`).
   static const ordersWrite = 'orders.write';
 
+  /// `GET /sales/summary` (Tổng quan bán hàng): `.read.all` → cả công ty,
+  /// `.read` → phần của mình / nhóm mình quản lý.
+  static const overviewRead = [
+    'crm.sales_overview.read',
+    'crm.sales_overview.read.all',
+  ];
+
   /// `GET /sales/process`: người có một trong ba quyền.
   static const processRead = [
     todoRead,
@@ -20,6 +27,9 @@ abstract final class SalesPermissions {
 
 /// Cờ của `GET /sales/todo` (`feature:crm_sales_action`).
 const salesTodoFeature = 'crm_sales_action';
+
+/// Cờ của `GET /sales/summary` (`feature:crm_overview`).
+const salesOverviewFeature = 'crm_overview';
 
 /// Bốn nhóm đơn của `GET /sales/todo`, theo thứ tự trên màn.
 enum SalesTodoKind {
