@@ -6,6 +6,8 @@ import '../data/kpi_api.dart';
 import '../domain/kpi_config.dart';
 import '../domain/kpi_models.dart';
 import '../domain/kpi_rules.dart';
+import '../domain/sales_commission.dart';
+import '../domain/sales_kpi_detail.dart';
 import 'kpi_providers.dart';
 
 /// Cài đặt KPI của từng ứng dụng (tách hoa hồng/KPI/phụ cấp, duyệt
@@ -66,7 +68,7 @@ final class SalesAssignPerson extends SalesAssignTarget {
   final SalesPerson entry;
 }
 
-/// Một lượt lưu của ngăn Giao chỉ tiêu bán hàng.
+/// Một lượt lưu của trang Giao chỉ tiêu bán hàng (web `SalesAssignDrawer`).
 @immutable
 class SalesAssignInput {
   const SalesAssignInput({
@@ -76,13 +78,15 @@ class SalesAssignInput {
     required this.name,
     required this.subjects,
     required this.userOf,
-    required this.rule,
     required this.split,
     required this.revenue,
     required this.profit,
-    required this.overrides,
     required this.autoNext,
     required this.withProfit,
+    required this.commission,
+    required this.scoreCap,
+    required this.detail,
+    required this.initialDetail,
   });
 
   final String period;
@@ -97,21 +101,66 @@ class SalesAssignInput {
 
   /// Mã thành viên → user id (chỉ tiêu CRM ghi theo user).
   final Map<String, String> userOf;
-  final CommissionRule rule;
   final bool split;
   final TargetPair revenue;
   final TargetPair profit;
-
-  /// Tỉ lệ riêng (%) theo mã thành viên — chỉ khi hoa hồng là %.
-  final Map<String, double> overrides;
   final bool autoNext;
   final bool withProfit;
+
+  /// Công thức hoa hồng (`null` = không có) + trần mức đạt.
+  final Map<String, dynamic>? commission;
+  final double? scoreCap;
+
+  /// [scoreCap] gửi API (số nguyên thì `int`).
+  num? get scoreCapJson {
+    final c = scoreCap;
+    return c == null || c != c.roundToDouble() ? c : c.round();
+  }
+
+  /// Bảng KPI chi tiết đang sửa và lúc mở trang.
+  final DetailDraft detail;
+  final DetailDraft initialDetail;
 
   bool get hasTargets =>
       revenue.n != null ||
       revenue.o != null ||
       profit.n != null ||
       profit.o != null;
+
+  /// Bảng đụng tới bộ mục tiêu: đang bật, hoặc vừa tắt.
+  bool get touchesGoals => detail.on || initialDetail.on;
+
+  /// Chỉ tiêu Doanh thu / Lợi nhuận cho bảng: số vừa nhập, không thì của bộ
+  /// mục tiêu đang có.
+  Map<String, double?> aboveOf(List<Goal>? goals) {
+    double? typed(TargetPair v) {
+      final n = v.n;
+      final o = split ? v.o : null;
+      return n == null && o == null ? null : ((n ?? 0) + (o ?? 0)).toDouble();
+    }
+
+    return {
+      'sales.revenue':
+          typed(revenue) ?? familyTarget(goals ?? const [], 'sales.revenue'),
+      'sales.profit': withProfit
+          ? typed(profit) ?? familyTarget(goals ?? const [], 'sales.profit')
+          : null,
+    };
+  }
+
+  /// Bộ mục tiêu theo bảng; `null` = không đụng mục tiêu. Lỗi → ném
+  /// [KpiInputError] (câu cho người dùng).
+  List<Goal>? tableGoals(Map<String, double?> above) {
+    if (!touchesGoals) return null;
+    if (!detail.on) {
+      final g = basicGoals(above);
+      if (g.isEmpty) throw const KpiInputError(needTargetText);
+      return g;
+    }
+    final r = goalsOfDetail(detail, above);
+    if (r.problem case final p?) throw KpiInputError(p);
+    return r.goals;
+  }
 }
 
 /// Lỗi nghiệp vụ trước khi gửi (chữ hiện thẳng cho người dùng).
@@ -124,6 +173,9 @@ class KpiInputError implements Exception {
   String toString() => message;
 }
 
+const needTargetText =
+    'Nhập chỉ tiêu doanh thu hoặc lợi nhuận trước khi giao hoa hồng.';
+
 /// Lượt GHI của cài đặt KPI. Mỗi lượt làm mới bảng kỳ và mẫu.
 class KpiSettingsActions {
   const KpiSettingsActions(this._ref, this._api);
@@ -133,9 +185,10 @@ class KpiSettingsActions {
 
   /// Giao chỉ tiêu + hoa hồng (web `SalesAssignDrawer.submit`):
   ///  1. chỉ tiêu tháng → `PUT /crm/kpi-targets` (giữ ô đang có);
-  ///  2. nhóm: mẫu `Hoa hồng · <tên>` (tạo / sửa) rồi áp với
-  ///     `on_exists=reward`, người có tỉ lệ riêng sửa thưởng ngay sau;
-  ///     một người: sửa thưởng trên chỉ tiêu của người đó.
+  ///  2. nhóm: mẫu `Hoa hồng · <tên>` (tạo / sửa, giữ `reward` đang có) rồi
+  ///     áp với `on_exists=goals` khi bảng KPI đổi, không thì `reward` (đè
+  ///     `commission` + `score_cap`); một người: sửa trên chỉ tiêu người đó.
+  /// Công thức ghi vào `commission`, KHÔNG ghi `reward` (máy chủ cộng cả hai).
   /// Trả số người chưa áp được (kỳ đã chốt, không quyền).
   Future<int> saveSalesAssign(SalesAssignInput i) async {
     try {
@@ -169,50 +222,54 @@ class KpiSettingsActions {
   }
 
   Future<int> _saveGroup(SalesAssignInput i) async {
-    final perPerson = i.profit.n ?? i.revenue.n;
-    final goalMetric = switch (i.rule) {
-      CommissionRate(:final metric) || CommissionTiers(:final metric) => metric,
-      CommissionNone() => i.profit.n != null ? 'sales.profit' : 'sales.revenue',
+    final existing = switch (i.target) {
+      SalesAssignGroup(:final group) => group.template,
+      _ => null,
     };
-    final input = newTemplateInput(
-      name: '$commissionPrefix${i.name.trim()}',
-      subjectType: 'person',
-      goals: [
-        {
-          'metric': goalMetric,
-          'target': perPerson != null && perPerson > 0 ? perPerson : 1,
-          'weight': 100,
-        },
-      ],
-      autoNext: i.autoNext,
-    )..['reward'] = rewardOfCommission(i.rule).toJson();
-    final KpiTemplate tpl;
-    if (i.target case SalesAssignGroup(:final group)) {
-      // Sửa nhóm: giữ mục tiêu của mẫu, chỉ đổi tên / thưởng / tự giao.
-      tpl = await _api.updateTemplate(group.template.id, {
-        ...input,
-        'goals': group.template.raw['goals'] ?? input['goals'],
-      }, group.template.version);
+    final fromTable = i.tableGoals(
+      i.aboveOf(existing == null ? null : goalsOfJson(existing.goals)),
+    );
+    // Mục tiêu của mẫu chỉ dùng cho người CHƯA có chỉ tiêu: số vừa nhập; sửa
+    // nhóm thì giữ mục tiêu của mẫu.
+    final List<Map<String, dynamic>> goals;
+    if (fromTable != null) {
+      goals = goalsToJson(fromTable);
+    } else if (existing != null) {
+      goals = existing.goals;
     } else {
-      tpl = await _api.createTemplate(input);
+      final typed = [
+        if (i.revenue.n != null) ('sales.revenue', i.revenue.n!),
+        if (i.profit.n != null) ('sales.profit', i.profit.n!),
+      ];
+      goals = [
+        for (final (m, n) in typed)
+          {
+            'metric': m,
+            'target': n > 0 ? n : 1,
+            'weight': (100 / typed.length * 100).round() / 100,
+          },
+      ];
     }
+    final input = {
+      ...newTemplateInput(
+        name: '$commissionPrefix${i.name.trim()}',
+        subjectType: 'person',
+        goals: goals,
+        autoNext: i.autoNext,
+      ),
+      if (existing != null) 'reward': existing.raw['reward'],
+      'commission': fitTargets(i.commission, goals),
+      'score_cap': i.scoreCapJson,
+    };
+    final tpl = existing == null
+        ? await _api.createTemplate(input)
+        : await _api.updateTemplate(existing.id, input, existing.version);
     final res = await _api.applyTemplate(
       tpl.id,
       subjects: [for (final id in i.subjects) (type: 'person', id: id)],
       periods: [i.period],
-      onExists: 'reward',
+      onExists: fromTable != null ? 'goals' : 'reward',
     );
-    if (i.rule case final CommissionRate r) {
-      for (final o in i.overrides.entries) {
-        final planId = res.planOf[o.key];
-        if (planId == null) continue;
-        final p = await _api.planConfig(planId);
-        final own = rewardOfCommission(
-          CommissionRate(metric: r.metric, ratePct: o.value, cap: r.cap),
-        );
-        await _api.updatePlan(planId, p.copyWith(reward: own), p.version);
-      }
-    }
     return res.skipped;
   }
 
@@ -234,17 +291,23 @@ class KpiSettingsActions {
           .firstOrNull
           ?.planId;
     }
-    if (planId == null) {
-      throw const KpiInputError(
-        'Nhập chỉ tiêu doanh thu hoặc lợi nhuận trước khi giao hoa hồng.',
-      );
-    }
+    if (planId == null) throw const KpiInputError(needTargetText);
     final p = await _api.planConfig(planId);
-    await _api.updatePlan(
-      planId,
-      p.copyWith(reward: rewardOfCommission(i.rule)),
-      p.version,
-    );
+    final rawGoals = [
+      for (final g in (p.config['goals'] as List? ?? const []))
+        if (g is Map) g.cast<String, dynamic>(),
+    ];
+    final planGoals = goalsOfJson(rawGoals);
+    final fromTable = i.tableGoals(i.aboveOf(planGoals));
+    final goals = fromTable == null
+        ? rawGoals
+        : goalsToJson(mergeGoals(fromTable, planGoals));
+    await _api.updatePlan(planId, {
+      ...p.config,
+      'goals': goals,
+      'commission': fitTargets(i.commission, goals),
+      'score_cap': i.scoreCapJson,
+    }, p.version);
     return 0;
   }
 

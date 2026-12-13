@@ -9,7 +9,8 @@ KpiOverviewRow row(
   String type = 'person',
   String? source = 'crm',
   String? template,
-  KpiRewardCfg? reward,
+  Map<String, dynamic>? commission,
+  double? scoreCap,
   double target = 100000000,
   double score = 50,
 }) => KpiOverviewRow(
@@ -25,90 +26,58 @@ KpiOverviewRow row(
   ],
   source: source,
   templateId: template,
-  rewardRule: reward,
+  commissionRule: commission,
+  scoreCap: scoreCap,
 );
 
+Map<String, dynamic> rate(double pct, {String mode = 'prog'}) => {
+  'lines': [
+    {
+      'metric': 'sales.profit',
+      'mode': mode,
+      'tiers': [
+        {'from': 0, 'to': null, 'rate': pct},
+      ],
+    },
+  ],
+  'score_bonus': null,
+  'target_bonus': <Object>[],
+  'lead_bonus': null,
+};
+
 void main() {
-  group('hoa hồng ↔ cấu hình thưởng (port commission.ts)', () {
-    test('x% tối đa C = một mốc tăng dần, đọc lại đúng', () {
-      const rule = CommissionRate(
-        metric: 'sales.profit',
-        ratePct: 3,
-        cap: 6000000,
-      );
-      final r = rewardOfCommission(rule);
-      expect(r.enabled, isTrue);
-      expect(r.tiers.single.at, 200000000);
-      expect(r.tiers.single.amount, 6000000);
-      expect(r.tiers.single.ramp, isTrue);
-      expect(commissionOfReward(r), rule);
-    });
-
-    test('không giới hạn: mốc ở trần, đọc lại cap = null', () {
-      const rule = CommissionRate(metric: 'sales.revenue', ratePct: 2.5);
-      final back = commissionOfReward(rewardOfCommission(rule));
-      expect(back, rule);
-    });
-
-    test('theo mức đạt và không có', () {
-      const tiers = CommissionTiers(
-        metric: 'sales.profit',
-        tiers: [
-          KpiTierCfg(at: 100, amount: 10),
-          KpiTierCfg(at: 200, amount: 30),
-        ],
-      );
-      expect(commissionOfReward(rewardOfCommission(tiers)), tiers);
-      expect(
-        commissionOfReward(rewardOfCommission(const CommissionNone())),
-        const CommissionNone(),
-      );
-      expect(commissionOfReward(null), const CommissionNone());
-    });
-
-    test('tạm tính: % có trần, mức đạt bậc thang', () {
-      const rate = CommissionRate(
-        metric: 'sales.profit',
-        ratePct: 3,
-        cap: 5000000,
-      );
-      expect(commissionFor(rate, 100000000), 3000000);
-      expect(commissionFor(rate, 300000000), 5000000);
-      expect(commissionFor(rate, -1), 0);
-      const tiers = CommissionTiers(
-        metric: 'sales.profit',
-        tiers: [
-          KpiTierCfg(at: 100, amount: 10),
-          KpiTierCfg(at: 200, amount: 30),
-        ],
-      );
-      expect(commissionFor(tiers, 150), 10);
-      expect(commissionFor(tiers, 250), 30);
-    });
-  });
-
   group('Bán hàng › Chỉ tiêu & hoa hồng (port sales-rows.ts)', () {
     final tpl = KpiTemplate.fromJson({
       'id': 't1',
       'name': 'Hoa hồng · Ad Canvas',
       'subject_type': 'person',
       'version': 2,
-      'reward': rewardOfCommission(
-        const CommissionRate(metric: 'sales.profit', ratePct: 3),
-      ).toJson(),
+      'commission': rate(3),
+      'score_cap': 120,
     });
 
-    test('gom nhóm theo mẫu, đánh dấu mức riêng, người lẻ, bỏ nguồn khác', () {
-      final group = rewardOfCommission(
-        const CommissionRate(metric: 'sales.profit', ratePct: 3),
-      );
-      final own = rewardOfCommission(
-        const CommissionRate(metric: 'sales.profit', ratePct: 5),
-      );
+    test('gom nhóm theo mẫu, đánh dấu công thức riêng, người lẻ, bỏ nguồn '
+        'khác', () {
+      // Cùng công thức dù khác kiểu số (3 vs 3.0) và thứ tự khoá: theo nhóm.
+      final same = {
+        'target_bonus': <Object>[],
+        'lead_bonus': null,
+        'score_bonus': null,
+        'lines': [
+          {
+            'tiers': [
+              {'rate': 3.0, 'to': null, 'from': 0.0},
+            ],
+            'mode': 'prog',
+            'metric': 'sales.profit',
+          },
+        ],
+      };
       final entries = salesEntries(
         [
-          row('p1', 'a', template: 't1', reward: group),
-          row('p2', 'b', template: 't1', reward: own),
+          row('p1', 'a', template: 't1', commission: same, scoreCap: 120),
+          row('p2', 'b', template: 't1', commission: rate(5), scoreCap: 120),
+          row('p6', 'e', template: 't1', commission: rate(3)),
           row('p3', 'c'),
           row('p4', 'team1', type: 'team'),
           row('p5', 'd', source: 'tasks'),
@@ -118,7 +87,14 @@ void main() {
       expect(entries.map((e) => e.key), ['g:t1', 'p:p3', 't:p4']);
       final g = entries.first as SalesGroup;
       expect(groupNameOf(g.template), 'Ad Canvas');
-      expect([for (final m in g.members) m.own], [false, true]);
+      // Khác tỉ lệ, hoặc khác trần mức đạt → riêng.
+      expect([for (final m in g.members) m.own], [false, true, true]);
+    });
+
+    test('cấu hình gửi lại giữ commission + score_cap', () {
+      expect(kpiConfigKeys, containsAll(['commission', 'score_cap']));
+      expect(tpl.commission, rate(3));
+      expect(tpl.scoreCap, 120);
     });
 
     test('mẫu hoa hồng không có ai trong tháng thì không hiện', () {

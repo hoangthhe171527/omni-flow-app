@@ -38,17 +38,32 @@ int _rewardOf(Map<String, dynamic>? rule, num value) {
   return cap != null && got > cap ? cap.toInt() : got;
 }
 
-Map<String, dynamic> _rateReward(double pct) {
-  final at = (100000000000 * 100 / pct).floor();
-  return {
-    'enabled': true,
-    'mode': 'tiers',
-    'metric': 'sales.profit',
-    'tiers': [
-      {'at': at, 'amount': (at * pct / 100).round(), 'ramp': true},
-    ],
-    'cap': null,
-  };
+/// Hoa hồng % lợi nhuận của công thức (như API `tierCommission`, chỉ dòng
+/// lợi nhuận — đủ cho số "tạm tính" của danh sách).
+int _commissionOf(Map<String, dynamic>? c, num profit) {
+  var total = 0;
+  for (final l in (c?['lines'] as List? ?? const [])) {
+    final line = (l as Map).cast<String, dynamic>();
+    if (line['metric'] != 'sales.profit') continue;
+    final tiers = [
+      for (final t in (line['tiers'] as List? ?? const []))
+        (t as Map).cast<String, dynamic>(),
+    ].where((t) => (t['rate'] as num) > 0).toList();
+    for (final t in tiers) {
+      final from = t['from'] as num;
+      final to = t['to'] as num?;
+      final rate = t['rate'] as num;
+      if (line['mode'] == 'flat') {
+        if (profit >= from && (to == null || profit <= to)) {
+          total += (profit * rate / 100).round();
+        }
+        continue;
+      }
+      final part = (to == null || profit < to ? profit : to) - from;
+      if (part > 0) total += (part * rate / 100).round();
+    }
+  }
+  return total;
 }
 
 const _salesTeam = 'team-ban-hang';
@@ -156,10 +171,29 @@ class _KpiDemoStore {
       'auto_next': true,
       'version': 1,
       'title': null,
+      // Bảng KPI chi tiết (mẫu đề xuất) + công thức hoa hồng ở `commission`
+      // (Bán hàng mới: thưởng cũ `reward` tắt, không cộng hai lần).
       'goals': [
-        {'metric': 'sales.profit', 'target': 150000000, 'weight': 100},
+        {'metric': 'sales.revenue', 'target': 150000000, 'weight': 35},
+        {'metric': 'sales.profit', 'target': 35000000, 'weight': 25},
+        {'metric': 'sales.first_buyers_dealer', 'target': 2, 'weight': 10},
+        {'metric': 'sales.first_buyers_retail', 'target': 5, 'weight': 10},
+        {'metric': 'sales.first_buyers_ctv', 'target': 1, 'weight': 5},
+        {'metric': 'sales.repeat_buyers', 'target': 2, 'weight': 5},
+        {'metric': 'sales.collect_rate', 'target': 90, 'weight': 5},
+        {'metric': 'sales.contacted_old', 'target': 10, 'weight': 5},
+        {'metric': 'sales.below_floor', 'target': 0, 'weight': 0},
+        {'metric': 'sales.hold_overdue', 'target': 0, 'weight': 0},
       ],
-      'reward': _rateReward(3),
+      'reward': {
+        'enabled': false,
+        'mode': 'tiers',
+        'metric': 'sales.revenue',
+        'tiers': const [],
+        'cap': null,
+      },
+      'commission': _demoCommission,
+      'score_cap': 120,
       'penalties': {
         'rules': const [],
         'pct_on': false,
@@ -208,6 +242,26 @@ class _KpiDemoStore {
     'm-bao': {'membership_id': 'm-bao', 'days': 24, 'reason': 'Nghỉ phép'},
   };
 
+  /// Công thức hoa hồng của dòng bảng kỳ (`commission_rule`): bản đã sửa,
+  /// nếu không thì của mẫu, không mẫu thì công thức mẫu chung.
+  Map<String, dynamic>? commissionOf(String planId) {
+    final p = patched[planId];
+    if (p != null && p.containsKey('commission')) {
+      return (p['commission'] as Map?)?.cast<String, dynamic>();
+    }
+    final t = templates[templateOf[planId] ?? ''];
+    if (t != null) return (t['commission'] as Map?)?.cast<String, dynamic>();
+    return Map<String, dynamic>.from(_demoCommission);
+  }
+
+  /// Trần mức đạt (`score_cap`) như [commissionOf].
+  Object? scoreCapOf(String planId) {
+    final p = patched[planId];
+    if (p != null && p.containsKey('score_cap')) return p['score_cap'];
+    final t = templates[templateOf[planId] ?? ''];
+    return t == null ? 120 : t['score_cap'];
+  }
+
   /// Thưởng đang lưu của dòng bảng kỳ: bản đã sửa, nếu không thì của mẫu.
   Map<String, dynamic>? rewardRuleOf(String planId) {
     final p = patched[planId]?['reward'];
@@ -227,13 +281,30 @@ class _KpiDemoStore {
   void _seed() {
     if (_seeded) return;
     _seeded = true;
-    // Nhóm hoa hồng: người 0–2 theo mẫu; người 1 có mức riêng 4%.
+    // Nhóm hoa hồng: người 0–2 theo mẫu; người 1 có công thức riêng
+    // (lợi nhuận một tỉ lệ 4%).
     for (final period in [month, _shift(month, -1)]) {
       for (var i = 0; i < 3; i++) {
         templateOf[i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'] =
             'tpl-hh-ban-hang';
       }
-      patched['kpi-p1-$period'] = {'reward': _rateReward(4)};
+      patched['kpi-p1-$period'] = {
+        'commission': {
+          'lines': [
+            {
+              'metric': 'sales.profit',
+              'mode': 'flat',
+              'tiers': [
+                {'from': 0, 'to': null, 'rate': 4},
+              ],
+            },
+          ],
+          'score_bonus': null,
+          'target_bonus': <Object>[],
+          'lead_bonus': null,
+        },
+        'score_cap': 120,
+      };
     }
     adjustments['kpi-dan-dien-$month'] = [
       {
@@ -537,6 +608,14 @@ class _KpiDemoStore {
       ),
       'title': item['title'],
       'version': 1,
+      'goals': [
+        for (final g in (item['goals'] as List? ?? const []))
+          {
+            'metric': (g as Map)['metric'],
+            'target': g['target'],
+            'weight': g['weight'],
+          },
+      ],
       'reward': {...(item['reward'] as Map<String, dynamic>), 'metric': null},
       'penalties': {'rules': const [], 'cap_pct': 30},
       'split': null,
@@ -619,16 +698,24 @@ class _KpiDemoStore {
       ],
       'source': 'crm',
       // Công thức hoa hồng (Bán hàng mới Đợt 2a) cho màn Quy trình bán hàng.
-      'commission_rule': _demoCommission,
-      'score_cap': 120,
+      'commission_rule': commissionOf(
+        i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period',
+      ),
+      'score_cap': scoreCapOf(i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'),
       'template_id': templateOf[i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'],
       'reward_rule': rewardRuleOf(
         i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period',
       ),
-      'reward': _rewardOf(
-        rewardRuleOf(i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'),
-        _salesScores[i] * 1500000,
-      ),
+      // Thưởng cũ (`reward`) + hoa hồng (`commission`), như API.
+      'reward':
+          _rewardOf(
+            rewardRuleOf(i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'),
+            _salesScores[i] * 1500000,
+          ) +
+          _commissionOf(
+            commissionOf(i == 0 ? 'kpi-me-$period' : 'kpi-p$i-$period'),
+            _salesScores[i] * 1500000,
+          ),
       'deducted': 0,
       'bonus': 0,
       'pool': 0,

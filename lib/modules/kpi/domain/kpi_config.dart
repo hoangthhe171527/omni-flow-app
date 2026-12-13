@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 import 'kpi_models.dart';
+import 'sales_commission.dart';
 
 /// Cấu hình KPI dùng cho màn cài đặt của từng ứng dụng (tách hoa hồng/KPI/phụ
 /// cấp, artifact duyệt 10/12/2026; API #310). Bản port 1:1 của web
 /// `kpi/domain/commission.ts`, `crm/.../sales-rows.ts`, `kpi/domain/
 /// workshop-rows.ts` — không thêm dữ liệu mới: nhóm hoa hồng là mẫu KPI tên
-/// `Hoa hồng · <tên>`, hoa hồng "x% tối đa C" là một mốc tăng dần.
+/// `Hoa hồng · <tên>`; công thức hoa hồng nằm ở khoá `commission` +
+/// `score_cap` (xem `sales_commission.dart`), không ở `reward`.
 ///
 /// Sửa chỉ tiêu luôn gửi lại NGUYÊN cấu hình đang lưu (bản JSON gốc), chỉ thay
 /// khoá cần đổi — khoá app chưa biết (`counting`, khoá API mới) không mất.
@@ -108,137 +110,6 @@ class KpiRewardCfg {
   };
 }
 
-// ── Hoa hồng ─────────────────────────────────────────────────────────────────
-
-/// Quy tắc hoa hồng: không có · x% của chỉ số (tối đa C) · theo mức đạt.
-@immutable
-sealed class CommissionRule {
-  const CommissionRule();
-}
-
-final class CommissionNone extends CommissionRule {
-  const CommissionNone();
-
-  @override
-  bool operator ==(Object other) => other is CommissionNone;
-
-  @override
-  int get hashCode => 0;
-}
-
-final class CommissionRate extends CommissionRule {
-  const CommissionRate({required this.metric, required this.ratePct, this.cap});
-
-  final String metric;
-  final double ratePct;
-
-  /// Tối đa mỗi người; `null` = không giới hạn.
-  final int? cap;
-
-  @override
-  bool operator ==(Object other) =>
-      other is CommissionRate &&
-      other.metric == metric &&
-      other.ratePct == ratePct &&
-      other.cap == cap;
-
-  @override
-  int get hashCode => Object.hash(metric, ratePct, cap);
-}
-
-final class CommissionTiers extends CommissionRule {
-  const CommissionTiers({required this.metric, required this.tiers});
-
-  final String metric;
-  final List<KpiTierCfg> tiers;
-
-  @override
-  bool operator ==(Object other) =>
-      other is CommissionTiers &&
-      other.metric == metric &&
-      listEquals(other.tiers, tiers);
-
-  @override
-  int get hashCode => Object.hash(metric, Object.hashAll(tiers));
-}
-
-double _round4(double n) => (n * 10000).roundToDouble() / 10000;
-
-/// Mốc "không giới hạn" của một tỉ lệ (để nhận ra lại khi đọc).
-double uncappedAt(double ratePct) {
-  final v = (kpiMoneyMax * 100 / ratePct).floorToDouble();
-  return v < kpiValueMax ? v : kpiValueMax.toDouble();
-}
-
-KpiRewardCfg rewardOfCommission(CommissionRule rule) => switch (rule) {
-  CommissionNone() => const KpiRewardCfg(),
-  CommissionTiers(:final metric, :final tiers) => KpiRewardCfg(
-    enabled: true,
-    metric: metric,
-    tiers: tiers,
-  ),
-  CommissionRate(:final metric, :final ratePct, :final cap) => () {
-    final at = cap == null ? uncappedAt(ratePct) : _round4(cap * 100 / ratePct);
-    final amount = cap ?? (at * ratePct / 100).round();
-    return KpiRewardCfg(
-      enabled: true,
-      metric: metric,
-      tiers: [KpiTierCfg(at: at, amount: amount, ramp: true)],
-    );
-  }(),
-};
-
-/// Đọc lại quy tắc từ cấu hình thưởng đang lưu.
-CommissionRule commissionOfReward(KpiRewardCfg? r) {
-  if (r == null || !r.enabled || r.mode != 'tiers' || r.metric == null) {
-    return const CommissionNone();
-  }
-  final one = r.tiers.length == 1 ? r.tiers.first : null;
-  if (one != null && one.ramp && one.at > 0 && one.amount > 0) {
-    final rate = _round4(one.amount * 100 / one.at);
-    return CommissionRate(
-      metric: r.metric!,
-      ratePct: rate,
-      cap: one.at >= uncappedAt(rate) ? null : one.amount,
-    );
-  }
-  return CommissionTiers(metric: r.metric!, tiers: r.tiers);
-}
-
-/// Hoa hồng tạm tính cho một giá trị (xem trước; số thật do API tính).
-int commissionFor(CommissionRule rule, double value) {
-  if (value <= 0) return 0;
-  switch (rule) {
-    case CommissionNone():
-      return 0;
-    case CommissionRate(:final ratePct, :final cap):
-      final raw = (value * ratePct / 100).round();
-      return cap == null || raw < cap ? raw : cap;
-    case CommissionTiers(:final tiers):
-      var prevAt = 0.0;
-      var prevAmount = 0;
-      var got = 0;
-      for (final t in tiers) {
-        if (value >= t.at) {
-          got = t.amount;
-        } else if (t.ramp && value > prevAt) {
-          got =
-              (prevAmount +
-                      (t.amount - prevAmount) *
-                          (value - prevAt) /
-                          (t.at - prevAt))
-                  .round();
-          break;
-        } else {
-          break;
-        }
-        prevAt = t.at;
-        prevAmount = t.amount;
-      }
-      return got;
-  }
-}
-
 // ── Mẫu, cấu hình chỉ tiêu ───────────────────────────────────────────────────
 
 /// Mẫu KPI (`/kpi/templates`). [raw] giữ nguyên để gửi lại khi sửa.
@@ -274,6 +145,15 @@ class KpiTemplate {
   final KpiRewardCfg? reward;
   final List<Map<String, dynamic>> goals;
   final Map<String, dynamic> raw;
+
+  /// Công thức hoa hồng đang lưu (`commission`).
+  Map<String, dynamic>? get commission => raw['commission'] is Map
+      ? (raw['commission'] as Map).cast<String, dynamic>()
+      : null;
+
+  /// Trần mức đạt mỗi chỉ tiêu (`score_cap`, %).
+  double? get scoreCap =>
+      raw['score_cap'] is num ? (raw['score_cap'] as num).toDouble() : null;
 }
 
 /// Khoá cấu hình gửi khi sửa chỉ tiêu / mẫu (`PlanShape::CONFIG_KEYS`).
@@ -285,6 +165,8 @@ const kpiConfigKeys = [
   'split',
   'show',
   'counting',
+  'commission',
+  'score_cap',
 ];
 
 /// Cấu hình đang lưu của chỉ tiêu (khoá `plan` của `GET /kpi/plans/{id}`):
@@ -434,14 +316,26 @@ bool isCommissionTemplate(KpiTemplate t) =>
 
 String groupNameOf(KpiTemplate t) => t.name.substring(commissionPrefix.length);
 
+/// Công thức hoa hồng của một nhóm / người: `commission` + `score_cap`.
+@immutable
+class SalesFormula {
+  const SalesFormula(this.commission, this.scoreCap);
+
+  final Map<String, dynamic>? commission;
+  final double? scoreCap;
+
+  bool same(SalesFormula o) =>
+      sameCommission(commission, scoreCap, o.commission, o.scoreCap);
+}
+
 @immutable
 class SalesMember {
-  const SalesMember(this.row, this.rule, {required this.own});
+  const SalesMember(this.row, this.formula, {required this.own});
 
   final KpiOverviewRow row;
-  final CommissionRule rule;
+  final SalesFormula formula;
 
-  /// Mức riêng: khác quy tắc của nhóm.
+  /// Riêng: công thức khác của nhóm (sửa riêng trên chỉ tiêu người đó).
   final bool own;
 }
 
@@ -454,10 +348,10 @@ sealed class SalesEntry {
 }
 
 final class SalesGroup extends SalesEntry {
-  const SalesGroup(this.template, this.rule, this.members);
+  const SalesGroup(this.template, this.formula, this.members);
 
   final KpiTemplate template;
-  final CommissionRule rule;
+  final SalesFormula formula;
   final List<SalesMember> members;
 
   @override
@@ -468,10 +362,10 @@ final class SalesGroup extends SalesEntry {
 }
 
 final class SalesPerson extends SalesEntry {
-  const SalesPerson(this.row, this.rule);
+  const SalesPerson(this.row, this.formula);
 
   final KpiOverviewRow row;
-  final CommissionRule rule;
+  final SalesFormula formula;
 
   @override
   String get key => 'p:${row.planId}';
@@ -492,7 +386,11 @@ final class SalesTeam extends SalesEntry {
   List<KpiOverviewRow> get rows => [row];
 }
 
-/// Gom chỉ tiêu nguồn `crm` của tháng thành nhóm (mẫu hoa hồng) và người lẻ.
+SalesFormula formulaOfRow(KpiOverviewRow r) =>
+    SalesFormula(r.commissionRule, r.scoreCap);
+
+/// Gom chỉ tiêu nguồn `crm` của tháng thành nhóm (mẫu hoa hồng) và người lẻ
+/// (web `sales-rows.ts`).
 List<SalesEntry> salesEntries(
   List<KpiOverviewRow> rows,
   List<KpiTemplate> templates,
@@ -501,25 +399,23 @@ List<SalesEntry> salesEntries(
   final used = <String>{};
   final out = <SalesEntry>[];
   for (final tpl in templates.where(isCommissionTemplate)) {
-    final rule = commissionOfReward(tpl.reward);
+    final formula = SalesFormula(tpl.commission, tpl.scoreCap);
     final members = [
       for (final r in sales)
         if (r.subject.type == 'person' && r.templateId == tpl.id)
           () {
-            final mine = commissionOfReward(r.rewardRule);
-            return SalesMember(r, mine, own: mine != rule);
+            final mine = formulaOfRow(r);
+            return SalesMember(r, mine, own: !mine.same(formula));
           }(),
     ];
     if (members.isEmpty) continue;
     used.addAll(members.map((m) => m.row.planId));
-    out.add(SalesGroup(tpl, rule, members));
+    out.add(SalesGroup(tpl, formula, members));
   }
   for (final r in sales) {
     if (used.contains(r.planId)) continue;
     out.add(
-      r.subject.type == 'team'
-          ? SalesTeam(r)
-          : SalesPerson(r, commissionOfReward(r.rewardRule)),
+      r.subject.type == 'team' ? SalesTeam(r) : SalesPerson(r, formulaOfRow(r)),
     );
   }
   return out;

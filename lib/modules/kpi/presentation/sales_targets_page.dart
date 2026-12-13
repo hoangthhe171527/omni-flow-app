@@ -10,6 +10,8 @@ import '../application/kpi_settings.dart';
 import '../domain/kpi_config.dart';
 import '../domain/kpi_format.dart';
 import '../domain/kpi_models.dart';
+import '../domain/sales_commission.dart';
+import '../domain/sales_kpi_detail.dart';
 import '../routes.dart';
 import 'widgets/kpi_ui.dart';
 
@@ -135,30 +137,24 @@ class _SalesTargetsPageState extends ConsumerState<SalesTargetsPage> {
   }
 }
 
-/// Chữ của một quy tắc hoa hồng ("3% lợi nhuận · tối đa 5.000.000đ").
-String commissionText(
-  CommissionRule rule,
-  Map<String, KpiMetric> metrics, {
-  bool short = false,
-}) {
-  String label(String m) =>
-      (metrics[m]?.label ?? salesMetrics[m] ?? m).toLowerCase();
-  return switch (rule) {
-    CommissionNone() => 'Không có hoa hồng',
-    CommissionRate(:final ratePct, :final metric, :final cap) =>
-      short
-          ? '${KpiFormat.number(ratePct)}%'
-          : [
-              '${KpiFormat.number(ratePct)}% ${label(metric)}',
-              if (cap != null) 'tối đa ${KpiFormat.money(cap)} mỗi người',
-            ].join(' · '),
-    CommissionTiers(:final tiers) =>
-      short || tiers.isEmpty
-          ? 'Theo mức đạt'
-          : 'Theo mức đạt · đạt ${KpiFormat.number(tiers.last.at)} được '
-                '${KpiFormat.money(tiers.last.amount)}',
-  };
+/// Dòng công thức của một nhóm / người (artifact màn `ds`): "% Lợi nhuận
+/// lũy tiến 3 mức · thưởng đạt KPI · 10 chỉ tiêu chi tiết".
+String formulaText(SalesFormula f, List<Goal> goals) {
+  final n = detailCountOf(goals);
+  return [
+    commissionSummary(f.commission) ?? 'Không có hoa hồng',
+    if (n > 0) '$n chỉ tiêu chi tiết',
+  ].join(' · ');
 }
+
+/// Phần đầu của công thức ("% Lợi nhuận lũy tiến 3 mức") cho nhãn "riêng".
+String formulaShort(SalesFormula f) =>
+    commissionSummary(f.commission)?.split(' · ').first ?? 'không có';
+
+List<Goal> _goalsOfRow(KpiOverviewRow r) => [
+  for (final g in r.goals)
+    (metric: g.metric, target: g.target, weight: g.weight),
+];
 
 String _targetsText(List<KpiOverviewRow> rows, Map<String, KpiMetric> m) {
   final totals = targetTotals(rows);
@@ -187,15 +183,15 @@ class _EntrySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = entry;
     final (name, kind, rule) = switch (e) {
-      SalesGroup(:final template, :final members, :final rule) => (
+      SalesGroup(:final template, :final members, :final formula) => (
         groupNameOf(template),
         'Nhóm · ${members.length} người',
-        commissionText(rule, metrics),
+        formulaText(formula, goalsOfJson(template.goals)),
       ),
-      SalesPerson(:final row, :final rule) => (
+      SalesPerson(:final row, :final formula) => (
         row.subject.name,
         'Một người',
-        commissionText(rule, metrics),
+        formulaText(formula, _goalsOfRow(row)),
       ),
       SalesTeam(:final row) => (
         row.subject.name,
@@ -222,7 +218,7 @@ class _EntrySection extends StatelessWidget {
               key: ValueKey('st-member-${m.row.planId}'),
               title: m.row.subject.name,
               subtitle: m.own
-                  ? 'riêng: ${commissionText(m.rule, metrics, short: true)}'
+                  ? 'riêng: ${formulaShort(m.formula)}'
                   : 'theo nhóm',
               value: KpiFormat.money(m.row.reward),
               semanticsLabel:

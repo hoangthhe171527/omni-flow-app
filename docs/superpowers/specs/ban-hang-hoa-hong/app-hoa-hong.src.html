@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bán hàng mới trên app — Công thức hoa hồng và Bảng KPI chi tiết</title>
+<meta name="claude:search" content="Đề xuất màn Giao chỉ tiêu bán hàng trên app: công thức hoa hồng mới (% lợi nhuận, % doanh thu lũy tiến từng phần hoặc một tỉ lệ theo mức, thưởng đạt KPI theo mốc, thưởng đạt chỉ tiêu, thưởng dẫn đầu, mức đạt tối đa, tính thử) và bảng KPI chi tiết 16 chỉ tiêu có trọng số. So sánh với màn đang chạy. Có chế độ sáng và tối.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+<style>{{KIT}}</style>
+<style>
+/* Riêng artifact này: tiền tố hh- để không đè class kit. */
+.p .hh-none{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0 40px;text-align:center;color:var(--a-muted);font-size:15px;line-height:22px;height:100%}
+.p .hh-none svg{width:28px;height:28px;opacity:.7}
+.p .r.hh-c{grid-template-columns:minmax(0,1fr) auto 14px}
+.p .r.hh-c > .ch{grid-row:1/span 2;grid-column:3;width:14px;height:14px;opacity:.45;align-self:center}
+.p .r.hh-c > .n{grid-column:1;grid-row:1;align-self:center}
+.p .r.hh-c > .amt{grid-column:2;grid-row:1;align-self:center}
+.p .r.hh-c > .s{grid-column:1/span 2;grid-row:2}
+.p .r.hh-t > .n{grid-column:1;grid-row:1;align-self:center}
+.p .r .s.hh-span{grid-column:1/-1}
+.p .r .amt.mu{color:var(--a-muted);font:var(--t-body);font-weight:400}
+.p .r .amt.mu.ink{color:var(--a-ink)}
+.p .r.hh-t > .hh-sw{grid-row:1/span 2;grid-column:2;align-self:center}
+.p .hh-sw{width:51px;height:31px;border-radius:999px;background:var(--a-fill2);position:relative;flex:none;display:block}
+.p .hh-sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.22)}
+.p .hh-sw.on{background:var(--a-switch-on)}
+.p .hh-sw.on::after{left:22px}
+.p .hh-add{display:flex;align-items:center;gap:10px;padding:13px 16px;color:var(--a-blue-ink);font:var(--t-list-title);position:relative}
+.p .hh-add::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--a-sep)}
+.p .hh-add svg{width:18px;height:18px}
+.p .hh-link{padding:13px 16px;color:var(--a-blue-ink);font:var(--t-list-title);position:relative}
+.p .hh-link::before{content:"";position:absolute;top:0;left:16px;right:0;height:1px;background:var(--a-sep)}
+.p .hh-del{padding:13px 16px;color:var(--a-red-ink);font:var(--t-list-title);text-align:center}
+.p .r.off .n{color:var(--a-muted)}
+.p .r .s.hh-w{white-space:normal;line-height:18px}
+.p .hh-gap{height:12px}
+.p .hh-sub{font:var(--t-caption);color:var(--a-muted);padding:6px 16px 0;line-height:18px}
+.p .hh-tot .n{font-weight:700}
+.p .hh-tot .amt{font-weight:700}
+.p .hh-mon{display:flex;align-items:center;justify-content:space-between;background:var(--a-card);border-radius:16px;padding:8px 8px 8px 16px;box-shadow:var(--a-shadow-group);font:600 17px/1 var(--font);font-variant-numeric:tabular-nums}
+.p .hh-mon span{display:flex;gap:10px}
+.p .hh-mon i{width:36px;height:36px;border-radius:50%;background:var(--a-fill);display:grid;place-items:center;color:var(--a-ink)}
+.p .hh-mon i svg{width:18px;height:18px}
+.p .hh-mon i.pv svg{transform:rotate(180deg)}
+.p .hh-mon i.off{color:var(--a-fill2)}
+.p .r .ic{grid-row:1/span 3;width:28px;height:28px;border-radius:8px;background:var(--a-fill);display:grid;place-items:center;align-self:start}
+.p .r .ic svg{width:16px;height:16px}
+.p .r.hh-ic{grid-template-columns:28px minmax(0,1fr) auto}
+.p .r.hh-ic > .n{grid-column:2}
+.p .r.hh-ic > .s{grid-column:2/span 2}
+.p .r.hh-ic > .amt{grid-column:3;grid-row:1}
+.p .hero .meta.hh-w{line-height:18px}
+</style>
+{{ICONS}}
+
+<div class="wrap">
+  <header class="top">
+    <span class="eyebrow">Viomni · App · Bán hàng mới, phần còn thiếu</span>
+    <h1>Công thức hoa hồng và Bảng KPI chi tiết trên app, theo web vừa merge</h1>
+    <p class="lede">Màn Giao chỉ tiêu của app (code <code>main</code> eff2b24b) vẫn là hoa hồng kiểu cũ: một tỉ lệ hoặc thưởng theo mức đạt, lưu ở khoá <code>reward</code>. Web (#308, #309) đã chuyển sang công thức mới lưu ở <code>commission</code> và bảng KPI chi tiết. Bên phải: cùng các phần đó trên app, mỗi phần một màn con. Tên nhóm, người, số tiền là mẫu.</p>
+  </header>
+
+  <section aria-label="So sánh">
+    <div class="bar">
+      <div class="seg" role="group" aria-label="Chọn màn">
+        <button type="button" data-screen="giao" aria-pressed="true">Giao chỉ tiêu</button>
+        <button type="button" data-screen="giao2" aria-pressed="false">Giao (cuộn)</button>
+        <button type="button" data-screen="bac" aria-pressed="false">% Lợi nhuận</button>
+        <button type="button" data-screen="bacsua" aria-pressed="false">Sửa một mức</button>
+        <button type="button" data-screen="thuong" aria-pressed="false">Thưởng</button>
+        <button type="button" data-screen="thu" aria-pressed="false">Tính thử</button>
+        <button type="button" data-screen="kpi" aria-pressed="false">Bảng KPI</button>
+        <button type="button" data-screen="kpi2" aria-pressed="false">Bảng KPI (cuộn)</button>
+        <button type="button" data-screen="kpisua" aria-pressed="false">Sửa một chỉ tiêu</button>
+        <button type="button" data-screen="ds" aria-pressed="false">Danh sách</button>
+      </div>
+      <div class="seg" role="group" aria-label="Chế độ màu">
+        <button type="button" data-th="light" aria-pressed="false">Sáng</button>
+        <button type="button" data-th="dark" aria-pressed="false">Tối</button>
+      </div>
+    </div>
+    <div class="stage">
+      <!-- ================= ĐANG CHẠY (code main eff2b24b) ================= -->
+      <div class="col">
+        <span class="tag old"><i></i>Đang chạy</span>
+        <div class="ph-hold"><div class="phone p">
+          <div class="island"></div><div class="home"></div>
+
+          <div class="scr" data-s="giao"><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:120px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Sửa chỉ tiêu &amp; hoa hồng</span><span></span></div>
+              <div class="hdr2" style="padding-top:4px"><span>Giao cho · Tháng 12/2026</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Nhóm</span><span class="amt mu">Giữ người đang có</span><span class="s">4 người trong nhóm</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Tên nhóm</span><span class="amt mu">Sale Hà Nội</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Chỉ tiêu tháng mỗi người</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Doanh thu</span><span class="amt mu ink">150.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Lợi nhuận</span><span class="amt mu ink">35.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-t"><span class="n">Tách khách mới / khách cũ</span><i class="hh-sw"></i></div>
+              </div>
+              <div class="hdr2"><span>Hoa hồng</span></div>
+              <div class="seg2 eq" style="margin-top:0"><span>Không</span><span class="on">Theo %</span><span>Theo mức đạt</span></div>
+            </div>
+            <div class="dock"><button type="button" class="bigbtn">Lưu</button></div>
+          </div>
+
+          <div class="scr" data-s="giao2" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:120px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Sửa chỉ tiêu &amp; hoa hồng</span><span></span></div>
+              <div class="hdr2" style="padding-top:4px"><span>Hoa hồng</span></div>
+              <div class="seg2 eq" style="margin-top:0"><span>Không</span><span class="on">Theo %</span><span>Theo mức đạt</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Tính trên</span><span class="amt mu">Lợi nhuận</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Tỉ lệ</span><span class="amt mu">3%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Tối đa mỗi người</span><span class="amt mu">Không giới hạn</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r"><span class="n">Làm ra 182.000.000đ</span><span class="amt">5.460.000đ</span></div>
+              </div>
+              <div class="hdr2"><span>Mức riêng</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Lê Minh Khoa</span><span class="amt">4%</span></div>
+                <div class="hh-add"><svg class="i"><use href="#i-plus"/></svg>Thêm người</div>
+              </div>
+              <div class="hh-gap"></div>
+              <div class="grp"><div class="r hh-t"><span class="n">Tự giao lại tháng sau</span><i class="hh-sw on"></i></div></div>
+            </div>
+            <div class="dock"><button type="button" class="bigbtn">Lưu</button></div>
+          </div>
+
+          <div class="scr" data-s="bac" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="hh-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Chỉ một tỉ lệ cho toàn bộ lợi nhuận (3%), không chia bậc lũy tiến; không tính được % lợi nhuận và % doanh thu cùng lúc.</div></div></div>
+          <div class="scr" data-s="bacsua" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="hh-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. "Theo mức đạt" chỉ có mốc đạt → số tiền thưởng, không có khoảng từ / đến và tỉ lệ.</div></div></div>
+          <div class="scr" data-s="thuong" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="hh-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Không có thưởng đạt KPI theo mốc điểm, thưởng đạt chỉ tiêu, thưởng dẫn đầu thi đua.</div></div></div>
+          <div class="scr" data-s="thu" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="hh-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Chỉ một dòng ví dụ cố định "Làm ra 182.000.000đ", không tự nhập số được.</div></div></div>
+          <div class="scr" data-s="kpi" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="hh-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có. Điểm KPI chỉ tính theo doanh thu và lợi nhuận; bảng KPI chi tiết đặt trên web thì app không xem, không sửa được.</div></div></div>
+          <div class="scr" data-s="kpi2" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="hh-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có.</div></div></div>
+          <div class="scr" data-s="kpisua" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll"><div class="hh-none"><svg class="i"><use href="#i-ban"/></svg>Chưa có.</div></div></div>
+
+          <div class="scr" data-s="ds" hidden><div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:120px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Chỉ tiêu &amp; hoa hồng</span><span></span></div>
+              <div class="hh-mon"><span>Tháng 12/2026</span><span><i class="pv"><svg class="i"><use href="#i-chev"/></svg></i><i><svg class="i"><use href="#i-chev"/></svg></i></span></div>
+              <div class="hh-gap"></div>
+              <div class="grp">
+                <div class="r hh-ic"><span class="ic"><svg class="i"><use href="#i-users"/></svg></span><span class="n">Sale Hà Nội</span><span class="amt">72%</span><span class="s hh-w">Nhóm · 4 người<br>Doanh thu 600.000.000đ · Lợi nhuận 140.000.000đ<br>Không có hoa hồng</span></div>
+                <div class="r"><span class="n">Lê Minh Khoa</span><span class="amt">0đ</span><span class="s">theo nhóm</span></div>
+                <div class="r"><span class="n">Nguyễn Thu Trang</span><span class="amt">0đ</span><span class="s">theo nhóm</span></div>
+                <div class="r"><span class="n">Phạm Hải Yến</span><span class="amt">0đ</span><span class="s">theo nhóm</span></div>
+              </div>
+            </div>
+            <div class="dock"><button type="button" class="bigbtn">Giao chỉ tiêu</button></div>
+          </div>
+        </div></div>
+        <ul class="pts bad" data-pts="o"></ul>
+      </div>
+
+      <!-- ================= ĐỀ XUẤT ================= -->
+      <div class="col">
+        <span class="tag new"><i></i>Đề xuất</span>
+        <div class="ph-hold"><div class="phone p">
+          <div class="island"></div><div class="home"></div>
+
+          <!-- 1. Giao chỉ tiêu -->
+          <div class="scr" data-s="giao" id="p-giao">
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:120px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Sửa chỉ tiêu &amp; hoa hồng</span><span></span></div>
+              <div class="hdr2" style="padding-top:4px"><span>Giao cho · Tháng 12/2026</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Nhóm</span><span class="amt mu">Giữ người đang có</span><span class="s">4 người trong nhóm</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Tên nhóm</span><span class="amt mu">Sale Hà Nội</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Chỉ tiêu tháng mỗi người</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Doanh thu</span><span class="amt mu ink">150.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Lợi nhuận</span><span class="amt mu ink">35.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-t"><span class="n">Tách khách mới / khách cũ</span><i class="hh-sw"></i></div>
+              </div>
+              <div class="hdr2"><span>Điểm KPI</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Bảng KPI chi tiết</span><span class="amt mu">10 chỉ tiêu</span><span class="s">Trọng số 100%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+            </div>
+            <div class="dock"><button type="button" class="bigbtn">Lưu</button></div>
+          </div>
+
+          <!-- 2. Giao (cuộn) -->
+          <div class="scr" data-s="giao2" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:120px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Sửa chỉ tiêu &amp; hoa hồng</span><span></span></div>
+              <div class="hdr2" style="padding-top:4px"><span>Điểm KPI</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Bảng KPI chi tiết</span><span class="amt mu">10 chỉ tiêu</span><span class="s">Trọng số 100%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Hoa hồng</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">% Lợi nhuận</span><span class="amt mu">Bật</span><span class="s">Lũy tiến từng phần · 3 mức, 3% – 7%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">% Doanh thu</span><span class="amt mu">Tắt</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Thưởng</span><span class="amt mu">Bật</span><span class="s">Đạt KPI 3 mốc · dẫn đầu 1.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Mức đạt tối đa mỗi chỉ tiêu</span><span class="amt mu">150%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Tính thử</span><span class="amt">4.000.000đ</span><span class="s">Lợi nhuận 60.000.000đ · KPI 100 điểm</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hh-gap"></div>
+              <div class="grp"><div class="r hh-t"><span class="n">Tự giao lại tháng sau</span><i class="hh-sw on"></i></div></div>
+            </div>
+            <div class="dock"><button type="button" class="bigbtn">Lưu</button></div>
+          </div>
+
+          <!-- 3. % Lợi nhuận -->
+          <div class="scr" data-s="bac" id="p-bac" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">% Lợi nhuận</span><span></span></div>
+              <div class="grp">
+                <div class="r hh-t"><span class="n">Đang dùng</span><i class="hh-sw on"></i></div>
+                <div class="r hh-c"><span class="n">Cách tính</span><span class="amt mu">Lũy tiến từng phần</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Các mức</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Mức 1</span><span class="amt">3%</span><span class="s">Từ 0đ đến 50.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Mức 2</span><span class="amt">5%</span><span class="s">Từ 50.000.000đ đến 100.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Mức 3</span><span class="amt">7%</span><span class="s">Từ 100.000.000đ trở lên</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="hh-add"><svg class="i"><use href="#i-plus"/></svg>Thêm mức</div>
+              </div>
+              <div class="hdr2"><span>Ví dụ</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">Lợi nhuận 120.000.000đ</span><span class="amt">5.400.000đ</span><span class="s hh-span">1.500.000đ + 2.500.000đ + 1.400.000đ</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. Sửa một mức -->
+          <div class="scr" data-s="bacsua" hidden>
+            <div class="under" data-clone="p-bac"></div>
+            <div class="dim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="shd"><div class="ttl">Mức 2<small>% Lợi nhuận</small></div><button type="button" class="close" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Từ</span><span class="amt mu ink">50.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Đến</span><span class="amt mu ink">100.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Tỉ lệ</span><span class="amt mu ink">5%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="grp"><div class="hh-del">Bỏ mức này</div></div>
+              <button type="button" class="bigbtn">Xong</button>
+            </div>
+          </div>
+
+          <!-- 5. Thưởng -->
+          <div class="scr" data-s="thuong" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Thưởng</span><span></span></div>
+              <div class="grp">
+                <div class="r hh-t"><span class="n">Thưởng đạt KPI</span><i class="hh-sw on"></i></div>
+                <div class="r hh-c"><span class="n">Cách hưởng</span><span class="amt mu">Mốc cao nhất</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Từ 90 điểm</span><span class="amt">1.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Từ 100 điểm</span><span class="amt">2.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Từ 120 điểm</span><span class="amt">3.500.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="hh-add"><svg class="i"><use href="#i-plus"/></svg>Thêm mốc</div>
+              </div>
+              <div class="hh-gap"></div>
+              <div class="grp">
+                <div class="r hh-t"><span class="n">Thưởng đạt chỉ tiêu</span><i class="hh-sw"></i></div>
+              </div>
+              <div class="hh-gap"></div>
+              <div class="grp">
+                <div class="r hh-t"><span class="n">Thưởng dẫn đầu thi đua tháng</span><i class="hh-sw on"></i></div>
+                <div class="r hh-c"><span class="n">Xếp hạng theo</span><span class="amt mu">Lợi nhuận</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Thưởng người dẫn đầu</span><span class="amt">1.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-t"><span class="n">Phải đạt chỉ tiêu mới được thưởng</span><i class="hh-sw on"></i></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 6. Tính thử -->
+          <div class="scr" data-s="thu" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Tính thử</span><span></span></div>
+              <div class="hero">
+                <div class="lb"><span>Hoa hồng tạm tính</span></div>
+                <div class="v">4.000.000đ</div>
+                <div class="meta">Chưa gồm thưởng dẫn đầu</div>
+              </div>
+              <div class="hdr2"><span>Nếu tháng này đạt</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Doanh thu</span><span class="amt mu ink">200.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Lợi nhuận</span><span class="amt mu ink">60.000.000đ</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Điểm KPI</span><span class="amt mu ink">100 điểm</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Gồm</span></div>
+              <div class="grp">
+                <div class="r"><span class="n">% Lợi nhuận</span><span class="amt">2.000.000đ</span><span class="s">Mức 2 · 5%</span></div>
+                <div class="r"><span class="n">Thưởng đạt KPI</span><span class="amt">2.000.000đ</span><span class="s">Mốc 100 điểm</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 7. Bảng KPI -->
+          <div class="scr" data-s="kpi" id="p-kpi" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Bảng KPI chi tiết</span><span></span></div>
+              <div class="grp">
+                <div class="r hh-t"><span class="n">Dùng bảng này để tính điểm KPI</span><i class="hh-sw on"></i></div>
+                <div class="r"><span class="n">Tổng trọng số</span><span class="amt">100%</span></div>
+                <div class="hh-link">Dùng mẫu đề xuất</div>
+              </div>
+              <div class="hdr2"><span>Kết quả kinh doanh</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Doanh thu</span><span class="amt">35%</span><span class="s">Theo chỉ tiêu doanh thu ở trên</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Lợi nhuận gộp</span><span class="amt">25%</span><span class="s">Theo chỉ tiêu lợi nhuận ở trên</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c off"><span class="n">Biên lợi nhuận</span><span class="amt mu">Không dùng</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c off"><span class="n">Số đơn hàng</span><span class="amt mu">Không dùng</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c off"><span class="n">Giá trị trung bình mỗi đơn</span><span class="amt mu">Không dùng</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Phát triển khách hàng</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Khách mới có đơn · Đại lý</span><span class="amt">10%</span><span class="s">Mục tiêu 2 khách</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Khách mới có đơn · Khách lẻ</span><span class="amt">10%</span><span class="s">Mục tiêu 5 khách</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Khách mới có đơn · Giáo viên, CTV</span><span class="amt">5%</span><span class="s">Mục tiêu 1 khách</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Khách cũ mua lại</span><span class="amt">5%</span><span class="s">Mục tiêu 2 khách</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 8. Bảng KPI (cuộn) -->
+          <div class="scr" data-s="kpi2" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:44px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Bảng KPI chi tiết</span><span></span></div>
+              <div class="hdr2" style="padding-top:4px"><span>Thu tiền</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Tỉ lệ thu tiền đơn đã giao</span><span class="amt">5%</span><span class="s">Mục tiêu 90%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Hoạt động bán hàng</span></div>
+              <div class="grp">
+                <div class="r hh-c off"><span class="n">Tiềm năng mới</span><span class="amt mu">Không dùng</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c off"><span class="n">Báo giá đã lập</span><span class="amt mu">Không dùng</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c off"><span class="n">Tỉ lệ chốt báo giá</span><span class="amt mu">Không dùng</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Lượt chăm sóc sau bán</span><span class="amt">5%</span><span class="s">Mục tiêu 10 lượt</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hdr2"><span>Kỷ luật bán hàng</span></div>
+              <div class="grp">
+                <div class="r hh-c"><span class="n">Đơn bán dưới giá sàn</span><span class="amt">0%</span><span class="s">Tối đa 0 đơn</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Đơn giữ hàng quá hạn chưa cọc</span><span class="amt">0%</span><span class="s">Tối đa 0 đơn</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 9. Sửa một chỉ tiêu -->
+          <div class="scr" data-s="kpisua" hidden>
+            <div class="under" data-clone="p-kpi"></div>
+            <div class="dim"></div>
+            <div class="sheet">
+              <div class="grab"></div>
+              <div class="shd"><div class="ttl">Khách mới · Khách lẻ</div><button type="button" class="close" aria-label="Đóng"><svg class="i"><use href="#i-x"/></svg></button></div>
+              <div class="grp">
+                <div class="r hh-t"><span class="n">Dùng</span><i class="hh-sw on"></i></div>
+                <div class="r hh-c"><span class="n">Mục tiêu tháng</span><span class="amt mu ink">5 khách</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+                <div class="r hh-c"><span class="n">Trọng số</span><span class="amt mu ink">10%</span><svg class="i ch"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="hh-sub" style="padding-top:0">Đơn đầu tiên của khách do sale này bán trong tháng</div>
+              <button type="button" class="bigbtn">Xong</button>
+            </div>
+          </div>
+
+          <!-- 10. Danh sách -->
+          <div class="scr" data-s="ds" hidden>
+            <div class="sb"><span>9:41</span><svg viewBox="0 0 66 12"><use href="#i-status"/></svg></div>
+            <div class="scroll" style="padding-bottom:120px">
+              <div class="navd"><span class="back" aria-label="Quay lại"><svg class="i"><use href="#i-chevron-left"/></svg></span><span class="t">Chỉ tiêu &amp; hoa hồng</span><span></span></div>
+              <div class="hh-mon"><span>Tháng 12/2026</span><span><i class="pv"><svg class="i"><use href="#i-chev"/></svg></i><i><svg class="i"><use href="#i-chev"/></svg></i></span></div>
+              <div class="hh-gap"></div>
+              <div class="grp">
+                <div class="r hh-ic"><span class="ic"><svg class="i"><use href="#i-users"/></svg></span><span class="n">Sale Hà Nội</span><span class="amt">72%</span><span class="s hh-w">Nhóm · 4 người<br>Doanh thu 600.000.000đ · Lợi nhuận 140.000.000đ<br>% Lợi nhuận lũy tiến 3 mức · thưởng đạt KPI · thưởng dẫn đầu · 10 chỉ tiêu chi tiết</span></div>
+                <div class="r"><span class="n">Lê Minh Khoa</span><span class="amt">3.210.000đ</span><span class="s">theo nhóm</span></div>
+                <div class="r"><span class="n">Nguyễn Thu Trang</span><span class="amt">2.150.000đ</span><span class="s">theo nhóm</span></div>
+                <div class="r"><span class="n">Phạm Hải Yến</span><span class="amt">1.480.000đ</span><span class="s">theo nhóm</span></div>
+              </div>
+            </div>
+            <div class="dock"><button type="button" class="bigbtn">Giao chỉ tiêu</button></div>
+          </div>
+        </div></div>
+        <ul class="pts good" data-pts="p"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="decide" aria-labelledby="h-sua">
+    <h2 id="h-sua">Sửa kèm (không cần chốt)</h2>
+    <div class="box"><span class="num">!</span><h3>App ghi công thức mới vào <code>commission</code>, không ghi <code>reward</code> nữa</h3><p>Sau khi chạy lệnh chuyển đổi <code>ban-hang-hoa-hong</code>, hoa hồng nằm ở <code>commission</code> mà app vẫn đọc <code>reward</code>: danh sách hiện "Không có hoa hồng" (khung Danh sách, cột trái). Nếu có ai lưu "Theo %" trên app thì máy chủ cộng cả hai, một người nhận hoa hồng hai lần. Bản sửa đọc và ghi <code>commission</code> như web, và khi lưu thì tắt <code>reward</code>. Chưa chạy thử trên stack thật: suy ra từ code (<code>KpiResultCalculator</code>: tổng = thưởng cũ + hoa hồng mới).</p></div>
+  </section>
+
+  <section class="decide" aria-labelledby="h-chot">
+    <h2 id="h-chot">Cần chốt</h2>
+    <div class="box"><span class="num">1</span><h3>Bỏ "Mức riêng" trong nhóm, như web</h3><p>Web không còn ô mức riêng cho từng người trong nhóm. Ai cần công thức khác thì giao riêng cho người đó (chế độ Người). Khác: giữ "Mức riêng", nhưng chỉ đổi được tỉ lệ khi % Lợi nhuận là một mức.</p></div>
+    <div class="box"><span class="num">2</span><h3>Mỗi phần hoa hồng một màn con</h3><p>Trang Giao chỉ có 5 dòng tóm tắt (% Lợi nhuận, % Doanh thu, Thưởng, Mức đạt tối đa, Tính thử); chạm để sửa. Khác: cả công thức trải trên một màn dài như web.</p></div>
+    <div class="box"><span class="num">3</span><h3>Bảng KPI: chạm từng dòng mở sheet sửa</h3><p>Mỗi dòng: tên, mục tiêu, trọng số; sheet có Dùng / Mục tiêu / Trọng số. Lưu bị chặn khi tổng trọng số khác 100% (như web). Khác: bảng chỉ xem trên app, sửa ở web.</p></div>
+  </section>
+</div>
+
+<script>window.KIT_POINTS = {
+  giao: { o: ['Hoa hồng chỉ có 3 kiểu: Không / Theo % / Theo mức đạt', 'Không có Bảng KPI chi tiết'],
+          p: ['Giữ nguyên Giao cho và Chỉ tiêu tháng', 'Thêm "Bảng KPI chi tiết": số chỉ tiêu đang dùng và tổng trọng số', 'Nút Lưu ghim đáy, một lượt lưu cả chỉ tiêu, bảng KPI và hoa hồng'] },
+  giao2: { o: ['Một tỉ lệ cho toàn bộ, ví dụ cố định 182.000.000đ', 'Mức riêng từng người (web đã bỏ)', 'Lưu vào reward: sau chuyển đổi bị cộng hai lần với commission'],
+           p: ['5 dòng tóm tắt công thức; Bật / Tắt màu chữ phụ, không xanh lá', 'Tính thử hiện luôn kết quả ví dụ', 'Lưu vào commission, tắt reward (như web)'] },
+  bac: { o: ['Chưa có'],
+         p: ['Cách tính: Lũy tiến từng phần / Một tỉ lệ cho toàn bộ theo mức đạt được', 'Mỗi mức một dòng: tỉ lệ bên phải, khoảng tiền ở dòng phụ, số đầy đủ', 'Mức cuối có "Đến": hiện cảnh báo vàng phần vượt không được tính (như web)', 'Ví dụ tự tính theo các mức đang nhập'] },
+  bacsua: { o: ['Chưa có'], p: ['Sheet: Từ / Đến / Tỉ lệ, chạm mở bàn phím số', 'Để trống "Đến" ở mức cuối = trở lên', 'Bỏ mức chữ đỏ, không là nút chính; còn một mức thì tắt'] },
+  thuong: { o: ['Chưa có'], p: ['3 khối, mỗi khối một công tắc: Đạt KPI, Đạt chỉ tiêu, Dẫn đầu', 'Cách hưởng: Mốc cao nhất / Cộng các mốc', 'Mốc phải tăng dần (như web)'] },
+  thu: { o: ['Chưa có'], p: ['Tự nhập doanh thu, lợi nhuận, điểm KPI', 'Tổng tạm tính ở thẻ lớn; từng phần ở dưới', 'Thưởng dẫn đầu cần so cả đội nên không tính thử (như web)'] },
+  kpi: { o: ['Chưa có'], p: ['Công tắc dùng bảng; tắt thì điểm KPI theo doanh thu và lợi nhuận', 'Tổng trọng số luôn hiện; khác 100% thì chữ vàng và chặn Lưu', '"Dùng mẫu đề xuất" điền như web', 'Không dùng lợi nhuận: ẩn Lợi nhuận gộp, Biên lợi nhuận'] },
+  kpi2: { o: ['Chưa có'], p: ['Chỉ tiêu "càng ít càng tốt" ghi "Tối đa"; đặt được mục tiêu 0', 'Nhóm theo web: Kết quả, Khách hàng, Thu tiền, Hoạt động, Kỷ luật'] },
+  kpisua: { o: ['Chưa có'], p: ['Sheet: Dùng / Mục tiêu tháng / Trọng số', 'Doanh thu, Lợi nhuận gộp lấy mục tiêu ở Chỉ tiêu tháng: chỉ sửa trọng số', 'Câu gợi ý của web ở dòng chữ phụ'] },
+  ds: { o: ['Đọc reward: sau chuyển đổi hiện "Không có hoa hồng", tạm tính 0đ'], p: ['Dòng công thức tóm tắt như web: phần nào đang bật + số chỉ tiêu chi tiết', 'Hoa hồng tạm tính từng người lấy từ máy chủ'] }
+};</script>
+<script>{{KITJS}}</script>
+</body>
+</html>
