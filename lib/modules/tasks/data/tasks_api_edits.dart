@@ -227,6 +227,11 @@ mixin _TaskEditCalls on _TasksApiBase {
   Future<Task> setLooseKind(String taskId, String? kind) =>
       _patch(taskId, {'loose_kind': kind ?? ''});
 
+  /// Khách của việc (`customer_id`, danh sách khách Bán hàng — server từ chối
+  /// khách ngoài công ty); null = bỏ chọn (khoá có mặt, giá trị null).
+  Future<Task> setCustomer(String taskId, String? customerId) =>
+      _patch(taskId, {'customer_id': customerId});
+
   /// Chi phí việc lẻ (`cost`, đồng, `min:0`); null = xoá (chuỗi rỗng).
   Future<Task> setCost(String taskId, int? cost) =>
       _patch(taskId, {'cost': cost ?? ''});

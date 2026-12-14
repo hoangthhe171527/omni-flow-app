@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
+import 'package:omni_app/core/module/customer_picker.dart';
 import 'package:omni_app/modules/customers/domain/customer_permissions.dart';
 import 'package:omni_app/modules/customers/routes.dart';
 import 'package:omni_app/modules/tasks/application/task_controller.dart';
@@ -74,6 +75,7 @@ void main() {
     List<CustomFieldDef> defs = fields,
     bool reduceMotion = false,
     TaskProject project = const TaskProject(ownerId: 'u0'),
+    CustomerPicker? picker,
   }) {
     recorded = [];
     stub = _Detail(TaskDetailState(task: Task.fromJson(data)), recorded);
@@ -81,6 +83,7 @@ void main() {
     return ProviderScope(
       overrides: [
         taskDetailProvider.overrideWith(() => stub),
+        if (picker != null) customerPickerProvider.overrideWithValue(picker),
         planCustomFieldsProvider.overrideWith((ref, id) async => defs),
         taskProjectProvider.overrideWith((ref, id) async => project),
         taskLabelsProvider.overrideWith((ref) async => const []),
@@ -382,12 +385,13 @@ void main() {
           defs: const [],
         ),
       );
-      // Khách ở dòng "Liên quan" của Thông tin thêm (viec-the-them).
-      expect(find.text('Liên quan'), findsOneWidget);
+      // Khách (14/12) là dòng riêng của Thông tin thêm, thay "Liên quan".
+      expect(find.text('Liên quan'), findsNothing);
+      expect(find.text('Khách'), findsOneWidget);
       expect(find.text('Đặng Hoài Bảo'), findsOneWidget);
     });
 
-    tw('dòng Khách không có tên: "Xem hồ sơ khách"', (t) async {
+    tw('khách đã xoá (có id, API không trả tên): "Khách đã xoá"', (t) async {
       await pumpMore(
         t,
         host(
@@ -395,12 +399,60 @@ void main() {
           defs: const [],
         ),
       );
-      expect(find.text('Xem hồ sơ khách'), findsOneWidget);
+      expect(find.text('Khách đã xoá'), findsOneWidget);
     });
 
-    tw('không có customer_id: không có dòng Khách', (t) async {
+    tw('không có khách, không có ô chọn: dòng Khách "Chưa có"', (t) async {
       await pumpMore(t, host(data: json()));
-      expect(find.text('Khách'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('more-customer')),
+          matching: find.text('Chưa có'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    tw('chọn khách từ danh sách → lưu customer_id; Không chọn → null', (
+      t,
+    ) async {
+      var next = const PickedCustomer(id: 'c9', name: 'Lê Minh');
+      String? seenSelected = 'unset';
+      await pumpMore(
+        t,
+        host(
+          data: json(customerId: 'c1', customerName: 'Đặng Hoài Bảo'),
+          defs: const [],
+          picker: (context, {selectedId}) async {
+            seenSelected = selectedId;
+            return next;
+          },
+        ),
+      );
+      await t.tap(find.byKey(const Key('more-customer')));
+      await t.pumpAndSettle();
+      expect(seenSelected, 'c1');
+      expect(recorded.last, ('customer', 'c9'));
+
+      next = const PickedCustomer(id: '', name: '');
+      await t.tap(find.byKey(const Key('more-customer')));
+      await t.pumpAndSettle();
+      expect(recorded.last, ('customer', null));
+    });
+
+    tw('việc chưa có khách + có ô chọn: "Chọn khách"', (t) async {
+      await pumpMore(
+        t,
+        host(
+          data: json(),
+          defs: const [],
+          picker: (context, {selectedId}) async => null,
+        ),
+      );
+      expect(find.text('Chọn khách'), findsOneWidget);
+      await t.tap(find.byKey(const Key('more-customer')));
+      await t.pumpAndSettle();
+      expect(recorded.where((r) => r.$1 == 'customer'), isEmpty);
     });
 
     test('quyền mở hồ sơ khách là bản sao đúng của CustomerPermissions', () {
@@ -922,6 +974,10 @@ class _Detail extends TaskController {
   Future<void> setCustomField(String fieldId, Object? value) async {
     _saved.add(('customField', (fieldId, value)));
   }
+
+  @override
+  Future<void> setCustomer(String? customerId) async =>
+      _saved.add(('customer', customerId));
 
   @override
   Future<void> toggleSubtask(String subtaskId, {required bool done}) async =>

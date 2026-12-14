@@ -15,7 +15,8 @@ import 'work_reports_demo.dart' show workDemoBonusTiersVnd;
 ///
 /// Không có URL ảnh nào: tệp đính kèm chỉ mang tên (`type: file`, `url` rỗng),
 /// ảnh nền kế hoạch là token gradient — không lượt nào chạm máy chủ thật.
-void registerWorkDemo(DemoRoutes r) => _WorkDemo().register(r);
+void registerWorkDemo(DemoRoutes r, [DemoLinks? links]) =>
+    _WorkDemo(links).register(r);
 
 // ── Người trong dữ liệu mẫu ────────────────────────────────────────────────
 
@@ -131,11 +132,21 @@ DemoResponse _invalid(String field, String message) => DemoResponse(422, {
 typedef _Step = (String title, bool done, String? assignee);
 
 class _WorkDemo {
-  _WorkDemo() {
+  _WorkDemo([this._links]) {
     _seedLabels();
     _seedTeams();
     _seedProjects();
     _seedTasks();
+  }
+
+  final DemoLinks? _links;
+
+  /// Tên khách của việc: tra danh sách khách (crm demo) theo `customer_id`;
+  /// khách đã xoá → null. Dữ liệu gieo sẵn mang `customer_name` riêng.
+  String? _customerName(Map<String, dynamic> t) {
+    final id = _s(t['customer_id']);
+    if (id == null) return null;
+    return _links?.customerName?.call(id) ?? _s(t['customer_name']);
   }
 
   final _labels = <Map<String, dynamic>>[];
@@ -1252,6 +1263,40 @@ class _WorkDemo {
       place: 'delivered',
       sale: 'delivered',
     );
+    // Đàn cơ theo tiến độ (14/12/2026): một cây đủ 10/10 chờ xác nhận, một
+    // cây trễ hạn có khách gõ tay, một cây chưa làm.
+    unitTask(
+      section: 's6',
+      maker: 'KAWAI',
+      model: 'KS-2F',
+      serial: '732104',
+      stepsDone: 10,
+      assignees: [_ha],
+      due: 1,
+      start: -5,
+      customer: 'Emoji Music',
+    );
+    unitTask(
+      section: 's2',
+      maker: 'YAMAHA',
+      model: 'U3A',
+      serial: '3021457',
+      stepsDone: 5,
+      assignees: [_long],
+      due: -6,
+      start: -9,
+    );
+    _tasks.last['customer_name'] = 'Huỳnh Giao';
+    _tasks.last['customer_id'] = 'demo-cus-huynh-giao';
+    unitTask(
+      section: 's1',
+      maker: 'YAMAHA',
+      model: 'YUS',
+      serial: '3362878',
+      stepsDone: 0,
+      status: 'todo',
+      customer: 'Andante Music Arts',
+    );
     _seed(
       ++n,
       title: 'Mua thêm nỉ búa Đức',
@@ -1311,6 +1356,50 @@ class _WorkDemo {
       if (p['id'] == key) return p;
     }
     return null;
+  }
+
+  /// Số thứ tự id cho việc Đàn cơ tạo trong demo (`e980`…).
+  int _apCreated = 980;
+
+  /// Khối `ap` của một việc Đàn cơ (cùng luật `ApRefurb::stage` ở API).
+  Map<String, dynamic> _apInfo(Map<String, dynamic> t) {
+    final steps = _maps(t['checklist']);
+    final total = steps.length;
+    final done = steps.where((c) => c['done'] == true).length;
+    final ap = ((t['ap'] as Map?) ?? const {}).cast<String, dynamic>();
+    final confirmed = t['status'] == 'done';
+    final stage = confirmed
+        ? 'confirmed'
+        : total == 0 || done == 0
+        ? 'todo'
+        : done >= total
+        ? 'done'
+        : done * 5 < total * 4
+        ? 'doing'
+        : 'near';
+    final unit = t['unit'] is Map ? t['unit'] as Map : null;
+    final fromUnit = unit == null ? null : _s(unit['customer_name']);
+    final customerId = _s(t['customer_id']);
+    final linked = customerId == null ? null : _customerName(t);
+    return {
+      'stage': stage,
+      'done': done,
+      'total': total,
+      'customer': fromUnit ?? linked,
+      'customer_source': fromUnit != null
+          ? 'order'
+          : linked != null
+          ? 'customer'
+          : null,
+      'customer_id': fromUnit == null ? customerId : null,
+      'order': fromUnit == null
+          ? null
+          : {'code': _s(unit?['order_code']) ?? 'DH-2026-0139'},
+      'confirmed': confirmed
+          ? {'by': t['completed_by'] ?? _me, 'at': t['completed_at'] ?? _now()}
+          : null,
+      'reopen_count': ap['reopen_count'] ?? 0,
+    };
   }
 
   Map<String, dynamic>? _task(Object? id) {
@@ -1442,7 +1531,7 @@ class _WorkDemo {
       'created_by': t['created_by'],
       'created_by_name': ?_nameOf(t['created_by']),
       'customer_id': ?_s(t['customer_id']),
-      'customer_name': ?_s(t['customer_name']),
+      'customer_name': ?_customerName(t),
       'subject': ?t['subject'],
       'unit': ?t['unit'],
       // KPI điểm (R4): khoá luôn có, null = theo mặc định kế hoạch.
@@ -1638,6 +1727,10 @@ class _WorkDemo {
     }
     if (body.containsKey('description')) {
       t['description'] = _s(body['description']);
+    }
+    if (body.containsKey('customer_id')) {
+      t['customer_id'] = _s(body['customer_id']);
+      t.remove('customer_name');
     }
     if (body.containsKey('priority')) {
       t['priority'] = _priority(body['priority']);
@@ -2005,6 +2098,112 @@ class _WorkDemo {
       '/tasks/ap/project',
       (req) => ok(_presentProject(_project(_pAcoustic)!)),
     );
+    // Đàn cơ theo tiến độ (API #322 `ApRefurbController`): chặng tính từ
+    // việc con, xác nhận = việc xong.
+    r.get('/tasks/ap', (req) {
+      final rows = [
+        for (final t in _tasks)
+          if (t['project_id'] == _pAcoustic) {..._present(t), 'ap': _apInfo(t)},
+      ];
+      final counts = <String, int>{
+        for (final k in ['todo', 'doing', 'near', 'done', 'confirmed']) k: 0,
+        'confirmed_older': 0,
+      };
+      for (final r in rows) {
+        final k = (r['ap'] as Map)['stage'] as String;
+        counts[k] = (counts[k] ?? 0) + 1;
+      }
+      return DemoResponse(200, {
+        'success': true,
+        'data': rows,
+        'meta': {'project_id': _pAcoustic, 'counts': counts, 'recent_days': 30},
+      });
+    });
+    r.get(
+      '/tasks/ap/older',
+      (req) => DemoResponse(200, {
+        'success': true,
+        'data': const <Object>[],
+        'meta': {'total': 0, 'page': 1, 'per_page': 50},
+      }),
+    );
+    r.post('/tasks/ap', (req) {
+      final title = _s(req.json['title']);
+      if (title == null) return _invalid('title', 'Tên đàn không được trống.');
+      _seed(
+        ++_apCreated,
+        title: title,
+        project: _pAcoustic,
+        section: 's1',
+        assignees: [
+          for (final v in (req.json['assignee_ids'] as List?) ?? const []) '$v',
+        ],
+        createdDaysAgo: 0,
+      );
+      final t = _tasks.last;
+      t['customer_id'] = _s(req.json['customer_id']);
+      return created({..._present(t), 'ap': _apInfo(t)});
+    });
+    r.post('/tasks/ap/confirm', (req) {
+      final ids = [
+        for (final v in (req.json['task_ids'] as List?) ?? const []) '$v',
+      ];
+      var confirmed = 0;
+      final skipped = <Map<String, String>>[];
+      for (final id in ids.toSet()) {
+        final t = _task(id);
+        final info = t == null ? null : _apInfo(t);
+        final reason = t == null || t['project_id'] != _pAcoustic
+            ? 'not_found'
+            : info!['stage'] == 'confirmed'
+            ? 'confirmed'
+            : info['stage'] == 'done' ||
+                  (info['stage'] == 'todo' && info['total'] == 0)
+            ? null
+            : 'not_finished';
+        if (reason != null) {
+          skipped.add({'id': id, 'reason': reason});
+          continue;
+        }
+        t!
+          ..['status'] = 'done'
+          ..['completed_at'] = _now()
+          ..['completed_by'] = _me;
+        confirmed++;
+      }
+      return DemoResponse(200, {
+        'success': true,
+        'data': const <Object>[],
+        'meta': {
+          'confirmed': confirmed,
+          'skipped': skipped,
+          'kpi_counted': confirmed > 0,
+          'kpi_reason': null,
+        },
+      });
+    });
+    r.post('/tasks/{id}/ap/reopen', (req) {
+      final t = _task(req.params['id']);
+      if (t == null) return notFound('Không tìm thấy công việc.');
+      if (t['status'] != 'done') {
+        return unprocessable('Cây chưa được xác nhận nên không cần mở lại.');
+      }
+      final ap = ((t['ap'] as Map?) ?? {}).cast<String, dynamic>();
+      ap['reopen_count'] = ((ap['reopen_count'] as int?) ?? 0) + 1;
+      t
+        ..['status'] = 'todo'
+        ..['ap'] = ap
+        ..remove('completed_at')
+        ..remove('completed_by');
+      return ok({..._present(t), 'ap': _apInfo(t)});
+    });
+    r.patch('/tasks/{id}/ap', (req) {
+      final t = _task(req.params['id']);
+      if (t == null) return notFound('Không tìm thấy công việc.');
+      t['customer_id'] = _s(req.json['customer_id']);
+      t.remove('customer_name');
+      return ok({..._present(t), 'ap': _apInfo(t)});
+    });
     r.get(
       '/tasks/loose/project',
       (req) => ok(_presentProject(_project(_pLoose)!)),

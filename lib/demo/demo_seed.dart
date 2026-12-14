@@ -121,6 +121,9 @@ class DemoLinks {
   /// Do `crm_demo` gắn vào; trả id khách vừa tạo.
   String Function({required String name, String? phone, String? source})?
   createCustomer;
+
+  /// Do `crm_demo` gắn vào; tên hiển thị của khách theo id (null = không có).
+  String? Function(String id)? customerName;
 }
 
 int _seq = 0;

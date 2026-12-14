@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/apps/screen_menu_source.dart';
 import 'app/omni_app.dart';
 import 'core/module/customer_opportunities_section.dart';
+import 'core/module/customer_picker.dart';
 import 'core/module/extra_segment.dart';
 import 'core/module/module_registry.dart';
 import 'core/module/omni_module.dart';
@@ -23,6 +24,7 @@ import 'modules/auth/data/google_identity_service.dart';
 import 'modules/channels/channels_module.dart';
 import 'modules/chat/chat_module.dart';
 import 'modules/claude/claude_module.dart';
+import 'modules/customers/customers.dart' show pickCustomer;
 import 'modules/customers/customers_module.dart';
 import 'modules/dashboard/dashboard_module.dart';
 import 'modules/finance/finance_module.dart';
@@ -127,6 +129,8 @@ Future<List<Override>> appOverrides(
   customerOpportunitiesSectionProvider.overrideWithValue(
     opportunitiesCustomerSection,
   ),
+  // Ô chọn khách của Việc: tasks không import customers (customers → tasks).
+  customerPickerProvider.overrideWithValue(pickCustomer),
   // Cây màn của Góp ý: tầng app dựng từ khung ứng dụng, module chỉ đọc.
   screenMenuProvider.overrideWith((ref) => ref.watch(appScreenMenuProvider)),
   // Dependency inversion: `security` declares the gateway, `modules/auth`
