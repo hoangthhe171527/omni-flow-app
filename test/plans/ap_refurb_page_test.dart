@@ -11,6 +11,7 @@ import 'package:omni_app/modules/customers/domain/customer.dart';
 import 'package:omni_app/security/permissions/resource_access.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/data/ap_refurb_api.dart';
+import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/plans/domain/ap_refurb.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/plans/presentation/acoustic_page.dart';
@@ -20,14 +21,38 @@ import 'package:omni_app/modules/tasks/domain/task.dart';
 import 'package:omni_app/modules/tasks/domain/task_permissions.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 
-/// Màn Đàn cơ theo tiến độ (artifact AuGua6MUetXQumFHGXDf8Z): chip chặng có
-/// số, trang mở ở Đang làm, lọc riêng mỗi chặng, Xác nhận chỉ cho quản lý,
-/// tấm chi tiết tick việc con, tạo việc vào Chưa làm, xem cây cũ hơn 30 ngày.
-Finder chip(ApStage s) => find.widgetWithText(OmniPill, s.label);
+/// Màn Đàn cơ (artifact b4642aac, duyệt 14/12): chip giai đoạn có số khớp,
+/// trang mở ở giai đoạn 2, TÌM CHUNG cả bảng, lọc theo KHÁCH (không theo thợ),
+/// chip 0 cây mờ, Xác nhận chỉ cho quản lý, tấm chi tiết tick việc con, tạo
+/// việc vào giai đoạn đầu, xem cây cũ hơn 30 ngày, Cài đặt bảng lưu một lượt.
+///
+/// Hàng viên trượt vẽ hai lớp (nền giữ chỗ + chữ); lớp chữ dựng sau → `.last`.
+Finder chip(String label) => find.widgetWithText(OmniPill, label).last;
+
+const _sections = [
+  PlanSection(
+    id: 's1',
+    name: 'Chưa làm',
+    progressBy: SectionProgressBy.count,
+    progressMin: 0,
+    progressMax: 0,
+  ),
+  PlanSection(
+    id: 's2',
+    name: 'Đang làm',
+    progressBy: SectionProgressBy.count,
+    progressMin: 1,
+    progressMax: 9,
+    extra: {'ap_role': 'doing'},
+  ),
+  PlanSection(id: 's3', name: 'Xong', progressBy: SectionProgressBy.all),
+  PlanSection(id: 's4', name: 'Đã duyệt', approval: true, visibleDays: 30),
+];
 
 void main() {
   late _FakeApi api;
   late _FakeTasks tasks;
+  late _FakePlans plans;
 
   Map<String, dynamic> row(
     String id,
@@ -42,6 +67,7 @@ void main() {
     'id': id,
     'title': title,
     'status': stage == 'confirmed' ? 'done' : 'todo',
+    'assignee_names': ['Trần Văn Tâm'],
     'due_date': ?due,
     'checklist': [
       for (var i = 0; i < total; i++)
@@ -98,12 +124,17 @@ void main() {
     },
   });
 
-  Future<void> pump(WidgetTester tester, {bool manager = true}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    bool manager = true,
+    Plan plan = const Plan(id: 'p1', name: 'Đàn cơ'),
+  }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     api = _FakeApi(seed());
     tasks = _FakeTasks();
+    plans = _FakePlans();
     final router = GoRouter(
       routes: [
         GoRoute(
@@ -121,9 +152,8 @@ void main() {
             const ResourceAccess(canCreate: true),
           ),
           tasksApiProvider.overrideWithValue(tasks),
-          planProvider.overrideWith(
-            (ref, id) async => const Plan(id: 'p1', name: 'Đàn cơ'),
-          ),
+          plansApiProvider.overrideWithValue(plans),
+          planProvider.overrideWith((ref, id) async => plan),
           planRealtimeSignalProvider.overrideWith(_Silent.new),
           taskAccessProvider.overrideWithValue(
             TaskAccess.of(
@@ -145,10 +175,17 @@ void main() {
   }
 
   Future<void> goStage(WidgetTester tester, ApStage s) async {
-    await tester.ensureVisible(chip(s));
-    await tester.tap(chip(s));
+    await tester.ensureVisible(chip(s.label));
+    await tester.tap(chip(s.label));
     await tester.pumpAndSettle();
   }
+
+  Future<void> search(WidgetTester tester, String text) async {
+    await tester.enterText(find.byKey(const Key('ap-search')), text);
+    await tester.pumpAndSettle();
+  }
+
+  Finder head(String id) => find.byKey(Key('ap-head-$id'));
 
   testWidgets('mở ở Đang làm: dòng gọn có khách, Chưa có khách, Trễ', (
     tester,
@@ -172,22 +209,134 @@ void main() {
       ),
       findsOneWidget,
     );
-    // Số trên chip theo API.
+    // Số trên chip = cây đang có ở giai đoạn đó.
     expect(
-      find.descendant(of: chip(ApStage.doing), matching: find.text('2')),
+      find.descendant(of: chip('Đang làm'), matching: find.text('2')),
       findsOneWidget,
     );
   });
 
-  testWidgets('lọc riêng mỗi chặng, không dấu', (tester) async {
+  testWidgets('tìm chung cả bảng, không dấu; chip đếm cây khớp', (
+    tester,
+  ) async {
     await pump(tester);
-    await tester.enterText(find.byKey(const Key('ap-filter-doing')), 'nguyen');
-    await tester.pumpAndSettle();
+    await search(tester, 'nguyen');
     expect(find.byKey(const Key('ap-row-b')), findsOneWidget);
     expect(find.byKey(const Key('ap-row-c')), findsNothing);
-    await tester.enterText(find.byKey(const Key('ap-filter-doing')), 'zzz');
+    expect(
+      tester.widget<Text>(head('stage:doing')).data,
+      '1 cây khớp ở Đang làm · 1 trên cả bảng',
+    );
+    expect(
+      find.descendant(of: chip('Đang làm'), matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: chip('Chưa làm'), matching: find.text('0')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('tìm khớp giai đoạn khác: tự sang trang khớp đầu', (
+    tester,
+  ) async {
+    await pump(tester);
+    await search(tester, 'kawai ks2f');
+    expect(find.byKey(const Key('ap-row-d')), findsOneWidget);
+    expect(find.byKey(const Key('ap-page-stage:done')), findsOneWidget);
+    // Không khớp gì: ở yên trang, báo trống trong trang + lối bỏ tìm.
+    await search(tester, 'zzz');
+    expect(find.byKey(const Key('ap-empty-stage:done')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ap-empty-clear')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('ap-empty-doing')), findsOneWidget);
+    expect(find.byKey(const Key('ap-row-d')), findsOneWidget);
+    expect(find.text('zzz'), findsNothing);
+  });
+
+  testWidgets('thợ không vào tìm: tên thợ không khớp', (tester) async {
+    await pump(tester);
+    await search(tester, 'tam');
+    expect(find.byKey(const Key('ap-row-b')), findsNothing);
+    expect(find.byKey(const Key('ap-row-c')), findsNothing);
+  });
+
+  testWidgets('lọc theo khách trong sheet Lọc; nhãn lọc dưới ô tìm', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('ap-filter')));
+    await tester.pumpAndSettle();
+    // Danh sách khách lấy từ cây trên bảng, không có thợ.
+    expect(find.byKey(const Key('ap-cust-Nguyễn Nam')), findsOneWidget);
+    expect(find.byKey(const Key('ap-cust-Emoji Music')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ap-cust-Emoji Music')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ap-filter-apply')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ap-tag-customer')), findsOneWidget);
+    expect(find.byKey(const Key('ap-row-d')), findsOneWidget);
+    expect(find.byKey(const Key('ap-page-stage:done')), findsOneWidget);
+  });
+
+  testWidgets('lọc Chưa có khách', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('ap-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('ap-cust-${ApFilter.noCustomer}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ap-filter-apply')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ap-row-c')), findsOneWidget);
+    expect(find.byKey(const Key('ap-row-b')), findsNothing);
+  });
+
+  testWidgets('Cài đặt bảng: đổi tên giai đoạn + kiểu bảng, lưu một lượt '
+      'giữ khoá server', (tester) async {
+    await pump(
+      tester,
+      plan: const Plan(
+        id: 'p1',
+        name: 'Đàn cơ',
+        sections: _sections,
+        boardMode: BoardMode.progress,
+      ),
+    );
+    await tester.tap(find.byKey(const Key('ap-settings')));
+    await tester.pumpAndSettle();
+    expect(find.text('Cài đặt bảng'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ap-stage-s2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('ap-stage-name')), 'Đang sửa');
+    await tester.tap(find.byKey(const Key('ap-stage-done')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tự do'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ap-settings-save')));
+    await tester.pumpAndSettle();
+    expect(plans.boards, hasLength(1));
+    final (mode, sections) = plans.boards.single;
+    expect(mode, BoardMode.free);
+    expect(sections.map((s) => s.id), ['s1', 's2', 's3', 's4']);
+    expect(sections[1].name, 'Đang sửa');
+    expect(sections[1].toJson(1), {
+      'ap_role': 'doing',
+      'id': 's2',
+      'name': 'Đang sửa',
+      'order': 1,
+      'progress_by': 'count',
+      'progress_min': 1,
+      'progress_max': 9,
+    });
+    expect(find.text('Đã lưu cài đặt bảng'), findsOneWidget);
+  });
+
+  testWidgets('thợ không thấy nút Cài đặt bảng', (tester) async {
+    await pump(
+      tester,
+      manager: false,
+      plan: const Plan(id: 'p1', name: 'Đàn cơ', sections: _sections),
+    );
+    expect(find.byKey(const Key('ap-settings')), findsNothing);
   });
 
   testWidgets('quản lý Xác nhận cây Đã hoàn thiện', (tester) async {
@@ -234,7 +383,7 @@ void main() {
     expect(api.reopened, ['e']);
   });
 
-  testWidgets('tạo việc: tên trống báo lỗi; tạo xong về Chưa làm', (
+  testWidgets('tạo việc: tên trống báo lỗi; tạo xong về giai đoạn đầu', (
     tester,
   ) async {
     await pump(tester);
@@ -257,7 +406,7 @@ void main() {
     await tester.tap(find.byKey(const Key('ap-create-submit')));
     await tester.pumpAndSettle();
     expect(api.created, [('YAMAHA U3E 2290113', 'k1')]);
-    expect(find.text('Đã tạo · nằm ở Chưa làm'), findsOneWidget);
+    expect(find.text('Đã tạo · nằm ở giai đoạn đầu'), findsOneWidget);
     expect(find.byKey(const Key('ap-row-a')), findsOneWidget);
   });
 
@@ -324,6 +473,24 @@ class _FakeCustomers implements CustomersApi {
     ],
     pagination: const ApiPagination.empty(),
   );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakePlans implements PlansApi {
+  final boards = <(BoardMode, List<PlanSection>)>[];
+
+  @override
+  Future<Plan> updateBoard(
+    String planId, {
+    required BoardMode boardMode,
+    required List<PlanSection> sections,
+    BoardCover? cover,
+  }) async {
+    boards.add((boardMode, sections));
+    return Plan(id: planId, name: 'Đàn cơ', sections: sections);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

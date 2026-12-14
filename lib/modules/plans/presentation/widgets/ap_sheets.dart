@@ -296,12 +296,14 @@ class ApOlderBlock extends ConsumerStatefulWidget {
   const ApOlderBlock({
     super.key,
     required this.days,
-    required this.query,
+    required this.match,
     required this.onOpen,
   });
 
   final int days;
-  final String query;
+
+  /// Tìm / lọc chung của bảng (áp cả cây cũ đã tải).
+  final bool Function(ApRow) match;
   final ValueChanged<ApRow> onOpen;
 
   @override
@@ -345,7 +347,7 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final today = VnTime.today();
-    final shown = _rows.where((r) => r.matches(widget.query)).toList();
+    final shown = _rows.where(widget.match).toList();
     final String label;
     if (_page == 0) {
       label = 'Xem cũ hơn ${widget.days} ngày';

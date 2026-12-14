@@ -1,13 +1,17 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons_500.dart';
 
+import '../platform/omni_performance.dart';
+import '../tokens/tokens.dart';
+
 /// Nút + tròn nổi ở góc dưới phải, phía trên thanh tab.
 ///
-/// Hướng "iOS chuẩn" (duyệt 26/11/2026): tròn 52 đặc màu chính, dấu + nét đậm
-/// màu onPrimary, bóng XÁM mảnh — bóng xanh loang rộng cũ làm nút nặng và
-/// chói. Mọi màn dùng chung dấu +. Bấm thì nhún nhẹ; [open] xoay dấu + thành
-/// ✕. Tương phản cao: nền đặc viền màu chính. Giảm chuyển động: không nhún,
-/// không xoay động.
+/// Kính, dấu + màu nhấn (phương án C, duyệt 14/12/2026 thay Cobalt 3D): tròn
+/// 52, bóng XÁM mềm. Mọi màn dùng chung. Bấm thì nhún nhẹ; [open] xoay dấu +
+/// thành ✕. Tương phản cao: nền đặc viền màu chính. Giảm chuyển động: không
+/// nhún, không xoay động.
 class OmniLiquidFab extends StatefulWidget {
   const OmniLiquidFab({
     super.key,
@@ -66,95 +70,59 @@ class _OmniLiquidFabState extends State<OmniLiquidFab>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     final solid = MediaQuery.highContrastOf(context);
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final noBlur = OmniPerformance.solidGlass(context);
     const size = OmniLiquidFab.size;
 
-    // Cobalt -> Indigo 3D + viền sáng specular rim (trên-trái) + bóng chiều
-    // sâu: nổi rõ trên nền đen #000 nhưng vẫn mượt, không bị phẳng kiểu
-    // Material cũ. Tương phản cao: nền đặc viền màu chính.
-    final coreDecoration = solid
-        ? BoxDecoration(
-            shape: BoxShape.circle,
-            color: scheme.surface,
-            border: Border.all(color: scheme.primary, width: 1.5),
-          )
-        : const BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF4B8BFF), Color(0xFF2563EB), Color(0xFF1D4ED8)],
-              stops: [0.0, 0.52, 1.0],
-            ),
-          );
-
-    final innerFace = Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(decoration: coreDecoration),
-        if (!solid)
-          // Vệt sáng specular nhẹ ở đỉnh nút tạo khối kính lồi 3D.
-          Align(
-            alignment: Alignment.topCenter,
-            child: IgnorePointer(
-              child: Container(
-                margin: const EdgeInsets.only(top: 2, left: 8, right: 8),
-                height: 14,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.30),
-                      Colors.white.withValues(alpha: 0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        Center(
-          child: AnimatedRotation(
-            key: const Key('liquid-fab-icon'),
-            turns: widget.open ? 0.375 : 0,
-            duration: reduce
-                ? Duration.zero
-                : const Duration(milliseconds: 420),
-            curve: Curves.easeOutBack,
-            child: Icon(
-              widget.icon,
-              size: 24,
-              color: solid ? scheme.primary : Colors.white,
-            ),
-          ),
+    // Kính (phương án C, duyệt 14/12/2026 — như nút nổi iOS 26): nền trắng
+    // mờ .72 + nhoè, viền sáng mảnh bên trong, dấu + màu nhấn, bóng xám mềm.
+    // Cùng một mặt ở nền sáng lẫn nền đen (bản đã chọn trên nền đen). Tương
+    // phản cao: nền đặc viền màu chính. Máy yếu: bỏ nhoè, nền đặc hơn.
+    final icon = Center(
+      child: AnimatedRotation(
+        key: const Key('liquid-fab-icon'),
+        turns: widget.open ? 0.375 : 0,
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 420),
+        curve: Curves.easeOutBack,
+        child: Icon(
+          widget.icon,
+          size: 26,
+          color: solid ? scheme.primary : OmniColors.primary,
         ),
-      ],
+      ),
     );
 
-    final face = solid
-        ? ClipOval(child: innerFace)
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(alpha: 0.55),
-                  const Color(0xFF93C5FD).withValues(alpha: 0.22),
-                  const Color(0xFF1E3A8A).withValues(alpha: 0.40),
-                ],
-                stops: const [0.0, 0.5, 1.0],
+    final Widget face;
+    if (solid) {
+      face = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: scheme.surface,
+          border: Border.all(color: scheme.primary, width: 1.5),
+        ),
+        child: icon,
+      );
+    } else {
+      final fill = DecoratedBox(
+        key: const Key('liquid-fab-glass'),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white.withValues(alpha: noBlur ? 0.94 : 0.72),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.6)),
+        ),
+        child: icon,
+      );
+      final sigma = OmniPerformance.glassSigma(context);
+      face = noBlur
+          ? fill
+          : ClipOval(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+                child: fill,
               ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(1.5),
-              child: ClipOval(child: innerFace),
-            ),
-          );
+            );
+    }
 
     final body = SizedBox.square(
       dimension: size,
@@ -163,22 +131,13 @@ class _OmniLiquidFabState extends State<OmniLiquidFab>
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: const Color(
-                0xFF2563EB,
-              ).withValues(alpha: dark ? 0.48 : 0.28),
-              blurRadius: 20,
-              offset: const Offset(0, 6),
-            ),
-            BoxShadow(
-              color: (dark ? Colors.black : const Color(0xFF0B1A33)).withValues(
-                alpha: dark ? 0.55 : 0.14,
-              ),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: face,
+        child: RepaintBoundary(child: face),
       ),
     );
 

@@ -173,12 +173,96 @@ class _SwipeBackState extends State<SwipeBack> {
     }
   }
 
+  bool get _canPop {
+    final route = _route;
+    return route != null && !route.isFirst && route.isCurrent;
+  }
+
   @override
   Widget build(BuildContext context) => Listener(
     onPointerDown: _down,
     behavior: HitTestBehavior.translucent,
-    child: widget.child,
+    // Vùng cuộn ngang con đang ở đầu: vuốt tiếp = quay lại (như vuốt vào
+    // khoảng trống).
+    child: SwipeEdgeExit(
+      enabled: _canPop,
+      onExit: () => unawaited(_route?.navigator?.maybePop()),
+      child: widget.child,
+    ),
   );
+}
+
+/// Vuốt trái → phải khi vùng cuộn ngang (PageView giai đoạn, hàng chip…) ĐANG
+/// ĐỨNG Ở ĐẦU: vùng cuộn không còn gì để lùi nên kéo thành "thoát ra ngoài"
+/// (yêu cầu 14/12/2026) — [onExit] mở ngăn chức năng ở màn gốc tab, quay lại
+/// ở màn đẩy vào. Đang lướt giữa chừng (lượt kéo bắt đầu khi chưa ở đầu) thì
+/// không: kéo về tới đầu rồi kéo tiếp trong CÙNG lượt không thoát.
+///
+/// Bắt cả hai kiểu đầu mép: Android báo [OverscrollNotification]; iOS (nảy)
+/// cho `pixels` xuống dưới `minScrollExtent`.
+class SwipeEdgeExit extends StatefulWidget {
+  const SwipeEdgeExit({
+    super.key,
+    required this.enabled,
+    required this.onExit,
+    required this.child,
+  });
+
+  final bool enabled;
+  final VoidCallback onExit;
+  final Widget child;
+
+  /// Kéo quá đầu bao nhiêu thì thoát (bằng ngưỡng mở ngăn ở khoảng trống).
+  static const double threshold = 56;
+
+  @override
+  State<SwipeEdgeExit> createState() => _SwipeEdgeExitState();
+}
+
+class _SwipeEdgeExitState extends State<SwipeEdgeExit> {
+  bool _fromEdge = false;
+  bool _fired = false;
+  double _over = 0;
+
+  bool _onScroll(ScrollNotification n) {
+    if (!widget.enabled || n.metrics.axis != Axis.horizontal) return false;
+    if (Directionality.of(context) == TextDirection.rtl) return false;
+    final m = n.metrics;
+    switch (n) {
+      case ScrollStartNotification(dragDetails: _?):
+        _fromEdge = m.pixels <= m.minScrollExtent + 0.5;
+        _fired = false;
+        _over = 0;
+      case OverscrollNotification(:final dragDetails?, :final overscroll)
+          when overscroll < 0 && _fromEdge:
+        _over += -overscroll;
+        _check(dragDetails.delta.dx);
+      case ScrollUpdateNotification(:final dragDetails?)
+          when _fromEdge && m.pixels < m.minScrollExtent:
+        _over = m.minScrollExtent - m.pixels;
+        _check(dragDetails.delta.dx);
+      case ScrollEndNotification():
+        _fromEdge = false;
+        _over = 0;
+      default:
+        break;
+    }
+    return false;
+  }
+
+  void _check(double dx) {
+    if (_fired || dx < 0 || _over < SwipeEdgeExit.threshold) return;
+    _fired = true;
+    HapticFeedback.selectionClick();
+    widget.onExit();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: widget.child,
+      );
 }
 
 /// Trang kiểu iOS có vuốt quay lại TOÀN MÀN ([SwipeBack]) thay cho

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -17,7 +18,11 @@ class OmniPillFilterItem {
     this.tally,
     this.key,
     this.leading,
+    this.dim = false,
   });
+
+  /// Viên không còn mục khớp khi đang tìm / lọc (giữ chỗ, chữ phụ).
+  final bool dim;
 
   final String label;
 
@@ -46,7 +51,14 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 16),
     this.leading,
     this.trailing,
+    this.position,
   });
+
+  /// Vị trí trang đang xem (0, 1.4, 2…) — thường là `PageController.page`.
+  /// Có thì viên đang chọn là MỘT viên trượt theo ngón tay giữa hai chip, co
+  /// giãn theo bề rộng chip (artifact Đàn cơ duyệt 14/12/2026); chữ đổi màu
+  /// khi qua nửa đường. Giảm chuyển động: trang tự nhảy nên viên cũng nhảy.
+  final ValueListenable<double>? position;
 
   final List<OmniPillFilterItem> items;
   final int index;
@@ -81,36 +93,44 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
         // thanh trên).
         child: _withTrailing(
           context,
-          (pad) => SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: pad,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (leading case final lead?) ...[
-                  lead,
-                  const SizedBox(width: 6),
-                  const OmniFilterDivider(),
-                  const SizedBox(width: 8),
-                ],
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  OmniPill(
-                    key: items[i].key,
-                    label: items[i].label,
-                    count: items[i].count,
-                    tally: items[i].tally,
-                    leading: items[i].leading,
-                    selected: i == index,
-                    onTap: () {
-                      if (i == index) return;
-                      onChanged(i);
-                    },
+          (pad) => position != null
+              ? _SlidingPills(
+                  items: items,
+                  position: position!,
+                  onChanged: onChanged,
+                  padding: pad,
+                )
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: pad,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (leading case final lead?) ...[
+                        lead,
+                        const SizedBox(width: 6),
+                        const OmniFilterDivider(),
+                        const SizedBox(width: 8),
+                      ],
+                      for (var i = 0; i < items.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        OmniPill(
+                          key: items[i].key,
+                          label: items[i].label,
+                          count: items[i].count,
+                          tally: items[i].tally,
+                          leading: items[i].leading,
+                          dim: items[i].dim,
+                          selected: i == index,
+                          onTap: () {
+                            if (i == index) return;
+                            onChanged(i);
+                          },
+                        ),
+                      ],
+                    ],
                   ),
-                ],
-              ],
-            ),
-          ),
+                ),
         ),
       ),
     );
@@ -134,6 +154,161 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
+/// Hàng viên có viên chọn trượt ([OmniPillFilter.position]): ba lớp cùng bố
+/// cục — nền xám từng viên, viên chọn trượt, chữ.
+class _SlidingPills extends StatefulWidget {
+  const _SlidingPills({
+    required this.items,
+    required this.position,
+    required this.onChanged,
+    required this.padding,
+  });
+
+  final List<OmniPillFilterItem> items;
+  final ValueListenable<double> position;
+  final ValueChanged<int> onChanged;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  State<_SlidingPills> createState() => _SlidingPillsState();
+}
+
+class _SlidingPillsState extends State<_SlidingPills> {
+  final _stack = GlobalKey();
+  late List<GlobalKey> _keys = _make();
+
+  List<GlobalKey> _make() => [for (final _ in widget.items) GlobalKey()];
+
+  @override
+  void didUpdateWidget(_SlidingPills old) {
+    super.didUpdateWidget(old);
+    if (old.items.length != widget.items.length) _keys = _make();
+  }
+
+  Rect? _rectOf(int i) {
+    final box = _keys[i].currentContext?.findRenderObject() as RenderBox?;
+    final stack = _stack.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || stack == null || !box.hasSize || !stack.hasSize) {
+      return null;
+    }
+    final o = box.localToGlobal(Offset.zero, ancestor: stack);
+    // Viên trong vùng chạm 44: cao 34 giữa dọc; chữ lớn thì viên = cả chip.
+    final h = box.size.height > 44 ? box.size.height : 34.0;
+    return Rect.fromLTWH(
+      o.dx,
+      o.dy + (box.size.height - h) / 2,
+      box.size.width,
+      h,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = widget.items;
+    final n = items.length;
+    return ValueListenableBuilder<double>(
+      valueListenable: widget.position,
+      builder: (context, raw, _) {
+        final x = n == 0 ? 0.0 : raw.clamp(0.0, (n - 1).toDouble());
+        final cur = x.round();
+        Widget row(_PillLayer layer) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < n; i++) ...[
+              if (i > 0) const SizedBox(width: 8),
+              OmniPill._layer(
+                key: layer == _PillLayer.text ? _keys[i] : null,
+                label: items[i].label,
+                count: items[i].count,
+                tally: items[i].tally,
+                leading: items[i].leading,
+                dim: items[i].dim,
+                selected: i == cur,
+                layer: layer,
+                onTap: () {
+                  if (i != cur) widget.onChanged(i);
+                },
+              ),
+            ],
+          ],
+        );
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: widget.padding,
+          child: Stack(
+            key: _stack,
+            children: [
+              IgnorePointer(
+                child: ExcludeSemantics(child: row(_PillLayer.fill)),
+              ),
+              // Viên chọn đo khung chip LÚC VẼ (sau layout): số đếm hiện ra
+              // sau hay phông tải xong làm chip rộng ra thì viên vẫn ôm đủ.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    key: const Key('pill-filter-thumb'),
+                    painter: _ThumbPainter(
+                      x: x,
+                      count: n,
+                      rectOf: _rectOf,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+              row(_PillLayer.text),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Viên chọn của hàng viên trượt: nội suy giữa khung hai chip kề nhau.
+class _ThumbPainter extends CustomPainter {
+  _ThumbPainter({
+    required this.x,
+    required this.count,
+    required this.rectOf,
+    required this.color,
+  });
+
+  final double x;
+  final int count;
+  final Rect? Function(int) rectOf;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (count == 0) return;
+    final a = x.floor().clamp(0, count - 1), b = (a + 1).clamp(0, count - 1);
+    final ra = rectOf(a), rb = rectOf(b);
+    if (ra == null || rb == null) return;
+    final pill = Rect.lerp(ra, rb, x - a)!;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(pill, Radius.circular(pill.height / 2)),
+      Paint()..color = color,
+    );
+  }
+
+  // Khung chip có thể đổi mà tham số không đổi (số đếm, phông): luôn vẽ lại.
+  @override
+  bool shouldRepaint(_ThumbPainter old) => true;
+}
+
+/// Lớp vẽ của [OmniPill] trong hàng viên trượt.
+enum _PillLayer {
+  /// Viên đủ (mặc định).
+  full,
+
+  /// Chỉ nền xám (chữ trong suốt, giữ cỡ).
+  fill,
+
+  /// Chỉ chữ (nền trong suốt) — nằm trên viên trượt.
+  text,
+}
+
 /// Một viên thuốc của [OmniPillFilter].
 class OmniPill extends StatelessWidget {
   const OmniPill({
@@ -144,7 +319,25 @@ class OmniPill extends StatelessWidget {
     this.count,
     this.tally,
     this.leading,
-  });
+    this.dim = false,
+  }) : _layer = _PillLayer.full;
+
+  const OmniPill._layer({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required _PillLayer layer,
+    this.count,
+    this.tally,
+    this.leading,
+    this.dim = false,
+  }) : _layer = layer;
+
+  final _PillLayer _layer;
+
+  /// Không còn mục khớp (đang tìm / lọc): chữ phụ khi không được chọn.
+  final bool dim;
 
   final String label;
   final bool selected;
@@ -161,11 +354,19 @@ class OmniPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final background = selected
-        ? scheme.onSurface
-        : scheme.surfaceContainerHighest;
-    final foreground = selected
+    final layer = _layer;
+    final background = switch (layer) {
+      _PillLayer.text => Colors.transparent,
+      _PillLayer.fill => scheme.surfaceContainerHighest,
+      _PillLayer.full =>
+        selected ? scheme.onSurface : scheme.surfaceContainerHighest,
+    };
+    final foreground = layer == _PillLayer.fill
+        ? Colors.transparent
+        : selected
         ? theme.scaffoldBackgroundColor
+        : dim
+        ? scheme.onSurfaceVariant
         : scheme.onSurface;
     final n = count ?? 0;
     final t = tally;
@@ -219,7 +420,11 @@ class OmniPill extends StatelessWidget {
                   ),
                   if (n > 0) ...[
                     const SizedBox(width: 6),
-                    OmniPillCount(count: n, onInk: selected),
+                    // Lớp nền của hàng viên trượt chỉ giữ chỗ, không vẽ.
+                    Opacity(
+                      opacity: layer == _PillLayer.fill ? 0 : 1,
+                      child: OmniPillCount(count: n, onInk: selected),
+                    ),
                   ] else if (t != null) ...[
                     const SizedBox(width: 5),
                     Text(

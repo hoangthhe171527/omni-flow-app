@@ -64,6 +64,12 @@ class PlanSection {
     this.order,
     this.requiresChecklist = false,
     this.countsForKpi = false,
+    this.progressBy,
+    this.progressMin,
+    this.progressMax,
+    this.approval = false,
+    this.visibleDays,
+    this.extra = const {},
   });
 
   factory PlanSection.fromJson(Map<String, dynamic> json) => PlanSection(
@@ -74,7 +80,30 @@ class PlanSection {
     order: json['order'] is num ? (json['order'] as num).toInt() : null,
     requiresChecklist: json.flag('requires_checklist'),
     countsForKpi: json.flag('counts_for_kpi'),
+    progressBy: SectionProgressBy.parse(json['progress_by']),
+    progressMin: _intOrNull(json['progress_min']),
+    progressMax: _intOrNull(json['progress_max']),
+    approval: json.flag('approval'),
+    visibleDays: _intOrNull(json['visible_days']),
+    extra: {
+      for (final e in json.entries)
+        if (!_known.contains(e.key)) e.key: e.value,
+    },
   );
+
+  /// Khoá app đọc thành trường; mọi khoá khác đi vào [extra].
+  static const _known = {
+    'id',
+    'name',
+    'order',
+    'requires_checklist',
+    'counts_for_kpi',
+    'progress_by',
+    'progress_min',
+    'progress_max',
+    'approval',
+    'visible_days',
+  };
 
   /// Id của cột ảo "Đã giao" — chỉ có ở client (như web `DELIVERED_STAGE`),
   /// không phải nhóm việc của kế hoạch và không bao giờ gửi lên server.
@@ -100,7 +129,88 @@ class PlanSection {
   /// Nhóm này là ĐÍCH đếm KPI tháng (§B4). Mất nó thì thẻ KPI về 0 và trông
   /// hệt như một tháng chưa ai làm được gì.
   final bool countsForKpi;
+
+  /// Bảng theo tiến độ (15/12/2026): việc tự vào nhóm khi số / % việc con đã
+  /// xong nằm trong [progressMin]–[progressMax], hoặc khi xong hết (`all`).
+  final SectionProgressBy? progressBy;
+  final int? progressMin;
+  final int? progressMax;
+
+  /// Nhóm duyệt: việc vào khi quản lý bấm Xác nhận (đích KPI của Đàn cơ).
+  final bool approval;
+
+  /// Nhóm duyệt chỉ hiện việc xác nhận trong ngần này ngày gần nhất.
+  final int? visibleDays;
+
+  /// Khoá server mà app chưa biết (vd `ap_role`). `PUT /projects` THAY cả
+  /// mảng nhóm: ghi lại mà bỏ khoá nào là xoá khoá đó — im lặng. Nên mọi khoá
+  /// lạ đi theo nhóm, nguyên vẹn, trong [toJson].
+  final Map<String, dynamic> extra;
+
+  /// Nhóm gửi lên `PUT /projects` ở vị trí [order]: đủ mọi khoá đã đọc.
+  Map<String, dynamic> toJson(int order) => {
+    ...extra,
+    'id': id,
+    'name': name,
+    'order': order,
+    if (requiresChecklist) 'requires_checklist': true,
+    if (countsForKpi) 'counts_for_kpi': true,
+    if (progressBy != null) 'progress_by': progressBy!.name,
+    'progress_min': ?progressMin,
+    'progress_max': ?progressMax,
+    if (approval) 'approval': true,
+    'visible_days': ?visibleDays,
+  };
+
+  /// Bản sao đổi tên / cổng / KPI — giữ nguyên luật tiến độ và khoá lạ.
+  PlanSection copyWith({
+    String? id,
+    String? name,
+    int? order,
+    bool? requiresChecklist,
+    bool? countsForKpi,
+  }) => PlanSection(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    order: order ?? this.order,
+    requiresChecklist: requiresChecklist ?? this.requiresChecklist,
+    countsForKpi: countsForKpi ?? this.countsForKpi,
+    progressBy: progressBy,
+    progressMin: progressMin,
+    progressMax: progressMax,
+    approval: approval,
+    visibleDays: visibleDays,
+    extra: extra,
+  );
 }
+
+/// Cách nhóm nhận việc theo việc con đã xong (`progress_by`).
+enum SectionProgressBy {
+  count,
+  percent,
+  all;
+
+  static SectionProgressBy? parse(Object? v) => switch (v) {
+    'count' => count,
+    'percent' => percent,
+    'all' => all,
+    _ => null,
+  };
+}
+
+/// Kiểu bảng của kế hoạch (`board_mode`): tự do (kéo tay) hay theo tiến độ.
+enum BoardMode {
+  free,
+  progress;
+
+  static BoardMode? parse(Object? v) => switch (v) {
+    'free' => free,
+    'progress' => progress,
+    _ => null,
+  };
+}
+
+int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
 
 /// Một trạng thái công việc riêng của dự án (`statuses[]` của
 /// `UpdateProjectRequest`: id ≤64, tên ≤64, màu hex ≤32, thứ tự).
@@ -196,6 +306,7 @@ class Plan {
     this.kind,
     this.isTemplate = false,
     this.statuses = const [],
+    this.boardMode,
   });
 
   /// Loại kế hoạch hệ thống — có mục riêng ở menu Công việc nên không hiện ở
@@ -256,8 +367,12 @@ class Plan {
       kind: json.str('kind'),
       isTemplate: json.flag('is_template'),
       statuses: json.mapList('statuses').map(PlanTaskStatus.fromJson).toList(),
+      boardMode: BoardMode.parse(json['board_mode']),
     );
   }
+
+  /// Kiểu bảng (`board_mode`); null = API cũ / chưa đặt (coi như tự do).
+  final BoardMode? boardMode;
 
   /// `kind` của kế hoạch hệ thống (`ap_refurb`…); null với dự án thường.
   final String? kind;
@@ -390,5 +505,6 @@ class Plan {
     kind: kind,
     isTemplate: isTemplate,
     statuses: statuses,
+    boardMode: boardMode,
   );
 }

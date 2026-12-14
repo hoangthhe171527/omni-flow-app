@@ -1,5 +1,7 @@
 import '../../../core/utils/text_search.dart';
 import '../../tasks/tasks_domain.dart';
+import 'plan.dart';
+import 'progress_board.dart';
 
 /// Đàn cơ theo tiến độ (yêu cầu anh Lê Nguyên 14/12/2026, artifact
 /// AuGua6MUetXQumFHGXDf8Z; đồng bộ web `ap-refurb.ts`). Chặng do API TÍNH từ
@@ -146,22 +148,169 @@ class ApRow {
     return diff > 0 ? diff : 0;
   }
 
-  /// Ô lọc mỗi chặng: tên đàn, serial, khách, thợ — không dấu cũng khớp.
+  /// Ô tìm chung của bảng (duyệt 14/12/2026): tên đàn, serial, khách — không
+  /// dấu cũng khớp. Thợ không tìm ở đây (bảng lọc theo khách, không theo thợ).
   bool matches(String query) {
     final q = foldDiacritics(query.trim());
     if (q.isEmpty) return true;
     final p = piano;
     final hay = foldDiacritics(
-      [
-        p.name,
-        p.serial ?? '',
-        task.title,
-        ap.customer ?? '',
-        ...task.assigneeNames,
-      ].join(' '),
+      [p.name, p.serial ?? '', task.title, ap.customer ?? ''].join(' '),
     );
     return q.split(RegExp(r'\s+')).every(hay.contains);
   }
+}
+
+/// Sắp xếp trong mỗi giai đoạn (sheet Lọc).
+enum ApSort {
+  late('Trễ nhất'),
+  newest('Mới nhất'),
+  near('Gần xong');
+
+  const ApSort(this.label);
+  final String label;
+}
+
+/// Tìm + lọc CHUNG cho cả bảng (artifact PGyjCfWxvS2uweCee55odf, duyệt
+/// 14/12/2026): ô tìm áp mọi giai đoạn, lọc theo khách (không theo thợ),
+/// chỉ cây trễ hạn, sắp xếp.
+class ApFilter {
+  const ApFilter({
+    this.query = '',
+    this.customer,
+    this.lateOnly = false,
+    this.sort = ApSort.late,
+  });
+
+  /// Giá trị [customer] cho "Chưa có khách".
+  static const noCustomer = '__none';
+
+  final String query;
+
+  /// null = mọi khách; [noCustomer] = cây chưa gắn khách; còn lại = tên khách.
+  final String? customer;
+  final bool lateOnly;
+  final ApSort sort;
+
+  /// Có điều kiện nào thu hẹp bảng (sắp xếp không tính).
+  bool get active => query.trim().isNotEmpty || customer != null || lateOnly;
+
+  /// Số điều kiện của sheet Lọc (chấm số trên nút Lọc).
+  int get sheetCount => (customer != null ? 1 : 0) + (lateOnly ? 1 : 0);
+
+  bool accepts(ApRow r, DateTime today) {
+    final c = customer;
+    if (c == noCustomer
+        ? r.ap.customer != null
+        : c != null && r.ap.customer != c) {
+      return false;
+    }
+    if (lateOnly && r.lateDays(today) <= 0) return false;
+    return r.matches(query);
+  }
+
+  List<ApRow> apply(Iterable<ApRow> rows, DateTime today) {
+    final out = [
+      for (final r in rows)
+        if (accepts(r, today)) r,
+    ];
+    switch (sort) {
+      case ApSort.late:
+        out.sort((a, b) => b.lateDays(today).compareTo(a.lateDays(today)));
+      case ApSort.newest:
+        final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+        out.sort(
+          (a, b) =>
+              (b.task.createdAt ?? epoch).compareTo(a.task.createdAt ?? epoch),
+        );
+      case ApSort.near:
+        double f(ApRow r) => r.ap.total <= 0 ? 0 : r.ap.done / r.ap.total;
+        out.sort((a, b) => f(b).compareTo(f(a)));
+    }
+    return out;
+  }
+
+  ApFilter copyWith({
+    String? query,
+    String? customer,
+    bool clearCustomer = false,
+    bool? lateOnly,
+    ApSort? sort,
+  }) => ApFilter(
+    query: query ?? this.query,
+    customer: clearCustomer ? null : customer ?? this.customer,
+    lateOnly: lateOnly ?? this.lateOnly,
+    sort: sort ?? this.sort,
+  );
+}
+
+/// Một trang của bảng: giai đoạn thật của kế hoạch + cây của nó.
+class ApColumn {
+  const ApColumn(this.section, this.rows);
+  final PlanSection section;
+  final List<ApRow> rows;
+}
+
+/// Xếp cây vào giai đoạn THẬT (`section_id`, đồng bộ web `ApBoardView`).
+/// Kế hoạch chưa có nhóm (dữ liệu rất cũ) → năm chặng API tính. Việc ở nhóm
+/// vừa xoá: đã xác nhận → nhóm duyệt, còn lại → nhóm khớp (bảng tiến độ) hoặc
+/// nhóm đầu. Nhóm duyệt chỉ giữ cây xác nhận trong `visible_days` ngày.
+({List<ApColumn> columns, int lost}) apColumns(
+  List<PlanSection> planSections,
+  BoardMode? mode,
+  List<ApRow> rows,
+  DateTime today,
+) {
+  final legacy = planSections.isEmpty;
+  final sections = legacy
+      ? [
+          for (final s in ApStage.values)
+            PlanSection(
+              id: 'stage:${s.name}',
+              name: s.label,
+              order: s.index,
+              approval: s == ApStage.confirmed,
+            ),
+        ]
+      : planSections;
+  final index = {for (var i = 0; i < sections.length; i++) sections[i].id: i};
+  final approval = approvalSectionOf(sections);
+  final buckets = [for (final _ in sections) <ApRow>[]];
+  var lost = 0;
+  final day = DateTime.utc(today.year, today.month, today.day);
+  for (final r in rows) {
+    var at = legacy ? r.ap.stage.index : (index[r.task.sectionId ?? ''] ?? -1);
+    if (at < 0) {
+      at = r.ap.stage == ApStage.confirmed && approval != null
+          ? sections.indexOf(approval)
+          : mode == BoardMode.progress
+          ? stageIndexFor(sections, r.ap.done, r.ap.total)
+          : 0;
+    }
+    if (at < 0) {
+      lost++;
+      continue;
+    }
+    final days = sections[at].visibleDays;
+    final at0 = r.ap.confirmedAt;
+    if (sections[at].approval && days != null && days > 0 && at0 != null) {
+      final d = DateTime.tryParse(
+        at0.length >= 10 ? at0.substring(0, 10) : at0,
+      );
+      if (d != null) {
+        final age = day.difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+        if (age > days) continue;
+      }
+    }
+    buckets[at].add(r);
+  }
+  return (
+    columns: [
+      for (var i = 0; i < sections.length; i++)
+        ApColumn(sections[i], buckets[i]),
+    ],
+    lost: lost,
+  );
 }
 
 class ApBoard {
