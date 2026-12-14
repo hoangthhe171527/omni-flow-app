@@ -240,6 +240,11 @@ class KhoStockActions {
 
   void _bump() => _ref.read(inventoryRevisionProvider.notifier).state++;
 
+  /// Tra cây theo danh sách serial (sheet "Thêm nhiều cây bằng serial" của
+  /// tấm Bán). Chỉ đọc, không đổi gì trong Kho.
+  Future<List<KhoUnit>> unitsBySerials(List<String> serials) =>
+      _api.unitsBySerials(serials);
+
   /// Dành bán lẻ / bỏ cho các cây (≤ [khoRetailMax]); trả số cây đã đổi.
   Future<int> setRetail(List<String> ids, bool on) async {
     final n = await _api.setRetail(ids, on);
