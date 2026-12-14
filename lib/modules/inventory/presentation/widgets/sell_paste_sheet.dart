@@ -64,7 +64,9 @@ class _SellPasteSheetState extends ConsumerState<_SellPasteSheet> {
       _error = null;
     });
     try {
-      final found = await ref.read(khoApiProvider).unitsBySerials(serials);
+      final found = await ref
+          .read(khoStockActionsProvider)
+          .unitsBySerials(serials);
       if (!mounted) return;
       setState(() {
         _busy = false;
