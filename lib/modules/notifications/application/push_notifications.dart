@@ -152,6 +152,17 @@ int pushNotificationSlot(Map<String, dynamic> data, String? fcmMessageId) {
   return DateTime.now().microsecondsSinceEpoch & 0x7fffffff;
 }
 
+/// Nhóm hiển thị (iOS threadIdentifier): theo nguồn + hội thoại (duyệt 14/12),
+/// lấy `thread` API gửi kèm để chồng lúc mở app trùng chồng lúc app đóng. API
+/// cũ chưa gửi thì gộp theo hội thoại đa kênh, không có thì để iOS tự xếp.
+String? pushThreadOf(Map<String, dynamic> data) {
+  for (final key in [data['thread'], data['conversation_id']]) {
+    final value = key?.toString().trim() ?? '';
+    if (value.isNotEmpty) return value;
+  }
+  return null;
+}
+
 @visibleForTesting
 bool shouldShowLocalForegroundNotification({
   required String platform,
