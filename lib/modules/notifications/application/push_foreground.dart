@@ -60,8 +60,6 @@ extension _PushForeground on PushNotifications {
             : 'Khách hàng vừa gửi tin nhắn.');
     final senderName = message.data['sender_name']?.toString().trim() ?? '';
     final sourceLabel = message.data['source_label']?.toString().trim() ?? '';
-    final conversationId =
-        message.data['conversation_id']?.toString().trim() ?? '';
     final isGroup = message.data['is_group']?.toString() == '1';
     // Ảnh xem trước (duyệt 09/12, 2B). Android đang mở app: app tự vẽ thông
     // báo nên phải tự tải ảnh; tải hỏng thì vẫn hiện chữ.
@@ -143,9 +141,9 @@ extension _PushForeground on PushNotifications {
                 presentSound: true,
                 presentBanner: true,
                 presentList: true,
-                threadIdentifier: conversationId.isEmpty
-                    ? null
-                    : conversationId,
+                // Gộp chồng theo nguồn + hội thoại (duyệt 14/12): API gửi sẵn
+                // `thread`, trùng `thread-id` của push lúc app đóng.
+                threadIdentifier: pushThreadOf(message.data),
               )
             : null,
       ),
