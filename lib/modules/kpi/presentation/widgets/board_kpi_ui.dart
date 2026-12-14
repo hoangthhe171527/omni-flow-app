@@ -137,7 +137,7 @@ class BoardKpiBar extends ConsumerWidget {
     final next = k.nextTier;
     final nextText = next == null
         ? (k.tiers.isEmpty ? null : 'Đã đạt mốc cuối')
-        : 'còn ${_num(next.need)} tới mốc ${_num(next.at)}';
+        : 'còn ${_num(next.need)} · mốc ${_num(next.at)}';
     final label =
         'KPI ${KpiFormat.monthLabel(k.period).toLowerCase()}: '
         '${_num(k.achieved)} trên ${_unitText(k.target, k.unit)}'
@@ -187,6 +187,8 @@ class BoardKpiBar extends ConsumerWidget {
                     fontFeatures: tabular,
                   ),
                 ),
+              // Dấu bấm được: mở KPI tháng.
+              Icon(LucideIcons.chevronRight, size: 16, color: ink),
             ],
           ),
           const SizedBox(height: 6),
@@ -821,7 +823,7 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
               message: BoardDraftProblem.otherGoals.text,
             ),
           ),
-        label('Đếm', top: 8),
+        label('Cách tính', top: 8),
         group([
           picker<String>(
             key: const Key('board-kpi-team'),
@@ -1173,7 +1175,7 @@ class _KindRowState extends State<_KindRow> {
         ? 'loại ${widget.index + 1}'
         : widget.kind.name;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+      padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
       child: Row(
         children: [
           Expanded(
@@ -1307,7 +1309,7 @@ class _TierRow extends StatelessWidget {
                       )),
                     ),
                   ),
-                  Text('Đều', style: small),
+                  Text('Tăng đều', style: small),
                 ],
               ],
             ),

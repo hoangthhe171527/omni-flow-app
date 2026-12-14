@@ -250,7 +250,7 @@ void main() {
     );
     expect(find.byKey(const Key('board-kpi-bar')), findsOneWidget);
     expect(find.text('/ 60 điểm'), findsOneWidget);
-    expect(find.text('còn 6 tới mốc 40'), findsOneWidget);
+    expect(find.text('còn 6 · mốc 40'), findsOneWidget);
     await tester.tap(find.byKey(const Key('board-kpi-bar')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('board-kpi-hero')), findsOneWidget);

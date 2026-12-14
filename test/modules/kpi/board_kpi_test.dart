@@ -213,7 +213,7 @@ void main() {
       await settle(t);
       expect(find.text('34'), findsOneWidget);
       expect(find.text('/ 60 điểm'), findsOneWidget);
-      expect(find.text('còn 6 tới mốc 40'), findsOneWidget);
+      expect(find.text('còn 6 · mốc 40'), findsOneWidget);
       expect(
         find.bySemanticsLabel(RegExp('34 trên 60 điểm, còn 6 điểm tới mốc 40')),
         findsOneWidget,
