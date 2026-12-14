@@ -10,11 +10,19 @@ import '../application/kpi_providers.dart';
 import '../application/kpi_settings.dart';
 import '../domain/kpi_config.dart';
 import '../domain/kpi_format.dart';
+import '../domain/sales_commission.dart';
+import '../domain/sales_kpi_detail.dart';
+import 'sales_commission_pages.dart';
 
 /// Giao chỉ tiêu bán hàng (artifact tách hoa hồng/KPI/phụ cấp, duyệt
 /// 10/12/2026 — màn `bh-giao`; web `assign-drawer.tsx`). Một lượt lưu: chỉ
 /// tiêu tháng (giữ ô đang có) rồi hoa hồng của nhóm hoặc một người — mỗi lần
-/// sửa thưởng là một phiên bản chỉ tiêu (ai sửa, lúc nào).
+/// sửa là một phiên bản chỉ tiêu (ai sửa, lúc nào).
+///
+/// Công thức hoa hồng + Bảng KPI chi tiết (artifact R93Szw9xfya6zGvMaMwnY8,
+/// duyệt 13/12/2026): trang này chỉ có dòng tóm tắt, mỗi phần một màn con
+/// (`sales_commission_pages.dart`); không còn "Mức riêng" trong nhóm — ai cần
+/// công thức khác thì giao riêng (chế độ Người), như web.
 class SalesAssignPage extends ConsumerStatefulWidget {
   const SalesAssignPage({
     super.key,
@@ -35,8 +43,6 @@ class SalesAssignPage extends ConsumerStatefulWidget {
   ConsumerState<SalesAssignPage> createState() => _SalesAssignPageState();
 }
 
-enum _Kind { none, rate, tiers }
-
 class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
   bool _ready = false;
   SalesAssignTarget _target = const SalesAssignNew();
@@ -47,12 +53,10 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
   bool _split = false;
   TargetPair _rev = (n: null, o: null);
   TargetPair _profit = (n: null, o: null);
-  _Kind _kind = _Kind.rate;
-  String _metric = 'sales.profit';
-  double _rate = 3;
-  int? _cap;
-  List<KpiTierCfg> _tiers = const [];
-  Map<String, double> _overrides = const {};
+  late CommissionDraft _draft;
+  late DetailEditor _detail;
+  DetailDraft _initialDetail = DetailDraft();
+  final _try = CommissionTry();
   bool _autoNext = true;
 
   bool _touched = false;
@@ -64,41 +68,70 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
 
   void _init(List<SalesEntry> entries, bool withProfit) {
     _ready = true;
-    _metric = withProfit ? 'sales.profit' : 'sales.revenue';
-    CommissionRule rule = CommissionRate(metric: _metric, ratePct: 3);
+    SalesFormula formula = const SalesFormula(null, null);
+    var goals = const <Goal>[];
+    var fresh = true;
     for (final e in entries) {
       if (e is SalesGroup && e.template.id == widget.templateId) {
         _target = SalesAssignGroup(e);
         _name = groupNameOf(e.template);
         _autoNext = e.template.autoNext;
-        rule =
-            e.members.where((m) => !m.own).firstOrNull?.rule ??
-            const CommissionNone();
-        _overrides = {
-          for (final m in e.members)
-            if (m.own && m.rule is CommissionRate)
-              m.row.subject.id: (m.rule as CommissionRate).ratePct,
-        };
+        formula = e.formula;
+        goals = goalsOfJson(e.template.goals);
+        fresh = false;
       } else if (e is SalesPerson && e.row.planId == widget.planId) {
         _target = SalesAssignPerson(e);
         _group = false;
         _person = e.row.subject.id;
-        rule = e.rule;
+        formula = e.formula;
+        goals = [
+          for (final g in e.row.goals)
+            (metric: g.metric, target: g.target, weight: g.weight),
+        ];
+        fresh = false;
       }
     }
-    switch (rule) {
-      case CommissionNone():
-        _kind = _Kind.none;
-      case CommissionRate(:final metric, :final ratePct, :final cap):
-        _kind = _Kind.rate;
-        _metric = metric;
-        _rate = ratePct;
-        _cap = cap;
-      case CommissionTiers(:final metric, :final tiers):
-        _kind = _Kind.tiers;
-        _metric = metric;
-        _tiers = tiers;
+    _draft = CommissionDraft.of(formula.commission, formula.scoreCap);
+    if (fresh && !withProfit) {
+      // Công ty chưa bật lợi nhuận: mặc định hoa hồng theo doanh thu.
+      _draft.lines['sales.profit']!.on = false;
+      _draft.lines['sales.revenue']!.on = true;
+      _draft.leadBy = 'sales.revenue';
     }
+    _initialDetail = detailOfGoals(goals);
+    _detail = DetailEditor(_initialDetail.copy());
+    if (!withProfit) {
+      // Công ty đã tắt lợi nhuận: dòng cần lợi nhuận bị ẩn nên không để bật
+      // (tổng trọng số báo sai để người giao chia lại).
+      for (final m in needsProfit) {
+        _detail.draft.rows[m]?.on = false;
+      }
+    }
+    _draft.addListener(_markTouched);
+    _detail.addListener(_markTouched);
+    _try.addListener(_rebuild);
+  }
+
+  void _markTouched() {
+    if (!mounted) return;
+    setState(() {
+      _touched = true;
+      _error = null;
+    });
+  }
+
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    if (_ready) {
+      _draft.dispose();
+      _detail.dispose();
+    }
+    _try.dispose();
+    super.dispose();
   }
 
   void _edit(VoidCallback f) => setState(() {
@@ -106,23 +139,6 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
     _touched = true;
     _error = null;
   });
-
-  CommissionRule? _rule() => switch (_kind) {
-    _Kind.none => const CommissionNone(),
-    _Kind.rate =>
-      _rate > 0 && _rate <= 100 && (_cap == null || _cap! > 0)
-          ? CommissionRate(metric: _metric, ratePct: _rate, cap: _cap)
-          : null,
-    _Kind.tiers =>
-      _tiers.isNotEmpty &&
-              _tiers.first.at > 0 &&
-              [
-                for (var i = 1; i < _tiers.length; i++)
-                  _tiers[i].at > _tiers[i - 1].at,
-              ].every((ok) => ok)
-          ? CommissionTiers(metric: _metric, tiers: _tiers)
-          : null,
-  };
 
   /// Thành viên của nhóm đang chọn (bộ phận mới chọn, hoặc nhóm đang sửa).
   List<String> _groupMembers(List<TeamMember> people) {
@@ -222,82 +238,112 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
     });
   }
 
-  Future<void> _pickRate() async {
+  Future<void> _pickScoreCap() async {
     final v = await showOmniMoneyKeypad(
       context: context,
-      title: 'Tỉ lệ (%)',
+      title: 'Mức đạt tối đa mỗi chỉ tiêu',
       unit: '%',
-      decimals: 2,
-      initial: _rate * 100,
+      initial: _draft.scoreCap,
+      caption: 'Từ 100 đến 1000% · 0 = không giới hạn',
     );
-    if (v != null && mounted) _edit(() => _rate = v / 100);
-  }
-
-  Future<void> _pickCap() async {
-    final v = await _money('Tối đa mỗi người · 0 = không giới hạn', _cap);
-    if (v != null && mounted) _edit(() => _cap = v > 0 ? v : null);
-  }
-
-  Future<void> _pickTier(int? index) async {
-    final cur = index == null ? null : _tiers[index];
-    final n = (index ?? _tiers.length) + 1;
-    final at = await _money('Mức $n: đạt', cur?.at);
-    if (at == null || !mounted) return;
-    final amount = await _money('Mức $n: thưởng', cur?.amount);
-    if (amount == null || !mounted) return;
-    final t = KpiTierCfg(at: at.toDouble(), amount: amount);
-    _edit(
-      () => _tiers = index == null
-          ? [..._tiers, t]
-          : [
-              for (var i = 0; i < _tiers.length; i++)
-                i == index ? t : _tiers[i],
-            ],
-    );
-  }
-
-  Future<void> _addOverride(
-    List<String> members,
-    Map<String, String> names,
-  ) async {
-    final id = await _pick('Thêm người', {
-      for (final m in members)
-        if (!_overrides.containsKey(m)) m: names[m] ?? m,
-    });
-    if (id == null || !mounted) return;
-    final v = await showOmniMoneyKeypad(
-      context: context,
-      title: 'Tỉ lệ riêng của ${names[id] ?? ''}',
-      unit: '%',
-      decimals: 2,
-      initial: _rate * 100,
-    );
-    if (v != null && v > 0 && mounted) {
-      _edit(() => _overrides = {..._overrides, id: v / 100});
+    if (v != null && mounted) {
+      _draft.edit(() => _draft.scoreCap = v > 0 ? v.toDouble() : null);
     }
+  }
+
+  void _open(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  /// Chỉ tiêu Doanh thu / Lợi nhuận đang thấy (số vừa nhập, không thì của bộ
+  /// mục tiêu đang có) — cho Tính thử.
+  Map<String, double> _targetsForTry(bool withProfit) {
+    final known = switch (_target) {
+      SalesAssignGroup(:final group) => goalsOfJson(group.template.goals),
+      SalesAssignPerson(:final entry) => [
+        for (final g in entry.row.goals)
+          (metric: g.metric, target: g.target, weight: g.weight),
+      ],
+      _ => const <Goal>[],
+    };
+    double? typed(TargetPair v) {
+      final n = v.n;
+      final o = _split ? v.o : null;
+      return n == null && o == null ? null : ((n ?? 0) + (o ?? 0)).toDouble();
+    }
+
+    final rev = typed(_rev) ?? familyTarget(known, 'sales.revenue');
+    final profit = withProfit
+        ? typed(_profit) ?? familyTarget(known, 'sales.profit')
+        : null;
+    return {'sales.revenue': ?rev, 'sales.profit': ?profit};
   }
 
   // ── Lưu ─────────────────────────────────────────────────────────────────
 
+  SalesAssignInput _input(
+    List<TeamMember> people,
+    bool withProfit,
+    List<String> subjects,
+    CommissionResult f,
+  ) => SalesAssignInput(
+    period: widget.period,
+    target: _target,
+    group: _group,
+    name: _name,
+    subjects: subjects,
+    userOf: {for (final p in people) p.membershipId: p.userId},
+    split: _split,
+    revenue: _rev,
+    profit: _profit,
+    autoNext: _autoNext,
+    withProfit: withProfit,
+    commission: f.commission,
+    scoreCap: f.scoreCap,
+    detail: _detail.draft,
+    initialDetail: _initialDetail,
+  );
+
   Future<void> _save(List<TeamMember> people, bool withProfit) async {
-    final rule = _rule();
+    final f = _draft.result();
     final subjects = _group ? _groupMembers(people) : [?_person];
     final hasTargets =
         _rev.n != null ||
         _rev.o != null ||
         _profit.n != null ||
         _profit.o != null;
-    final problem = rule == null
-        ? 'Kiểm lại tỉ lệ (0–100%), mức tối đa hoặc các mức thưởng (tăng dần).'
-        : subjects.isEmpty
-        ? 'Chọn nhóm có người, hoặc chọn một người.'
-        : _group && _name.trim().isEmpty
-        ? 'Đặt tên nhóm.'
-        : _group && _target is! SalesAssignGroup && !hasTargets
-        ? 'Nhập chỉ tiêu doanh thu hoặc lợi nhuận trước khi giao hoa hồng.'
-        : null;
+    final problem =
+        f.problem ??
+        (subjects.isEmpty
+            ? 'Chọn nhóm có người, hoặc chọn một người.'
+            : _group && _name.trim().isEmpty
+            ? 'Đặt tên nhóm.'
+            : _group && _target is! SalesAssignGroup && !hasTargets
+            ? needTargetText
+            : null);
     if (problem != null) {
       setState(() => _error = problem);
+      return;
+    }
+    final input = _input(people, withProfit, subjects, f);
+    // Kiểm bảng KPI trước mọi lượt ghi. Một người chưa biết chỉ tiêu đang có
+    // thì tạm coi Doanh thu / Lợi nhuận đã có (lượt lưu kiểm lại).
+    try {
+      final known = switch (_target) {
+        SalesAssignGroup(:final group) => goalsOfJson(group.template.goals),
+        SalesAssignPerson(:final entry) => [
+          for (final g in entry.row.goals)
+            (metric: g.metric, target: g.target, weight: g.weight),
+        ],
+        _ => null,
+      };
+      final above = input.aboveOf(known);
+      if (!_group && _target is! SalesAssignPerson) {
+        above['sales.revenue'] ??= 1;
+        if (withProfit) above['sales.profit'] ??= 1;
+      }
+      input.tableGoals(above);
+    } on KpiInputError catch (e) {
+      setState(() => _error = e.message);
       return;
     }
     setState(() {
@@ -307,28 +353,7 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
     try {
       final skipped = await ref
           .read(kpiSettingsActionsProvider)
-          .saveSalesAssign(
-            SalesAssignInput(
-              period: widget.period,
-              target: _target,
-              group: _group,
-              name: _name,
-              subjects: subjects,
-              userOf: {for (final p in people) p.membershipId: p.userId},
-              rule: rule!,
-              split: _split,
-              revenue: _rev,
-              profit: _profit,
-              overrides: _group && rule is CommissionRate
-                  ? {
-                      for (final o in _overrides.entries)
-                        if (subjects.contains(o.key)) o.key: o.value,
-                    }
-                  : const {},
-              autoNext: _autoNext,
-              withProfit: withProfit,
-            ),
-          );
+          .saveSalesAssign(input);
       if (!mounted) return;
       setState(() => _saved = true);
       showOmniToast(
@@ -392,7 +417,6 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
     final people = ref.watch(teamMembersProvider);
     if (!_ready && entries.hasValue) {
       _init(entries.value!, withProfit);
-      if (!withProfit) _metric = 'sales.revenue';
     }
     if (!_ready || !people.hasValue) {
       final failed = entries.hasError || people.hasError;
@@ -443,11 +467,6 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
     final names = {for (final p in people) p.membershipId: p.name};
     final members = _groupMembers(people);
     final ro = _busy;
-    final rule = _rule();
-    const sample = 182000000;
-    final example = rule == null || rule is CommissionNone
-        ? null
-        : commissionFor(rule, sample.toDouble());
 
     String keep(int? v) => v == null ? 'Giữ số đang có' : KpiFormat.money(v);
 
@@ -469,12 +488,6 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
           ),
       ];
     }
-
-    Widget remove(String label, VoidCallback onTap) => IconButton(
-      tooltip: label,
-      icon: const Icon(LucideIcons.x, size: 18),
-      onPressed: ro ? null : onTap,
-    );
 
     return OmniDockLayer(
       dock: OmniBottomDock(
@@ -566,116 +579,18 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
             ],
           ),
           const SizedBox(height: OmniGroupSection.gap),
-          const OmniGroupHeader(title: 'Hoa hồng'),
-          OmniSegmented(
-            key: const ValueKey('sa-kind'),
-            labels: const ['Không', 'Theo %', 'Theo mức đạt'],
-            index: _kind.index,
-            onChanged: (i) => _edit(() => _kind = _Kind.values[i]),
+          OmniGroupSection(
+            key: const ValueKey('sa-score'),
+            title: 'Điểm KPI',
+            children: [_detailRow(withProfit, ro)],
           ),
-          if (_kind != _Kind.none) ...[
-            const SizedBox(height: OmniSpacing.sm),
-            OmniGroupSection(
-              key: const ValueKey('sa-rule'),
-              dividerIndent: 14,
-              children: [
-                OmniGroupRow(
-                  key: const ValueKey('sa-metric'),
-                  title: 'Tính trên',
-                  value: salesMetrics[_metric] ?? _metric,
-                  onTap: ro
-                      ? null
-                      : () async {
-                          final v = await _pick('Tính trên', {
-                            for (final m in salesMetrics.entries)
-                              if (withProfit || m.key != 'sales.profit')
-                                m.key: m.value,
-                          }, current: _metric);
-                          if (v != null && mounted) _edit(() => _metric = v);
-                        },
-                ),
-                if (_kind == _Kind.rate) ...[
-                  OmniGroupRow(
-                    key: const ValueKey('sa-rate'),
-                    title: 'Tỉ lệ',
-                    value: '${KpiFormat.number(_rate)}%',
-                    onTap: ro ? null : _pickRate,
-                  ),
-                  OmniGroupRow(
-                    key: const ValueKey('sa-cap'),
-                    title: 'Tối đa mỗi người',
-                    value: _cap == null
-                        ? 'Không giới hạn'
-                        : KpiFormat.money(_cap!),
-                    onTap: ro ? null : _pickCap,
-                  ),
-                ] else ...[
-                  for (var i = 0; i < _tiers.length; i++)
-                    OmniGroupRow(
-                      key: ValueKey('sa-tier-$i'),
-                      title:
-                          'Mức ${i + 1}: đạt ${KpiFormat.number(_tiers[i].at)}',
-                      value: KpiFormat.money(_tiers[i].amount),
-                      onTap: ro ? null : () => _pickTier(i),
-                      chevron: false,
-                      trailing: remove(
-                        'Bỏ mức ${i + 1}',
-                        () => _edit(
-                          () => _tiers = [
-                            for (var j = 0; j < _tiers.length; j++)
-                              if (j != i) _tiers[j],
-                          ],
-                        ),
-                      ),
-                    ),
-                  OmniGroupRow.add(
-                    key: const ValueKey('sa-tier-add'),
-                    title: 'Thêm mức',
-                    onTap: () => _pickTier(null),
-                  ),
-                ],
-                if (example != null)
-                  OmniGroupRow(
-                    key: const ValueKey('sa-example'),
-                    title: 'Làm ra ${KpiFormat.money(sample)}',
-                    value: KpiFormat.money(example),
-                    semanticsLabel:
-                        'Làm ra ${KpiFormat.money(sample)}, hoa hồng '
-                        '${KpiFormat.money(example)}',
-                    chevron: false,
-                  ),
-              ],
-            ),
-          ],
-          if (_group && _kind == _Kind.rate) ...[
-            const SizedBox(height: OmniGroupSection.gap),
-            OmniGroupSection(
-              key: const ValueKey('sa-own'),
-              title: 'Mức riêng',
-              dividerIndent: 14,
-              children: [
-                for (final o in _overrides.entries)
-                  if (members.contains(o.key))
-                    OmniGroupRow(
-                      key: ValueKey('sa-own-${o.key}'),
-                      title: names[o.key] ?? 'Không rõ',
-                      value: '${KpiFormat.number(o.value)}%',
-                      chevron: false,
-                      trailing: remove(
-                        'Bỏ mức riêng của ${names[o.key] ?? ''}',
-                        () => _edit(
-                          () => _overrides = {..._overrides}..remove(o.key),
-                        ),
-                      ),
-                    ),
-                OmniGroupRow.add(
-                  key: const ValueKey('sa-own-add'),
-                  title: 'Thêm người',
-                  onTap: () => _addOverride(members, names),
-                ),
-              ],
-            ),
-          ],
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            key: const ValueKey('sa-commission'),
+            title: 'Hoa hồng',
+            dividerIndent: 14,
+            children: _commissionRows(withProfit, ro),
+          ),
           if (_group) ...[
             const SizedBox(height: OmniGroupSection.gap),
             OmniGroupSection(
@@ -695,5 +610,106 @@ class _SalesAssignPageState extends ConsumerState<SalesAssignPage> {
         ],
       ),
     );
+  }
+
+  Widget _detailRow(bool withProfit, bool ro) {
+    final d = _detail.draft;
+    final sum = weightSum(d);
+    final bad = d.on && d.count > 1 && (sum - 100).abs() > 0.01;
+    return OmniGroupRow(
+      key: const ValueKey('sa-detail'),
+      title: 'Bảng KPI chi tiết',
+      subtitle: d.on ? '${d.count} chỉ tiêu' : 'Theo doanh thu và lợi nhuận',
+      value: d.on ? 'Trọng số ${KpiFormat.number(sum)}%' : 'Tắt',
+      error: bad ? 'Tổng trọng số phải bằng 100%.' : null,
+      onTap: ro
+          ? null
+          : () => _open(
+              SalesKpiDetailPage(editor: _detail, withProfit: withProfit),
+            ),
+    );
+  }
+
+  List<Widget> _commissionRows(bool withProfit, bool ro) {
+    final d = _draft;
+    String? lineSub(LineDraft l) {
+      if (!l.on) return null;
+      final tiers = validTiers(l);
+      final mode = l.mode == 'flat'
+          ? 'Một tỉ lệ theo mức đạt'
+          : 'Lũy tiến từng phần';
+      return tiers == null
+          ? '$mode · các mức chưa hợp lệ'
+          : '$mode · ${tiersSummary(tiers)}';
+    }
+
+    final bonus = [
+      if (d.scoreOn) 'Đạt KPI ${d.marks.length} mốc',
+      if (d.targetOn) 'đạt chỉ tiêu',
+      if (d.leadOn) 'dẫn đầu ${KpiFormat.money(d.leadAmount ?? 0)}',
+    ];
+    final bonusOn = d.scoreOn || d.targetOn || d.leadOn;
+    final r = d.result();
+    final inputs = _try;
+    final preview = r.problem == null
+        ? previewCommission(
+            r.commission,
+            values: {
+              'sales.revenue': inputs.revenue,
+              if (withProfit) 'sales.profit': inputs.profit,
+            },
+            score: inputs.score,
+            targets: _targetsForTry(withProfit),
+          )
+        : null;
+    final tryBase = withProfit
+        ? 'Lợi nhuận ${KpiFormat.money(inputs.profit.round())}'
+        : 'Doanh thu ${KpiFormat.money(inputs.revenue.round())}';
+    return [
+      for (final m in const ['sales.profit', 'sales.revenue'])
+        if (withProfit || m != 'sales.profit')
+          OmniGroupRow(
+            key: ValueKey('sa-line-$m'),
+            title: commissionLineLabel(m),
+            subtitle: lineSub(d.lines[m]!),
+            value: d.lines[m]!.on ? 'Bật' : 'Tắt',
+            onTap: ro ? null : () => _open(SalesLinePage(draft: d, metric: m)),
+          ),
+      OmniGroupRow(
+        key: const ValueKey('sa-bonus'),
+        title: 'Thưởng',
+        subtitle: bonus.isEmpty ? null : bonus.join(' · '),
+        value: bonusOn ? 'Bật' : 'Tắt',
+        onTap: ro
+            ? null
+            : () => _open(SalesBonusPage(draft: d, withProfit: withProfit)),
+      ),
+      OmniGroupRow(
+        key: const ValueKey('sa-cap'),
+        title: 'Mức đạt tối đa mỗi chỉ tiêu',
+        value: d.scoreCap == null
+            ? 'Không giới hạn'
+            : '${KpiFormat.number(d.scoreCap!)}%',
+        onTap: ro ? null : _pickScoreCap,
+      ),
+      OmniGroupRow(
+        key: const ValueKey('sa-try'),
+        title: 'Tính thử',
+        subtitle: preview == null
+            ? r.problem
+            : '$tryBase · KPI ${KpiFormat.number(inputs.score)} điểm',
+        value: preview == null ? null : KpiFormat.money(preview.total),
+        onTap: ro
+            ? null
+            : () => _open(
+                SalesTryPage(
+                  draft: d,
+                  inputs: inputs,
+                  withProfit: withProfit,
+                  targets: _targetsForTry(withProfit),
+                ),
+              ),
+      ),
+    ];
   }
 }
