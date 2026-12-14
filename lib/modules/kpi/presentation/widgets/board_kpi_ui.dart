@@ -107,24 +107,29 @@ class BoardKpiBar extends ConsumerWidget {
     }
     if (!k.assigned) {
       if (!k.canManage) return const SizedBox.shrink();
-      return shell(
-        onTap: () => onOpen(assign: true),
-        label: 'Giao KPI tháng này',
-        child: Row(
-          children: [
-            Icon(LucideIcons.target, size: 18, color: ink),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
+      // Hành động → màu nhấn (trên ảnh bìa giữ chữ trắng cho đủ tương phản).
+      final action = onCover ? Colors.white : scheme.primary;
+      // Gọn: viên theo chữ, không chiếm cả hàng.
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: shell(
+          onTap: () => onOpen(assign: true),
+          label: 'Giao KPI tháng này',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.target, size: 18, color: action),
+              const SizedBox(width: 8),
+              Text(
                 'Giao KPI',
                 key: const Key('board-kpi-assign'),
                 style: OmniType.body.copyWith(
-                  color: ink,
+                  color: action,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -358,10 +363,10 @@ class _BoardKpiSheetState extends ConsumerState<BoardKpiSheet> {
       fill: true,
       header: OmniSheetHeader(title: widget.boardName, closeLabel: 'Đóng'),
       footer: canManage
-          ? OutlinedButton(
+          ? FilledButton(
               key: const Key('board-kpi-open-assign'),
               onPressed: () => setState(() => _assign = true),
-              style: OutlinedButton.styleFrom(
+              style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(52),
               ),
               child: const Text('Giao KPI'),
@@ -427,11 +432,7 @@ class _MonthFace extends StatelessWidget {
     final reached = k.tier?.at ?? -1;
     final money = <(String, String, Key)>[
       if (k.gross != null)
-        (
-          'Thưởng đội tạm tính',
-          KpiFormat.money(k.gross!),
-          const Key('board-kpi-gross'),
-        ),
+        ('Thưởng đội', KpiFormat.money(k.gross!), const Key('board-kpi-gross')),
       if (k.deducted != null && k.deducted! > 0)
         (
           'Trừ chất lượng',
@@ -439,11 +440,7 @@ class _MonthFace extends StatelessWidget {
           const Key('board-kpi-deducted'),
         ),
       if (k.mine != null)
-        (
-          'Phần của tôi (tạm)',
-          KpiFormat.money(k.mine!),
-          const Key('board-kpi-mine'),
-        ),
+        ('Phần của tôi', KpiFormat.money(k.mine!), const Key('board-kpi-mine')),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -456,6 +453,7 @@ class _MonthFace extends StatelessWidget {
                 TextSpan(
                   text: _num(k.achieved),
                   style: OmniType.largeTitle.copyWith(
+                    color: scheme.onSurface,
                     fontFeatures: OmniType.tabular,
                   ),
                 ),
@@ -509,7 +507,7 @@ class _MonthFace extends StatelessWidget {
         ],
         if (money.isNotEmpty) ...[
           const OmniFilterGroupLabel(
-            title: 'Tháng này',
+            title: 'Tháng này · tạm tính',
             padding: EdgeInsets.fromLTRB(18, 20, 18, 8),
           ),
           Padding(
@@ -888,13 +886,6 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
             ),
           ]),
           err(BoardDraftProblem.kinds),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-            child: Text(
-              'Áp cho cây chưa có điểm riêng.',
-              style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
         ],
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 20, 8, 4),
@@ -985,7 +976,7 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
             initial: d.qc == 0 ? null : d.qc.toDouble(),
             allowEmpty: true,
             money: true,
-            suffix: '₫ / lỗi',
+            suffix: 'đ / lỗi',
             onChanged: (v) => _up((d) => d.copyWith(qc: (v ?? 0).round())),
           ),
           _FieldRow(
@@ -995,7 +986,7 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
             initial: d.defect == 0 ? null : d.defect.toDouble(),
             allowEmpty: true,
             money: true,
-            suffix: '₫ / cây',
+            suffix: 'đ / cây',
             onChanged: (v) => _up((d) => d.copyWith(defect: (v ?? 0).round())),
           ),
           _FieldRow(
@@ -1223,7 +1214,7 @@ class _KindRowState extends State<_KindRow> {
   }
 }
 
-/// Một mốc: Đạt [số] · Tổng thưởng đội [₫] · Đều · bỏ.
+/// Một mốc: Đạt [số] · bỏ; dòng dưới: tổng thưởng đội [đ] · Đều.
 class _TierRow extends StatelessWidget {
   const _TierRow({
     super.key,
@@ -1245,64 +1236,81 @@ class _TierRow extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final n = index + 1;
     final small = OmniType.caption.copyWith(color: scheme.onSurfaceVariant);
+    final amount = Semantics(
+      label: 'Tổng thưởng mốc $n',
+      textField: true,
+      child: _NumInput(
+        key: Key('board-kpi-tier-amount-$index'),
+        semanticsLabel: 'Tổng thưởng mốc $n',
+        initial: tier.amount.toDouble(),
+        money: true,
+        width: double.infinity,
+        onChanged: (v) =>
+            onChanged((at: tier.at, amount: (v ?? 0).round(), ramp: tier.ramp)),
+      ),
+    );
+    // Hai dòng: khổ 390 không đủ chỗ cho mức + tiền đủ số + "Đều" + ✕ trên
+    // một dòng (số tiền bị cắt).
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(14, 6, 4, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Đạt', style: small),
-          const SizedBox(width: 6),
-          Semantics(
-            label: 'Mức đạt mốc $n',
-            textField: true,
-            child: _NumInput(
-              key: Key('board-kpi-tier-at-$index'),
-              semanticsLabel: 'Mức đạt mốc $n',
-              initial: tier.at,
-              width: 56,
-              onChanged: (v) =>
-                  onChanged((at: v ?? 0, amount: tier.amount, ramp: tier.ramp)),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Semantics(
-              label: 'Tổng thưởng mốc $n',
-              textField: true,
-              child: _NumInput(
-                key: Key('board-kpi-tier-amount-$index'),
-                semanticsLabel: 'Tổng thưởng mốc $n',
-                initial: tier.amount.toDouble(),
-                money: true,
-                width: double.infinity,
-                onChanged: (v) => onChanged((
-                  at: tier.at,
-                  amount: (v ?? 0).round(),
-                  ramp: tier.ramp,
-                )),
+          Row(
+            children: [
+              Text('Đạt', style: small),
+              const SizedBox(width: 8),
+              Semantics(
+                label: 'Mức đạt mốc $n',
+                textField: true,
+                child: _NumInput(
+                  key: Key('board-kpi-tier-at-$index'),
+                  semanticsLabel: 'Mức đạt mốc $n',
+                  initial: tier.at,
+                  width: 80,
+                  onChanged: (v) => onChanged((
+                    at: v ?? 0,
+                    amount: tier.amount,
+                    ramp: tier.ramp,
+                  )),
+                ),
               ),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text('₫', style: small),
-          if (index > 0) ...[
-            Tooltip(
-              message: 'Mốc $n tăng đều từ mốc trước',
-              child: Checkbox.adaptive(
-                key: Key('board-kpi-tier-ramp-$index'),
-                value: tier.ramp,
-                onChanged: (v) => onChanged((
-                  at: tier.at,
-                  amount: tier.amount,
-                  ramp: v ?? false,
-                )),
+              const SizedBox(width: 8),
+              Text(unit, style: small),
+              const Spacer(),
+              IconButton(
+                tooltip: 'Bỏ mốc $n',
+                onPressed: onRemove,
+                icon: const Icon(LucideIcons.x, size: 18),
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: Row(
+              children: [
+                Expanded(child: amount),
+                const SizedBox(width: 6),
+                Text('đ', style: small),
+                if (index > 0) ...[
+                  const SizedBox(width: 4),
+                  Tooltip(
+                    message: 'Mốc $n tăng đều từ mốc trước',
+                    child: Checkbox.adaptive(
+                      key: Key('board-kpi-tier-ramp-$index'),
+                      value: tier.ramp,
+                      onChanged: (v) => onChanged((
+                        at: tier.at,
+                        amount: tier.amount,
+                        ramp: v ?? false,
+                      )),
+                    ),
+                  ),
+                  Text('Đều', style: small),
+                ],
+              ],
             ),
-            Text('Đều', style: small),
-          ],
-          IconButton(
-            tooltip: 'Bỏ mốc $n',
-            onPressed: onRemove,
-            icon: const Icon(LucideIcons.x, size: 18),
           ),
         ],
       ),

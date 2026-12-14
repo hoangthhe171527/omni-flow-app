@@ -147,9 +147,19 @@ class OmniPillFilter extends StatelessWidget implements PreferredSizeWidget {
     final pad = padding.resolve(Directionality.of(context));
     return Padding(
       padding: EdgeInsets.only(right: pad.right),
-      child: OmniRowActions.trail(scroller(EdgeInsets.only(left: pad.left)), [
-        end,
-      ]),
+      // Mép phải mờ dần: viên cuối bị nút che trông như "còn cuộn tiếp",
+      // không như chữ bị cắt.
+      child: OmniRowActions.trail(
+        ShaderMask(
+          blendMode: BlendMode.dstIn,
+          shaderCallback: (r) => LinearGradient(
+            colors: const [Colors.black, Colors.black, Colors.transparent],
+            stops: [0, r.width <= 32 ? 0 : 1 - 32 / r.width, 1],
+          ).createShader(r),
+          child: scroller(EdgeInsets.only(left: pad.left)),
+        ),
+        [end],
+      ),
     );
   }
 }

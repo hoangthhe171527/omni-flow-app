@@ -181,6 +181,8 @@ const _capabilities = <String>[
   'feedback.core',
   'kpi.team',
   'kpi.core',
+  // Thanh KPI + Giao KPI theo bảng (Đàn cơ, Đàn điện).
+  'kpi.board',
   // Lợi nhuận trong chỉ tiêu bán hàng (Bảng KPI chi tiết, % lợi nhuận).
   'crm.kpi_profit',
   'hr.attendance',
