@@ -15,13 +15,12 @@ import 'presentation/pay_items_page.dart';
 import 'presentation/payslip_page.dart';
 import 'presentation/request_form_page.dart';
 import 'presentation/requests_page.dart';
-import 'presentation/team_bonus_page.dart';
 import 'presentation/timesheet_page.dart';
 import 'presentation/workshop_today_page.dart';
 import 'routes.dart';
 
 /// Phân hệ **Nhân sự** trên app (nhan-su-kpi/02 §6, 03 §5, 04 §7.3): chấm
-/// công, công tháng, đơn từ, phiếu lương, thưởng đội; quản đốc thêm xưởng hôm
+/// công, công tháng, đơn từ, phiếu lương; quản đốc thêm xưởng hôm
 /// nay, duyệt đơn, ghi bốc cont.
 class HrModule extends OmniModule {
   const HrModule();
@@ -41,7 +40,6 @@ class HrModule extends OmniModule {
   static const _workshop = AccessRequirement.any(HrPermissions.workshop);
   static const _approve = AccessRequirement.any(HrPermissions.approve);
   static const _payslip = AccessRequirement.all([HrPermissions.payslipsSelf]);
-  static const _kpi = AccessRequirement.all([HrPermissions.kpiSelf]);
   static const _settings = AccessRequirement.all([
     HrPermissions.settingsManage,
   ]);
@@ -99,11 +97,13 @@ class HrModule extends OmniModule {
       rootNavigator: true,
       builder: (_, _) => const ContLoadPage(),
     ),
-    ModuleRoute(
+    // Màn "Thưởng đội" (KPI đội v2) đã gỡ 15/12/2026: link cũ sang ứng dụng
+    // KPI dùng chung (`KpiRoutes.myPath`, chép chuỗi để không import module
+    // KPI).
+    const ModuleRoute.redirect(
       path: HrRoutes.kpiPath,
       name: HrRoutes.kpi,
-      access: _kpi,
-      builder: (_, _) => const TeamBonusPage(),
+      to: '/kpi',
     ),
     ModuleRoute(
       path: HrRoutes.payslipPath,
@@ -206,25 +206,6 @@ class HrModule extends OmniModule {
       access: _payslip,
       feature: HrFlags.payroll,
       capabilities: [HrCapabilities.payroll],
-    ),
-    const ModuleNavEntry(
-      moduleId: moduleId,
-      label: 'Thưởng đội',
-      icon: LucideIcons.trophy,
-      selectedIcon: LucideIcons.trophy,
-      routeName: HrRoutes.kpi,
-      area: NavArea.hr,
-      order: 7,
-      access: _kpi,
-      feature: HrFlags.kpiTeam,
-      capabilities: [HrCapabilities.kpiTeam],
-      // KPI dùng chung (omni-flow-docs/api/kpi-chung K6) bật thì mục "KPI" thay chỗ; route
-      // `/hr/kpi` giữ nguyên cho link cũ và API chưa có `kpi.core`.
-      replacedBy: NavReplacement(
-        feature: HrFlags.kpiCore,
-        capabilities: [HrCapabilities.kpiCore],
-        access: AccessRequirement.any(HrPermissions.kpiCoreAny),
-      ),
     ),
   ];
 }

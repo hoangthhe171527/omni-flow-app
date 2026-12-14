@@ -2250,12 +2250,7 @@ class _WorkDemo {
       return DemoResponse(200, {
         'success': true,
         'data': const <Object>[],
-        'meta': {
-          'confirmed': confirmed,
-          'skipped': skipped,
-          'kpi_counted': confirmed > 0,
-          'kpi_reason': null,
-        },
+        'meta': {'confirmed': confirmed, 'skipped': skipped},
       });
     });
     r.post('/tasks/{id}/ap/reopen', (req) {

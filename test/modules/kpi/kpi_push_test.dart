@@ -62,5 +62,7 @@ void main() {
     expect(hrIntentRoute(payslip, approver: false).$2, {'period': '2026-11'});
     final closed = PushIntent.hrFromInApp(wireType: 'KPI_CLOSED')!;
     expect(closed.target, PushTarget.hrKpi);
+    // Màn "Thưởng đội" đã gỡ (15/12/2026): tin chốt kỳ mở KPI của tôi.
+    expect(hrIntentRoute(closed, approver: false).$1, KpiRoutes.my);
   });
 }

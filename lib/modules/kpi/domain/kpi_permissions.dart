@@ -31,13 +31,21 @@ abstract final class KpiFlags {
 /// Khả năng API (`/auth/context` → `api_capabilities`).
 abstract final class KpiCapabilities {
   static const core = 'kpi.core';
+
+  /// Thanh KPI tháng của bảng việc (`GET /projects/{id}/kpi`).
+  static const board = 'kpi.board';
 }
 
 /// Những gì phiên làm được với KPI dùng chung — đủ BA điều: cờ `kpi` bật, API
-/// có `kpi.core`, và có quyền. Thiếu một là ẩn (màn cũ "Thưởng đội" vẫn chạy).
+/// có `kpi.core`, và có quyền. Thiếu một là ẩn.
 @immutable
 class KpiAccess {
-  const KpiAccess({this.self = false, this.read = false, this.manage = false});
+  const KpiAccess({
+    this.on = false,
+    this.self = false,
+    this.read = false,
+    this.manage = false,
+  });
 
   factory KpiAccess.of(Session s) {
     final on =
@@ -45,11 +53,15 @@ class KpiAccess {
     if (!on) return const KpiAccess();
     final p = s.policy;
     return KpiAccess(
+      on: true,
       self: p.canAny(KpiPermissions.anyView),
       read: p.canAny(KpiPermissions.team),
       manage: p.can(KpiPermissions.manage),
     );
   }
+
+  /// Công ty bật KPI dùng chung và API có `kpi.core` (chưa xét quyền).
+  final bool on;
 
   /// KPI của tôi, thẻ trang chủ, bằng chứng của chỉ tiêu có mình.
   final bool self;
@@ -63,10 +75,11 @@ class KpiAccess {
   @override
   bool operator ==(Object other) =>
       other is KpiAccess &&
+      other.on == on &&
       other.self == self &&
       other.read == read &&
       other.manage == manage;
 
   @override
-  int get hashCode => Object.hash(self, read, manage);
+  int get hashCode => Object.hash(on, self, read, manage);
 }

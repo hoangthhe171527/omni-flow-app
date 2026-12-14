@@ -281,7 +281,7 @@ void registerAuthDemo(DemoRoutes r) {
         // `?kpidoi=tat` = công ty chưa bật KPI đội: hiện KPI điểm (Tiến độ) và
         // Mốc thưởng (Cài đặt công việc) — VIEC-8.
         'kpi_team_v2': Uri.base.queryParameters['kpidoi'] != 'tat',
-        // `?kpi=tat` = KPI dùng chung tắt (chụp "Thưởng đội" cũ).
+        // `?kpi=tat` = KPI dùng chung tắt.
         'kpi': Uri.base.queryParameters['kpi'] != 'tat',
         'hr_attendance': true,
         'hr_payroll': true,
@@ -452,7 +452,6 @@ void registerAuthDemo(DemoRoutes r) {
           'items': [
             {'key': 'hr_timesheet'},
             {'key': 'hr_requests'},
-            {'key': 'hr_kpi'},
             {'key': 'kpi'},
             {'key': 'hr_payroll'},
             {'key': 'hr_staff'},

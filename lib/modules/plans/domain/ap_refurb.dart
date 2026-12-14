@@ -1,4 +1,3 @@
-import '../../../core/utils/text_search.dart';
 import '../../tasks/tasks_domain.dart';
 import 'plan.dart';
 import 'progress_board.dart';
@@ -147,18 +146,6 @@ class ApRow {
     final diff = t.difference(d).inDays;
     return diff > 0 ? diff : 0;
   }
-
-  /// Ô tìm chung của bảng (duyệt 14/12/2026): tên đàn, serial, khách — không
-  /// dấu cũng khớp. Thợ không tìm ở đây (bảng lọc theo khách, không theo thợ).
-  bool matches(String query) {
-    final q = foldDiacritics(query.trim());
-    if (q.isEmpty) return true;
-    final p = piano;
-    final hay = foldDiacritics(
-      [p.name, p.serial ?? '', task.title, ap.customer ?? ''].join(' '),
-    );
-    return q.split(RegExp(r'\s+')).every(hay.contains);
-  }
 }
 
 /// Sắp xếp trong mỗi giai đoạn (sheet Lọc).
@@ -171,12 +158,11 @@ enum ApSort {
   final String label;
 }
 
-/// Tìm + lọc CHUNG cho cả bảng (artifact PGyjCfWxvS2uweCee55odf, duyệt
-/// 14/12/2026): ô tìm áp mọi giai đoạn, lọc theo khách (không theo thợ),
-/// chỉ cây trễ hạn, sắp xếp.
+/// Lọc CHUNG cho cả bảng: theo khách (không theo thợ), chỉ cây trễ hạn, sắp
+/// xếp. Ô tìm đã bỏ — chỗ đó là thanh KPI tháng (artifact
+/// Nc9dy1vNvmgpSBH4QvL4Gk, duyệt 15/12/2026).
 class ApFilter {
   const ApFilter({
-    this.query = '',
     this.customer,
     this.lateOnly = false,
     this.sort = ApSort.late,
@@ -185,15 +171,13 @@ class ApFilter {
   /// Giá trị [customer] cho "Chưa có khách".
   static const noCustomer = '__none';
 
-  final String query;
-
   /// null = mọi khách; [noCustomer] = cây chưa gắn khách; còn lại = tên khách.
   final String? customer;
   final bool lateOnly;
   final ApSort sort;
 
   /// Có điều kiện nào thu hẹp bảng (sắp xếp không tính).
-  bool get active => query.trim().isNotEmpty || customer != null || lateOnly;
+  bool get active => customer != null || lateOnly;
 
   /// Số điều kiện của sheet Lọc (chấm số trên nút Lọc).
   int get sheetCount => (customer != null ? 1 : 0) + (lateOnly ? 1 : 0);
@@ -205,8 +189,7 @@ class ApFilter {
         : c != null && r.ap.customer != c) {
       return false;
     }
-    if (lateOnly && r.lateDays(today) <= 0) return false;
-    return r.matches(query);
+    return !lateOnly || r.lateDays(today) > 0;
   }
 
   List<ApRow> apply(Iterable<ApRow> rows, DateTime today) {
@@ -231,13 +214,11 @@ class ApFilter {
   }
 
   ApFilter copyWith({
-    String? query,
     String? customer,
     bool clearCustomer = false,
     bool? lateOnly,
     ApSort? sort,
   }) => ApFilter(
-    query: query ?? this.query,
     customer: clearCustomer ? null : customer ?? this.customer,
     lateOnly: lateOnly ?? this.lateOnly,
     sort: sort ?? this.sort,
@@ -361,12 +342,7 @@ class ApBoard {
 }
 
 /// Kết quả `POST /tasks/ap/confirm`.
-typedef ApConfirmResult = ({
-  int confirmed,
-  List<String> skippedReasons,
-  bool? kpiCounted,
-  String? kpiReason,
-});
+typedef ApConfirmResult = ({int confirmed, List<String> skippedReasons});
 
 /// Câu báo sau khi bấm Xác nhận (đồng bộ web `toastApConfirm`).
 ({String text, bool warn}) apConfirmText(ApConfirmResult r) {
@@ -377,17 +353,6 @@ typedef ApConfirmResult = ({
       'locked' => (text: 'Việc đang khoá, mở khoá rồi xác nhận', warn: true),
       _ => (text: 'Cây chưa hoàn thiện đủ việc con', warn: true),
     };
-  }
-  if (r.kpiCounted == false) {
-    final why = switch (r.kpiReason) {
-      'no_team' => 'chưa có đội tính cột Đã xác nhận',
-      'not_confirmer' => 'người xác nhận không thuộc nhóm được tính',
-      _ => 'không rõ',
-    };
-    return (
-      text: 'Đã xác nhận — lượt này không tính KPI đội ($why)',
-      warn: true,
-    );
   }
   return (text: 'Đã xác nhận ${r.confirmed} cây', warn: false);
 }

@@ -3,7 +3,7 @@ import '../../modules/hr/data/punch_sensors.dart';
 import '../../modules/hr/domain/clock_state.dart';
 import '../demo_backend.dart';
 
-/// Máy chủ demo của **Nhân sự** (`/hr/*`, `/kpi/me`): dữ liệu khớp bản đã
+/// Máy chủ demo của **Nhân sự** (`/hr/*`): dữ liệu khớp bản đã
 /// duyệt `nhan-su-app.html` — Vũ Văn Hoàng, đội Đàn cơ, xưởng 50 Dân Chủ.
 /// Có trạng thái trong RAM: chấm vào/ra, gửi đơn, duyệt đơn, ghi bốc cont
 /// đều đổi dữ liệu thật của phiên demo.
@@ -448,38 +448,6 @@ class _HrDemoStore {
       'issues': <String>[],
     };
   }
-
-  Map<String, dynamic> kpi(String period) {
-    final closed = period.compareTo(month) < 0;
-    final tiers = [
-      {'at': 35, 'total': 4500000, 'ramp': false},
-      {'at': 40, 'total': 6300000, 'ramp': false},
-      {'at': 45, 'total': 7950000, 'ramp': false},
-      {'at': 50, 'total': 9600000, 'ramp': false},
-    ];
-    return {
-      'team': {'id': 'team-dan-co', 'name': 'Đàn cơ'},
-      'period': period,
-      'closed': closed,
-      'target': 50,
-      'n': closed ? 47 : 42,
-      'trees': closed ? 47 : 42,
-      'tiers': tiers,
-      'gross': closed ? 7950000 : 6300000,
-      'deducted': 300000,
-      'pool': closed ? 7650000 : 6000000,
-      'next': closed ? null : {'at': 45, 'need': 3, 'gain': 1650000},
-      'next_tier': closed ? null : {'at': 45, 'need': 3, 'gain': 1650000},
-      'standards': ['Không xước mặt đàn', 'Lên dây đủ 3 lần'],
-      'mine': {
-        'amount': closed ? 850000 : 666000,
-        'expected': closed ? 850000 : 666000,
-        'squad': 'Chỉnh máy',
-        'weight': 1,
-        'workdays': closed ? 26 : 19,
-      },
-    };
-  }
 }
 
 /// Đăng ký trước `crm` trong `buildDemoRoutes` (spec 03 §5.3).
@@ -603,8 +571,6 @@ void registerHrDemo(DemoRoutes r) {
     };
     return ok(s.payslip(period));
   });
-
-  r.get('/kpi/me', (req) => ok(s.kpi(req.q('period') ?? s.month)));
 }
 
 const _contTypes = [

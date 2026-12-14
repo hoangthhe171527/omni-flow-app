@@ -16,12 +16,6 @@ final epListProvider = FutureProvider.autoDispose.family<EpList, bool>((
   return ref.watch(epRefurbApiProvider).list(done: done);
 });
 
-/// Dải KPI đội đàn điện; lỗi mạng thì màn giữ số đã duyệt của danh sách.
-final epKpiProvider = FutureProvider.autoDispose<EpKpi>((ref) {
-  ref.watch(planRealtimeSignalProvider);
-  return ref.watch(epRefurbApiProvider).kpi();
-});
-
 /// Cây đàn điện trong kho cho "Tạo việc", theo chữ tìm.
 final epCandidatesProvider = FutureProvider.autoDispose
     .family<List<EpCandidate>, String>(
@@ -139,7 +133,6 @@ class EpRefurbActions {
   Future<EpConfirmResult> confirm(List<String> taskIds) async {
     final res = await _api.confirm(taskIds);
     _refreshLists();
-    _ref.invalidate(epKpiProvider);
     return res;
   }
 
@@ -147,14 +140,12 @@ class EpRefurbActions {
   Future<void> reopen(String taskId, String reason) async {
     await _api.reopen(taskId, reason);
     _refreshLists();
-    _ref.invalidate(epKpiProvider);
   }
 
   /// Khách báo lỗi do tân trang → trừ KPI đội tháng này; làm mới cả dải KPI.
   Future<void> defect(String taskId, String note) async {
     await _api.defect(taskId, note);
     _refreshLists();
-    _ref.invalidate(epKpiProvider);
   }
 
   /// Đưa một cây lên đầu (trước cây chưa duyệt đầu tiên).

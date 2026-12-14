@@ -928,11 +928,37 @@ void registerKpiDemo(DemoRoutes r) {
     return req.q('period') ?? s.month;
   }
 
+  final board = _BoardKpiDemo(() => s.month);
+  // KPI bảng (15/12/2026): thanh KPI tháng của bảng việc + Giao KPI. Đăng ký
+  // trước `/kpi/plans/{id}` để chỉ tiêu của bảng đọc được.
+  r.get('/projects/{id}/kpi', (req) {
+    final month = req.q('month') ?? s.month;
+    if (!RegExp(r'^\d{4}-\d{2}$').hasMatch(month)) {
+      return DemoResponse(422, {
+        'success': false,
+        'message': 'Tháng không hợp lệ.',
+        'code': 'VALIDATION',
+      });
+    }
+    return ok(board.show(req.params['id']!, month));
+  });
+  r.post('/kpi/plans', (req) {
+    final res = board.create(req.json);
+    return res == null
+        ? DemoResponse(409, {
+            'success': false,
+            'message': 'Đội đã có chỉ tiêu tháng này.',
+            'code': 'EXISTS',
+          })
+        : created(res);
+  });
+
   r.get('/kpi/metrics', (_) => ok(_metrics));
   r.get('/kpi/my', (req) => ok(s.my(period(req))));
   r.get('/kpi/overview', (req) => ok(s.overview(period(req))));
   r.get('/kpi/plans/{id}', (req) {
     s._seed();
+    if (board.plan(req.params['id']!) case final p?) return ok(p);
     final p = s.plan(req.params['id']!);
     return p == null ? notFound('Không tìm thấy chỉ tiêu.') : ok(p);
   });
@@ -995,6 +1021,7 @@ void registerKpiDemo(DemoRoutes r) {
   r.put('/kpi/plans/{id}', (req) {
     s._seed();
     final id = req.params['id']!;
+    if (board.update(id, req.json) case final p?) return ok(p);
     if (s.plan(id) == null) return notFound('Không tìm thấy chỉ tiêu.');
     s.patched[id] = {...req.json}..remove('version');
     return ok(s.plan(id));
@@ -1050,3 +1077,193 @@ const _demoCommission = {
   'target_bonus': <Object>[],
   'lead_bonus': {'by': 'sales.revenue', 'amount': 2000000, 'need_target': true},
 };
+
+/// Bảng Đàn cơ của demo (work_demo `_pAcoustic`) và đội nhận (`_teamTech`).
+const _demoAcoustic = '01900000-0000-7000-8000-00000000b005';
+const _demoTeamTech = '01900000-0000-7000-8000-00000000c002';
+const _demoTeamName = 'Kỹ thuật – giao lắp';
+
+/// KPI bảng của demo: chỉ tiêu đội có `counting.project_ids` chứa bảng. Số
+/// đạt cố định theo bảng (Đàn cơ 34 điểm); tháng này của Đàn cơ đã giao sẵn,
+/// Đàn điện (`p-ep`) chưa giao để thấy nút "Giao KPI".
+class _BoardKpiDemo {
+  _BoardKpiDemo(this._month);
+
+  final String Function() _month;
+  final _plans = <String, Map<String, dynamic>>{};
+  bool _seeded = false;
+
+  void _seed() {
+    if (_seeded) return;
+    _seeded = true;
+    final m = _month();
+    _plans['kpi-board-ac-$m'] = {
+      'id': 'kpi-board-ac-$m',
+      'version': 3,
+      'period': m,
+      'subject': {'type': 'team', 'id': _demoTeamTech},
+      'subject_name': _demoTeamName,
+      'title': null,
+      'goals': [
+        {'metric': 'work.trees_approved', 'target': 60, 'weight': 100},
+      ],
+      'reward': {
+        'enabled': true,
+        'mode': 'tiers',
+        'metric': 'work.trees_approved',
+        'tiers': [
+          {'at': 20, 'amount': 2000000, 'ramp': false},
+          {'at': 40, 'amount': 4500000, 'ramp': false},
+          {'at': 60, 'amount': 7000000, 'ramp': true},
+        ],
+        'cap': null,
+      },
+      'penalties': {
+        'rules': [
+          {'kind': 'qc_error', 'amount': 500000},
+          {'kind': 'customer_defect', 'amount': 1000000},
+        ],
+        'pct_on': false,
+        'pct': <Object>[],
+        'cap_pct': 30,
+      },
+      'split': {
+        'mode': 'squad',
+        'workday': true,
+        'std_days': 26,
+        'round': 1000,
+        'squads': [
+          {'id': 'sq-1', 'name': 'Chỉnh máy', 'k': 1.2},
+        ],
+        'members': <Object>[],
+      },
+      'show': {'mine': true, 'rank_names': false},
+      'counting': {
+        'project_ids': [_demoAcoustic],
+        'section_ids': ['s5'],
+        'confirmers': {'admin': true, 'qc': true, 'worker': false},
+        'unit': 'points',
+        'kinds': [
+          {'name': 'Piano upright', 'points': 10},
+          {'name': 'Piano grand', 'points': 20},
+        ],
+        'default_points': 20,
+      },
+    };
+  }
+
+  Map<String, dynamic>? _planOf(String projectId, String month) {
+    _seed();
+    for (final p in _plans.values) {
+      final ids =
+          ((p['counting'] as Map?)?['project_ids'] as List?) ?? const [];
+      if (p['period'] == month && ids.contains(projectId)) return p;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? plan(String id) {
+    _seed();
+    final p = _plans[id];
+    return p == null ? null : {'plan': p, 'members': const <Object>[]};
+  }
+
+  Map<String, dynamic> show(String projectId, String month) {
+    final p = _planOf(projectId, month);
+    final unit = ((p?['counting'] as Map?)?['unit'] as String?) ?? 'trees';
+    if (p == null) {
+      return {
+        'period': month,
+        'plan_id': null,
+        'version': null,
+        'team': null,
+        'unit': unit,
+        'achieved': 0,
+        'today': 0,
+        'target': 0,
+        'closed': false,
+        'tiers': const <Object>[],
+        'tier': null,
+        'next_tier': null,
+        'gross': null,
+        'deducted': null,
+        'pool': null,
+        'mine': null,
+        'can_manage': true,
+      };
+    }
+    final achieved = projectId == _demoAcoustic && month == _month() ? 34 : 0;
+    final goal = (p['goals'] as List).cast<Map>().firstWhere(
+      (g) => g['metric'] == 'work.trees_approved',
+      orElse: () => const {'target': 0},
+    );
+    final tiers = [
+      for (final t in ((p['reward'] as Map)['tiers'] as List).cast<Map>())
+        {'at': t['at'], 'amount': t['amount']},
+    ]..sort((a, b) => (a['at'] as num).compareTo(b['at'] as num));
+    final reached = tiers.where((t) => (t['at'] as num) <= achieved).lastOrNull;
+    final next = tiers.where((t) => (t['at'] as num) > achieved).firstOrNull;
+    final gross = (reached?['amount'] as int?) ?? 0;
+    final deducted = achieved > 0 ? 500000 : 0;
+    return {
+      'period': month,
+      'plan_id': p['id'],
+      'version': p['version'],
+      'team': {'id': _demoTeamTech, 'name': p['subject_name']},
+      'unit': unit,
+      'achieved': achieved,
+      'today': achieved > 0 ? 3 : 0,
+      'target': goal['target'],
+      'closed': false,
+      'tiers': tiers,
+      'tier': reached,
+      'next_tier': next == null
+          ? null
+          : {
+              'at': next['at'],
+              'need': (next['at'] as num) - achieved,
+              'gain': (next['amount'] as int) - gross,
+            },
+      'gross': gross,
+      'deducted': deducted,
+      'pool': gross - deducted,
+      'mine': achieved > 0 ? 412000 : null,
+      'can_manage': true,
+    };
+  }
+
+  Map<String, dynamic>? create(Map<String, dynamic> body) {
+    _seed();
+    final period = '${body['period']}';
+    final subject = (body['subject'] as Map).cast<String, dynamic>();
+    final taken = _plans.values.any(
+      (p) =>
+          p['period'] == period && (p['subject'] as Map)['id'] == subject['id'],
+    );
+    if (taken) return null;
+    final id = 'kpi-board-${_plans.length + 1}-$period';
+    _plans[id] = {
+      ...body,
+      'id': id,
+      'version': 1,
+      'subject_name': subject['id'] == _demoTeamTech ? _demoTeamName : 'Đội',
+    }..remove('template_id');
+    return _plans[id];
+  }
+
+  Map<String, dynamic>? update(String id, Map<String, dynamic> body) {
+    _seed();
+    final cur = _plans[id];
+    if (cur == null) return null;
+    _plans[id] = {
+      ...cur,
+      ...body,
+      'id': id,
+      'subject': cur['subject'],
+      'period': cur['period'],
+      'subject_name': cur['subject_name'],
+      'version': (cur['version'] as int) + 1,
+    };
+    return {'plan': _plans[id], 'members': const <Object>[]};
+  }
+}

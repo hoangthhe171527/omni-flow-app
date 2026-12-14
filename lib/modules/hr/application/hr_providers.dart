@@ -90,14 +90,6 @@ final hrContTypesProvider = FutureProvider.autoDispose<List<HrContType>>((
 
 // ---- Lương, thưởng ----
 
-final hrKpiMeProvider = FutureProvider.autoDispose.family<KpiMe?, String>((
-  ref,
-  period,
-) {
-  if (!ref.watch(hrAccessProvider).kpi) return Future.value(null);
-  return ref.watch(hrApiProvider).kpiMe(period);
-});
-
 final hrPayslipsProvider = FutureProvider.autoDispose<List<PayslipSummary>>(
   (ref) => ref.watch(hrApiProvider).payslips(),
 );

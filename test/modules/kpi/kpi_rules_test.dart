@@ -166,10 +166,14 @@ void main() {
     const project = KpiProject(
       id: 'p1',
       name: 'Xưởng đàn điện',
-      sections: [(id: 's1', name: 'Chờ làm'), (id: 's4', name: 'Đã duyệt ')],
+      sections: [
+        (id: 's1', name: 'Chờ làm', approval: false),
+        (id: 's4', name: 'Xong', approval: true),
+      ],
     );
 
-    test('thêm kế hoạch chọn sẵn "Đã duyệt"; bỏ thì bỏ cột của nó', () {
+    test('thêm kế hoạch chọn sẵn giai đoạn duyệt (theo cờ, không theo tên); '
+        'bỏ thì bỏ cột của nó', () {
       final on = const KpiCountingCfg().toggleProject(project);
       expect(on.projectIds, ['p1']);
       expect(on.sectionIds, ['s4']);

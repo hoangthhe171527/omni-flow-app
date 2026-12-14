@@ -23,8 +23,7 @@ import 'routes.dart';
 ///
 /// Một mục "KPI" — bản khai báo ứng dụng của API chưa xếp chỗ nên nó vào Bàn
 /// làm việc (luật "mục chưa xếp chỗ" của `buildAppShellLayout`). Hiện khi cờ
-/// `kpi` bật, API có `kpi.core` và có quyền; lúc đó "Thưởng đội" cũ nhường chỗ
-/// (`replacedBy` ở `HrModule`).
+/// `kpi` bật, API có `kpi.core` và có quyền.
 class KpiModule extends OmniModule {
   const KpiModule();
 

@@ -8,12 +8,12 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/theme/omni_theme.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../kpi/kpi.dart';
 import '../../tasks/tasks.dart';
 import '../application/ap_refurb_providers.dart';
 import '../application/plans_providers.dart';
 import '../domain/ap_refurb.dart';
 import '../domain/plan.dart';
-import '../domain/progress_board.dart';
 import 'widgets/ap_board_sheets.dart';
 import 'widgets/ap_sheets.dart';
 import 'widgets/no_workflow_page.dart';
@@ -22,8 +22,9 @@ import 'widgets/project_cover.dart';
 /// Mục menu "Đàn cơ" — bảng theo tiến độ (yêu cầu anh Lê Nguyên 14/12/2026,
 /// artifact PGyjCfWxvS2uweCee55odf đã duyệt; web `/work/acoustic`
 /// `ApRefurbPage`). Ảnh bìa kế hoạch làm nền; chip giai đoạn có số; mỗi giai
-/// đoạn một trang lướt ngang trên tấm đặc; ô tìm chung + lọc theo khách; dòng
-/// gọn ~10 cây một màn. Cây TỰ sang giai đoạn theo việc con (API tính) — không
+/// đoạn một trang lướt ngang trên tấm đặc; thanh KPI tháng + lọc theo khách
+/// (ô tìm đã bỏ 15/12/2026); dòng gọn ~10 cây một màn. Cây TỰ sang giai đoạn
+/// theo việc con (API tính) — không
 /// kéo thả. Xác nhận: admin / quản lý mọi kế hoạch.
 ///
 /// Đợt 3b: gói ngành không khai bộ máy bảng việc thì API trả 404 (RFC 9457) —
@@ -63,9 +64,9 @@ class AcousticBoardPage extends ConsumerWidget {
 
 /// Bảng Đàn cơ theo tiến độ của kế hoạch hệ thống [planId].
 ///
-/// Trang = giai đoạn THẬT của kế hoạch (`section_id`, như web). Ô tìm CHUNG
-/// cho cả bảng + lọc theo khách (duyệt 14/12/2026): số trên chip = số cây
-/// khớp, chip 0 cây mờ đi nhưng vẫn giữ chỗ để lướt không nhảy trang. Viên
+/// Trang = giai đoạn THẬT của kế hoạch (`section_id`, như web). Thanh KPI
+/// tháng + lọc theo khách cho cả bảng (duyệt 15/12/2026): số trên chip = số
+/// cây khớp, chip 0 cây mờ đi nhưng vẫn giữ chỗ để lướt không nhảy trang. Viên
 /// chip trượt theo ngón tay. Người quản lý kế hoạch có nút Cài đặt bảng.
 class ApBoardPage extends ConsumerStatefulWidget {
   const ApBoardPage({super.key, required this.planId, required this.title});
@@ -171,6 +172,24 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
     if (f != null && mounted) setState(() => _filter = f);
   }
 
+  /// Sheet KPI tháng ↔ Giao KPI của bảng (dùng chung, không viết cứng đàn).
+  void _openKpi(Plan? plan, {bool assign = false}) {
+    final sections = plan?.sections ?? const <PlanSection>[];
+    showBoardKpiSheet(
+      context,
+      projectId: widget.planId,
+      boardName: widget.title,
+      stages: [for (final s in sections) (id: s.id, name: s.name)],
+      defaultStageId:
+          sections.where((s) => s.approval).firstOrNull?.id ??
+          sections.lastOrNull?.id ??
+          '',
+      // Đàn cơ mặc định tính theo điểm (câu chốt 1, 15/12/2026).
+      defaultUnit: BoardUnit.points,
+      assign: assign,
+    );
+  }
+
   Future<void> _openSettings(Plan plan, List<ApColumn> columns) async {
     final saved = await showApBoardSettings(
       context,
@@ -215,7 +234,6 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
     ).columns;
     _ids = [for (final c in columns) c.section.id];
     final shown = [for (final c in columns) _filter.apply(c.rows, today)];
-    final total = shown.fold(0, (n, r) => n + r.length);
     final filtering = _filter.active;
     if (data != null) _followFilter(shown);
     if (_page >= columns.length && columns.isNotEmpty) {
@@ -252,33 +270,39 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: OmniTopBarOverlap.of(context)),
-              // Đầu bảng trên ảnh bìa: theme tối để viên / ô tìm đọc rõ.
+              // Đầu bảng trên ảnh bìa: theme tối để viên / thanh KPI đọc rõ.
               Theme(
                 data: OmniTheme.dark(Theme.of(context).platform),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Thanh KPI tháng thay ô tìm (artifact Nc9dy1vNvmgpSBH4QvL4Gk,
+                    // duyệt 15/12/2026) · nút Lọc (khách) cạnh thanh.
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Semantics(
-                        label: 'Tìm trên cả bảng',
-                        child: OmniSearchField(
-                          fieldKey: const Key('ap-search'),
-                          onCover: true,
-                          hint: 'Tìm khách, đàn, serial',
-                          debounce: Duration.zero,
-                          value: _filter.query,
-                          onChanged: (v) => setState(
-                            () => _filter = _filter.copyWith(query: v),
+                      padding: const EdgeInsets.fromLTRB(16, 0, 6, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: BoardKpiBar(
+                              projectId: widget.planId,
+                              onCover: true,
+                              onOpen: ({bool assign = false}) =>
+                                  _openKpi(plan, assign: assign),
+                            ),
                           ),
-                          filter: OmniSearchFilterButton(
+                          const SizedBox(width: 4),
+                          OmniSearchFilterButton(
                             key: const Key('ap-filter'),
+                            semanticsLabel: _filter.sheetCount > 0
+                                ? 'Lọc theo khách · đang bật '
+                                      '${_filter.sheetCount}'
+                                : 'Lọc theo khách',
                             activeFilters: _filter.sheetCount,
                             onPressed: data == null
                                 ? null
                                 : () => _openFilter(data.rows, today),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                     OmniActiveFilterRow(
@@ -325,7 +349,7 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                               key: const Key('ap-settings'),
                               tooltip: 'Cài đặt bảng',
                               onPressed: () => _openSettings(plan, columns),
-                              // Bánh răng: khác icon Lọc trong ô tìm.
+                              // Bánh răng: khác icon Lọc cạnh thanh KPI.
                               icon: const Icon(LucideIcons.settings, size: 22),
                             )
                           : null,
@@ -345,9 +369,7 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                         key: Key('ap-page-${columns[i].section.id}'),
                         column: columns[i],
                         rows: shown[i],
-                        total: total,
                         filtering: filtering,
-                        mode: plan?.boardMode,
                         board: board,
                         filter: _filter,
                         today: today,
@@ -400,16 +422,13 @@ class _Cover extends StatelessWidget {
   );
 }
 
-/// Một giai đoạn: tấm đặc bo 16 gồm dòng đầu (số cây · luật, hoặc số cây
-/// khớp khi đang tìm / lọc) và danh sách.
+/// Một giai đoạn: tấm đặc bo 16 chứa danh sách cây.
 class _StagePage extends ConsumerWidget {
   const _StagePage({
     super.key,
     required this.column,
     required this.rows,
-    required this.total,
     required this.filtering,
-    required this.mode,
     required this.board,
     required this.filter,
     required this.today,
@@ -422,13 +441,11 @@ class _StagePage extends ConsumerWidget {
 
   final ApColumn column;
 
-  /// Cây khớp tìm / lọc (không lọc thì là cả giai đoạn, đã sắp xếp).
+  /// Cây khớp lọc (không lọc thì là cả giai đoạn, đã sắp xếp).
   final List<ApRow> rows;
 
-  /// Cây khớp trên cả bảng.
-  final int total;
+  /// Đang lọc (trống thì báo "không có cây khớp" + Bỏ lọc).
   final bool filtering;
-  final BoardMode? mode;
   final AsyncValue<ApBoard> board;
   final ApFilter filter;
   final DateTime today;
@@ -437,7 +454,7 @@ class _StagePage extends ConsumerWidget {
   final ValueChanged<ApRow> onOpen;
   final ValueChanged<ApRow> onConfirm;
 
-  /// Trống vì đang tìm / lọc: bỏ hết điều kiện (giữ sắp xếp).
+  /// Trống vì đang lọc: bỏ hết điều kiện (giữ sắp xếp).
   final VoidCallback onClearFilter;
 
   @override
@@ -483,7 +500,7 @@ class _StagePage extends ConsumerWidget {
                       child: TextButton(
                         key: const Key('ap-empty-clear'),
                         onPressed: onClearFilter,
-                        child: const Text('Bỏ tìm và lọc'),
+                        child: const Text('Bỏ lọc'),
                       ),
                     ),
                   ],
@@ -522,11 +539,6 @@ class _StagePage extends ConsumerWidget {
       );
     }
 
-    final head = filtering
-        ? '${rows.length} cây khớp ở ${section.name} · $total trên cả bảng'
-        : '${data == null ? '–' : column.rows.length} cây · '
-              '${stageRuleLine(section, mode)}';
-
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: OmniSpacing.md),
       child: DecoratedBox(
@@ -543,19 +555,9 @@ class _StagePage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Tên giai đoạn đã ở chip đang chọn: đầu tấm chỉ nói số cây +
-              // cách việc vào (đang tìm / lọc: số khớp ở đây và cả bảng).
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                child: Text(
-                  head,
-                  key: Key('ap-head-${section.id}'),
-                  style: OmniType.bodySm.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
+              // Số cây đã ở chip, luật vào ở Cài đặt bảng: tấm không còn dòng
+              // chữ đầu (artifact 15/12/2026).
+              const SizedBox(height: OmniSpacing.sm),
               Expanded(child: list),
             ],
           ),

@@ -367,10 +367,6 @@ typedef EpConfirmResult = ({
   int confirmed,
   int flagConfirmed,
   List<String> skippedReasons,
-
-  /// Lượt duyệt có tính KPI đội không (K7 xuong-01); null = API không trả.
-  bool? kpiCounted,
-  String? kpiReason,
 });
 
 /// Lý do API bỏ qua một cây khi duyệt (`EpRefurbWork::confirm`) — chữ web
@@ -382,13 +378,6 @@ String epSkipReason(String code) => switch (code) {
   'checked' => 'tình trạng đã được xác nhận',
   'locked' => 'việc đã khoá',
   _ => 'không tìm thấy',
-};
-
-/// Lý do lượt duyệt không tính KPI đội — chữ web `ep.kpiReason.*`.
-String epKpiReason(String? code) => switch (code) {
-  'not_confirmer' => 'người duyệt không thuộc nhóm xác nhận của đội',
-  'no_team' => 'chưa có đội nào tính cột “Đã duyệt”',
-  _ => 'không rõ lý do',
 };
 
 /// Chia lượt duyệt (K7 xuong-08, web `splitApprovable`): cây Chờ duyệt chưa
@@ -429,7 +418,10 @@ String? epGroupKey(EpRow r) {
 }
 
 class EpList {
-  const EpList({required this.rows, required this.counts});
+  const EpList({required this.rows, required this.counts, this.projectId = ''});
+
+  /// Kế hoạch hệ thống của Đàn điện (thanh KPI bảng); rỗng = API cũ.
+  final String projectId;
 
   final List<EpRow> rows;
   final EpCounts counts;
@@ -835,57 +827,4 @@ class EpHistoryEntry {
       at: at == null ? null : DateTime.tryParse(at)?.toLocal(),
     );
   }
-}
-
-/// Mốc kế của KPI đội: còn [need] cây tới mốc [at]; [gain] chỉ có với quản lý.
-class EpNextTier {
-  const EpNextTier({required this.at, required this.need, this.gain});
-
-  final int at;
-  final int need;
-  final int? gain;
-}
-
-/// Dải KPI (`GET /tasks/ep/kpi`): đội đàn điện trong KPI đội v2. Chưa đội nào tính cột
-/// "Đã duyệt" thì [teamName] null — màn giữ số đã duyệt của danh sách.
-class EpKpi {
-  const EpKpi({
-    this.teamName,
-    this.closed = false,
-    this.trees = 0,
-    this.gross,
-    this.next,
-    this.today,
-  });
-
-  factory EpKpi.fromJson(Map<String, dynamic> j) {
-    final team = j['team'] is Map ? _map(j['team']) : null;
-    final next = j['next_tier'] is Map ? _map(j['next_tier']) : null;
-    return EpKpi(
-      teamName: team == null ? null : '${team['name'] ?? ''}',
-      closed: j['closed'] == true,
-      trees: _int(j['trees']),
-      gross: j['gross'] is num ? (j['gross'] as num).toInt() : null,
-      next: next == null
-          ? null
-          : EpNextTier(
-              at: _int(next['at']),
-              need: _int(next['need']),
-              gain: next['gain'] is num ? (next['gain'] as num).toInt() : null,
-            ),
-      today: j['today'] is num ? (j['today'] as num).toInt() : null,
-    );
-  }
-
-  final String? teamName;
-  final bool closed;
-  final int trees;
-  final int? gross;
-  final EpNextTier? next;
-
-  /// Cây được tính HÔM NAY — cùng nguồn với [trees] (K7 xuong-01); null =
-  /// API cũ, màn dùng số của danh sách.
-  final int? today;
-
-  bool get hasTeam => teamName != null;
 }

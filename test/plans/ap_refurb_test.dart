@@ -128,23 +128,7 @@ void main() {
     expect(other.piano.name, 'KAWAI BL51 K101294 - Nguyễn Nam');
   });
 
-  test('tìm không dấu theo đàn, serial, khách — không theo thợ', () {
-    final r = ApRow.fromJson(
-      row(
-        'f',
-        customer: 'Đặng Hoài Bảo',
-        assignees: ['Nguyễn Văn Tâm'],
-        unit: {'id': 'k', 'maker': 'YAMAHA', 'model': 'U1H', 'serial': '1523'},
-      ),
-    );
-    expect(r.matches(''), isTrue);
-    expect(r.matches('dang hoai'), isTrue);
-    expect(r.matches('u1h 1523'), isTrue);
-    expect(r.matches('tam'), isFalse);
-    expect(r.matches('kawai'), isFalse);
-  });
-
-  test('ApFilter: tìm chung + khách + chưa có khách + trễ hạn + sắp xếp', () {
+  test('ApFilter: khách + chưa có khách + trễ hạn + sắp xếp (không ô tìm)', () {
     final today = DateTime.utc(2026, 12, 14);
     final rows = [
       ApRow.fromJson(row('a', customer: 'Đặng Hoài Bảo', due: '2026-12-10')),
@@ -167,10 +151,6 @@ void main() {
     expect(late.sheetCount, 2);
     expect(late.apply(rows, today).map((r) => r.id), ['a']);
 
-    expect(
-      const ApFilter(query: 'nguyen').apply(rows, today).map((r) => r.id),
-      ['b'],
-    );
     expect(const ApFilter(sort: ApSort.near).apply(rows, today).first.id, 'b');
     final cleared = byCustomer.copyWith(clearCustomer: true, lateOnly: true);
     expect(cleared.customer, isNull);
@@ -340,22 +320,9 @@ void main() {
   });
 
   test('câu báo xác nhận theo kết quả API', () {
-    ApConfirmResult res(
-      int n, {
-      List<String> skipped = const [],
-      bool? kpi,
-      String? reason,
-    }) => (
-      confirmed: n,
-      skippedReasons: skipped,
-      kpiCounted: kpi,
-      kpiReason: reason,
-    );
-    expect(apConfirmText(res(1, kpi: true)).text, 'Đã xác nhận 1 cây');
-    expect(
-      apConfirmText(res(1, kpi: false, reason: 'no_team')).text,
-      contains('chưa có đội tính cột Đã xác nhận'),
-    );
+    ApConfirmResult res(int n, {List<String> skipped = const []}) =>
+        (confirmed: n, skippedReasons: skipped);
+    expect(apConfirmText(res(1)).text, 'Đã xác nhận 1 cây');
     expect(
       apConfirmText(res(0, skipped: ['confirmed'])).text,
       'Cây này đã được xác nhận rồi',

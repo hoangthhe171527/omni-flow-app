@@ -211,7 +211,7 @@ void main() {
         for (final k in [
           'hr_timesheet',
           'hr_requests',
-          'hr_kpi',
+          'kpi',
           'hr_clock',
           'hr_workshop_today',
           'hr_approvals',
@@ -223,8 +223,8 @@ void main() {
     expect(_keys(rail), [
       'group:work=hr_timesheet+hr_workshop_today+hr_approvals',
       'group:mine=hr_clock+hr_payslip+hr_requests',
-      // KPI và lương chỉ có KPI đội thấy được: ô thường.
-      'hr_kpi',
+      // KPI và lương chỉ có KPI thấy được: ô thường.
+      'kpi',
     ]);
     expect(rail.map((e) => e.label).take(2), ['Công', 'Của tôi']);
   });

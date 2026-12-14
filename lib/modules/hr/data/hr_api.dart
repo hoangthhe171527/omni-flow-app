@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../domain/hr_models.dart';
 
-/// Lời gọi API Nhân sự (omni-flow-api `modules/Hr/Interfaces/routes.php`,
-/// `modules/Tasks` `/kpi/me`). Đường dẫn tương đối `/api/v1`.
+/// Lời gọi API Nhân sự (omni-flow-api `modules/Hr/Interfaces/routes.php`).
+/// Đường dẫn tương đối `/api/v1`.
 class HrApi {
   HrApi(this._client);
 
@@ -149,10 +149,6 @@ class HrApi {
       '/hr/me/payslips/${Uri.encodeComponent(period)}/ack',
       body: {'status': ok ? 'da_xem' : 'hoi_lai', 'note': ?note},
     )).object,
-  );
-
-  Future<KpiMe?> kpiMe(String period) async => KpiMe.fromJson(
-    (await _client.get('/kpi/me', query: {'period': period})).data,
   );
 }
 

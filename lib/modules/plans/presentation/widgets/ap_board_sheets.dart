@@ -15,9 +15,10 @@ import '../../domain/progress_board.dart';
 import 'cover_picker.dart';
 import 'project_cover.dart';
 
-/// Sheet Lọc của Đàn cơ (artifact PGyjCfWxvS2uweCee55odf, duyệt 14/12/2026):
-/// khách (ô tìm khách, "Chưa có khách" cuối), chỉ cây trễ hạn, sắp xếp. Áp
-/// cho cả bảng; nút đáy "Xem N cây" đếm sống. Trả bộ lọc mới, `null` = huỷ.
+/// Sheet Lọc của Đàn cơ (artifact PGyjCfWxvS2uweCee55odf, duyệt 14/12/2026;
+/// thêm Huỷ 15/12): khách (ô tìm khách, "Chưa có khách" cuối), chỉ cây trễ
+/// hạn, sắp xếp. Áp cho cả bảng; nút đáy "Xem N cây" đếm sống. Trả bộ lọc
+/// mới, `null` = huỷ.
 Future<ApFilter?> showApFilterSheet(
   BuildContext context, {
   required ApFilter filter,
@@ -74,12 +75,17 @@ class _ApFilterSheetState extends State<_ApFilterSheet> {
     final lateCount = _count(_f.copyWith(lateOnly: true));
 
     return OmniSheetBody(
-      header: OmniFilterHeader(
-        padding: const EdgeInsets.fromLTRB(22, 4, 12, 4),
-        resetKey: const Key('ap-filter-reset'),
-        onReset: _f.sheetCount > 0 || _f.sort != ApSort.late
-            ? () => setState(() => _f = ApFilter(query: _f.query))
-            : null,
+      // Huỷ trái (đóng, giữ lọc cũ) · Lọc giữa · Đặt lại phải (D18).
+      header: OmniSheetHeader(
+        title: 'Lọc',
+        closeLabel: 'Huỷ',
+        trailing: OmniSheetTextAction(
+          key: const Key('ap-filter-reset'),
+          label: 'Đặt lại',
+          onPressed: _f.sheetCount > 0 || _f.sort != ApSort.late
+              ? () => setState(() => _f = const ApFilter())
+              : null,
+        ),
       ),
       footer: FilledButton(
         key: const Key('ap-filter-apply'),
@@ -183,7 +189,7 @@ const _stageHues = [
 Color stageHue(int i) => _stageHues[i % _stageHues.length];
 
 /// Cài đặt bảng Đàn cơ (artifact app duyệt 14/12/2026): nền, kiểu bảng, các
-/// giai đoạn (chạm một dòng → sheet sửa), dải "Cây 10 việc con · xong bao
+/// giai đoạn (chạm một dòng → mặt sửa đẩy trong cùng sheet, 15/12), dải "Cây 10 việc con · xong bao
 /// nhiêu vào đâu". Lưu = một lượt `PUT` (API dời việc ngay). Trả true khi lưu.
 Future<bool> showApBoardSettings(
   BuildContext context, {
@@ -287,20 +293,14 @@ class _ApBoardSettingsSheetState extends ConsumerState<ApBoardSettingsSheet> {
     }
   }
 
-  Future<void> _edit(int i) async {
-    final s = i < 0 ? null : _draft[i];
-    final result = await showOmniSheet<_StageEdit>(
-      context: context,
-      builder: (_) => _StageEditSheet(
-        section: s,
-        count: s == null ? 0 : widget.stageCounts[s.id] ?? 0,
-        canDelete: _draft.length > 2,
-        canUp: i > 0,
-        canDown: i >= 0 && i < _draft.length - 1,
-      ),
-    );
-    if (result == null || !mounted) return;
+  /// Giai đoạn đang sửa trong cùng sheet: null = danh sách, -1 = thêm mới.
+  int? _editing;
+
+  void _edit(int i) => setState(() => _editing = i);
+
+  void _apply(int i, _StageEdit result) {
     setState(() {
+      _editing = null;
       switch (result) {
         case _StageSaved(:final section) when i < 0:
           _draft = [..._draft, section];
@@ -321,6 +321,22 @@ class _ApBoardSettingsSheetState extends ConsumerState<ApBoardSettingsSheet> {
     final scheme = Theme.of(context).colorScheme;
     final issues = _issues;
     final progress = _mode == BoardMode.progress;
+
+    // Sửa một giai đoạn: mặt đẩy trong CÙNG sheet (một sheet mỗi lúc), ‹ về
+    // danh sách. Nháp chỉ ghi khi bấm Lưu của Cài đặt bảng.
+    if (_editing case final i?) {
+      final s = i < 0 ? null : _draft[i];
+      return _StageEditSheet(
+        key: ValueKey('stage-edit-$i'),
+        section: s,
+        count: s == null ? 0 : widget.stageCounts[s.id] ?? 0,
+        canDelete: _draft.length > 2,
+        canUp: i > 0,
+        canDown: i >= 0 && i < _draft.length - 1,
+        onBack: () => setState(() => _editing = null),
+        onDone: (r) => _apply(i, r),
+      );
+    }
 
     return OmniSheetBody(
       fill: true,
@@ -658,12 +674,19 @@ class _StageDeleted extends _StageEdit {
 
 class _StageEditSheet extends StatefulWidget {
   const _StageEditSheet({
+    super.key,
     required this.section,
     required this.count,
     required this.canDelete,
     required this.canUp,
     required this.canDown,
+    required this.onBack,
+    required this.onDone,
   });
+
+  /// ‹ về danh sách giai đoạn, bỏ thay đổi của mặt này.
+  final VoidCallback onBack;
+  final ValueChanged<_StageEdit> onDone;
 
   /// null = thêm giai đoạn mới.
   final PlanSection? section;
@@ -723,7 +746,6 @@ class _StageEditSheetState extends State<_StageEditSheet> {
   }
 
   Future<void> _delete() async {
-    final navigator = Navigator.of(context);
     if (widget.count > 0) {
       final ok = await showOmniConfirm(
         context: context,
@@ -735,7 +757,7 @@ class _StageEditSheetState extends State<_StageEditSheet> {
       );
       if (!ok) return;
     }
-    navigator.pop(const _StageDeleted());
+    widget.onDone(const _StageDeleted());
   }
 
   @override
@@ -767,16 +789,21 @@ class _StageEditSheetState extends State<_StageEditSheet> {
     );
 
     return OmniSheetBody(
+      fill: true,
       header: OmniSheetHeader(
         title: widget.section == null ? 'Giai đoạn mới' : 'Giai đoạn',
-        closeLabel: 'Huỷ',
+        closeButton: OmniSheetTextAction(
+          key: const Key('ap-stage-back'),
+          label: '‹ Cài đặt',
+          onPressed: widget.onBack,
+        ),
         trailing: OmniSheetTextAction(
           key: const Key('ap-stage-done'),
           label: 'Xong',
           strong: true,
           onPressed: _name.text.trim().isEmpty
               ? null
-              : () => Navigator.of(context).pop(_StageSaved(_result)),
+              : () => widget.onDone(_StageSaved(_result)),
         ),
       ),
       children: [
@@ -845,16 +872,14 @@ class _StageEditSheetState extends State<_StageEditSheet> {
                     title: 'Đưa lên',
                     icon: LucideIcons.arrowUp,
                     chevron: false,
-                    onTap: () =>
-                        Navigator.of(context).pop(const _StageMoved(-1)),
+                    onTap: () => widget.onDone(const _StageMoved(-1)),
                   ),
                 if (widget.canDown)
                   OmniGroupRow(
                     title: 'Đưa xuống',
                     icon: LucideIcons.arrowDown,
                     chevron: false,
-                    onTap: () =>
-                        Navigator.of(context).pop(const _StageMoved(1)),
+                    onTap: () => widget.onDone(const _StageMoved(1)),
                   ),
               ],
             ),

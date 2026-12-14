@@ -498,14 +498,6 @@ class _FakeApi implements EpRefurbApi {
   }
 
   @override
-  Future<EpKpi> kpi() async => const EpKpi(
-    teamName: 'Đội đàn điện',
-    trees: 14,
-    gross: 1000000,
-    next: EpNextTier(at: 20, need: 6, gain: 1500000),
-  );
-
-  @override
   Future<List<EpHistoryEntry>> history(String taskId) async => const [];
 
   @override
@@ -517,8 +509,6 @@ class _FakeApi implements EpRefurbApi {
       confirmed: flag ? 0 : taskIds.length,
       flagConfirmed: flag ? taskIds.length : 0,
       skippedReasons: const <String>[],
-      kpiCounted: true,
-      kpiReason: null,
     );
   }
 

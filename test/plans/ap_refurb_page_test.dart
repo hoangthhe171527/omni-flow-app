@@ -8,6 +8,7 @@ import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/customers/application/customers_providers.dart';
 import 'package:omni_app/modules/customers/data/customers_api.dart';
 import 'package:omni_app/modules/customers/domain/customer.dart';
+import 'package:omni_app/modules/kpi/kpi.dart';
 import 'package:omni_app/security/permissions/resource_access.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/data/ap_refurb_api.dart';
@@ -21,8 +22,9 @@ import 'package:omni_app/modules/tasks/domain/task.dart';
 import 'package:omni_app/modules/tasks/domain/task_permissions.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 
-/// Màn Đàn cơ (artifact b4642aac, duyệt 14/12): chip giai đoạn có số khớp,
-/// trang mở ở giai đoạn 2, TÌM CHUNG cả bảng, lọc theo KHÁCH (không theo thợ),
+/// Màn Đàn cơ (artifact b4642aac, duyệt 14/12; thanh KPI thay ô tìm 15/12):
+/// chip giai đoạn có số khớp, trang mở ở giai đoạn 2, lọc theo KHÁCH (không
+/// theo thợ),
 /// chip 0 cây mờ, Xác nhận chỉ cho quản lý, tấm chi tiết tick việc con, tạo
 /// việc vào giai đoạn đầu, xem cây cũ hơn 30 ngày, Cài đặt bảng lưu một lượt.
 ///
@@ -128,6 +130,7 @@ void main() {
     WidgetTester tester, {
     bool manager = true,
     Plan plan = const Plan(id: 'p1', name: 'Đàn cơ'),
+    List<Override> extra = const [],
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -155,6 +158,7 @@ void main() {
           plansApiProvider.overrideWithValue(plans),
           planProvider.overrideWith((ref, id) async => plan),
           planRealtimeSignalProvider.overrideWith(_Silent.new),
+          ...extra,
           taskAccessProvider.overrideWithValue(
             TaskAccess.of(
               AccessPolicy({
@@ -179,13 +183,6 @@ void main() {
     await tester.tap(chip(s.label));
     await tester.pumpAndSettle();
   }
-
-  Future<void> search(WidgetTester tester, String text) async {
-    await tester.enterText(find.byKey(const Key('ap-search')), text);
-    await tester.pumpAndSettle();
-  }
-
-  Finder head(String id) => find.byKey(Key('ap-head-$id'));
 
   testWidgets('mở ở Đang làm: dòng gọn có khách, Chưa có khách, Trễ', (
     tester,
@@ -216,51 +213,84 @@ void main() {
     );
   });
 
-  testWidgets('tìm chung cả bảng, không dấu; chip đếm cây khớp', (
+  testWidgets('ô tìm đã bỏ: nút Lọc (khách) đứng cạnh chỗ thanh KPI', (
     tester,
   ) async {
     await pump(tester);
-    await search(tester, 'nguyen');
-    expect(find.byKey(const Key('ap-row-b')), findsOneWidget);
-    expect(find.byKey(const Key('ap-row-c')), findsNothing);
-    expect(
-      tester.widget<Text>(head('stage:doing')).data,
-      '1 cây khớp ở Đang làm · 1 trên cả bảng',
-    );
-    expect(
-      find.descendant(of: chip('Đang làm'), matching: find.text('1')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: chip('Chưa làm'), matching: find.text('0')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('ap-search')), findsNothing);
+    expect(find.byKey(const Key('ap-filter')), findsOneWidget);
+    // Công ty chưa bật KPI: không có thanh, không có dòng chữ đầu tấm.
+    expect(find.byKey(const Key('board-kpi-bar')), findsNothing);
+    expect(find.byKey(const Key('ap-head-stage:doing')), findsNothing);
   });
 
-  testWidgets('tìm khớp giai đoạn khác: tự sang trang khớp đầu', (
+  testWidgets('thanh KPI tháng ở đầu bảng; chạm → sheet KPI tháng', (
+    tester,
+  ) async {
+    const kpi = BoardKpi(
+      period: '2026-12',
+      planId: 'kp1',
+      version: 2,
+      teamName: 'Đội đàn cơ',
+      unit: BoardUnit.points,
+      achieved: 34,
+      target: 60,
+      tiers: [(at: 20, amount: 2000000), (at: 40, amount: 4500000)],
+      tier: (at: 20, amount: 2000000),
+      nextTier: (at: 40, need: 6, gain: 2500000),
+      gross: 2000000,
+      mine: 412000,
+    );
+    await pump(
+      tester,
+      extra: [
+        boardKpiOnProvider.overrideWithValue(true),
+        boardKpiProvider.overrideWith((ref, k) async => kpi),
+      ],
+    );
+    expect(find.byKey(const Key('board-kpi-bar')), findsOneWidget);
+    expect(find.text('/ 60 điểm'), findsOneWidget);
+    expect(find.text('còn 6 tới mốc 40'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('board-kpi-bar')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('board-kpi-hero')), findsOneWidget);
+    expect(find.textContaining('412.000', findRichText: true), findsWidgets);
+    // Thợ (không quản lý KPI) không có nút Giao KPI.
+    expect(find.byKey(const Key('board-kpi-open-assign')), findsNothing);
+  });
+
+  testWidgets('Lọc: Huỷ đóng sheet, lọc cũ giữ nguyên', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('ap-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ap-cust-Emoji Music')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Huỷ'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ap-filter-apply')), findsNothing);
+    expect(find.byKey(const Key('ap-tag-customer')), findsNothing);
+    expect(find.byKey(const Key('ap-row-c')), findsOneWidget);
+  });
+
+  testWidgets('lọc không khớp ở trang đang xem: báo trống + Bỏ lọc', (
     tester,
   ) async {
     await pump(tester);
-    await search(tester, 'kawai ks2f');
-    expect(find.byKey(const Key('ap-row-d')), findsOneWidget);
-    expect(find.byKey(const Key('ap-page-stage:done')), findsOneWidget);
-    // Không khớp gì: ở yên trang, báo trống trong trang + lối bỏ tìm.
-    await search(tester, 'zzz');
-    expect(find.byKey(const Key('ap-empty-stage:done')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ap-filter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ap-cust-Emoji Music')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ap-filter-apply')));
+    await tester.pumpAndSettle();
+    await goStage(tester, ApStage.todo);
+    expect(find.byKey(const Key('ap-empty-stage:todo')), findsOneWidget);
     await tester.tap(find.byKey(const Key('ap-empty-clear')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('ap-row-d')), findsOneWidget);
-    expect(find.text('zzz'), findsNothing);
+    expect(find.byKey(const Key('ap-row-a')), findsOneWidget);
+    expect(find.byKey(const Key('ap-tag-customer')), findsNothing);
   });
 
-  testWidgets('thợ không vào tìm: tên thợ không khớp', (tester) async {
-    await pump(tester);
-    await search(tester, 'tam');
-    expect(find.byKey(const Key('ap-row-b')), findsNothing);
-    expect(find.byKey(const Key('ap-row-c')), findsNothing);
-  });
-
-  testWidgets('lọc theo khách trong sheet Lọc; nhãn lọc dưới ô tìm', (
+  testWidgets('lọc theo khách trong sheet Lọc; nhãn lọc dưới thanh KPI', (
     tester,
   ) async {
     await pump(tester);
@@ -306,9 +336,13 @@ void main() {
     expect(find.text('Cài đặt bảng'), findsOneWidget);
     await tester.tap(find.byKey(const Key('ap-stage-s2')));
     await tester.pumpAndSettle();
+    // Sửa giai đoạn là mặt đẩy trong CÙNG sheet (một sheet mỗi lúc).
+    expect(find.text('Cài đặt bảng'), findsNothing);
+    expect(find.byKey(const Key('ap-stage-back')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('ap-stage-name')), 'Đang sửa');
     await tester.tap(find.byKey(const Key('ap-stage-done')));
     await tester.pumpAndSettle();
+    expect(find.text('Cài đặt bảng'), findsOneWidget);
     await tester.tap(find.text('Tự do'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ap-settings-save')));
@@ -517,12 +551,7 @@ class _FakeApi implements ApRefurbApi {
   @override
   Future<ApConfirmResult> confirm(List<String> taskIds) async {
     confirmed.add(taskIds);
-    return (
-      confirmed: taskIds.length,
-      skippedReasons: const <String>[],
-      kpiCounted: true,
-      kpiReason: null,
-    );
+    return (confirmed: taskIds.length, skippedReasons: const <String>[]);
   }
 
   @override
