@@ -87,6 +87,9 @@ class _MoreBody extends ConsumerWidget {
         GoRouter.maybeOf(context) != null;
     final customerId = task.customerId ?? task.unit?.customerId;
     final customerName = task.customerName ?? task.unit?.customerName;
+    final picker = ref.watch(customerPickerProvider);
+    final canPickCustomer =
+        picker != null && p.edit && task.unit?.customerId == null;
     final description = task.description?.trim() ?? '';
 
     final rows = <Widget>[
@@ -220,19 +223,48 @@ class _MoreBody extends ConsumerWidget {
                 ),
               ),
       ),
+      // Khách (14/12): chọn / tìm / tạo trong danh sách khách Bán hàng, không
+      // gõ tay, không bắt buộc. Cây đang thuộc khách thì khách theo cây.
       TaskInfoRow(
-        key: const Key('more-related'),
-        label: 'Liên quan',
+        key: const Key('more-customer'),
+        label: 'Khách',
         icon: LucideIcons.users,
-        onTap: canOpenCustomer && customerId != null
+        onTap: canPickCustomer
+            ? () => _pickCustomer(context, picker, controller, task)
+            : canOpenCustomer && customerId != null
             ? () => context.pushNamed(
                 CustomerRoutes.detail,
                 pathParameters: {'id': customerId},
               )
             : null,
-        child: TaskInfoText(
-          customerName ?? (customerId != null ? 'Xem hồ sơ khách' : 'Chưa có'),
-          link: canOpenCustomer && customerId != null,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: TaskInfoText(
+                customerName ??
+                    (customerId != null
+                        ? 'Khách đã xoá'
+                        : canPickCustomer
+                        ? 'Chọn khách'
+                        : 'Chưa có'),
+                link: canPickCustomer,
+              ),
+            ),
+            if (canPickCustomer && canOpenCustomer && customerId != null)
+              IconButton(
+                key: const Key('more-customer-open'),
+                tooltip: 'Xem hồ sơ khách',
+                icon: const Icon(
+                  LucideIcons.externalLink,
+                  size: OmniIconSize.md,
+                ),
+                onPressed: () => context.pushNamed(
+                  CustomerRoutes.detail,
+                  pathParameters: {'id': customerId},
+                ),
+              ),
+          ],
         ),
       ),
       TaskInfoRow(
@@ -435,6 +467,21 @@ class _MoreBody extends ConsumerWidget {
     if (next == current) return;
 
     await _guard(messenger, () => controller.setLooseKind(next));
+  }
+
+  Future<void> _pickCustomer(
+    BuildContext context,
+    CustomerPicker picker,
+    TaskController controller,
+    Task task,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final picked = await picker(context, selectedId: task.customerId);
+    if (picked == null) return;
+    final next = picked.cleared ? null : picked.id;
+    if (next == task.customerId) return;
+
+    await _guard(messenger, () => controller.setCustomer(next));
   }
 
   /// Chi phí việc lẻ: số nguyên đồng ≥ 0 (`cost` `integer min:0`); rỗng =

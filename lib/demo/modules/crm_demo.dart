@@ -8,6 +8,7 @@ import '../demo_seed.dart';
 /// sau thấy ngay, đóng app là mất — bản demo không ghi gì xuống máy.
 void registerCrmDemo(DemoRoutes r, [DemoLinks? links]) {
   final s = _CrmStore()..seed();
+  links?.customerName = (id) => s.customers[id]?['display_name'] as String?;
   links?.createCustomer = ({required name, phone, source}) {
     final res = s.createCustomer(
       DemoRequest(

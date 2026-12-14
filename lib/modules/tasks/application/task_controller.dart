@@ -556,6 +556,10 @@ class TaskController
   Future<void> setLooseKind(String? kind) =>
       _apply((api) => api.setLooseKind(arg, kind));
 
+  /// Khách của việc trong danh sách khách Bán hàng; null = bỏ chọn.
+  Future<void> setCustomer(String? customerId) =>
+      _apply((api) => api.setCustomer(arg, customerId));
+
   /// Chi phí việc lẻ (đồng); null = xoá.
   Future<void> setCost(int? cost) => _apply((api) => api.setCost(arg, cost));
 

@@ -81,7 +81,7 @@ DemoRoutes buildDemoRoutes() {
   registerChatCallDemo(routes);
   // work trước crm: `/system-options/task-labels` (work) phải khớp trước
   // `/system-options/{id}` (crm).
-  registerWorkDemo(routes);
+  registerWorkDemo(routes, links);
   registerCrmDemo(routes, links);
   return routes;
 }

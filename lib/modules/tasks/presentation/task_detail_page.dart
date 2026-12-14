@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/config/web_links.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
+import '../../../core/module/customer_picker.dart';
 import '../../../core/utils/copy_link.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';

@@ -87,6 +87,24 @@ class CustomersApi {
     return Customer.fromJson(response.object);
   }
 
+  /// Tạo nhanh khách chỉ có tên (+ SĐT) từ ô chọn khách của màn khác (Việc,
+  /// Đàn cơ): khách trực tiếp, vào danh sách khách Bán hàng như web.
+  Future<Customer> quickCreate({
+    required String name,
+    String phone = '',
+  }) async {
+    final response = await _client.post(
+      _base,
+      body: {
+        'legal_name': name,
+        'customer_type': 'DIRECT_CLIENT',
+        'primary_contact_name': name,
+        if (phone.isNotEmpty) 'primary_contact_phone': phone,
+      },
+    );
+    return Customer.fromJson(response.object);
+  }
+
   Future<Customer> update(String id, Customer draft) async {
     final response = await _client.put(
       '$_base/${pathSegment(id)}',
