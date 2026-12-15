@@ -182,30 +182,36 @@ void main() {
   });
 
   group('thanh KPI + sheet', () {
-    Widget bar(String projectId, {DemoRoutes? routes, Set<String>? caps}) =>
-        kpiApp(
-          routes: routes,
-          caps: caps ?? _caps,
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => Padding(
-                padding: const EdgeInsets.all(16),
-                child: BoardKpiBar(
-                  projectId: projectId,
-                  onOpen: ({bool assign = false}) => showBoardKpiSheet(
-                    context,
-                    projectId: projectId,
-                    boardName: 'Bảng thử',
-                    stages: _stages,
-                    defaultStageId: 's5',
-                    defaultUnit: BoardUnit.points,
-                    assign: assign,
-                  ),
-                ),
+    // `editAssigned`: mở thẳng mặt Giao KPI cả khi bảng đã giao — sheet trên
+    // bảng không còn nút "Giao KPI" (Đợt C, 15/12/2026), mặt sửa vẫn dùng.
+    Widget bar(
+      String projectId, {
+      DemoRoutes? routes,
+      Set<String>? caps,
+      bool editAssigned = false,
+    }) => kpiApp(
+      routes: routes,
+      caps: caps ?? _caps,
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => Padding(
+            padding: const EdgeInsets.all(16),
+            child: BoardKpiBar(
+              projectId: projectId,
+              onOpen: ({bool assign = false}) => showBoardKpiSheet(
+                context,
+                projectId: projectId,
+                boardName: 'Bảng thử',
+                stages: _stages,
+                defaultStageId: 's5',
+                defaultUnit: BoardUnit.points,
+                assign: assign || editAssigned,
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
 
     testWidgets('đã giao: số / mục tiêu, mốc kế; chạm → KPI tháng', (t) async {
       phone(t);
@@ -225,7 +231,9 @@ void main() {
       expect(rich('còn 6 điểm'), findsOneWidget);
       expect(rich('7.000.000'), findsOneWidget);
       expect(rich('412.000'), findsOneWidget);
-      expect(find.byKey(const Key('board-kpi-open-assign')), findsOneWidget);
+      // Đợt C: giao / sửa KPI ở Công việc › Cài đặt, sheet chỉ để xem.
+      expect(find.byKey(const Key('board-kpi-open-assign')), findsNothing);
+      expect(find.byKey(const Key('board-kpi-copy')), findsNothing);
       expect(t.takeException(), isNull);
     });
 
@@ -344,12 +352,11 @@ void main() {
           return DemoResponse(200, {'success': true, 'data': req.json});
         });
       registerKpiDemo(routes);
-      await t.pumpWidget(bar(_acoustic, routes: routes));
+      await t.pumpWidget(bar(_acoustic, routes: routes, editAssigned: true));
       await settle(t);
       await t.tap(find.byKey(const Key('board-kpi-bar')));
       await settle(t);
-      await t.tap(find.byKey(const Key('board-kpi-open-assign')));
-      await settle(t);
+      expect(find.byKey(const Key('board-kpi-copy')), findsNothing);
       // Nạp từ chỉ tiêu: theo điểm, loại hàng, mục tiêu 60.
       expect(find.text('Piano upright'), findsOneWidget);
       await t.enterText(find.byKey(const Key('board-kpi-target')), '64');
@@ -363,8 +370,18 @@ void main() {
       expect(counting['default_points'], 20);
       // Tổ của chia thưởng giữ nguyên (có tổ nên "theo tổ" không bị đổi).
       expect((put.single['split'] as Map)['mode'], 'squad');
+      // Mục trừ có sẵn giữ tên / cách tính (API #327) khi sửa tiền.
+      final rules = (put.single['penalties'] as Map)['rules'] as List;
+      expect(
+        rules.firstWhere((r) => (r as Map)['kind'] == 'qc_error'),
+        containsPair('name', 'Lỗi QC sau hoàn thiện'),
+      );
+      expect(
+        rules.firstWhere((r) => (r as Map)['kind'] == 'c_phanhoi1'),
+        containsPair('per', 'pct'),
+      );
       // Lưu xong về mặt KPI tháng.
-      expect(find.byKey(const Key('board-kpi-open-assign')), findsOneWidget);
+      expect(find.byKey(const Key('board-kpi-tier-40')), findsOneWidget);
     });
   });
 }

@@ -16,6 +16,7 @@ import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/plans/domain/ap_refurb.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/plans/presentation/acoustic_page.dart';
+import 'package:omni_app/modules/plans/presentation/widgets/ap_board_sheets.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
@@ -213,33 +214,30 @@ void main() {
     );
   });
 
-  testWidgets('ô tìm đã bỏ: nút Lọc (khách) đứng cạnh chỗ thanh KPI', (
-    tester,
-  ) async {
+  testWidgets('một hàng mảnh: nút icon lọc khách + vạch "x/y cây"; không '
+      'thẻ KPI, không bánh răng', (tester) async {
     await pump(tester);
     expect(find.byKey(const Key('ap-search')), findsNothing);
     expect(find.byKey(const Key('ap-filter')), findsOneWidget);
-    // Công ty chưa bật KPI: không có thanh, không có dòng chữ đầu tấm.
+    expect(find.bySemanticsLabel('Lọc theo khách'), findsOneWidget);
+    expect(find.byKey(const Key('ap-filter-dot')), findsNothing);
+    // x = cây xong hết việc con (d) + đã xác nhận (e), y = cây trên bảng.
+    expect(find.text('2/5 cây'), findsOneWidget);
+    expect(find.byKey(const Key('ap-progress')), findsOneWidget);
     expect(find.byKey(const Key('board-kpi-bar')), findsNothing);
-    expect(find.byKey(const Key('ap-head-stage:doing')), findsNothing);
+    expect(find.byKey(const Key('ap-settings')), findsNothing);
   });
 
-  testWidgets('thanh KPI tháng ở đầu bảng; chạm → sheet KPI tháng', (
+  testWidgets('KPI bật: bảng vẫn không có thẻ KPI (xem ở Cài đặt)', (
     tester,
   ) async {
     const kpi = BoardKpi(
       period: '2026-12',
       planId: 'kp1',
       version: 2,
-      teamName: 'Đội đàn cơ',
       unit: BoardUnit.points,
       achieved: 34,
       target: 60,
-      tiers: [(at: 20, amount: 2000000), (at: 40, amount: 4500000)],
-      tier: (at: 20, amount: 2000000),
-      nextTier: (at: 40, need: 6, gain: 2500000),
-      gross: 2000000,
-      mine: 412000,
     );
     await pump(
       tester,
@@ -248,15 +246,32 @@ void main() {
         boardKpiProvider.overrideWith((ref, k) async => kpi),
       ],
     );
-    expect(find.byKey(const Key('board-kpi-bar')), findsOneWidget);
-    expect(find.text('/ 60 điểm'), findsOneWidget);
-    expect(find.text('còn 6 · mốc 40'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('board-kpi-bar')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('board-kpi-hero')), findsOneWidget);
-    expect(find.textContaining('412.000', findRichText: true), findsWidgets);
-    // Thợ (không quản lý KPI) không có nút Giao KPI.
-    expect(find.byKey(const Key('board-kpi-open-assign')), findsNothing);
+    expect(find.byKey(const Key('board-kpi-bar')), findsNothing);
+    expect(find.text('/ 60 điểm'), findsNothing);
+  });
+
+  testWidgets('đầu danh sách "1–9 việc xong", điểm trên mỗi dòng cây', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      plan: const Plan(
+        id: 'p1',
+        name: 'Đàn cơ',
+        sections: _sections,
+        boardMode: BoardMode.progress,
+        defaultPoints: 10,
+      ),
+    );
+    expect(find.byKey(const Key('ap-rule-s2')), findsOneWidget);
+    expect(find.text('1–9 việc xong'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('ap-row-b')),
+        matching: find.text('10 điểm'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Lọc: Huỷ đóng sheet, lọc cũ giữ nguyên', (tester) async {
@@ -304,6 +319,7 @@ void main() {
     await tester.tap(find.byKey(const Key('ap-filter-apply')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ap-tag-customer')), findsOneWidget);
+    expect(find.byKey(const Key('ap-filter-dot')), findsOneWidget);
     expect(find.byKey(const Key('ap-row-d')), findsOneWidget);
     expect(find.byKey(const Key('ap-page-stage:done')), findsOneWidget);
   });
@@ -331,7 +347,17 @@ void main() {
         boardMode: BoardMode.progress,
       ),
     );
-    await tester.tap(find.byKey(const Key('ap-settings')));
+    // Mở từ Công việc › Cài đặt (Đợt C) — cùng sheet, bảng không còn nút.
+    final saved = showApBoardSettings(
+      tester.element(find.byKey(const Key('ap-pages'))),
+      plan: const Plan(
+        id: 'p1',
+        name: 'Đàn cơ',
+        sections: _sections,
+        boardMode: BoardMode.progress,
+      ),
+      stageCounts: const {},
+    );
     await tester.pumpAndSettle();
     expect(find.text('Cài đặt bảng'), findsOneWidget);
     await tester.tap(find.byKey(const Key('ap-stage-s2')));
@@ -361,16 +387,7 @@ void main() {
       'progress_min': 1,
       'progress_max': 9,
     });
-    expect(find.text('Đã lưu cài đặt bảng'), findsOneWidget);
-  });
-
-  testWidgets('thợ không thấy nút Cài đặt bảng', (tester) async {
-    await pump(
-      tester,
-      manager: false,
-      plan: const Plan(id: 'p1', name: 'Đàn cơ', sections: _sections),
-    );
-    expect(find.byKey(const Key('ap-settings')), findsNothing);
+    expect(await saved, isTrue);
   });
 
   testWidgets('quản lý Xác nhận cây Đã hoàn thiện', (tester) async {

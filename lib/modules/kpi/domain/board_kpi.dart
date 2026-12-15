@@ -379,13 +379,21 @@ class BoardDraft {
     };
 
     final penalties = _m(next['penalties']);
+    final rules = _l(penalties['rules']);
+    // Giữ tên / cách tính (`name`, `per` — API #327) của mục đang có, chỉ đổi
+    // tiền: thiếu khoá là API về mặc định `per: error` (lượt ghi bị nuốt).
+    Map<String, dynamic> keep(String kind, int amount) => {
+      ...?rules.where((r) => r['kind'] == kind).firstOrNull,
+      'kind': kind,
+      'amount': amount,
+    };
     next['penalties'] = {
       ...penalties,
       'rules': [
-        for (final r in _l(penalties['rules']))
+        for (final r in rules)
           if (r['kind'] != 'qc_error' && r['kind'] != 'customer_defect') r,
-        if (qc > 0) {'kind': 'qc_error', 'amount': qc},
-        if (defect > 0) {'kind': 'customer_defect', 'amount': defect},
+        if (qc > 0) keep('qc_error', qc),
+        if (defect > 0) keep('customer_defect', defect),
       ],
       'cap_pct': _n(capPct),
     };

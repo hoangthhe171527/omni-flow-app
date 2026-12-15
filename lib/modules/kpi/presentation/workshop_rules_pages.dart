@@ -235,6 +235,38 @@ class WorkshopSplitPage extends StatelessWidget {
     if (v != null) _set(rules.value.split!.copyWith(round: v));
   }
 
+  /// Thêm nhóm: đặt tên rồi mở trang nhóm để chọn hệ số và người.
+  Future<void> _addSquad(BuildContext context) async {
+    final name = await showOmniPrompt(
+      context: context,
+      title: 'Tên nhóm',
+      hintText: 'Vd: Thợ chính',
+      confirmLabel: 'Thêm',
+      maxLength: 60,
+      fieldKey: const ValueKey('ws-squad-name-field'),
+    );
+    if (name == null || name.trim().isEmpty || !context.mounted) return;
+    final next = (rules.value.split ?? const KpiSplitCfg()).addSquad(
+      name.trim(),
+      1,
+    );
+    _set(next);
+    await _openSquad(context, next.squads.last.id);
+  }
+
+  Future<void> _openSquad(BuildContext context, String id) =>
+      Navigator.of(context).push(
+        omniPageRoute<void>(
+          context: context,
+          builder: (_) => _SquadPage(
+            squadId: id,
+            rules: rules,
+            ctx: ctx,
+            onChanged: onChanged,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder2(
     rules,
@@ -242,13 +274,16 @@ class WorkshopSplitPage extends StatelessWidget {
     builder: (context, r, plan) {
       final s = r.split ?? const KpiSplitCfg();
       final modes = s.modes;
-      final names = {for (final m in plan?.members ?? const []) m.id: m.name};
+      final names = <String, String>{
+        for (final m in plan?.members ?? const <({String id, String name})>[])
+          m.id: m.name,
+      };
       final preview = plan == null
           ? null
           : kpiSplitPreview(s, plan.pool, plan.workdays);
       final ro = readOnly;
       return _page(
-        title: 'Chia trong nhóm',
+        title: 'Chia thưởng',
         children: [
           OmniSegmented(
             key: const ValueKey('wp-split'),
@@ -308,6 +343,37 @@ class WorkshopSplitPage extends StatelessWidget {
               ),
             ],
           ),
+          if (s.mode == 'squad') ...[
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              key: const ValueKey('ws-squads'),
+              title: 'Nhóm',
+              dividerIndent: 14,
+              children: [
+                if (s.squads.isEmpty)
+                  const OmniGroupRow(
+                    key: ValueKey('ws-squads-empty'),
+                    title: 'Chưa có nhóm',
+                    chevron: false,
+                  ),
+                for (final q in s.squads)
+                  OmniGroupRow(
+                    key: ValueKey('ws-squad-${q.id}'),
+                    title: q.name.isEmpty ? 'Nhóm chưa đặt tên' : q.name,
+                    subtitle: _squadPeople(s, q.id, names),
+                    value: 'Hệ số ${_dec.format(q.k)}',
+                    chevron: !ro,
+                    onTap: ro ? null : () => _openSquad(context, q.id),
+                  ),
+                if (!ro)
+                  OmniGroupRow.add(
+                    key: const ValueKey('ws-squad-add'),
+                    title: 'Thêm nhóm',
+                    onTap: () => _addSquad(context),
+                  ),
+              ],
+            ),
+          ],
           if (s.mode == 'percent' && (s.percentSum - 100).abs() > 0.01) ...[
             const SizedBox(height: OmniSpacing.md),
             OmniBanner(
@@ -328,18 +394,42 @@ class WorkshopSplitPage extends StatelessWidget {
           else ...[
             OmniGroupSection(
               key: const ValueKey('ws-pool'),
+              dividerIndent: 14,
               title:
                   'Quỹ đội ${KpiFormat.monthLabel(plan.period).toLowerCase()}',
               children: [
                 OmniGroupRow(
+                  key: const ValueKey('ws-pool-gross'),
+                  title: 'Theo mốc',
+                  value: KpiFormat.money(plan.gross),
+                  chevron: false,
+                ),
+                if (plan.deducted > 0)
+                  OmniGroupRow(
+                    key: const ValueKey('ws-pool-deducted'),
+                    title: 'Trừ chất lượng',
+                    value: '−${KpiFormat.money(plan.deducted)}',
+                    chevron: false,
+                  ),
+                if (plan.bonus > 0)
+                  OmniGroupRow(
+                    key: const ValueKey('ws-pool-bonus'),
+                    title: 'Thưởng thêm',
+                    value: '+${KpiFormat.money(plan.bonus)}',
+                    chevron: false,
+                  ),
+                OmniGroupRow(
+                  key: const ValueKey('ws-pool-total'),
                   title: 'Quỹ đội',
-                  subtitle: [
-                    'Theo mốc ${KpiFormat.money(plan.gross)}',
-                    '− phạt ${KpiFormat.money(plan.deducted)}',
-                    if (plan.bonus > 0)
-                      '+ thưởng ${KpiFormat.money(plan.bonus)}',
-                  ].join(' '),
-                  value: KpiFormat.money(plan.pool),
+                  // Số tổng đậm màu mực, tách khỏi hai dòng thành phần xám.
+                  trailing: Text(
+                    KpiFormat.money(plan.pool),
+                    style: OmniType.body.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                   chevron: false,
                 ),
               ],
@@ -393,9 +483,138 @@ class WorkshopSplitPage extends StatelessWidget {
   );
 }
 
+/// Tên người trong nhóm [squadId], "Chưa có người" khi trống.
+String _squadPeople(KpiSplitCfg s, String squadId, Map<String, String> names) {
+  final people = [
+    for (final m in s.members)
+      if (m.squadId == squadId) names[m.membershipId] ?? 'Thành viên',
+  ];
+  return people.isEmpty ? 'Chưa có người' : people.join(', ');
+}
+
+/// Một nhóm chia thưởng: đổi tên, hệ số, chọn người, xoá nhóm. Sửa thẳng vào
+/// bản nháp của trang KPI (Lưu ở trang chính).
+class _SquadPage extends StatelessWidget {
+  const _SquadPage({
+    required this.squadId,
+    required this.rules,
+    required this.ctx,
+    required this.onChanged,
+  });
+
+  final String squadId;
+  final ValueListenable<KpiRules> rules;
+  final ValueListenable<KpiPlanConfig?> ctx;
+  final ValueChanged<KpiRules> onChanged;
+
+  KpiSplitCfg get _split => rules.value.split ?? const KpiSplitCfg();
+
+  void _set(KpiSplitCfg s) => onChanged(rules.value.withSplit(s));
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder2(
+    rules,
+    ctx,
+    builder: (context, r, plan) {
+      final s = r.split ?? const KpiSplitCfg();
+      final q = s.squads.where((x) => x.id == squadId).firstOrNull;
+      if (q == null) return _page(title: 'Nhóm', children: const []);
+      final squadName = {for (final x in s.squads) x.id: x.name};
+      final inSquad = {
+        for (final m in s.members)
+          if (m.squadId != null) m.membershipId: m.squadId!,
+      };
+      return _page(
+        title: q.name.isEmpty ? 'Nhóm' : q.name,
+        children: [
+          OmniGroupSection(
+            dividerIndent: 14,
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('wq-name'),
+                title: 'Tên nhóm',
+                value: q.name.isEmpty ? 'Chưa đặt' : q.name,
+                onTap: () async {
+                  final v = await showOmniPrompt(
+                    context: context,
+                    title: 'Tên nhóm',
+                    initialValue: q.name,
+                    confirmLabel: 'Xong',
+                    maxLength: 60,
+                    fieldKey: const ValueKey('wq-name-field'),
+                  );
+                  if (v != null && v.trim().isNotEmpty) {
+                    _set(_split.updateSquad(squadId, name: v.trim()));
+                  }
+                },
+              ),
+              OmniGroupRow(
+                key: const ValueKey('wq-k'),
+                title: 'Hệ số',
+                value: _dec.format(q.k),
+                onTap: () async {
+                  final v = await _keypad(
+                    context,
+                    'Hệ số của ${q.name}',
+                    q.k,
+                    unit: '',
+                    decimals: 2,
+                  );
+                  if (v != null) _set(_split.updateSquad(squadId, k: v / 100));
+                },
+              ),
+            ],
+          ),
+          if (plan != null && plan.members.isNotEmpty) ...[
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              key: const ValueKey('wq-people'),
+              title: 'Người trong nhóm',
+              dividerIndent: 14,
+              children: [
+                for (final m in plan.members)
+                  OmniGroupRow(
+                    key: ValueKey('wq-p-${m.id}'),
+                    title: m.name.isEmpty ? 'Thành viên' : m.name,
+                    subtitle: inSquad[m.id] != null && inSquad[m.id] != squadId
+                        ? 'Đang ở nhóm ${squadName[inSquad[m.id]] ?? ''}'
+                        : null,
+                    selected: inSquad[m.id] == squadId,
+                    chevron: false,
+                    onTap: () => _set(
+                      _split.withMemberSquad(
+                        m.id,
+                        inSquad[m.id] == squadId ? null : squadId,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('wq-delete'),
+                title: 'Xoá nhóm',
+                destructive: true,
+                chevron: false,
+                onTap: () {
+                  _set(_split.removeSquad(squadId));
+                  Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+}
+
 String _weightLine(KpiSplitCfg s, double base) => switch (s.mode) {
   'percent' => 'Tỉ lệ ${_pct(base)}',
-  'squad' => 'Hệ số tổ ${_dec.format(base)}',
+  'squad' => 'Hệ số ${_dec.format(base)}',
   _ => 'Hệ số ${_dec.format(base)}',
 };
 
@@ -521,7 +740,7 @@ class _PersonSheetState extends State<_PersonSheet> {
               OmniGroupRow(
                 key: const ValueKey('ws-weight'),
                 title: percent ? 'Tỉ lệ' : 'Hệ số',
-                subtitle: s.mode == 'squad' ? 'Theo hệ số tổ' : null,
+                subtitle: s.mode == 'squad' ? 'Theo hệ số nhóm' : null,
                 value: percent ? _pct(row.base) : _dec.format(row.base),
                 chevron: s.mode != 'squad' && !ro,
                 onTap: s.mode == 'squad' || ro
@@ -591,9 +810,31 @@ class ValueListenableBuilder2<A, B> extends StatelessWidget {
   );
 }
 
-// ── Lỗi trừ thưởng ───────────────────────────────────────────────────────────
+// ── Trừ chất lượng ───────────────────────────────────────────────────────────
 
-/// Trần trừ (% thưởng) + tiền mỗi lần cho từng loại lỗi (bật / tắt).
+/// Nhãn cách tính (`per`) của một mục trừ.
+const kpiPerLabels = {
+  'error': 'đ / lỗi',
+  'tree': 'đ / cây',
+  'time': 'đ / lần',
+  'pct': '% thưởng đội',
+};
+
+/// Tên hiện của một mục trừ: tên tự đặt, không thì nhãn loại có sẵn.
+String kpiRuleName(KpiPenaltyRuleCfg r) => (r.name ?? '').trim().isNotEmpty
+    ? r.name!.trim()
+    : KpiFormat.kindLabel(r.kind);
+
+const _perUnit = {'error': 'lỗi', 'tree': 'cây', 'time': 'lần'};
+
+/// Mức trừ đọc được, tiền đủ số: "500.000đ / lỗi", "5% thưởng đội".
+String kpiRuleAmount(KpiPenaltyRuleCfg r) => r.per == 'pct'
+    ? '${KpiFormat.number(r.amount)}% thưởng đội'
+    : '${KpiFormat.money(r.amount)} / ${_perUnit[r.per] ?? 'lỗi'}';
+
+/// Trừ chất lượng (artifact Đợt C, 15/12/2026; web "4 Trừ chất lượng"): danh
+/// sách mục tự đặt — mỗi mục tên + mức trừ + cách tính; thêm, sửa, xoá; trần
+/// trừ (% thưởng đội) giữ nguyên.
 class WorkshopPenaltyPage extends StatelessWidget {
   const WorkshopPenaltyPage({
     super.key,
@@ -608,15 +849,26 @@ class WorkshopPenaltyPage extends StatelessWidget {
 
   void _set(KpiPenaltiesCfg p) => onChanged(rules.value.withPenalties(p));
 
-  Future<void> _amount(BuildContext context, String kind, int? current) async {
-    final v = await _keypad(
-      context,
-      KpiFormat.kindLabel(kind),
-      current,
-      requirePositive: true,
-    );
-    if (v != null) _set(rules.value.penalties.withRule(kind, v));
-  }
+  Future<void> _open(BuildContext context, KpiPenaltyRuleCfg? rule) =>
+      Navigator.of(context).push(
+        omniPageRoute<void>(
+          context: context,
+          builder: (_) => _PenaltyRulePage(
+            rule: rule,
+            onSave: (r) {
+              final p = rules.value.penalties;
+              _set(
+                rule == null
+                    ? p.addCustom(r.name ?? '', r.amount, r.per)
+                    : p.update(r),
+              );
+            },
+            onDelete: rule == null
+                ? null
+                : () => _set(rules.value.penalties.remove(rule.kind)),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<KpiRules>(
@@ -625,20 +877,48 @@ class WorkshopPenaltyPage extends StatelessWidget {
       final p = r.penalties;
       final ro = readOnly;
       return _page(
-        title: 'Lỗi trừ thưởng',
+        title: 'Trừ chất lượng',
         children: [
+          OmniGroupSection(
+            key: const ValueKey('wl-kinds'),
+            title: 'Mục trừ',
+            dividerIndent: 14,
+            children: [
+              if (p.rules.isEmpty)
+                const OmniGroupRow(
+                  key: ValueKey('wl-empty'),
+                  title: 'Chưa có mục trừ',
+                  chevron: false,
+                ),
+              for (final rule in p.rules)
+                OmniGroupRow(
+                  key: ValueKey('wl-${rule.kind}'),
+                  title: kpiRuleName(rule),
+                  value: kpiRuleAmount(rule),
+                  chevron: !ro,
+                  onTap: ro ? null : () => _open(context, rule),
+                ),
+              if (!ro)
+                OmniGroupRow.add(
+                  key: const ValueKey('wl-add'),
+                  title: 'Thêm mục trừ',
+                  onTap: () => _open(context, null),
+                ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.gap),
           OmniGroupSection(
             children: [
               OmniGroupRow(
                 key: const ValueKey('wl-cap'),
                 title: 'Trừ tối đa',
-                value: '${KpiFormat.number(p.capPct)}% thưởng',
+                value: '${KpiFormat.number(p.capPct)}% thưởng đội',
                 onTap: ro
                     ? null
                     : () async {
                         final v = await _keypad(
                           context,
-                          'Trừ tối đa (% thưởng)',
+                          'Trừ tối đa (% thưởng đội)',
                           p.capPct,
                           unit: '%',
                         );
@@ -652,38 +932,194 @@ class WorkshopPenaltyPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            key: const ValueKey('wl-kinds'),
-            title: 'Loại lỗi',
-            dividerIndent: 14,
-            children: [
-              for (final k in kpiPenaltyKinds)
-                OmniGroupRow(
-                  key: ValueKey('wl-$k'),
-                  title: KpiFormat.kindLabel(k),
-                  subtitle: p.amounts[k] == null
-                      ? 'Không trừ'
-                      : '${KpiFormat.money(p.amounts[k]!)} mỗi lần ghi',
-                  chevron: false,
-                  onTap: ro || p.amounts[k] == null
-                      ? null
-                      : () => _amount(context, k, p.amounts[k]),
-                  trailing: Switch.adaptive(
-                    value: p.amounts[k] != null,
-                    onChanged: ro
-                        ? null
-                        : (on) => on
-                              ? _amount(context, k, null)
-                              : _set(p.withRule(k, null)),
-                  ),
-                ),
-            ],
-          ),
         ],
       );
     },
   );
+}
+
+/// Thêm / sửa một mục trừ: tên, cách tính, mức trừ. "Xong" ghi vào bản nháp
+/// của trang KPI (Lưu ở trang chính); mã `c_…` giữ nguyên khi đổi tên.
+class _PenaltyRulePage extends StatefulWidget {
+  const _PenaltyRulePage({
+    required this.rule,
+    required this.onSave,
+    this.onDelete,
+  });
+
+  /// null = thêm mục mới.
+  final KpiPenaltyRuleCfg? rule;
+  final ValueChanged<KpiPenaltyRuleCfg> onSave;
+  final VoidCallback? onDelete;
+
+  @override
+  State<_PenaltyRulePage> createState() => _PenaltyRulePageState();
+}
+
+class _PenaltyRulePageState extends State<_PenaltyRulePage> {
+  late String _name = widget.rule == null ? '' : kpiRuleName(widget.rule!);
+  late String _per = widget.rule?.per ?? 'error';
+  late int? _amount = widget.rule?.amount;
+  String? _error;
+
+  Future<void> _editName() async {
+    final v = await showOmniPrompt(
+      context: context,
+      title: 'Tên mục trừ',
+      hintText: 'Vd: Lỗi QC sau hoàn thiện',
+      initialValue: _name,
+      confirmLabel: 'Đặt tên',
+      maxLength: 120,
+      fieldKey: const ValueKey('wl-name-field'),
+    );
+    if (v != null && mounted) {
+      setState(() {
+        _name = v.trim();
+        _error = null;
+      });
+    }
+  }
+
+  Future<void> _editAmount() async {
+    final pct = _per == 'pct';
+    final v = await _keypad(
+      context,
+      pct ? 'Mức trừ (% thưởng đội)' : 'Mức trừ (${kpiPerLabels[_per]})',
+      _amount,
+      unit: pct ? '%' : 'đ',
+      requirePositive: true,
+    );
+    if (v != null && mounted) {
+      setState(() {
+        _amount = v;
+        _error = null;
+      });
+    }
+  }
+
+  void _done() {
+    final amount = _amount ?? 0;
+    final String? error = _name.trim().isEmpty
+        ? 'Nhập tên mục trừ.'
+        : amount <= 0
+        ? 'Nhập mức trừ lớn hơn 0.'
+        : _per == 'pct' && amount > 100
+        ? 'Trừ theo % thưởng đội không quá 100.'
+        : null;
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    final base = widget.rule;
+    // Loại có sẵn giữ tên trống khi người dùng không đổi tên (nhãn chuẩn).
+    final keepLabel =
+        base != null && !base.custom && _name.trim() == kpiRuleName(base);
+    widget.onSave(
+      KpiPenaltyRuleCfg(
+        kind: base?.kind ?? '',
+        amount: amount,
+        name: keepLabel ? base.name : _name.trim(),
+        per: _per,
+      ),
+    );
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final amount = _amount;
+    return Scaffold(
+      appBar: OmniAppBar(
+        title: widget.rule == null ? 'Thêm mục trừ' : 'Sửa mục trừ',
+      ),
+      body: OmniDockLayer(
+        dock: OmniBottomDock(
+          action: FilledButton(
+            key: const ValueKey('wl-done'),
+            onPressed: _done,
+            child: const Text('Xong'),
+          ),
+        ),
+        body: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            4,
+            16,
+            OmniDockLayer.listBottom(context),
+          ),
+          children: [
+            if (_error case final e?) ...[
+              OmniBanner(
+                key: const ValueKey('wl-error'),
+                tone: OmniBannerTone.danger,
+                message: e,
+              ),
+              const SizedBox(height: OmniSpacing.md),
+            ],
+            OmniGroupSection(
+              dividerIndent: 14,
+              children: [
+                OmniGroupRow(
+                  key: const ValueKey('wl-name'),
+                  title: 'Tên',
+                  value: _name.isEmpty ? 'Chưa đặt' : _name,
+                  onTap: _editName,
+                ),
+                OmniGroupRow(
+                  key: const ValueKey('wl-amount'),
+                  title: 'Mức trừ',
+                  value: amount == null
+                      ? 'Chưa nhập'
+                      : _per == 'pct'
+                      ? '${KpiFormat.number(amount)}%'
+                      : KpiFormat.money(amount),
+                  onTap: _editAmount,
+                ),
+              ],
+            ),
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              key: const ValueKey('wl-per'),
+              title: 'Tính theo',
+              dividerIndent: 14,
+              children: [
+                for (final per in kpiPenaltyPers)
+                  OmniGroupRow(
+                    key: ValueKey('wl-per-$per'),
+                    title: kpiPerLabels[per]!,
+                    selected: _per == per,
+                    chevron: false,
+                    onTap: () => setState(() {
+                      // Đổi giữa tiền và % thưởng đội: đơn vị khác, nhập lại.
+                      if ((per == 'pct') != (_per == 'pct')) _amount = null;
+                      _per = per;
+                      _error = null;
+                    }),
+                  ),
+              ],
+            ),
+            if (widget.onDelete case final remove?) ...[
+              const SizedBox(height: OmniGroupSection.gap),
+              OmniGroupSection(
+                children: [
+                  OmniGroupRow(
+                    key: const ValueKey('wl-delete'),
+                    title: 'Xoá mục trừ',
+                    destructive: true,
+                    chevron: false,
+                    onTap: () {
+                      remove();
+                      Navigator.of(context).pop();
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ── Cây được tính ────────────────────────────────────────────────────────────

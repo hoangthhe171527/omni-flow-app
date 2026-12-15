@@ -553,16 +553,30 @@ class KpiAdjustment {
   bool get isBonus => kind == 'bonus';
 }
 
-/// Tiền mỗi lần cho một loại lỗi (`plan.penalties.rules`).
+/// Một mục trừ của danh mục (`plan.penalties.rules`): loại có sẵn hoặc mã tự
+/// đặt `c_…` có [name]; [per] = `error` | `tree` | `time` | `pct` (API #327).
 @immutable
 class KpiPenaltyRule {
-  const KpiPenaltyRule({required this.kind, required this.amount});
+  const KpiPenaltyRule({
+    required this.kind,
+    required this.amount,
+    this.name,
+    this.per = 'error',
+  });
 
-  factory KpiPenaltyRule.fromJson(Map<String, dynamic> j) =>
-      KpiPenaltyRule(kind: _s(j['kind']) ?? '', amount: _i(j['amount']));
+  factory KpiPenaltyRule.fromJson(Map<String, dynamic> j) => KpiPenaltyRule(
+    kind: _s(j['kind']) ?? '',
+    amount: _i(j['amount']),
+    name: _s(j['name']),
+    per: _s(j['per']) ?? 'error',
+  );
 
   final String kind;
+
+  /// Tiền mỗi lần, hoặc % thưởng đội khi [per] là `pct`.
   final int amount;
+  final String? name;
+  final String per;
 }
 
 /// `GET /kpi/plans/{id}` — chỉ tiêu + kết quả + thưởng/phạt + người của đội.
@@ -654,13 +668,28 @@ class KpiPlanDetail {
   final bool splitWorkday;
   final double stdDays;
 
-  /// Tiền mỗi lần của loại lỗi [kind] theo danh mục (0 = chưa đặt).
+  /// Tiền mỗi lần của loại lỗi [kind] theo danh mục (0 = chưa đặt, hoặc mục
+  /// trừ theo % thưởng đội — số tiền do API tính).
   int ruleAmount(String kind) {
     for (final r in rules) {
-      if (r.kind == kind) return r.amount;
+      if (r.kind == kind) return r.per == 'pct' ? 0 : r.amount;
     }
     return 0;
   }
+
+  /// Tên hiện của loại lỗi [kind]: tên mục tự đặt, không thì nhãn có sẵn.
+  String? ruleName(String kind) {
+    for (final r in rules) {
+      if (r.kind == kind && (r.name ?? '').trim().isNotEmpty) return r.name;
+    }
+    return null;
+  }
+
+  /// Mục tự đặt ghi theo lần được (không gồm mục % thưởng đội).
+  List<KpiPenaltyRule> get customRules => [
+    for (final r in rules)
+      if (r.kind.startsWith('c_') && r.per != 'pct') r,
+  ];
 
   /// Mục tiêu dẫn đầu: chỉ số của mốc thưởng (chế độ `tiers`), không thì
   /// mục tiêu đầu.

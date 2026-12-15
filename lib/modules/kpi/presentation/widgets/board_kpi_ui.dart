@@ -360,20 +360,9 @@ class _BoardKpiSheetState extends ConsumerState<BoardKpiSheet> {
     }
     final thisMonth = ref.watch(kpiThisMonthProvider);
     final maxMonth = KpiFormat.shift(thisMonth, 1);
-    final canManage = k?.canManage ?? false;
     return OmniSheetBody(
       fill: true,
       header: OmniSheetHeader(title: widget.boardName, closeLabel: 'Đóng'),
-      footer: canManage
-          ? FilledButton(
-              key: const Key('board-kpi-open-assign'),
-              onPressed: () => setState(() => _assign = true),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(52),
-              ),
-              child: const Text('Giao KPI'),
-            )
-          : null,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -603,7 +592,7 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
   bool _showErrors = false;
   String? _error;
 
-  /// Đổi khi nạp nháp mới (chép tháng trước) để các ô nhập dựng lại.
+  /// Đổi khi nạp nháp mới để các ô nhập dựng lại.
   int _gen = 0;
 
   List<String> get _stageIds => [for (final s in widget.stages) s.id];
@@ -650,38 +639,6 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
   /// trước — hai lượt sửa liền nhau không ghi đè nhau).
   void _up(BoardDraft Function(BoardDraft d) f) =>
       setState(() => _draft = f(_draft));
-
-  Future<void> _copyPrev() async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      final copied = await ref
-          .read(boardKpiActionsProvider)
-          .previous(
-            projectId: widget.projectId,
-            month: widget.month,
-            boardStageIds: _stageIds,
-            fallbackStage: widget.defaultStageId,
-          );
-      if (copied == null) {
-        showOmniToast(
-          null,
-          'Tháng trước chưa giao KPI cho bảng này.',
-          messenger: messenger,
-        );
-        return;
-      }
-      if (!mounted) return;
-      setState(() {
-        // Đội của chỉ tiêu đang có giữ nguyên (không đổi được đối tượng).
-        _draft = _base != null
-            ? copied.copyWith(teamId: _draft.teamId)
-            : copied;
-        _gen++;
-      });
-    } on Object catch (e) {
-      showOmniToast(null, _messageOf(e), messenger: messenger);
-    }
-  }
 
   Future<void> _save() async {
     if (_draft.problems(_base?.config).isNotEmpty) {
@@ -768,7 +725,6 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
         .firstOrNull
         ?.name;
     final unit = d.unit.short;
-    final prevMonth = KpiFormat.monthShort(KpiFormat.shift(widget.month, -1));
 
     Widget label(String t, {double top = 20}) => OmniFilterGroupLabel(
       title: t,
@@ -891,20 +847,11 @@ class _AssignFaceState extends ConsumerState<_AssignFace> {
         ],
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 20, 8, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  KpiFormat.monthLabel(widget.month),
-                  style: OmniType.body.copyWith(fontWeight: FontWeight.w600),
-                ),
-              ),
-              TextButton(
-                key: const Key('board-kpi-copy'),
-                onPressed: _copyPrev,
-                child: Text('Chép tháng $prevMonth'),
-              ),
-            ],
+          // Tháng mới tự dùng cài đặt tháng trước (API #327): không còn nút
+          // "Chép tháng trước".
+          child: Text(
+            KpiFormat.monthLabel(widget.month),
+            style: OmniType.body.copyWith(fontWeight: FontWeight.w600),
           ),
         ),
         group([

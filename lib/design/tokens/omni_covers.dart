@@ -22,6 +22,11 @@ abstract final class OmniCovers {
     stops: [0, .18, .6, 1],
   );
 
+  /// Nền đặc của nút tròn nằm trên ảnh bìa (nút lọc của bảng Đàn cơ, artifact
+  /// Đợt C 15/12/2026 `.apline .kh`): đen 35% — icon trắng đọc được trên mọi
+  /// ảnh, không làm mờ.
+  static const chip = Color(0x59000000);
+
   /// Token cũ từng được dùng làm mặc định.
   static const fallback = 'teal-1';
 

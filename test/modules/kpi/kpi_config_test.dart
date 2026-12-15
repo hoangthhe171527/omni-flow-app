@@ -245,4 +245,30 @@ void main() {
     expect(r.planOf, {'m1': 'p1', 'm2': 'p2'});
     expect(r.skipped, 1);
   });
+
+  test('carried_from: nhãn "Giống tháng 11" / "Đã sửa cho tháng 12"', () {
+    KpiPlanConfig of(Object? carried) => KpiPlanConfig.fromJson({
+      'plan': {
+        'id': 'p',
+        'period': '2026-12',
+        'version': 1,
+        'carried_from': carried,
+        'counting': {'unit': 'points'},
+      },
+      'result': {
+        'goals': [
+          {'metric': 'work.trees_approved', 'target': 60, 'value': 34},
+        ],
+      },
+    });
+    final same = of({'plan_id': 'o', 'period': '2026-11', 'same': true});
+    expect(same.carriedFrom!.label(same.period), 'Giống tháng 11');
+    final edited = of({'plan_id': 'o', 'period': '2026-11', 'same': false});
+    expect(edited.carriedFrom!.label(edited.period), 'Đã sửa cho tháng 12');
+    expect(of(null).carriedFrom, isNull);
+    expect(same.achieved, 34);
+    expect(same.countUnit, 'điểm');
+    // carried_from là khoá server: không gửi lại trong cấu hình.
+    expect(same.config.containsKey('carried_from'), isFalse);
+  });
 }

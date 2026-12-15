@@ -41,6 +41,9 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
   );
   final _ctx = ValueNotifier<KpiPlanConfig?>(null);
 
+  /// Báo lỗi ở đầu danh sách: cuộn lên để người dùng thấy.
+  final _scroll = ScrollController();
+
   bool _touched = false;
   bool _busy = false;
   bool _saved = false;
@@ -50,6 +53,7 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
   void dispose() {
     _rules.dispose();
     _ctx.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -170,6 +174,7 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
     final p = rules.problem;
     if (p != null) {
       setState(() => _error = p);
+      _toTop();
       return;
     }
     final plan = _plan;
@@ -223,7 +228,12 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
             ? e.errors.values.first.first
             : e.message;
       });
+      _toTop();
     }
+  }
+
+  void _toTop() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _confirmLeave() async {
@@ -301,6 +311,9 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
     final counting = rules.counting;
     final target = rules.target;
     final name = plan?.subject?.name ?? _tpl?.name ?? title;
+    // Đơn vị đếm của cột đếm ("điểm" / "cây") cho chỉ tiêu và mốc.
+    final unitWord = plan?.countUnit;
+    final countSuffix = unitWord == null ? '' : ' $unitWord';
     return PopScope(
       canPop: _saved || !_touched || _busy,
       onPopInvokedWithResult: (didPop, _) {
@@ -324,6 +337,7 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
             ),
           ),
           body: ListView(
+            controller: _scroll,
             padding: EdgeInsets.fromLTRB(
               16,
               4,
@@ -340,6 +354,10 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                 ),
                 const SizedBox(height: OmniSpacing.md),
               ],
+              if (plan != null) ...[
+                _MonthHead(plan: plan, target: target),
+                const SizedBox(height: OmniSpacing.md),
+              ],
               OmniGroupSection(
                 key: const ValueKey('wp-target'),
                 title: plan != null ? 'Chỉ tiêu tháng' : 'Chỉ tiêu mỗi tháng',
@@ -350,7 +368,7 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                     title: m?.label ?? 'Chỉ tiêu',
                     value: target == null
                         ? '—'
-                        : KpiFormat.value(target, m?.unit ?? ''),
+                        : '${KpiFormat.value(target, m?.unit ?? '')}$countSuffix',
                     onTap: ro || target == null
                         ? null
                         : () async {
@@ -387,7 +405,7 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                         key: ValueKey('wp-tier-$i'),
                         title:
                             'Mức ${i + 1}: đạt '
-                            '${KpiFormat.number(reward.tiers[i].at)}',
+                            '${KpiFormat.number(reward.tiers[i].at)}$countSuffix',
                         subtitle: !reward.tiers[i].ramp
                             ? 'Nhảy bậc'
                             : i == 0
@@ -408,13 +426,15 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
               const SizedBox(height: OmniGroupSection.gap),
               OmniGroupSection(
                 key: const ValueKey('wp-more'),
-                title: split != null ? 'Chia, lỗi, đếm cây' : 'Lỗi, đếm cây',
+                title: split != null
+                    ? 'Chia thưởng, trừ chất lượng'
+                    : 'Trừ chất lượng',
                 dividerIndent: 14,
                 children: [
                   if (split != null)
                     OmniGroupRow(
                       key: const ValueKey('wp-split-row'),
-                      title: 'Chia trong nhóm',
+                      title: 'Chia thưởng',
                       subtitle: workshopSplitSummary(split),
                       onTap: () => _push(
                         WorkshopSplitPage(
@@ -428,11 +448,11 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                     ),
                   OmniGroupRow(
                     key: const ValueKey('wp-penalty-row'),
-                    title: 'Lỗi trừ thưởng',
+                    title: 'Trừ chất lượng',
                     subtitle: [
-                      pen.amounts.isEmpty
-                          ? 'Chưa bật loại nào'
-                          : '${pen.amounts.length} loại đang bật',
+                      pen.rules.isEmpty
+                          ? 'Chưa có mục trừ'
+                          : '${pen.rules.length} mục trừ',
                       'trừ tối đa ${KpiFormat.number(pen.capPct)}%',
                     ].join(' · '),
                     onTap: () => _push(
@@ -470,7 +490,39 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
   }
 }
 
-/// Dòng phụ "Chia trong nhóm": kiểu chia (× ngày công) · số người.
+/// Đầu trang KPI của tổ: tháng + nhãn "Giống tháng 11" / "Đã sửa cho tháng
+/// 12" (`carried_from`, API #327) + số đạt tháng này.
+class _MonthHead extends StatelessWidget {
+  const _MonthHead({required this.plan, required this.target});
+
+  final KpiPlanConfig plan;
+  final double? target;
+
+  @override
+  Widget build(BuildContext context) {
+    final carried = plan.carriedFrom;
+    final unit = plan.countUnit;
+    final achieved = plan.achieved;
+    return OmniGroupSection(
+      key: const ValueKey('wp-month'),
+      children: [
+        OmniGroupRow(
+          key: const ValueKey('wp-month-row'),
+          title: KpiFormat.monthLabel(plan.period),
+          subtitle: carried?.label(plan.period),
+          value: achieved == null || target == null
+              ? null
+              : '${KpiFormat.number(achieved)} / '
+                    '${KpiFormat.number(target!)}'
+                    '${unit == null ? '' : ' $unit'}',
+          chevron: false,
+        ),
+      ],
+    );
+  }
+}
+
+/// Dòng phụ "Chia thưởng": kiểu chia (× ngày công) · số người.
 @visibleForTesting
 String workshopSplitSummary(KpiSplitCfg s) {
   final mode = splitModeShort[s.mode] ?? s.mode;

@@ -2,20 +2,25 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../kpi/kpi.dart';
 import '../../team/team.dart';
+import '../application/ap_refurb_providers.dart';
 import '../application/plans_providers.dart';
 import '../application/work_reports_providers.dart';
+import '../domain/ap_refurb.dart';
 import '../domain/org_unit.dart';
 import '../domain/work_reports.dart';
 import '../routes.dart';
+import 'widgets/ap_board_sheets.dart';
 import 'widgets/create_team_sheet.dart';
 import 'widgets/ep_sheets.dart' show epPushSub;
 
-/// Màn "Cài đặt công việc" (artifact viec-cai-dat, duyệt 07/12/2026; web
+/// Màn "Cài đặt công việc" — Đợt C (15/12/2026): nhóm "Bảng" (Cài đặt bảng
+/// Đàn cơ) và "KPI đội thợ · tháng M" đứng đầu. Bản cũ (artifact viec-cai-dat, duyệt 07/12/2026; web
 /// `/work/settings`): Nhóm làm việc (trưởng nhóm, số người, dùng Hộp thư /
 /// Kinh doanh) + Mốc thưởng (ẩn khi công ty bật KPI đội, như web
 /// `settings-page.tsx`). "Thêm" mở sheet Tạo nhóm làm việc dùng chung với
@@ -42,11 +47,53 @@ class WorkSettingsPage extends ConsumerWidget {
     }
   }
 
+  /// Dòng "Bảng": Đàn cơ (người quản lý kế hoạch) mở Cài đặt bảng — trước ở
+  /// nút bánh răng trên bảng. Bảng khác chưa có cài đặt trên app.
+  List<Widget> _boardRows(BuildContext context, WidgetRef ref) {
+    if (!Vocab.catalogs.hasFlow(IndustryFlow.board)) return const [];
+    final id = ref.watch(acousticPlanIdProvider).valueOrNull;
+    if (id == null || id.isEmpty) return const [];
+    final plan = ref.watch(planProvider(id)).valueOrNull;
+    if (plan == null || !ref.watch(planPermissionsProvider).canManage(plan)) {
+      return const [];
+    }
+    return [
+      OmniGroupRow(
+        key: const ValueKey('ws-board-acoustic'),
+        icon: LucideIcons.columns3,
+        title: Vocab.boardName,
+        subtitle: [
+          '${plan.sections.length} giai đoạn',
+          if (plan.defaultPoints > 0) 'tính theo điểm',
+        ].join(' · '),
+        onTap: () async {
+          final board = ref.read(apBoardProvider).valueOrNull;
+          final columns = apColumns(
+            plan.sections,
+            plan.boardMode,
+            board?.rows ?? const [],
+            VnTime.today(),
+          ).columns;
+          final saved = await showApBoardSettings(
+            context,
+            plan: plan,
+            stageCounts: {for (final c in columns) c.section.id: c.rows.length},
+          );
+          if (saved && context.mounted) {
+            showOmniToast(context, 'Đã lưu cài đặt bảng');
+          }
+        },
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final perms = ref.watch(workReportPermsProvider);
     final showBonus = perms.settingsRead && !perms.teamKpi;
-    if (!perms.orgRead && !showBonus) {
+    final kpiRead = ref.watch(kpiAccessProvider).read;
+    final boards = _boardRows(context, ref);
+    if (!perms.orgRead && !showBonus && !kpiRead && boards.isEmpty) {
       return const Scaffold(
         appBar: OmniAppBar(title: title),
         body: OmniEmptyState(
@@ -85,6 +132,19 @@ class WorkSettingsPage extends ConsumerWidget {
     ].join(' · ');
 
     final children = <Widget>[
+      // Đợt C (artifact 15/12/2026, mục 5): cài đặt từng bảng + KPI đội thợ
+      // gom về đây — bảng chỉ để làm việc.
+      if (boards.isNotEmpty) ...[
+        const OmniGroupHeader(title: 'Bảng'),
+        OmniGroupSection(
+          key: const ValueKey('ws-boards'),
+          dividerIndent: 14,
+          children: boards,
+        ),
+        const SizedBox(height: OmniGroupSection.gap),
+      ],
+      const WorkshopKpiSection(),
+      if (kpiRead) const SizedBox(height: OmniGroupSection.gap),
       if (perms.orgRead) ...[
         header(
           'Nhóm làm việc',
@@ -173,10 +233,6 @@ class WorkSettingsPage extends ConsumerWidget {
           ),
         ),
       ],
-      // KPI đội thợ (tách hoa hồng/KPI/phụ cấp 10/12/2026): khối của module
-      // KPI, tự ẩn khi KPI tắt / không có quyền xem.
-      const SizedBox(height: OmniGroupSection.gap),
-      const WorkshopKpiSection(),
     ];
 
     return Scaffold(

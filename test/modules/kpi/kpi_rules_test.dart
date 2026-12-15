@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/modules/kpi/domain/kpi_config.dart';
@@ -118,10 +119,10 @@ void main() {
     expect(members.first['weight'], 1.2);
     expect(members.last['weight'], 40);
     final pen = out['penalties'] as Map;
-    // Đúng thứ tự danh mục web; phần % theo phản hồi giữ nguyên.
+    // Mục mới nối sau mục đang có (danh sách tự đặt); luôn gửi `per`.
     expect(pen['rules'], [
-      {'kind': 'customer_defect', 'amount': 300000},
-      {'kind': 'late', 'amount': 100000},
+      {'kind': 'late', 'amount': 100000, 'per': 'error'},
+      {'kind': 'customer_defect', 'amount': 300000, 'per': 'error'},
     ]);
     expect(pen['pct_on'], isTrue);
     expect(pen['pct'], hasLength(1));
@@ -148,10 +149,104 @@ void main() {
     expect([for (final r in res.rows) r.base], [2, 3]);
     expect([for (final r in res.rows) r.amount], [400, 600]);
     expect(s.modes, ['percent', 'coefficient', 'squad']);
+    // Nhóm tự đặt (Đợt C): "Theo nhóm" luôn chọn được, thêm nhóm tại chỗ.
     expect(KpiSplitCfg.fromJson(const {'mode': 'percent'}).modes, [
       'percent',
       'coefficient',
+      'squad',
     ]);
+  });
+
+  group('nhóm chia thưởng tự đặt (API #327)', () {
+    test('thêm / đổi tên / xoá giữ mã, toJson đủ id-name-k', () {
+      var s = KpiSplitCfg.fromJson(const {
+        'mode': 'squad',
+        'squads': [
+          {'id': 'sq_a', 'name': 'Tổ trưởng', 'k': 1.5},
+        ],
+        'members': [
+          {'membership_id': 'x', 'squad_id': 'sq_a'},
+        ],
+      });
+      s = s.addSquad('Thợ chính', 1.2, random: Random(1));
+      final id = s.squads.last.id;
+      expect(id, matches(RegExp(r'^sq_[a-z0-9]{8}$')));
+      s = s.updateSquad(id, name: 'Thợ chính 2').withMemberSquad('y', id);
+      expect(s.squads.last.id, id);
+      expect(s.toJson()['squads'], [
+        {'id': 'sq_a', 'name': 'Tổ trưởng', 'k': 1.5},
+        {'id': id, 'name': 'Thợ chính 2', 'k': 1.2},
+      ]);
+      expect((s.toJson()['members'] as List).last['squad_id'], id);
+      // Xoá nhóm: người trong nhóm về "chưa có nhóm" (API báo sai nếu còn trỏ).
+      s = s.removeSquad('sq_a');
+      expect((s.toJson()['members'] as List).first['squad_id'], isNull);
+      expect(s.problem, isNull);
+      expect(s.removeSquad(id).problem, contains('ít nhất một nhóm'));
+    });
+  });
+
+  group('mục trừ tự đặt (API #327)', () {
+    test('mã c_ tự sinh, tên + cách tính đi đủ vào toJson', () {
+      var p = const KpiPenaltiesCfg().addCustom(
+        'Khách phản hồi không đạt',
+        5,
+        'pct',
+        random: Random(2),
+      );
+      final kind = p.rules.single.kind;
+      expect(kpiIsCustomKind(kind), isTrue);
+      expect(p.toJson()['rules'], [
+        {
+          'kind': kind,
+          'amount': 5,
+          'name': 'Khách phản hồi không đạt',
+          'per': 'pct',
+        },
+      ]);
+      // Đổi tên giữ nguyên mã.
+      p = p.update(p.rules.single.copyWith(name: 'Phản hồi kém'));
+      expect(p.rules.single.kind, kind);
+      // Đọc lại từ JSON: không mất tên / cách tính.
+      final back = KpiPenaltiesCfg.fromJson(p.toJson());
+      expect(back.rules.single.name, 'Phản hồi kém');
+      expect(back.rules.single.per, 'pct');
+      expect(p.remove(kind).rules, isEmpty);
+    });
+
+    test('lỗi trước khi gửi: thiếu tên, lặp, % > 100', () {
+      KpiPenaltiesCfg of(List<Map<String, dynamic>> rules) =>
+          KpiPenaltiesCfg.fromJson({'rules': rules});
+      expect(
+        of([
+          {'kind': 'c_abcd1', 'amount': 1},
+        ]).problem,
+        contains('cần tên'),
+      );
+      expect(
+        of([
+          {'kind': 'late', 'amount': 1},
+          {'kind': 'late', 'amount': 2},
+        ]).problem,
+        contains('lặp'),
+      );
+      expect(
+        of([
+          {'kind': 'c_abcd1', 'amount': 150, 'name': 'X', 'per': 'pct'},
+        ]).problem,
+        contains('không quá 100'),
+      );
+      expect(
+        KpiRules({
+          'penalties': {
+            'rules': [
+              {'kind': 'c_abcd1', 'amount': 1},
+            ],
+          },
+        }, subjectType: 'team').problem,
+        contains('cần tên'),
+      );
+    });
   });
 
   test('bỏ một loại lỗi và tắt hết', () {
