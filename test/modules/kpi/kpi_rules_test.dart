@@ -103,9 +103,12 @@ void main() {
           ).copyWith(mode: 'percent', round: 1).withWeight('m2', 40),
         )
         .withPenalties(
-          KpiPenaltiesCfg.fromJson(
-            config['penalties'] as Map<String, dynamic>,
-          ).withRule('customer_defect', 300000).withCap(20),
+          KpiPenaltiesCfg.fromJson(config['penalties'] as Map<String, dynamic>)
+              .withRules(const [
+                KpiPenaltyRuleCfg(kind: 'late', amount: 100000),
+                KpiPenaltyRuleCfg(kind: 'customer_defect', amount: 300000),
+              ])
+              .withCap(20),
         );
     final out = r.config;
     expect(out['future_key'], {'x': 1});
@@ -249,10 +252,10 @@ void main() {
     });
   });
 
-  test('bỏ một loại lỗi và tắt hết', () {
+  test('bỏ hết loại lỗi', () {
     final p = KpiPenaltiesCfg.fromJson(
       config['penalties'] as Map<String, dynamic>,
-    ).withRule('late', null);
+    ).withRules(const []);
     expect(p.amounts, isEmpty);
     expect(p.toJson()['rules'], isEmpty);
   });

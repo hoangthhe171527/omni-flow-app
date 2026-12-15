@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +9,6 @@ import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
-import 'package:omni_app/modules/plans/domain/org_unit.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/plans/domain/plan_permissions.dart';
 import 'package:omni_app/modules/plans/plans.dart';
@@ -184,14 +181,6 @@ void main() {
   });
 
   group('miền Công việc', () {
-    test('mã đơn vị: bỏ dấu, gạch nối, 4 ký tự ngẫu nhiên', () {
-      expect(
-        orgCodeFrom('Phòng Kỹ thuật – đàn', random: math.Random(1)),
-        matches(RegExp(r'^phong-ky-thuat-dan-[0-9a-z]{4}$')),
-      );
-      expect(orgCodeFrom('!!!'), startsWith('unit-'));
-    });
-
     test('làm hàng loạt: quản lý nơi chứa và việc không khoá', () {
       Task t({String? project = 'p1', bool locked = false}) => Task.fromJson({
         'id': 'x',

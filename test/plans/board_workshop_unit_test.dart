@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/design/components/omni_tabs.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
-import 'package:omni_app/modules/plans/domain/board_person.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/plans/presentation/widgets/board_task_card.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
@@ -56,19 +55,15 @@ void main() {
 
   group('cột ảo Đã giao', () {
     test('việc tân trang có cây đã giao rời nhóm đã lưu, vào cột cuối', () {
-      final board = BoardBuckets.build(
-        (
-          tasks: [
-            task('a'),
-            task('b', section: 's2', place: 'in_stock'),
-            task('c', section: 's2', place: 'delivered'),
-            task('w', place: 'delivered', role: 'warranty'),
-          ],
-          truncated: false,
-        ),
-        sections,
-        BoardPerson.everyone,
-      );
+      final board = BoardBuckets.build((
+        tasks: [
+          task('a'),
+          task('b', section: 's2', place: 'in_stock'),
+          task('c', section: 's2', place: 'delivered'),
+          task('w', place: 'delivered', role: 'warranty'),
+        ],
+        truncated: false,
+      ), sections);
 
       expect(
         [for (final c in board.columns) c.name],
@@ -88,17 +83,13 @@ void main() {
     });
 
     test('không có cây đã giao thì không có cột ảo', () {
-      final board = BoardBuckets.build(
-        (
-          tasks: [
-            task('a'),
-            task('b', place: 'in_stock'),
-          ],
-          truncated: false,
-        ),
-        sections,
-        BoardPerson.everyone,
-      );
+      final board = BoardBuckets.build((
+        tasks: [
+          task('a'),
+          task('b', place: 'in_stock'),
+        ],
+        truncated: false,
+      ), sections);
 
       expect(board.columns, sections);
     });
@@ -111,12 +102,8 @@ void main() {
         ],
         truncated: false,
       );
-      final first = BoardBuckets.build(loaded, sections, BoardPerson.everyone);
-      final again = BoardBuckets.build(
-        loaded,
-        first.columns,
-        BoardPerson.everyone,
-      );
+      final first = BoardBuckets.build(loaded, sections);
+      final again = BoardBuckets.build(loaded, first.columns);
 
       expect(
         [for (final c in again.columns) c.id],

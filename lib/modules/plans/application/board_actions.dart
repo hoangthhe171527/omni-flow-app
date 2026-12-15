@@ -2,11 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../tasks/tasks_domain.dart';
 import '../../tasks/tasks.dart';
-import '../data/plan_cover_upload.dart';
 import '../data/plans_api.dart';
 import '../domain/board_unit.dart';
 import '../domain/plan.dart';
-import 'ap_refurb_providers.dart';
 import 'plans_providers.dart';
 
 /// Lượt ghi của bảng kế hoạch (VIEC-1): màn không gọi thẳng `xxxApiProvider`
@@ -134,29 +132,6 @@ class BoardActions {
     final plan = await _plans.updatePlan(planId, patch);
     _planChanged(planId);
     return plan;
-  }
-
-  /// Lưu Cài đặt bảng Đàn cơ một lượt: ảnh nền tải lên trước (nếu có), rồi
-  /// `PUT /projects/{id}` gửi kiểu bảng + cả mảng giai đoạn (+ nền). Server
-  /// dời việc theo luật mới → tải lại kế hoạch và bảng.
-  Future<void> saveApBoard(
-    String planId, {
-    required BoardMode boardMode,
-    required List<PlanSection> sections,
-    BoardCover? cover,
-    String? imagePath,
-  }) async {
-    if (imagePath != null) {
-      await _ref.read(planCoverApiProvider).upload(planId, imagePath);
-    }
-    await _plans.updateBoard(
-      planId,
-      boardMode: boardMode,
-      sections: sections,
-      cover: cover,
-    );
-    _planChanged(planId);
-    _ref.invalidate(apBoardProvider);
   }
 
   /// Tìm cây trong Kho (Thêm cây, `GET /kho/units?tab=all`).
