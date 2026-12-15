@@ -16,6 +16,10 @@ typedef PointsSave = Future<void> Function(int? points);
 /// [points] là điểm riêng của việc (null = đang theo mặc định), [defaultPoints]
 /// điểm mặc định kế hoạch, [people] số người làm, [kpiSections] tên các nhóm
 /// "Đếm vào KPI tháng".
+///
+/// Việc xưởng (Đàn cơ): [defaultLabel] "Theo loại Upright", [resetLabel]
+/// "Về theo loại", [explain] thay câu chia điểm (điểm tính cho cây, không
+/// chia theo người).
 Future<void> showPointsSheet(
   BuildContext context, {
   required int? points,
@@ -23,6 +27,9 @@ Future<void> showPointsSheet(
   required int people,
   required List<String> kpiSections,
   required PointsSave onSave,
+  String defaultLabel = 'Mặc định kế hoạch',
+  String resetLabel = 'Về mặc định',
+  String? explain,
 }) => showOmniSheet<void>(
   context: context,
   builder: (_) => _PointsSheet(
@@ -31,6 +38,9 @@ Future<void> showPointsSheet(
     people: people,
     kpiSections: kpiSections,
     onSave: onSave,
+    defaultLabel: defaultLabel,
+    resetLabel: resetLabel,
+    explain: explain,
   ),
 );
 
@@ -41,8 +51,14 @@ class _PointsSheet extends StatefulWidget {
     required this.people,
     required this.kpiSections,
     required this.onSave,
+    required this.defaultLabel,
+    required this.resetLabel,
+    this.explain,
   });
 
+  final String defaultLabel;
+  final String resetLabel;
+  final String? explain;
   final int? points;
   final int defaultPoints;
   final int people;
@@ -140,7 +156,7 @@ class _PointsSheetState extends State<_PointsSheet> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
-              'Mặc định kế hoạch: ${formatPoints(widget.defaultPoints)} điểm',
+              '${widget.defaultLabel}: ${formatPoints(widget.defaultPoints)} điểm',
               style: OmniType.bodySm.copyWith(color: muted),
             ),
             if (_isDefault)
@@ -158,12 +174,12 @@ class _PointsSheetState extends State<_PointsSheet> {
                         _isDefault = true;
                       }),
                 style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
-                child: const Text('Về mặc định'),
+                child: Text(widget.resetLabel),
               ),
           ],
         ),
         Text(
-          '$explain$share',
+          widget.explain ?? '$explain$share',
           key: const Key('points-explain'),
           textAlign: TextAlign.center,
           style: OmniType.bodySm.copyWith(color: muted),

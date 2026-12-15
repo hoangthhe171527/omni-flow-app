@@ -389,17 +389,10 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.folderOpen,
     selectedIcon: LucideIcons.folderOpen,
   ),
-  // Nhóm Báo cáo + Cài đặt công việc (VIEC-8, artifact viec-bao-cao …
-  // viec-moc-thuong): Tiến độ mở màn Tổng hợp việc · KPI điểm như web (Dòng
-  // việc đã bỏ cùng mục Dự án 15/12/2026).
-  // Năng suất / Phân bổ cần capability như web (`kho.productivity`,
+  // Nhóm Báo cáo + Cài đặt công việc (VIEC-8). Tiến độ đã bỏ như web #323
+  // (15/12/2026): mục `work_reports` của bản khai báo không có spec nên không
+  // vẽ. Năng suất / Phân bổ cần capability như web (`kho.productivity`,
   // `kho.allocation`); quyền lấy từ route.
-  'work_reports': AppItemSpec(
-    'plans.workReports',
-    label: 'Tiến độ',
-    icon: LucideIcons.fileChartColumn,
-    selectedIcon: LucideIcons.fileChartColumn,
-  ),
   'work_productivity': AppItemSpec(
     'plans.productivity',
     label: 'Năng suất xưởng',
@@ -500,7 +493,6 @@ const tabLabels = <String, String>{
   'plans.deliveries': 'Giao lắp',
   'plans.materials': 'Vật tư',
   'plans.documents': 'Tài liệu',
-  'plans.workReports': 'Tiến độ',
   'plans.productivity': 'Năng suất',
   'plans.allocation': 'Phân bổ',
   'plans.workSettings': 'Cài đặt',
