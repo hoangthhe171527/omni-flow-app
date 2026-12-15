@@ -60,9 +60,7 @@ const tabIcons = <String, IconData>{
   'kho.card': OmniFillIcons.notebook,
   'kho.flow': OmniFillIcons.flowArrow,
   // Công việc
-  'plans.teams': OmniFillIcons.kanban,
   'plans.acoustic': OmniFillIcons.pianoKeys,
-  'plans.timeline': OmniFillIcons.chartBarHorizontal,
   'plans.archived': OmniFillIcons.archive,
   'plans.electric': OmniFillIcons.sparkle,
   'plans.loose': OmniFillIcons.wrench,
@@ -144,9 +142,7 @@ const tabIconsLine = <String, IconData>{
   'kho.card': OmniLineIcons.notebook,
   'kho.flow': OmniLineIcons.flowArrow,
   // Công việc
-  'plans.teams': OmniLineIcons.kanban,
   'plans.acoustic': OmniLineIcons.pianoKeys,
-  'plans.timeline': OmniLineIcons.chartBarHorizontal,
   'plans.archived': OmniLineIcons.archive,
   'plans.electric': OmniLineIcons.sparkle,
   'plans.loose': OmniLineIcons.wrench,

@@ -17,8 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   /// Các màn có `ModuleNavEntry` + màn "Thêm".
   const rootScreens = [
-    'lib/modules/plans/presentation/timeline_page.dart',
-    'lib/modules/plans/presentation/teams_page.dart',
+    'lib/modules/plans/presentation/loose_tasks_page.dart',
     'lib/modules/plans/presentation/archived_tasks_page.dart',
     'lib/modules/tasks/presentation/my_tasks_page.dart',
     'lib/modules/inbox/presentation/inbox_page.dart',

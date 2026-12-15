@@ -312,6 +312,14 @@ final taskLabelsProvider = FutureProvider<List<TaskLabel>>((ref) async {
   return const [];
 });
 
+/// Id bảng Việc lẻ (`GET /tasks/loose/project`): việc tạo ngoài một bảng
+/// rơi vào đây, không còn việc "không thuộc bảng nào" (bỏ mục Dự án 15/12).
+/// Theo dõi `taskAccessProvider` để đổi tenant thì hỏi lại.
+final loosePlanIdProvider = FutureProvider<String>((ref) {
+  ref.watch(taskAccessProvider);
+  return ref.watch(tasksApiProvider).loosePlanId();
+});
+
 /// Kế hoạch chứa việc (chủ, vai, thành viên), cho quyền ở chi tiết việc: ai
 /// khoá được, ai chỉ xem. Lỗi (403/404/mạng) thì chỗ dùng rơi về quyền hệ
 /// thống — không mở thêm nút nào chỉ vì không đọc được kế hoạch.

@@ -8,7 +8,6 @@ import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
-import 'package:omni_app/modules/plans/domain/team.dart';
 import 'package:omni_app/modules/plans/presentation/archived_tasks_page.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
@@ -239,14 +238,7 @@ void main() {
             taskAccessProvider.overrideWithValue(
               TaskAccess.of(const AccessPolicy({'tasks.read', 'tasks.write'})),
             ),
-            teamsWithPlansProvider.overrideWith(
-              (ref) async => [
-                TeamWithPlans(
-                  team: Team.fromJson({'id': 'tm1', 'name': 'Xưởng'}),
-                  plans: [p1, p2],
-                ),
-              ],
-            ),
+            systemPlansProvider.overrideWith((ref) async => [p1, p2]),
           ],
           child: MaterialApp.router(
             theme: OmniTheme.light(TargetPlatform.android),
@@ -256,13 +248,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Tất cả dự án'), findsOneWidget);
+      expect(find.text('Tất cả bảng'), findsOneWidget);
       expect(find.text('Đàn A'), findsOneWidget);
       // VIEC-6: dòng phụ mở đầu bằng trạng thái (lọc trạng thái như web).
       expect(find.text('Cần làm · Kế hoạch 1 · Sơn'), findsOneWidget);
       expect(find.text('Đàn B'), findsOneWidget);
 
-      await tester.tap(find.text('Dự án'));
+      await tester.tap(find.text('Bảng'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kế hoạch 1').last);
       await tester.pumpAndSettle();

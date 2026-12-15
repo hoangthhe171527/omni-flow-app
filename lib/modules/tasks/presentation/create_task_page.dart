@@ -9,6 +9,7 @@ import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../team/team.dart';
+import '../application/tasks_providers.dart';
 import '../data/tasks_api.dart';
 import '../domain/task.dart';
 import 'widgets/assign_task_sheet.dart';
@@ -381,11 +382,17 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
             : firstOccurrence(recurrence, DateTime.now()));
 
     try {
+      // Không mở từ một bảng: việc vào bảng Việc lẻ (mục Dự án đã bỏ
+      // 15/12/2026) — không còn việc "không thuộc bảng nào".
+      final planId = widget.planId ?? '';
+      final projectId = planId.isNotEmpty
+          ? planId
+          : await ref.read(loosePlanIdProvider.future);
       final task = await ref
           .read(tasksApiProvider)
           .create(
             title: _title.text.trim(),
-            projectId: widget.planId,
+            projectId: projectId,
             sectionId: _sectionId,
             // Chỉ giữ vị trí gợi ý khi người dùng không đổi sang nhóm khác.
             order: _sectionId == widget.sectionId ? widget.order : null,

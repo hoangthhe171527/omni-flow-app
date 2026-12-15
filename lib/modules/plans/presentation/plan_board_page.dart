@@ -41,7 +41,6 @@ import 'board/quick_task_sheet.dart';
 import 'board/schedule_sheet.dart';
 import 'board/table_view.dart';
 import 'board/timeline_view.dart';
-import 'edit_plan_page.dart';
 import 'plan_files_page.dart';
 import 'sections_page.dart';
 import 'trash_page.dart';
@@ -151,7 +150,7 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
       showAccount: widget.root,
       fallbackBack: widget.root
           ? null
-          : () => context.goNamed(PlanRoutes.teams),
+          : () => context.goNamed(_homeRouteOf(plan)),
     );
     if (onCover && Theme.of(context).brightness == Brightness.light) {
       final bar = appBar;
@@ -599,12 +598,7 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
           case BoardMoreAction.layout:
             await _pickLayout(anchor);
           case BoardMoreAction.project:
-            await _menu(
-              plan,
-              tasks,
-              canManage: canManage,
-              canDelete: canDelete,
-            );
+            await _menu(plan, tasks, canManage: canManage);
         }
     }
   }
@@ -980,7 +974,6 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
     Plan plan,
     List<Task> tasks, {
     required bool canManage,
-    required bool canDelete,
   }) async {
     int? trash;
     if (canManage) {
@@ -1002,7 +995,6 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
       plan: plan,
       taskCount: tasks.length,
       canManage: canManage,
-      canDelete: canDelete,
       trashCount: trash,
       pointsNote: points
           ? '${plan.defaultPoints} điểm · $kpiGroups nhóm'
@@ -1018,8 +1010,6 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
     BoardMenuAction action,
   ) async {
     final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    final actions = ref.read(boardActionsProvider);
     switch (action) {
       case BoardMenuAction.sections:
         await navigator.push(
@@ -1030,33 +1020,6 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
         );
       case BoardMenuAction.export:
         await _export(plan, tasks);
-      case BoardMenuAction.edit:
-        await navigator.push(
-          omniPageRoute<bool>(
-            context: context,
-            builder: (_) => EditPlanPage(planId: plan.id),
-          ),
-        );
-      case BoardMenuAction.duplicate || BoardMenuAction.saveTemplate:
-        final template = action == BoardMenuAction.saveTemplate;
-        try {
-          final copy = await actions.copy(plan, asTemplate: template);
-          showOmniToast(
-            null,
-            template ? 'Đã lưu thành mẫu' : 'Đã nhân bản dự án',
-            messenger: messenger,
-          );
-          if (!template && mounted) {
-            unawaited(
-              GoRouter.of(context).pushReplacementNamed(
-                PlanRoutes.board,
-                pathParameters: {'id': copy.id},
-              ),
-            );
-          }
-        } on AppException catch (e) {
-          showOmniToast(null, e.message, messenger: messenger);
-        }
       case BoardMenuAction.trash:
         await navigator.push(
           omniPageRoute<void>(
@@ -1064,30 +1027,6 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
             builder: (_) => PlanTrashPage(planId: plan.id),
           ),
         );
-      case BoardMenuAction.delete:
-        final ok = await showOmniConfirm(
-          context: context,
-          title: 'Xoá dự án “${plan.name}”?',
-          message: tasks.isEmpty
-              ? 'Khôi phục được ở Thùng rác.'
-              : '${tasks.length} công việc cũng bị xoá. Khôi phục được ở '
-                    'Thùng rác.',
-          confirmLabel: 'Xoá dự án',
-          destructive: true,
-        );
-        if (!ok || !mounted) return;
-        try {
-          await actions.deletePlan(plan.id);
-          showOmniToast(null, 'Đã xoá dự án', messenger: messenger);
-          if (!mounted) return;
-          if (navigator.canPop()) {
-            navigator.pop();
-          } else {
-            context.goNamed(PlanRoutes.teams);
-          }
-        } on AppException catch (e) {
-          showOmniToast(null, e.message, messenger: messenger);
-        }
     }
   }
 
@@ -1178,3 +1117,11 @@ class _FilterBar extends StatelessWidget {
     );
   }
 }
+
+/// Màn gốc của bảng (nút ‹ khi mở thẳng `/plans/:id` từ link): bảng hệ thống
+/// về đúng mục của nó, còn lại về Việc lẻ — mục Dự án đã bỏ (15/12/2026).
+String _homeRouteOf(Plan? plan) => switch (plan?.kind) {
+  'ap_refurb' => PlanRoutes.acoustic,
+  'ep_refurb' => PlanRoutes.electric,
+  _ => PlanRoutes.loose,
+};

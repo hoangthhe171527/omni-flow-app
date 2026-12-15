@@ -84,7 +84,8 @@ void main() {
       await tester.tap(find.text('Tạo việc'));
       await tester.pumpAndSettle();
 
-      expect(sentBody(), {'title': 'Thay dây đàn'});
+      // Không mở từ bảng nào: việc vào bảng Việc lẻ.
+      expect(sentBody(), {'title': 'Thay dây đàn', 'project_id': 'p-loose'});
     });
 
     testWidgets('cắt khoảng trắng thừa ở tên', (tester) async {
@@ -235,9 +236,12 @@ void main() {
 class _RecordingAdapter implements HttpClientAdapter {
   final List<RequestOptions> requests = [];
 
+  /// Lượt tạo việc (POST). Tạo ngoài bảng thì có thêm một GET hỏi id bảng
+  /// Việc lẻ trước đó.
   RequestOptions get singleRequest {
-    expect(requests, hasLength(1));
-    return requests.single;
+    final posts = requests.where((r) => r.method == 'POST').toList();
+    expect(posts, hasLength(1));
+    return posts.single;
   }
 
   @override
@@ -247,6 +251,16 @@ class _RecordingAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+
+    if (options.path.endsWith('/tasks/loose/project')) {
+      return ResponseBody.fromString(
+        '{"success":true,"data":{"id":"p-loose"}}',
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
 
     return ResponseBody.fromString(
       '{"success":true,"data":{"id":"t-new","title":"x"}}',

@@ -18,13 +18,13 @@ import '../domain/work_reports.dart';
 /// duyệt 07/12/2026; web `/work-reports` `WorkReportsPage`).
 ///
 /// - Tổng hợp việc: nhóm theo Người phụ trách · Dự án · Khách hàng · Trạng
-///   thái · Ưu tiên; lọc dự án, trạng thái; mỗi dòng % hoàn thành, số việc,
+///   thái · Ưu tiên; lọc bảng (ba bảng hệ thống), trạng thái; mỗi dòng % hoàn thành, số việc,
 ///   số xong, điểm TB, quá hạn (đỏ khi > 0). Xuất Excel như web "Xuất CSV".
 /// - KPI điểm (chỉ khi API có `tasks.points` và công ty chưa bật KPI đội):
 ///   tháng ‹ ›, điểm đội / tổng chỉ tiêu người có chỉ tiêu, từng người điểm /
 ///   chỉ tiêu; giao chỉ tiêu (`tasks.projects.manage.all`, scope all).
 ///
-/// Không còn tab Dòng việc (kiem-dinh A29, B6: Dòng thời gian chỉ ở ⋯ Dự án).
+/// Không còn tab Dòng việc (đã bỏ cùng mục Dự án 15/12/2026).
 class WorkReportsPage extends ConsumerStatefulWidget {
   const WorkReportsPage({super.key});
 
@@ -99,29 +99,27 @@ class _WorkReportsPageState extends ConsumerState<WorkReportsPage> {
   // ------------------------------------------------------- Tổng hợp việc
 
   String _projectLabel(List<Plan> plans) => switch (_project) {
-    reportAllProjects => 'Tất cả dự án',
-    reportNoProject => 'Ngoài dự án',
-    final id => plans.where((p) => p.id == id).firstOrNull?.name ?? 'Dự án',
+    reportAllProjects => 'Tất cả bảng',
+    reportNoProject => 'Ngoài bảng',
+    final id => plans.where((p) => p.id == id).firstOrNull?.name ?? 'Bảng',
   };
 
-  List<Plan> _plans() => [
-    for (final t in ref.watch(teamsWithPlansProvider).valueOrNull ?? const [])
-      ...t.plans,
-  ];
+  /// Ô lọc chỉ còn ba bảng hệ thống (mục Dự án đã bỏ 15/12/2026).
+  List<Plan> _plans() =>
+      ref.watch(systemPlansProvider).valueOrNull ?? const <Plan>[];
 
   Future<void> _pickProject() async {
     final plans = _plans();
     final picked = await showOmniSheet<String>(
       context: context,
       builder: (sheet) => OmniSheetBody(
-        header: const OmniSheetHeader(title: 'Dự án'),
+        header: const OmniSheetHeader(title: 'Bảng'),
         children: [
           OmniGroupSection(
             dividerIndent: 16,
             children: [
               for (final (id, name) in [
-                (reportAllProjects, 'Tất cả dự án'),
-                (reportNoProject, 'Ngoài dự án'),
+                (reportAllProjects, 'Tất cả bảng'),
                 for (final p in plans) (p.id, p.name),
               ])
                 OmniGroupRow(
@@ -257,7 +255,7 @@ class _WorkReportsPageState extends ConsumerState<WorkReportsPage> {
     final totals = reportTotals(rows);
     final scheme = Theme.of(context).colorScheme;
     return [
-      // Header sạch + lọc tối đa 2 hàng (duyệt 09/12/2026): một hàng Dự án ⌄ ·
+      // Header sạch + lọc tối đa 2 hàng (duyệt 09/12/2026): một hàng Bảng ⌄ ·
       // Trạng thái ⌄ + Xuất cuối hàng; "nhóm theo" ở đầu nhóm.
       _pad(
         OmniRowActions.trail(
@@ -300,7 +298,7 @@ class _WorkReportsPageState extends ConsumerState<WorkReportsPage> {
             key: const ValueKey('rep-truncated'),
             message:
                 'Đang tính trên ${data.tasks.length}/${data.total} việc mới '
-                'nhất. Chọn một dự án để xem đủ.',
+                'nhất. Chọn một bảng để xem đủ.',
           ),
         ),
       ...switch (async) {

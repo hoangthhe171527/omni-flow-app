@@ -309,20 +309,6 @@ class _MoreBody extends ConsumerWidget {
           onEdit: p.edit
               ? (def) => _editField(context, controller, task, def)
               : null,
-          onManageFields:
-              p.moderate &&
-                  projectId != null &&
-                  GoRouter.maybeOf(context) != null
-              ? () async {
-                  await context.pushNamed(
-                    PlanRoutes.fields,
-                    pathParameters: {'id': projectId},
-                  );
-                  // Trang trường lưu thẳng vào kế hoạch; đọc lại để thẻ hiện
-                  // ngay các trường vừa thêm.
-                  ref.invalidate(taskProjectProvider(projectId));
-                }
-              : null,
         ),
         // Việc lẻ: chỉ việc của bảng Việc lẻ (web `task-detail-sheet.tsx`).
         if (project?.isLoose ?? false) ...[

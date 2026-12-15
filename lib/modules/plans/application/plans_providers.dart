@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/network/active_tenant.dart';
 import '../../../core/realtime/realtime_client.dart';
 import '../../../security/session/session_controller.dart';
 import '../../tasks/tasks_domain.dart';
@@ -13,28 +12,6 @@ import '../domain/org_unit.dart';
 import '../domain/plan.dart';
 import '../domain/plan_permissions.dart';
 import '../domain/trashed_item.dart';
-import '../domain/workshop_kpi.dart';
-import '../domain/team.dart';
-
-/// Một team cùng các dự án của nó, đã ghép sẵn để vẽ một khối trên màn.
-class TeamWithPlans {
-  const TeamWithPlans({
-    required this.team,
-    required this.plans,
-    this.closedPlans = const [],
-    this.synthetic = false,
-  });
-
-  final Team team;
-
-  /// Kế hoạch đang chạy (`status` active, hoặc lạ / thiếu).
-  final List<Plan> plans;
-
-  /// Kế hoạch đã đóng (`done`) hoặc lưu trữ (`archived`): gập dưới dòng
-  /// "Đã đóng (N)" ở cuối khối, không bị giấu khỏi app.
-  final List<Plan> closedPlans;
-  final bool synthetic;
-}
 
 final _planEntityChannelProvider = Provider<String?>((ref) {
   final tenantId = ref.watch(sessionProvider).tenant?.id;
@@ -43,7 +20,7 @@ final _planEntityChannelProvider = Provider<String?>((ref) {
       : 'tenant.$tenantId.entities';
 });
 
-/// Tín hiệu làm mới cây Team → Dự án khi một thiết bị khác thay đổi nó.
+/// Tín hiệu làm mới bảng / cơ cấu khi một thiết bị khác thay đổi nó.
 final planRealtimeSignalProvider = NotifierProvider<PlanRealtimeSignal, int>(
   PlanRealtimeSignal.new,
 );
@@ -79,118 +56,18 @@ class PlanRealtimeSignal extends Notifier<int> {
   }
 }
 
-/// Cây Teams cho màn danh sách.
-///
-/// Gọi hai lần rồi ghép ở client thay vì thêm một endpoint gộp: hai danh sách
-/// này nhỏ (một xưởng có một team và hai dự án), và endpoint gộp sẽ là một
-/// hình dạng thứ ba phải giữ đồng bộ với hai cái đã có.
-///
-/// autoDispose + [kBoardKeepAlive]: không autoDispose thì cả phiên mỗi sự kiện
-/// project/org_unit kéo theo hai request cho một màn không ai nhìn.
-final teamsWithPlansProvider = FutureProvider.autoDispose<List<TeamWithPlans>>((
-  ref,
-) async {
+/// Ba bảng hệ thống (Đàn cơ, Đàn điện, Việc lẻ) cho các ô chọn bảng — lọc
+/// Việc đã lưu trữ, Tiến độ. Mục Dự án đã bỏ (15/12/2026): `GET /projects`
+/// còn trả dự án cũ tới khi API dọn dữ liệu, app chỉ giữ bảng hệ thống.
+final systemPlansProvider = FutureProvider.autoDispose<List<Plan>>((ref) async {
   ref.lingerAfterLastListener();
   ref.watch(planRealtimeSignalProvider);
-  final api = ref.watch(plansApiProvider);
-  final (teams, plans) = await (api.teams(), api.plans()).wait;
-
-  return groupTeamsWithPlans(teams, plans);
-});
-
-/// Cây Teams lọc theo chữ ở SERVER (`GET /teams?search=`, `GET /projects?search=`).
-///
-/// Chuỗi rỗng là đúng [teamsWithPlansProvider]. Có chữ thì mỗi danh sách lọc
-/// riêng theo TÊN của chính nó, nên một kế hoạch khớp mà team không khớp vẫn
-/// hiện — dưới khối dựng từ `team_name` của nó, như mọi kế hoạch có team ngoài
-/// danh sách. Để dành cho khi danh sách có phân trang; tab Việc hôm nay lọc
-/// phía app trên dữ liệu đã tải đủ.
-final teamsWithPlansSearchProvider = FutureProvider.autoDispose
-    .family<List<TeamWithPlans>, String>((ref, search) async {
-      final query = search.trim();
-      if (query.isEmpty) return ref.watch(teamsWithPlansProvider.future);
-
-      ref.watch(planRealtimeSignalProvider);
-      final api = ref.watch(plansApiProvider);
-      final (teams, plans) = await (
-        api.teams(search: query),
-        api.plans(search: query),
-      ).wait;
-
-      return groupTeamsWithPlans(teams, plans);
-    });
-
-/// Ghép team với kế hoạch của nó, giữ mọi kế hoạch — kể cả kế hoạch mồ côi.
-List<TeamWithPlans> groupTeamsWithPlans(List<Team> teams, List<Plan> plans) {
-  final byTeam = <String, List<Plan>>{};
-  final closedByTeam = <String, List<Plan>>{};
-  for (final plan in plans) {
-    // Server không lọc theo `status` (trả cả `done` / `archived`). Kế hoạch
-    // đang chạy hiện thẳng; đã đóng / lưu trữ gập dưới "Đã đóng (N)" — giấu
-    // hẳn thì không còn chỗ nào trong app mở lại được. Trạng thái lạ đọc ra
-    // `active` ([PlanStatus.parse]) nên không bị gập.
-    final bucket = plan.planStatus == PlanStatus.active ? byTeam : closedByTeam;
-    bucket.putIfAbsent(plan.teamId ?? '', () => []).add(plan);
-  }
-
-  final grouped = [
-    for (final team in teams)
-      TeamWithPlans(
-        team: team,
-        plans: byTeam[team.id] ?? const [],
-        closedPlans: closedByTeam[team.id] ?? const [],
-      ),
+  final plans = await ref.watch(plansApiProvider).plans();
+  return [
+    for (final p in plans)
+      if (p.isSystem) p,
   ];
-
-  // Dự án có team mà team ĐÓ không nằm trong danh sách vừa tải.
-  //
-  // Đây từng là chỗ dự án biến mất: app tra tên team trong `GET /teams` còn web
-  // tra trong `GET /org-units` — hai bảng khác nhau — nên mỗi dự án tạo ở bên
-  // này rơi vào "chưa xếp team" ở bên kia. API giờ giải sẵn `team_name`,
-  // nên dựng được đúng khối cho nó thay vì dồn vào rổ mồ côi.
-  //
-  // Vẫn còn lý do khác để rơi vào đây: team bị lưu trữ (danh sách mặc định giấu
-  // team đã lưu trữ), hoặc danh sách team tải hỏng. Cả hai đều KHÔNG được làm dự
-  // án biến mất.
-  final known = {for (final team in teams) team.id};
-  final extraIds = <String>{
-    for (final id in [...byTeam.keys, ...closedByTeam.keys])
-      if (id.isNotEmpty && !known.contains(id)) id,
-  };
-  for (final id in extraIds) {
-    final open = byTeam[id] ?? const <Plan>[];
-    final closed = closedByTeam[id] ?? const <Plan>[];
-    final name = [...open, ...closed]
-        .map((p) => p.teamName)
-        .firstWhere((n) => (n ?? '').isNotEmpty, orElse: () => null);
-
-    grouped.add(
-      TeamWithPlans(
-        team: Team(id: id, name: name ?? 'Cần xếp lại team'),
-        plans: open,
-        closedPlans: closed,
-        synthetic: true,
-      ),
-    );
-  }
-
-  // Dự án thật sự chưa xếp team. Chúng đi vào một khối riêng ở cuối chứ không
-  // bị bỏ qua: giấu chúng nghĩa là công việc đang chạy biến mất khỏi app.
-  final orphans = byTeam[''] ?? const <Plan>[];
-  final closedOrphans = closedByTeam[''] ?? const <Plan>[];
-  if (orphans.isNotEmpty || closedOrphans.isNotEmpty) {
-    grouped.add(
-      TeamWithPlans(
-        team: const Team(id: '', name: 'Chưa xếp team'),
-        plans: orphans,
-        closedPlans: closedOrphans,
-        synthetic: true,
-      ),
-    );
-  }
-
-  return grouped;
-}
+});
 
 /// autoDispose có ân hạn như các provider của bảng (xem [kBoardKeepAlive]):
 /// trước đây mọi kế hoạch từng mở trong phiên vẫn tải lại ở mỗi tick realtime.
@@ -278,78 +155,6 @@ final trashedTasksProvider = FutureProvider.autoDispose
       ref.watch(taskRealtimeSignalProvider);
       return ref.watch(plansApiProvider).trashedTasks(planId: planId);
     });
-
-/// Thùng rác dự án của công ty.
-final trashedPlansProvider = FutureProvider.autoDispose<List<TrashedItem>>((
-  ref,
-) {
-  ref.watch(planRealtimeSignalProvider);
-  return ref.watch(plansApiProvider).trashedPlans();
-});
-
-/// Số cây xong tháng này và mốc thưởng kế tiếp.
-///
-/// Tách khỏi [workshopFeedProvider]: hai lượt gọi mạng độc lập, và KPI phải
-/// quét nhật ký cả tháng trong khi dòng hoạt động chỉ lấy vài chục dòng mới
-/// nhất. Buộc chúng vào nhau là để cái chậm giữ cái nhanh lại.
-final workshopKpiProvider = FutureProvider.autoDispose<WorkshopKpi>((ref) {
-  ref.lingerAfterLastListener();
-  ref.watch(taskRealtimeSignalProvider);
-
-  return ref.watch(plansApiProvider).kpi(month: ref.watch(kpiMonthProvider));
-});
-
-/// KPI của MỘT kế hoạch trong một tháng (`/tasks/kpi?project_id=&month=`),
-/// cho màn Báo cáo kế hoạch. Tháng là ngày 1 của tháng đó.
-typedef PlanKpiKey = ({String planId, DateTime month});
-
-final planKpiProvider = FutureProvider.autoDispose
-    .family<WorkshopKpi, PlanKpiKey>((ref, key) {
-      ref.watch(taskRealtimeSignalProvider);
-
-      return ref
-          .watch(plansApiProvider)
-          .kpi(planId: key.planId, month: key.month);
-    });
-
-/// Tháng đang xem trên thẻ KPI. Luôn là ngày 1 của tháng đó.
-///
-/// Cuối tháng chủ xưởng đọc con số để trao thưởng (§B4) — nhưng ngày mùng 1
-/// thì con số đã về 0, và tháng vừa khép lại là thứ không còn xem được ở đâu
-/// cả. API nhận `?month=` từ lâu; app thì chưa từng gửi.
-///
-/// Không autoDispose: quản đốc lùi về tháng trước, mở một cây đàn ra xem, rồi
-/// quay lại — và tháng phải còn nguyên. Dọn nó đi là đưa họ về tháng này mà
-/// không nói gì.
-final kpiMonthProvider = StateProvider<DateTime>((ref) {
-  ref.watch(activeTenantIdProvider);
-  final now = DateTime.now();
-
-  return DateTime(now.year, now.month);
-});
-
-/// Số việc xong của tháng LIỀN TRƯỚC tháng đang xem — mốc so sánh cho thẻ KPI.
-///
-/// Provider riêng, không nhét vào [workshopKpiProvider]: lượt gọi này hỏng
-/// thì thẻ chỉ mất một dòng "+6 so với tháng 8", chứ không được kéo cả con số
-/// chính xuống theo. Không theo dõi tín hiệu realtime — một tháng đã khép
-/// không đổi vì ai đó vừa tick một việc của tháng này.
-final kpiPreviousDeliveredProvider = FutureProvider<int>((ref) async {
-  final month = ref.watch(kpiMonthProvider);
-  // `DateTime(y, 0)` tự lùi về tháng 12 năm trước.
-  final previous = DateTime(month.year, month.month - 1);
-  final kpi = await ref.watch(plansApiProvider).kpi(month: previous);
-
-  return kpi.delivered;
-});
-
-/// Chuyện gì vừa xảy ra ở xưởng — chỉ những việc đã đánh dấu xong.
-final workshopFeedProvider = FutureProvider.autoDispose<WorkshopFeed>((ref) {
-  ref.lingerAfterLastListener();
-  ref.watch(taskRealtimeSignalProvider);
-
-  return ref.watch(plansApiProvider).feed(types: kFeedCompletionTypes);
-});
 
 /// Khoá của một bảng đang nhìn: dự án nào, lọc theo ai.
 ///
@@ -520,8 +325,8 @@ final boardBucketsProvider = Provider.autoDispose
       return built;
     }, name: 'boardBuckets');
 
-/// Kế hoạch đang chạy mà người dùng quản lý được (server trả 403 cho kế hoạch
-/// khác) — như web `SendWorkshopDialog`.
+/// Bảng hệ thống đang chạy mà người dùng quản lý được (server trả 403 cho
+/// bảng khác) — như web `SendWorkshopDialog`.
 final workshopPlansProvider = FutureProvider.autoDispose<List<Plan>>((
   ref,
 ) async {
@@ -531,7 +336,8 @@ final workshopPlansProvider = FutureProvider.autoDispose<List<Plan>>((
   final plans = await ref.watch(plansApiProvider).plans();
   return [
     for (final p in plans)
-      if (p.planStatus == PlanStatus.active &&
+      if (p.isSystem &&
+          p.planStatus == PlanStatus.active &&
           (manageAll || (me != null && p.roleOf(me).canManagePlan)))
         p,
   ];
@@ -548,18 +354,11 @@ final planPermissionsProvider = Provider<PlanPermissions>((ref) {
   );
 });
 
-/// Mẫu dự án (phân đoạn Mẫu, `GET /projects?templates=1`). Chỉ tải khi mở
-/// phân đoạn đó (web `enabled: tab === "templates"`).
-final planTemplatesProvider = FutureProvider.autoDispose<List<Plan>>((ref) {
-  ref.watch(planRealtimeSignalProvider);
-  return ref.watch(plansApiProvider).templates();
-});
-
 /// Quyền đọc cơ cấu tổ chức (`organization.org_units.read`) — thiếu thì
 /// không gọi `/org-units` (API 403), như web #274.
 const orgUnitsReadPermission = 'organization.org_units.read';
 
-/// Cơ cấu tổ chức (`GET /org-units`) cho màn Cơ cấu tổ chức và sheet Tạo
+/// Cơ cấu tổ chức (`GET /org-units`) cho Cài đặt công việc và sheet Tạo
 /// nhóm làm việc. Rỗng khi thiếu [orgUnitsReadPermission] (không gọi mạng).
 final orgUnitsProvider = FutureProvider.autoDispose<List<OrgUnit>>((ref) {
   ref.watch(planRealtimeSignalProvider);

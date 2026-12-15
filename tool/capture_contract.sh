@@ -51,8 +51,6 @@ capture "/tasks?project_id=$PLAN&per_page=5" tasks_index
 TASK=$(grep -o '"id":"[^"]*"' "$OUT/tasks_index.json" | head -1 | cut -d'"' -f4)
 capture "/tasks/$TASK" tasks_show
 
-capture "/tasks/kpi" tasks_kpi
-capture "/tasks/feed?limit=5" tasks_feed
 
 # Bảng cơ hội. Tenant nên có ít nhất một quy trình tuỳ biến (vd `ban_le` với
 # giai đoạn Thắng/Thua mã riêng) — bản ghi chỉ có `standard` thì test quy trình

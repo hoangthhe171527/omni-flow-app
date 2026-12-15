@@ -9,7 +9,8 @@ import '../module/nav_destination.dart';
 const maxTabs = 4;
 
 /// Thanh tab mặc định theo bản thiết kế đã duyệt: Tổng quan · Hộp thư · Khách ·
-/// Việc (+ "Tất cả" do shell tự thêm). Dùng khi người dùng chưa tự chọn, hoặc
+/// Việc lẻ (+ "Tất cả" do shell tự thêm). Tab thứ tư là "Việc" (danh sách dự
+/// án) tới ngày 15/12/2026 — mục Dự án đã bỏ. Dùng khi người dùng chưa tự chọn, hoặc
 /// mọi mục đã chọn đều bị thu quyền.
 const tabRouteOrder = <String>[
   'dashboard.home',
@@ -17,14 +18,16 @@ const tabRouteOrder = <String>[
   // Viết thẳng tên route: `core` không import module (test kiến trúc
   // `core_layer_test`); tab_order_test canh tên còn khớp route thật.
   'customers.list',
-  'plans.teams',
+  'plans.loose',
 ];
 
 /// Route đã đổi tên: thanh đã lưu theo tên cũ vẫn giữ chỗ của mục đó. Kho cũ
-/// gỡ ngày 03/12/2026 — Tồn kho / Hàng sắp về thành màn Kho mới.
+/// gỡ ngày 03/12/2026 — Tồn kho / Hàng sắp về thành màn Kho mới. Mục Dự án
+/// ("Việc") gỡ ngày 15/12/2026 — chỗ của nó thành Việc lẻ.
 const renamedTabRoutes = <String, String>{
   'inventory.stock': 'kho.stock',
   'inventory.lots': 'kho.lots',
+  'plans.teams': 'plans.loose',
 };
 
 /// Khoá mới: khoá ghim cũ (`nav_pinned_routes`, gỡ ngày 09/10) lưu lựa chọn

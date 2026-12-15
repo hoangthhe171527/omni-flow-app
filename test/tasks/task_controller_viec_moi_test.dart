@@ -327,18 +327,6 @@ void main() {
       expect(visible().archived, isTrue);
     });
 
-    test('chuyển việc', () async {
-      final c = await open(base);
-      api.reply = Task.fromJson(const {
-        'id': 't1',
-        'project_id': 'p2',
-        'section_id': 's1',
-      });
-      await c.moveTask(projectId: 'p2', sectionId: 's1');
-      expect(api.calls.last, 'moveTask(p2,s1)');
-      expect(visible().projectId, 'p2');
-    });
-
     test('ngày bắt đầu', () async {
       final c = await open(base);
       api.reply = Task.fromJson(const {'id': 't1', 'start_date': '2026-02-01'});
@@ -438,16 +426,6 @@ class _FakeApi implements TasksApi {
   @override
   Future<Task> setArchived(String taskId, bool archived) {
     calls.add('setArchived($archived)');
-    return _answer();
-  }
-
-  @override
-  Future<Task> moveTask(
-    String taskId, {
-    required String projectId,
-    String? sectionId,
-  }) {
-    calls.add('moveTask($projectId,$sectionId)');
     return _answer();
   }
 

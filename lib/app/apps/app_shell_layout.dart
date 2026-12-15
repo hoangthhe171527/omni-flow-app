@@ -377,7 +377,7 @@ const appItemSpecs = <String, AppItemSpec>{
     capabilities: [_nhapKhau],
   ),
   // Công việc (artifact viec-menu, VIEC-1): nhóm Tân trang · Dịch vụ · Vật tư ·
-  // Dự án và tài liệu · Báo cáo như web (`app_rail.dart`). Mục chưa có màn app
+  // Lưu trữ và tài liệu · Báo cáo như web (`app_rail.dart`). Mục chưa có màn app
   // (Năng suất, Phân bổ, Cài đặt công việc) chưa khai ở đây nên tự ẩn — VIEC-8
   // bật dần.
   // Đàn cơ: bảng việc của kế hoạch hệ thống (`GET /tasks/ap/project`).
@@ -386,16 +386,6 @@ const appItemSpecs = <String, AppItemSpec>{
     labelOf: _boardLabel,
     icon: LucideIcons.piano,
     selectedIcon: LucideIcons.piano,
-  ),
-  // Dự án (VIEC-6, artifact viec-du-an): nav entry của plans tên "Việc" —
-  // trong ứng dụng Công việc mục mang đúng tên web "Dự án". Màn con (Sửa dự
-  // án, Cơ cấu tổ chức, Việc của tôi…) đẩy trong navigator của tab nên tab
-  // giữ mục.
-  'projects': AppItemSpec(
-    'plans.teams',
-    label: 'Dự án',
-    icon: LucideIcons.squareKanban,
-    selectedIcon: LucideIcons.squareKanban,
   ),
   // Tân trang đàn điện (TNP_TAN_TRANG_DAN_DIEN): server chỉ khai mục khi có API.
   'ep_refurb': AppItemSpec(
@@ -448,8 +438,8 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.folderOpen,
   ),
   // Nhóm Báo cáo + Cài đặt công việc (VIEC-8, artifact viec-bao-cao …
-  // viec-moc-thuong): Tiến độ mở màn Tổng hợp việc · KPI điểm như web (không
-  // còn Dòng việc — Dòng thời gian chỉ ở ⋯ Dự án, kiem-dinh A1/A29/B6).
+  // viec-moc-thuong): Tiến độ mở màn Tổng hợp việc · KPI điểm như web (Dòng
+  // việc đã bỏ cùng mục Dự án 15/12/2026).
   // Năng suất / Phân bổ cần capability như web (`kho.productivity`,
   // `kho.allocation`); quyền lấy từ route.
   'work_reports': AppItemSpec(
@@ -555,7 +545,6 @@ const tabLabels = <String, String>{
   'feedback.list': 'Góp ý',
   'tasks.list': 'Việc',
   'plans.acoustic': 'Đàn cơ',
-  'plans.teams': 'Dự án',
   'plans.archived': 'Lưu trữ',
   'plans.electric': 'Đàn điện',
   'plans.loose': 'Việc lẻ',

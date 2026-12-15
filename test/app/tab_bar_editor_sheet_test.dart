@@ -24,7 +24,7 @@ final _all = [
   _e('dashboard.home', 'Tổng quan', NavArea.work),
   _e('inbox.list', 'Hộp thư', NavArea.communication),
   _e('customers.list', 'Khách', NavArea.sales),
-  _e('plans.teams', 'Việc', NavArea.work),
+  _e('plans.loose', 'Việc lẻ', NavArea.work),
   _e('finance.expenses', 'Sổ chi phí', NavArea.admin),
   _e('team.list', 'Nhân viên', NavArea.admin),
 ];
@@ -78,14 +78,14 @@ void main() {
     await tester.tap(find.byTooltip('Bỏ Khách khỏi thanh menu'));
     await tester.pumpAndSettle();
     expect(find.text('3/4'), findsOneWidget);
-    expect(tabs(), ['dashboard.home', 'inbox.list', 'plans.teams']);
+    expect(tabs(), ['dashboard.home', 'inbox.list', 'plans.loose']);
 
     await tester.tap(find.byTooltip('Thêm Sổ chi phí vào thanh menu'));
     await tester.pumpAndSettle();
     expect(tabs(), [
       'dashboard.home',
       'inbox.list',
-      'plans.teams',
+      'plans.loose',
       'finance.expenses',
     ]);
   });

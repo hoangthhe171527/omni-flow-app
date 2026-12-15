@@ -18,6 +18,7 @@ DemoRoutes _routes() {
       {
         'id': 'p1',
         'name': 'Xưởng đàn điện',
+        'kind': 'ep_refurb',
         'status': 'active',
         'team_id': 'team-dan-dien',
         'sections': [

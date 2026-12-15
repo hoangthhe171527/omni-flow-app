@@ -21,16 +21,16 @@ ModuleNavEntry e(String route) => ModuleNavEntry(
 void main() {
   test('xếp theo thiết kế, bỏ mục không thuộc thanh tab', () {
     final got = orderTabs([
-      e(PlanRoutes.teams),
+      e(PlanRoutes.loose),
       e('opportunities.pipeline'),
       e('inbox.list'),
       e(CustomerRoutes.list),
-      e(PlanRoutes.timeline),
+      e(PlanRoutes.archived),
     ]);
     expect(got.map((x) => x.routeName), [
       'inbox.list',
       CustomerRoutes.list,
-      PlanRoutes.teams,
+      PlanRoutes.loose,
     ]);
   });
 
@@ -49,12 +49,12 @@ void main() {
 
   test('khoá ghim cũ trong máy không còn ảnh hưởng', () async {
     SharedPreferences.setMockInitialValues({
-      'nav_pinned_routes': [PlanRoutes.timeline],
+      'nav_pinned_routes': [PlanRoutes.archived],
     });
     final c = ProviderContainer(
       overrides: [
         primaryNavEntriesProvider.overrideWithValue([
-          e(PlanRoutes.timeline),
+          e(PlanRoutes.archived),
           e('inbox.list'),
         ]),
       ],
@@ -68,7 +68,7 @@ void main() {
       e('dashboard.home'),
       e('inbox.list'),
       e(CustomerRoutes.list),
-      e(PlanRoutes.teams),
+      e(PlanRoutes.loose),
       e('finance.expenses'),
       e('notifications.centre'),
     ];
@@ -79,7 +79,7 @@ void main() {
           'finance.expenses',
           'inbox.list',
           'notifications.centre',
-          PlanRoutes.teams,
+          PlanRoutes.loose,
           'dashboard.home',
         ],
         allowed: all,
@@ -88,7 +88,7 @@ void main() {
         'finance.expenses',
         'inbox.list',
         'notifications.centre',
-        PlanRoutes.teams,
+        PlanRoutes.loose,
       ]);
     });
 
@@ -99,6 +99,16 @@ void main() {
           allowed: [e('inbox.list'), e('kho.stock')],
         ).map((x) => x.routeName),
         ['kho.stock', 'inbox.list'],
+      );
+    });
+
+    test('tab "Việc" (danh sách dự án, bỏ 15/12) đã lưu thành Việc lẻ', () {
+      expect(
+        resolveTabs(
+          saved: ['inbox.list', 'plans.teams'],
+          allowed: [e('inbox.list'), e(PlanRoutes.loose)],
+        ).map((x) => x.routeName),
+        ['inbox.list', PlanRoutes.loose],
       );
     });
 

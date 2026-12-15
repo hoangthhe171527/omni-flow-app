@@ -45,7 +45,7 @@ extension _CopyTaskFields on _CopyTaskSheetState {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Chưa tải được danh sách kế hoạch.',
+              'Chưa tải được danh sách bảng.',
               style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
             ),
             TextButton(
@@ -65,13 +65,7 @@ extension _CopyTaskFields on _CopyTaskSheetState {
         ),
       ];
     }
-    final plan = _personal ? null : _plan;
-    // "Không thuộc kế hoạch" thì chưa có team để lọc: liệt kê mọi kế hoạch.
-    final teamPlans = [
-      for (final p in plans)
-        if (_personal || _CopyTaskSheetState._teamOf(p) == _team) p,
-    ];
-    final teams = _teams(plans);
+    final plan = _plan;
     final sections = plan?.sections ?? const <TaskSection>[];
     final section = sections.where((s) => s.id == _sectionId).firstOrNull;
 
@@ -79,57 +73,36 @@ extension _CopyTaskFields on _CopyTaskSheetState {
       OmniGroupSection(
         dividerIndent: 14,
         children: [
-          if (!_personal)
-            OmniGroupRow(
-              key: const ValueKey('copy-team'),
-              title: 'Team',
-              value: [
-                for (final (id, name) in teams)
-                  if (id == _team) name,
-              ].firstOrNull,
-              onTap: () async {
-                final id = await _choose(
-                  title: 'Team',
-                  options: teams,
-                  current: _team,
-                );
-                _pickTeam(id);
-              },
-            ),
           OmniGroupRow(
             key: const ValueKey('copy-plan'),
-            title: 'Kế hoạch',
-            value: _personal ? 'Không thuộc kế hoạch' : plan?.name,
+            title: 'Bảng',
+            value: plan?.name,
             onTap: () async {
               final id = await _choose(
-                title: 'Kế hoạch',
-                options: [
-                  if (_personalSource) (_noPlan, 'Không thuộc kế hoạch'),
-                  for (final p in teamPlans) (p.id, p.name),
-                ],
-                current: _personal ? _noPlan : plan?.id,
+                title: 'Bảng',
+                options: [for (final p in plans) (p.id, p.name)],
+                current: plan?.id,
               );
               _pickPlan(id);
             },
           ),
-          if (!_personal)
-            OmniGroupRow(
-              key: const ValueKey('copy-section'),
-              title: 'Nhóm việc',
-              value: section?.name ?? 'Chưa xếp nhóm',
-              onTap: sections.isEmpty
-                  ? null
-                  : () async {
-                      final id = await _choose(
-                        title: 'Nhóm việc',
-                        options: [for (final s in sections) (s.id, s.name)],
-                        current: _sectionId,
-                      );
-                      if (id != null && mounted) {
-                        _setState(() => _sectionId = id);
-                      }
-                    },
-            ),
+          OmniGroupRow(
+            key: const ValueKey('copy-section'),
+            title: 'Nhóm việc',
+            value: section?.name ?? 'Chưa xếp nhóm',
+            onTap: sections.isEmpty
+                ? null
+                : () async {
+                    final id = await _choose(
+                      title: 'Nhóm việc',
+                      options: [for (final s in sections) (s.id, s.name)],
+                      current: _sectionId,
+                    );
+                    if (id != null && mounted) {
+                      _setState(() => _sectionId = id);
+                    }
+                  },
+          ),
         ],
       ),
     ];

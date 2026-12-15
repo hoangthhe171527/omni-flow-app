@@ -190,7 +190,7 @@ class _FakeModule extends OmniModule {
   List<ModuleRoute> routes() => [
     ModuleRoute(
       path: '/tasks',
-      name: 'plans.teams', // tên route của tab "Việc"
+      name: 'plans.loose', // tên route của tab "Việc lẻ"
       builder: (_, _) => const Scaffold(body: Text('danh sách')),
     ),
     const ModuleRoute.redirect(
@@ -214,7 +214,7 @@ class _FakeModule extends OmniModule {
       label: 'Việc của tôi',
       icon: LucideIcons.listChecks,
       selectedIcon: LucideIcons.listChecks,
-      routeName: 'plans.teams',
+      routeName: 'plans.loose',
       area: NavArea.work,
       weight: NavWeight.primary,
     ),

@@ -454,7 +454,6 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                       onTap: () => _push(
                         WorkshopCountingPage(
                           rules: _rules,
-                          teamId: plan?.subject?.id,
                           recount: plan != null,
                           readOnly: ro,
                           onChanged: _edit,

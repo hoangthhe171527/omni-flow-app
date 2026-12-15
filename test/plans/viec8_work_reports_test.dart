@@ -105,7 +105,7 @@ void main() {
           orgUnitsApiProvider.overrideWithValue(org),
           workTodayProvider.overrideWithValue(today),
           teamDirectoryProvider.overrideWith((ref) async => _people),
-          teamsWithPlansProvider.overrideWith((ref) async => const []),
+          systemPlansProvider.overrideWith((ref) async => const []),
           sessionProvider.overrideWithValue(
             Session(
               status: SessionStatus.authenticated,
@@ -700,7 +700,7 @@ void main() {
           key: 'work',
           name: 'Công việc',
           icon: LucideIcons.circle,
-          items: [item('ap_refurb'), item('work_settings'), item('projects')],
+          items: [item('ap_refurb'), item('work_settings'), item('documents')],
           reports: [
             item('work_reports'),
             item('work_productivity'),
@@ -710,7 +710,7 @@ void main() {
       );
       expect(
         [for (final e in rail) e.label],
-        ['Đàn cơ', 'Dự án', 'Báo cáo', 'Cài đặt công việc'],
+        ['Đàn cơ', 'Tài liệu', 'Báo cáo', 'Cài đặt công việc'],
       );
       expect(rail[2].items.map((i) => i.entry.label), [
         'Tiến độ',

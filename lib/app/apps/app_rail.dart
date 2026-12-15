@@ -13,7 +13,7 @@ import 'app_shell_layout.dart';
 /// - Nhập khẩu bốn nhóm như web `APP_MENU_GROUPS.import`: Tổng quan · Đơn mua
 ///   · Thông quan và vận chuyển · Báo cáo (artifact nk-menu 07/12/2026).
 /// - Công việc bốn nhóm như web `APP_MENU_GROUPS.work` (artifact viec-menu
-///   07/12/2026): Tân trang · Dịch vụ · Vật tư · Dự án và tài liệu (+ Báo cáo).
+///   07/12/2026): Tân trang · Dịch vụ · Vật tư · Lưu trữ và tài liệu (+ Báo cáo).
 /// - Nhân sự gộp ba nhóm CHỈ trên app (web 6 mục nên giữ phẳng): Của tôi ·
 ///   Công · KPI và lương.
 /// - Nhóm chỉ còn một trang thấy được (quyền hẹp) thành ô thường.
@@ -126,7 +126,7 @@ const _groupsByApp = <String, List<_Group>>{
     ]),
   ],
   // Công việc (artifact viec-menu): chép `APP_MENU_GROUPS.work` của web —
-  // Tân trang · Dịch vụ · Vật tư · Dự án và tài liệu; Báo cáo (Tiến độ ·
+  // Tân trang · Dịch vụ · Vật tư · Lưu trữ và tài liệu; Báo cáo (Tiến độ ·
   // Năng suất xưởng · Phân bổ chi phí tân trang) rồi Cài đặt công việc vẽ ở
   // cuối. Mục không thấy được tự rơi khỏi nhóm.
   'work': [
@@ -140,8 +140,7 @@ const _groupsByApp = <String, List<_Group>>{
       'work_deliveries',
     ]),
     _Group('materials', 'Vật tư', LucideIcons.box, ['work_materials']),
-    _Group('projects', 'Dự án và tài liệu', LucideIcons.fileText, [
-      'projects',
+    _Group('archive', 'Lưu trữ và tài liệu', LucideIcons.fileText, [
       'archived_tasks',
       'documents',
       'drive',

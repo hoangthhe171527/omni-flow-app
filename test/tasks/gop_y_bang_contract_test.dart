@@ -154,18 +154,13 @@ void main() {
     expect(bodyOf(rec.single), {'section_id': 's2'});
   });
 
-  test('projectsForMove đọc team_id/team_name; thiếu khoá → null', () async {
+  test('projectsForMove chỉ giữ ba bảng hệ thống (bỏ dự án tự tạo)', () async {
     rec.body = jsonEncode({
       'success': true,
       'data': [
-        {
-          'id': 'p1',
-          'name': 'A',
-          'team_id': 'tm1',
-          'team_name': 'Xưởng',
-          'sections': [],
-        },
+        {'id': 'p1', 'name': 'A', 'kind': 'loose_tasks', 'sections': []},
         {'id': 'p2', 'name': 'B', 'sections': []},
+        {'id': 'p3', 'name': 'C', 'kind': 'ap_refurb', 'sections': []},
       ],
       'meta': {
         'pagination': {
@@ -177,10 +172,8 @@ void main() {
       },
     });
     final plans = await api.projectsForMove();
-    expect(plans[0].teamId, 'tm1');
-    expect(plans[0].teamName, 'Xưởng');
-    expect(plans[1].teamId, isNull);
-    expect(plans[1].teamName, isNull);
+    expect(plans.map((p) => p.id), ['p1', 'p3']);
+    expect(plans.map((p) => p.kind), ['loose_tasks', 'ap_refurb']);
   });
 
   test(
@@ -193,12 +186,13 @@ void main() {
           {
             'id': 'p1',
             'name': 'A',
+            'kind': 'ap_refurb',
             'owner_id': 'u1',
             'member_ids': ['u2', 'u3'],
             'member_roles': {'u2': 'viewer', 'u3': '', 'u4': null},
             'sections': [],
           },
-          {'id': 'p2', 'name': 'B', 'sections': []},
+          {'id': 'p2', 'name': 'B', 'kind': 'loose_tasks', 'sections': []},
         ],
       });
       final plans = await api.projectsForMove();
@@ -216,8 +210,7 @@ void main() {
         isPlanViewer((
           id: 'p',
           name: 'P',
-          teamId: null,
-          teamName: null,
+          kind: null,
           ownerId: 'u2',
           memberRoles: const {'u2': 'viewer'},
           sections: const [],

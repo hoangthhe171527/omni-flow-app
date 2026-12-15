@@ -19,7 +19,7 @@ import '../domain/plan.dart';
 import '../domain/plan_permissions.dart';
 
 /// Việc đã lưu trữ (artifact viec-luu-tru, web `archived-tasks-page.tsx`):
-/// mở từ menu Công việc › Dự án và tài liệu (xem tất cả, lọc dự án + trạng
+/// mở từ menu Công việc › Lưu trữ và tài liệu (xem tất cả, lọc bảng + trạng
 /// thái) hoặc lọc sẵn một kế hoạch (`planId`).
 ///
 /// `GET /tasks?[project_id=]&archived=archived`. "Bỏ lưu trữ" gửi
@@ -96,7 +96,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
       context: context,
       builder: (sheetContext) => OmniSheetBody(
         header: OmniSheetHeader(
-          title: 'Chọn dự án',
+          title: 'Chọn bảng',
           closeButton: OmniSheetCloseButton(
             onPressed: () => Navigator.of(sheetContext).pop(_selectedPlanId),
           ),
@@ -105,7 +105,7 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
           OmniGroupSection(
             children: [
               OmniGroupRow(
-                title: 'Tất cả dự án',
+                title: 'Tất cả bảng',
                 selected: _selectedPlanId == null,
                 chevron: false,
                 onTap: () => Navigator.of(sheetContext).pop(null),
@@ -181,13 +181,10 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
         : ref.watch(allArchivedTasksProvider);
 
     final showPlanFilter = widget.planId == null;
-    final groups = showPlanFilter
-        ? ref.watch(teamsWithPlansProvider).valueOrNull ??
-              const <TeamWithPlans>[]
-        : const <TeamWithPlans>[];
-    final allPlans = [
-      for (final g in groups) ...[...g.plans, ...g.closedPlans],
-    ];
+    // Lọc theo bảng: chỉ ba bảng hệ thống (mục Dự án đã bỏ 15/12/2026).
+    final allPlans = showPlanFilter
+        ? ref.watch(systemPlansProvider).valueOrNull ?? const <Plan>[]
+        : const <Plan>[];
     final planById = {for (final p in allPlans) p.id: p};
 
     final rights = ref.watch(planPermissionsProvider);
@@ -270,10 +267,10 @@ class _ArchivedTasksPageState extends ConsumerState<ArchivedTasksPage> {
                 ? OmniGroupSection(
                     children: [
                       OmniGroupRow(
-                        title: 'Dự án',
+                        title: 'Bảng',
                         value: planId == null
-                            ? 'Tất cả dự án'
-                            : (planById[planId]?.name ?? 'Tất cả dự án'),
+                            ? 'Tất cả bảng'
+                            : (planById[planId]?.name ?? 'Tất cả bảng'),
                         onTap: allPlans.isEmpty
                             ? null
                             : () => _pickPlan(allPlans),

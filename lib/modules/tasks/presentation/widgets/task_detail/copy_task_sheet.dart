@@ -59,7 +59,7 @@ Future<TaskCopyResult?> showCopyTaskSheet(
   builder: (_) => CopyTaskSheet(task: task),
 );
 
-/// Sheet sao chép: Tên, Team → Kế hoạch → Nhóm việc (`GET /projects`), rồi
+/// Sheet sao chép: Tên, Bảng → Nhóm việc (ba bảng hệ thống), rồi
 /// — chỉ khi phiên khai `tasks.copy_options` — ngày, người thực hiện, trường
 /// tuỳ chỉnh; cuối cùng là việc con. API cũ: công tắc "Giữ người thực hiện"
 /// thay khối người, và body KHÔNG BAO GIỜ có bốn khoá mới (R11).
@@ -72,12 +72,6 @@ class CopyTaskSheet extends ConsumerStatefulWidget {
   ConsumerState<CopyTaskSheet> createState() => _CopyTaskSheetState();
 }
 
-/// Khoá nhóm "Chưa thuộc team" trong ô Team.
-const _noTeam = '';
-
-/// Giá trị "Không thuộc kế hoạch" trong ô Kế hoạch (không trùng id nào).
-const _noPlan = '\u0000no-plan';
-
 class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
   late final _title = TextEditingController(
     text: copyTitleOf(widget.task.title),
@@ -86,17 +80,7 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
   List<MovablePlan>? _all;
   bool _loadFailed = false;
 
-  String? _team;
   MovablePlan? _plan;
-
-  /// Việc gốc là việc cá nhân. Chỉ khi đó mới có lựa chọn "Không thuộc kế
-  /// hoạch": thiếu `project_id` thì server chép vào kế hoạch GỐC
-  /// (`CopyTask`: `project_id ?? sourceProject`), nên với việc trong kế hoạch
-  /// lựa chọn ấy sẽ là nói dối.
-  bool get _personalSource => (widget.task.projectId ?? '').isEmpty;
-
-  /// Đang chọn "Không thuộc kế hoạch": không gửi project_id / section_id.
-  late bool _personal = _personalSource;
   String? _sectionId;
 
   late final DateTime? _origStart = _calendarDay(widget.task.startDate);
@@ -143,12 +127,12 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
       if (!mounted) return;
       setState(() {
         _all = plans;
-        if (_personal) return;
+        // Việc chưa thuộc bảng nào (dữ liệu cũ): mặc định chép vào Việc lẻ.
         final source =
             plans.where((p) => p.id == widget.task.projectId).firstOrNull ??
+            plans.where((p) => p.kind == 'loose_tasks').firstOrNull ??
             plans.firstOrNull;
         if (source == null) return;
-        _team = _teamOf(source);
         _plan = source;
         final sections = source.sections;
         final from = widget.task.sectionId;
@@ -164,11 +148,6 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
       if (!mounted) return;
       setState(() => _loadFailed = true);
     }
-  }
-
-  static String _teamOf(MovablePlan p) {
-    final id = p.teamId;
-    return id == null || id.isEmpty ? _noTeam : id;
   }
 
   /// Ngày lịch VN của một giá trị từ API, ở dạng nửa đêm cục bộ — cùng dạng
@@ -194,7 +173,7 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
     );
     final byId = ref.watch(teamMemberByIdProvider);
     final task = widget.task;
-    final plan = _personal ? null : _plan;
+    final plan = _plan;
 
     final target = plan == null
         ? null
@@ -214,7 +193,7 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
 
     final canSubmit =
         _title.text.trim().isNotEmpty &&
-        (_personal || plan != null) &&
+        plan != null &&
         !(extended && _datesInvalid);
 
     // Sheet dài (D16): tên, chỗ đặt, ngày, người, trường, việc con.
@@ -225,7 +204,6 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
       isDirty: _copyDirty,
       toDraft: () => {
         'title': _title.text,
-        'personal': _personal,
         'planId': _plan?.id,
         'sectionId': _sectionId,
         'start': _start?.toIso8601String(),
@@ -342,7 +320,7 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
     );
   }
 
-  /// Có gì khác bản gợi ý ban đầu (D16). Chỗ đặt (team / kế hoạch / nhóm)
+  /// Có gì khác bản gợi ý ban đầu (D16). Chỗ đặt (bảng / nhóm)
   /// vẫn vào nháp nhưng không tự làm sheet "bẩn": nó được điền sẵn sau khi
   /// tải danh sách.
   bool _copyDirty() =>
@@ -356,16 +334,7 @@ class _CopyTaskSheetState extends ConsumerState<CopyTaskSheet> {
 
   void _restoreDraft(Map<String, Object?> d) => setState(() {
     _title.text = d['title'] as String? ?? _title.text;
-    final personal = d['personal'] as bool? ?? false;
-    if (personal && _personalSource) {
-      _personal = true;
-      _plan = null;
-      _team = null;
-      _sectionId = null;
-    } else if (_all?.where((p) => p.id == d['planId']).firstOrNull
-        case final plan?) {
-      _personal = false;
-      _team = _teamOf(plan);
+    if (_all?.where((p) => p.id == d['planId']).firstOrNull case final plan?) {
       _plan = plan;
       final section = d['sectionId'] as String?;
       _sectionId = plan.sections.any((s) => s.id == section)

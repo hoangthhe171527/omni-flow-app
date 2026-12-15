@@ -1,57 +1,10 @@
 part of 'copy_task_sheet.dart';
 
 extension _CopyTaskActions on _CopyTaskSheetState {
-  /// Teams theo thứ tự xuất hiện; "Chưa thuộc team" luôn cuối (R10).
-  List<(String, String)> _teams(List<MovablePlan> plans) {
-    final out = <String, String>{};
-    var hasNone = false;
-    for (final p in plans) {
-      final key = _CopyTaskSheetState._teamOf(p);
-      if (key == _noTeam) {
-        hasNone = true;
-      } else {
-        out.putIfAbsent(key, () {
-          final name = p.teamName?.trim() ?? '';
-          return name.isEmpty ? 'Team' : name;
-        });
-      }
-    }
-
-    return [
-      for (final e in out.entries) (e.key, e.value),
-      if (hasNone) (_noTeam, 'Chưa thuộc team'),
-    ];
-  }
-
-  void _pickTeam(String? key) {
-    final plans = _all;
-    if (key == null || plans == null || key == _team) return;
-    final first = plans
-        .where((p) => _CopyTaskSheetState._teamOf(p) == key)
-        .firstOrNull;
-    _setState(() {
-      _team = key;
-      if (first != null) _selectPlan(first);
-    });
-  }
-
   void _pickPlan(String? id) {
-    if (id == _noPlan) {
-      _setState(() {
-        _personal = true;
-        _plan = null;
-        _team = null;
-        _sectionId = null;
-      });
-      return;
-    }
     final plan = _all?.where((p) => p.id == id).firstOrNull;
-    if (plan == null || (!_personal && plan.id == _plan?.id)) return;
-    _setState(() {
-      _personal = false;
-      _team = _CopyTaskSheetState._teamOf(plan);
-      _selectPlan(plan);
-    });
+    if (plan == null || plan.id == _plan?.id) return;
+    _setState(() => _selectPlan(plan));
   }
 
   /// Đổi kế hoạch: nhóm đầu tiên; bỏ người không thuộc kế hoạch mới (R13).
@@ -147,22 +100,18 @@ extension _CopyTaskActions on _CopyTaskSheetState {
   }
 
   void _submit({required bool extended, required List<String> people}) {
-    final plan = _personal ? null : _plan;
-    if (plan == null && !_personal) return;
+    final plan = _plan;
+    if (plan == null) return;
     final task = widget.task;
-    final samePlan = plan?.id == task.projectId;
-    final section = plan?.sections.where((s) => s.id == _sectionId).firstOrNull;
+    final samePlan = plan.id == task.projectId;
+    final section = plan.sections.where((s) => s.id == _sectionId).firstOrNull;
     final request = TaskCopyRequest(
       title: _title.text,
-      // Không thuộc kế hoạch (chỉ có với việc cá nhân): không gửi khoá nào —
-      // server giữ "không kế hoạch" của việc gốc.
-      projectId: plan?.id,
+      projectId: plan.id,
       // Cùng kế hoạch + cùng nhóm: không gửi, để server tự lùi về cột không
       // có cổng QC (R12). Kế hoạch không có nhóm: không gửi.
       sectionId:
-          plan == null ||
-              plan.sections.isEmpty ||
-              (samePlan && _sectionId == task.sectionId)
+          plan.sections.isEmpty || (samePlan && _sectionId == task.sectionId)
           ? null
           : _sectionId,
       keepAssignees: extended ? true : _keepAssignees,
@@ -178,7 +127,7 @@ extension _CopyTaskActions on _CopyTaskSheetState {
     );
     Navigator.of(context).pop<TaskCopyResult>((
       request: request,
-      placeName: section?.name ?? plan?.name,
+      placeName: section?.name ?? plan.name,
     ));
   }
 }

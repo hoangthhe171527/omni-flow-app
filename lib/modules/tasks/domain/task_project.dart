@@ -70,6 +70,10 @@ class TaskProject {
   /// Kế hoạch "Việc lẻ" (`SystemProjects::KIND_LOOSE`).
   bool get isLoose => kind == 'loose_tasks';
 
+  /// `kind` của ba bảng hệ thống (API `SystemProjects`): Đàn cơ, Đàn điện,
+  /// Việc lẻ. Mục Dự án tự tạo đã bỏ (15/12/2026) — ô chọn bảng chỉ còn ba.
+  static const systemKinds = {'ap_refurb', 'ep_refurb', 'loose_tasks'};
+
   /// `ProjectAccessService::roleFromAttributes`: chủ, rồi vai ghi rõ, rồi
   /// `member` nếu có trong `member_ids`, còn lại null.
   String? roleOf(String? userId) {

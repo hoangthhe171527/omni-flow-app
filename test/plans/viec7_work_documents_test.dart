@@ -424,12 +424,11 @@ void main() {
         key: 'work',
         name: 'Công việc',
         icon: LucideIcons.circle,
-        items: [item('projects'), item('archived_tasks'), item('documents')],
+        items: [item('archived_tasks'), item('documents')],
       ),
     );
-    expect(rail.single.label, 'Dự án và tài liệu');
+    expect(rail.single.label, 'Lưu trữ và tài liệu');
     expect(rail.single.items.map((i) => i.key), [
-      'projects',
       'archived_tasks',
       'documents',
     ]);

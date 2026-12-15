@@ -1,8 +1,8 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 
-/// Một dòng Thùng rác (artifact viec-thung-rac): việc (`GET /tasks/trashed`)
-/// hoặc dự án (`GET /projects/trashed`). Chỉ những gì dòng cần — tên, nơi
+/// Một dòng Thùng rác công việc (artifact viec-thung-rac, `GET /tasks/trashed`).
+/// Chỉ những gì dòng cần — tên, nơi
 /// thuộc về, lúc xoá, người xoá.
 class TrashedItem {
   const TrashedItem({
@@ -33,19 +33,10 @@ class TrashedItem {
     );
   }
 
-  /// Dòng của `GET /projects/trashed` (có `team_name`).
-  factory TrashedItem.plan(Map<String, dynamic> json) => TrashedItem(
-    id: json.strOr('id', ''),
-    title: json.strOr('name', 'Kế hoạch chưa đặt tên'),
-    place: json.str('team_name'),
-    deletedAt: DateUtilsX.parse(json['deleted_at']),
-    deletedByName: json.str('deleted_by_name'),
-  );
-
   final String id;
   final String title;
 
-  /// Kế hoạch (của việc) hoặc team (của dự án).
+  /// Bảng của việc.
   final String? place;
   final DateTime? deletedAt;
   final String? deletedByName;
