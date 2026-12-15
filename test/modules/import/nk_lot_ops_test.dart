@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/device/barcode_camera.dart';
 import 'package:omni_app/core/error/app_exception.dart';
@@ -348,6 +352,80 @@ void main() {
       );
       await tapKey(t, 'nk-reopen-save');
       expect(api.reopens, [('l50', 'Sửa tờ khai')]);
+    });
+  });
+
+  group('Khay đáy chi tiết lô', () {
+    // Nhãn nút từng bị nuốt còn "Sửa", "Chi", "Nhập b…" ở khổ 390 trong khi
+    // `find.text` vẫn xanh: đo chữ đã vẽ, không chỉ tìm chuỗi.
+    void expectFullLabels(WidgetTester t, List<String> labels) {
+      for (final label in labels) {
+        final p = t.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byKey(const ValueKey('nk-lot-dock')),
+            matching: find.text(label),
+          ),
+        );
+        expect(
+          p.size.width + 0.5,
+          greaterThanOrEqualTo(p.getMaxIntrinsicWidth(double.infinity)),
+          reason: '"$label" phải đủ chữ trên một dòng',
+        );
+      }
+    }
+
+    for (final (w, scale, id, main) in [
+      (390.0, 1.0, 'l63', 'Nhập bổ sung 1 cây'),
+      (360.0, 1.0, 'l63', 'Nhập bổ sung 1 cây'),
+      (390.0, 1.3, 'l63', 'Nhập bổ sung 1 cây'),
+      (390.0, 1.0, 'l64', 'Nhập kho'),
+      (360.0, 1.0, 'l64', 'Nhập kho'),
+    ]) {
+      testWidgets('đủ chữ: $id, khổ $w, cỡ chữ ×$scale', (t) async {
+        // Phông thử mặc định rộng gần gấp đôi phông thật: đo bằng phông thật.
+        await t.runAsync(() async {
+          final loader = FontLoader('Be Vietnam Pro');
+          for (final f in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+            final bytes = File(
+              'assets/fonts/BeVietnamPro-$f.ttf',
+            ).readAsBytesSync();
+            loader.addFont(Future.value(ByteData.view(bytes.buffer)));
+          }
+          await loader.load();
+        });
+        await pumpNk(
+          t,
+          initialLocation: '/t/$id',
+          // Lô đã về, còn cây báo thiếu, thấy tiền: đủ ba nút + ⋯.
+          setup: (api) =>
+              api.byId['l63'] = copyLot(api.byId['l63']!, dueYen: 0),
+        );
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = Size(w, 844);
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(t.view.reset);
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpAndSettle();
+        expectFullLabels(t, ['Sửa lô', 'Chi phí', main]);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('vạch chặng: số chặng, trễ và chặng kế', (t) async {
+      await pumpNk(t, initialLocation: '/t/l63b');
+      final bar = find.byKey(const ValueKey('nk-lot-stage-bar'));
+      expect(bar, findsOneWidget);
+      expect(
+        find.descendant(
+          of: bar,
+          matching: find.textContaining('Chặng 4/6', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Tiếp: Thông quan')),
+        findsOneWidget,
+      );
     });
   });
 

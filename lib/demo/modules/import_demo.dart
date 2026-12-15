@@ -1334,8 +1334,26 @@ Map<String, Object?> _costTotals(Map<String, dynamic> l) {
   }
   final goods = (t['goods_yen'] as num? ?? 0).toInt();
   final due = (t['due_yen'] as num? ?? 0).toInt();
+  final invoice = (l['invoice_yen'] as num? ?? 0).toInt();
+  int paidGoods({required bool outside}) => costs
+      .where(
+        (c) =>
+            c['status'] == 'paid' &&
+            c['refund'] != true &&
+            ((c['jpy'] as num?) ?? 0) > 0 &&
+            '${c['name']}'.toLowerCase().contains('ngoài') == outside,
+      )
+      .fold(0, (s, c) => s + (c['jpy'] as num).toInt());
   return {
-    if (t.containsKey('goods_yen')) 'paid_vnd': paid,
+    if (t.containsKey('goods_yen')) ...{
+      'paid_vnd': paid,
+      // Tách tiền hàng đã trả theo invoice / ngoài (API `goodsKind`: tên có
+      // chữ "ngoài"), mỗi phần so với mức cần trả của nó.
+      'paid_invoice_yen': paidGoods(outside: false),
+      'paid_outside_yen': paidGoods(outside: true),
+      'invoice_target_yen': invoice,
+      'outside_target_yen': goods > invoice ? goods - invoice : 0,
+    },
     'ready_to_close':
         l['status'] == 'received' &&
         l['closed'] != true &&

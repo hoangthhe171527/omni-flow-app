@@ -658,6 +658,7 @@ NkLot copyLot(
   List<({String name, bool yen})>? payRows,
   int? invoiceYen,
   bool clearInvoice = false,
+  double? dueYen,
 }) => NkLot(
   id: l.id,
   code: l.code,
@@ -675,7 +676,7 @@ NkLot copyLot(
   receivedAt: l.receivedAt,
   units: l.units,
   proc: l.proc,
-  dueYen: l.dueYen,
+  dueYen: dueYen ?? l.dueYen,
   rate: l.rate,
   supplierId: l.supplierId,
   closed: closed ?? l.closed,
