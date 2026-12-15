@@ -521,11 +521,11 @@ void main() {
           item('work_services'),
           item('work_deliveries'),
           item('work_materials'),
-          item('projects'),
+          item('documents'),
         ],
       ),
     );
-    expect(rail.map((e) => e.label), ['Dịch vụ', 'Vật tư xưởng', 'Dự án']);
+    expect(rail.map((e) => e.label), ['Dịch vụ', 'Vật tư xưởng', 'Tài liệu']);
     expect(rail[1].isGroup, isFalse);
     expect(rail[1].single.key, 'work_materials');
   });

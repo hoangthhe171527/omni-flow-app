@@ -50,14 +50,6 @@ class PlanPermissions {
     return owner == userId;
   }
 
-  /// Chuyển chủ dự án.
-  bool canTransferOwner(Plan plan) {
-    if (!canWrite) return false;
-    if (manageAll) return true;
-    final owner = plan.ownerId;
-    return owner != null && owner.isNotEmpty && owner == userId;
-  }
-
   /// Ghi việc trong dự án (tạo, sửa, chuyển cột).
   bool canEditTasks(Plan plan) => canWrite && !plan.isTaskViewer(userId);
 }

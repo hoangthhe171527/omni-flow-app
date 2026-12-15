@@ -3,8 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
-import 'package:omni_app/modules/plans/domain/feed_entry.dart';
-import 'package:omni_app/modules/plans/domain/workshop_kpi.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
 import 'package:omni_app/security/session/session.dart';
@@ -36,16 +34,6 @@ void main() {
           name: 'bảng dự án',
           provider: planTasksProvider('p1'),
           calls: (api) => api.tasksCalls,
-        ),
-        (
-          name: 'thẻ KPI',
-          provider: workshopKpiProvider,
-          calls: (api) => api.kpiCalls,
-        ),
-        (
-          name: 'dòng việc',
-          provider: workshopFeedProvider,
-          calls: (api) => api.feedCalls,
         ),
       ];
 
@@ -153,11 +141,9 @@ void main() {
 }
 
 /// Đếm số lần mỗi màn hỏi lại server. Phần còn lại của PlansApi để
-/// noSuchMethod lo, như `_CountingPlansApi` trong timeline_realtime_test.
+/// noSuchMethod lo.
 class _CountingPlansApi implements PlansApi {
   int tasksCalls = 0;
-  int kpiCalls = 0;
-  int feedCalls = 0;
 
   @override
   Future<Paged<Task>> tasksInPlan(
@@ -169,32 +155,6 @@ class _CountingPlansApi implements PlansApi {
     tasksCalls++;
 
     return const Paged.empty();
-  }
-
-  @override
-  Future<WorkshopKpi> kpi({String? planId, DateTime? month}) async {
-    kpiCalls++;
-
-    return const WorkshopKpi(
-      delivered: 0,
-      reachedBonus: 0,
-      daysLeft: 0,
-      tiers: [],
-      isConfigured: false,
-      rework: 0,
-      nextTier: null,
-    );
-  }
-
-  @override
-  Future<WorkshopFeed> feed({
-    List<String> types = const [],
-    int days = 7,
-    int limit = 30,
-  }) async {
-    feedCalls++;
-
-    return (entries: const <FeedEntry>[], truncated: false);
   }
 
   @override

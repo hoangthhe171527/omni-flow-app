@@ -95,6 +95,7 @@ Plan _plan({Map<String, String> roles = const {'u-me': 'manager'}}) =>
     Plan.fromJson({
       'id': 'p1',
       'name': 'Đàn cơ',
+      'kind': 'ap_refurb',
       'owner_id': 'u-own',
       'member_ids': ['u-me', 'u-ha'],
       'member_roles': roles,
@@ -148,7 +149,6 @@ class _Plans implements PlansApi {
   final List<Task> tasks;
   List<PlanSection>? savedSections;
   PlanPatch? patched;
-  final deleted = <String>[];
   final restored = <String>[];
   ({String planId, List<String> unitIds, String? sectionId})? fromUnits;
 
@@ -179,9 +179,6 @@ class _Plans implements PlansApi {
   }
 
   @override
-  Future<void> deletePlan(String planId) async => deleted.add(planId);
-
-  @override
   Future<List<TrashedItem>> trashedTasks({String? planId}) async => [
     TrashedItem.task({
       'id': 'x1',
@@ -191,13 +188,10 @@ class _Plans implements PlansApi {
   ];
 
   @override
-  Future<List<TrashedItem>> trashedPlans() async => const [];
-
-  @override
   Future<void> restoreTask(String taskId) async => restored.add(taskId);
 
   @override
-  Future<List<Plan>> plans({String? teamId, String? search}) async => [plan_];
+  Future<List<Plan>> plans() async => [plan_];
 
   @override
   Future<UnitTasksResult> tasksFromUnits({
@@ -280,9 +274,9 @@ Future<void> _pump(
     routes: [
       GoRoute(path: '/', builder: (_, _) => home),
       GoRoute(
-        path: '/teams',
-        name: PlanRoutes.teams,
-        builder: (_, _) => const Text('tab Việc'),
+        path: '/work/loose',
+        name: PlanRoutes.loose,
+        builder: (_, _) => const Text('tab Việc lẻ'),
       ),
       GoRoute(
         path: '/tasks/:id',
@@ -602,22 +596,25 @@ void main() {
   group('⋯ bảng theo quyền', () {
     Future<void> open(WidgetTester t) => more(t, 'board-more-project');
 
-    testWidgets('quản lý kế hoạch: đủ mục, không Xoá dự án (chỉ chủ)', (
-      t,
-    ) async {
+    testWidgets('quản lý kế hoạch: nhóm việc, xuất, thùng rác; không còn mục '
+        'riêng của dự án', (t) async {
       await _pump(t, const PlanBoardPage(planId: 'p1'), plans: _Plans());
       await open(t);
       for (final k in [
         'board-menu-sections',
         'board-menu-export',
-        'board-menu-edit',
-        'board-menu-duplicate',
-        'board-menu-template',
         'board-menu-trash',
       ]) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }
-      expect(find.byKey(const Key('board-menu-delete')), findsNothing);
+      for (final k in [
+        'board-menu-edit',
+        'board-menu-duplicate',
+        'board-menu-template',
+        'board-menu-delete',
+      ]) {
+        expect(find.byKey(Key(k)), findsNothing, reason: k);
+      }
       expect(find.text('3 điểm · 1 nhóm'), findsOneWidget);
     });
 
@@ -630,36 +627,10 @@ void main() {
       await open(t);
       expect(find.byKey(const Key('board-menu-export')), findsOneWidget);
       expect(find.byKey(const Key('board-menu-sections')), findsNothing);
-      expect(find.byKey(const Key('board-menu-delete')), findsNothing);
       // Thành viên không thêm việc (web: ô thêm việc chỉ cho quản lý).
       await t.tapAt(const Offset(10, 10));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('board-add')), findsNothing);
-    });
-
-    testWidgets('chủ dự án: Xoá dự án hỏi lại rồi xoá', (t) async {
-      final plans = _Plans(
-        plan: Plan.fromJson({
-          'id': 'p1',
-          'name': 'Đàn cơ',
-          'owner_id': 'u-me',
-          'sections': [
-            {'id': 's1', 'name': 'Hàng chưa bán'},
-          ],
-        }),
-      );
-      await _pump(t, const PlanBoardPage(planId: 'p1'), plans: plans);
-      await open(t);
-      await t.tap(find.byKey(const Key('board-menu-delete')));
-      await t.pumpAndSettle();
-      expect(find.text('Xoá dự án “Đàn cơ”?'), findsOneWidget);
-      expect(
-        find.text('3 công việc cũng bị xoá. Khôi phục được ở Thùng rác.'),
-        findsOneWidget,
-      );
-      await t.tap(find.text('Xoá dự án').last);
-      await t.pumpAndSettle();
-      expect(plans.deleted, ['p1']);
     });
 
     testWidgets('Xếp thẻ theo Theo người / Bảng biểu', (t) async {
@@ -895,12 +866,12 @@ void main() {
         items: [
           item('ap_refurb'),
           item('ep_refurb'),
-          item('projects'),
           item('archived_tasks'),
+          item('documents'),
         ],
       ),
     );
-    expect(rail.map((e) => e.label), ['Tân trang', 'Dự án và tài liệu']);
+    expect(rail.map((e) => e.label), ['Tân trang', 'Lưu trữ và tài liệu']);
     expect(rail.first.items.map((i) => i.key), ['ap_refurb', 'ep_refurb']);
   });
 }

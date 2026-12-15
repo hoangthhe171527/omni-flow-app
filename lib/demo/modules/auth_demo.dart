@@ -405,7 +405,6 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'work_services'},
             {'key': 'work_deliveries'},
             {'key': 'work_materials'},
-            {'key': 'projects'},
             {'key': 'archived_tasks'},
             {'key': 'documents'},
             {'key': 'drive'},

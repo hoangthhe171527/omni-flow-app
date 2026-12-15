@@ -3,13 +3,9 @@
 library;
 
 abstract final class PlanRoutes {
-  static const teams = 'plans.teams';
+  /// Bảng việc của một kế hoạch (`/plans/:id`): Việc lẻ "Xem dạng bảng" và
+  /// chip tên bảng trong chi tiết việc mở trang này.
   static const board = 'plans.board';
-  static const timeline = 'plans.timeline';
-
-  /// Khai báo trường tuỳ chỉnh của một kế hoạch. Chi tiết việc mở trang này
-  /// từ thẻ Trường tuỳ chỉnh mà không import module plans.
-  static const fields = 'plans.fields';
 
   /// Việc đã lưu trữ (mở từ menu Vận hành, hoặc lọc theo một kế hoạch).
   static const archived = 'plans.archived';

@@ -1,9 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
-import 'package:omni_app/modules/plans/domain/feed_entry.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
-import 'package:omni_app/modules/plans/domain/workshop_kpi.dart';
-import 'package:omni_app/modules/plans/domain/team.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
 
@@ -86,12 +83,6 @@ class _PagedApi implements PlansApi {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
-  Future<void> deletePlan(String planId) async {}
-
-  @override
-  Future<void> deleteTeam(String teamId) async {}
-
-  @override
   Future<Plan> updateSections(String planId, List<PlanSection> sections) async {
     throw UnimplementedError();
   }
@@ -128,36 +119,9 @@ class _PagedApi implements PlansApi {
   }
 
   @override
-  Future<WorkshopKpi> kpi({String? planId, DateTime? month}) async =>
-      WorkshopKpi.fromJson(const {});
-
-  @override
-  Future<WorkshopFeed> feed({
-    List<String> types = const [],
-    int days = 7,
-    int limit = 30,
-  }) async => (entries: const <FeedEntry>[], truncated: false);
-
-  @override
-  Future<List<Team>> teams({String? search}) async => const [];
-  @override
-  Future<List<Plan>> plans({String? teamId, String? search}) async => const [];
+  Future<List<Plan>> plans() async => const [];
   @override
   Future<Plan> plan(String id) async => Plan.fromJson({'id': id, 'name': 'X'});
-  @override
-  Future<Team> createTeam({
-    required String name,
-    String? description,
-    Set<String> memberIds = const {},
-  }) async => Team.fromJson({'id': 't', 'name': name});
-  @override
-  Future<Plan> createPlan({
-    required String name,
-    String? teamId,
-    List<String> sectionNames = const [],
-    Set<String> gatedSectionNames = const {},
-    String? cover,
-  }) async => Plan.fromJson({'id': 'p', 'name': name});
 }
 
 /// Khai `last_page` sai, và trả về trang rỗng sau trang đầu.

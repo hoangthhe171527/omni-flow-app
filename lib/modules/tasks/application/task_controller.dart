@@ -501,12 +501,6 @@ class TaskController
   Future<void> setArchived(bool archived) =>
       _apply((api) => api.setArchived(arg, archived));
 
-  /// Chuyển việc sang kế hoạch khác. Chờ server như [moveToSection].
-  Future<void> moveTask({required String projectId, String? sectionId}) =>
-      _apply(
-        (api) => api.moveTask(arg, projectId: projectId, sectionId: sectionId),
-      );
-
   /// null = xoá ngày bắt đầu.
   Future<void> setStartDate(DateTime? startDate) =>
       _apply((api) => api.setStartDate(arg, startDate));

@@ -173,7 +173,8 @@ class KpiApi {
     );
   }
 
-  /// Kế hoạch đang có (`/projects`, mọi trang) để chọn cột đếm cây.
+  /// Ba bảng hệ thống (`/projects`, mọi trang, lọc `kind`) để chọn cột đếm
+  /// cây. Dự án tự tạo bị bỏ qua — mục Dự án đã bỏ (15/12/2026).
   Future<List<KpiProject>> projects() async {
     final all = <KpiProject>[];
     for (var page = 1; page <= 20; page++) {
@@ -181,7 +182,11 @@ class KpiApi {
         '/projects',
         query: {'page': page, 'per_page': AppConfig.maxPerPage},
       );
-      all.addAll(r.list.map(KpiProject.fromJson));
+      all.addAll([
+        for (final j in r.list)
+          if (KpiProject.systemKinds.contains(j['kind']))
+            KpiProject.fromJson(j),
+      ]);
       final p = r.pagination;
       if (p == null || !p.hasMore || p.nextPage <= page) break;
     }

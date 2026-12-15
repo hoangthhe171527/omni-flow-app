@@ -32,13 +32,8 @@ import 'package:omni_app/modules/notifications/data/notifications_api.dart';
 import 'package:omni_app/modules/notifications/domain/app_notification.dart';
 import 'package:omni_app/modules/notifications/presentation/notifications_page.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
-import 'package:omni_app/modules/plans/domain/feed_entry.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
-import 'package:omni_app/modules/plans/domain/team.dart';
-import 'package:omni_app/modules/plans/domain/workshop_kpi.dart';
 import 'package:omni_app/modules/plans/presentation/plan_board_page.dart';
-import 'package:omni_app/modules/plans/presentation/teams_page.dart';
-import 'package:omni_app/modules/plans/presentation/timeline_page.dart';
 import 'package:omni_app/modules/settings/application/appearance_providers.dart';
 import 'package:omni_app/modules/settings/presentation/widgets/account_menu_button.dart';
 import 'package:omni_app/modules/tasks/application/task_controller.dart';
@@ -61,11 +56,6 @@ String _todayAt(int h, int m) {
   final n = DateTime.now();
   return DateTime(n.year, n.month, n.day, h, m).toIso8601String();
 }
-
-String _day(DateTime d) =>
-    '${d.year.toString().padLeft(4, '0')}-'
-    '${d.month.toString().padLeft(2, '0')}-'
-    '${d.day.toString().padLeft(2, '0')}';
 
 const _assigner = {'tasks.read', 'tasks.write', 'tasks.projects.manage.all'};
 
@@ -273,74 +263,6 @@ class _StubDetail extends TaskController {
   Future<TaskDetailState> build(String taskId) async => _state;
 }
 
-FeedEntry _feed({
-  required String id,
-  FeedKind kind = FeedKind.subtaskCompleted,
-  String? detail = 'Body ngoài',
-  String taskTitle = 'KAWAI HAT-5 · 2308512',
-  String userName = 'Hằng Ni',
-  List<String> photos = const [],
-  int hoursAgo = 1,
-  int daysAgo = 0,
-}) => FeedEntry(
-  id: id,
-  kind: kind,
-  taskId: 't-1',
-  taskTitle: taskTitle,
-  at: DateTime.now().subtract(Duration(hours: hoursAgo, days: daysAgo)),
-  userName: userName,
-  detail: detail,
-  planName: 'Phục chế tháng 9',
-  photos: photos,
-  day: _day(DateTime.now().subtract(Duration(days: daysAgo))),
-);
-
-final _feedRows = [
-  _feed(id: 'f1', photos: const ['https://x/1.jpg', 'https://x/2.jpg']),
-  _feed(id: 'f2', detail: 'Lên dây', userName: 'Tuấn', hoursAgo: 2),
-  _feed(
-    id: 'f3',
-    kind: FeedKind.pianoDone,
-    detail: null,
-    taskTitle: 'YAMAHA U3 · 4402881',
-    hoursAgo: 3,
-  ),
-  _feed(
-    id: 'f4',
-    detail: 'Sơn lót',
-    userName: 'Minh',
-    taskTitle: 'KAWAI K-300 · 9911027',
-    hoursAgo: 5,
-  ),
-  _feed(
-    id: 'f5',
-    detail: 'Vệ sinh khung',
-    userName: 'Luận',
-    hoursAgo: 3,
-    daysAgo: 1,
-  ),
-  _feed(
-    id: 'f6',
-    detail: 'Tháo máy',
-    userName: 'Luận',
-    taskTitle: 'PETROF P125 · 7730115',
-    hoursAgo: 6,
-    daysAgo: 1,
-  ),
-];
-
-const _kpiJson = {
-  'delivered': 28,
-  'reached_bonus': 0,
-  'days_left': 20,
-  'tiers': [
-    {'count': 35, 'bonus': 5},
-  ],
-  'counting_sections': ['s4'],
-  'rework': 1,
-  'next_tier': {'count': 35, 'bonus': 5, 'remaining': 7},
-};
-
 Plan _plan(String id, String name, {String? cover, int overdue = 0}) =>
     Plan.fromJson({
       'id': id,
@@ -403,32 +325,6 @@ void main() {
         tasksApiProvider.overrideWithValue(_StubTasksApi()),
         notificationsApiProvider.overrideWithValue(_StubNotificationsApi()),
         notificationRealtimeProvider.overrideWithValue(null),
-        workshopFeedProvider.overrideWith(
-          (ref) async => (entries: _feedRows, truncated: false),
-        ),
-        workshopKpiProvider.overrideWith(
-          (ref) async => WorkshopKpi.fromJson(_kpiJson),
-        ),
-        kpiPreviousDeliveredProvider.overrideWith((ref) async => 22),
-        teamsWithPlansProvider.overrideWith(
-          (ref) async => [
-            TeamWithPlans(
-              team: const Team(
-                id: 't1',
-                name: 'Tổ phục chế',
-                memberIds: ['u1', 'u2', 'u3'],
-              ),
-              plans: [
-                _plan('p1', 'Phục chế tháng 9', cover: 'teal-1', overdue: 3),
-                _plan('p2', 'Đàn điện — bảo hành', cover: 'amber-2'),
-              ],
-            ),
-            const TeamWithPlans(
-              team: Team(id: 't2', name: 'Tổ giao nhận', memberIds: ['u4']),
-              plans: [],
-            ),
-          ],
-        ),
         ...extra,
       ],
       child: MaterialApp(
@@ -474,23 +370,6 @@ void main() {
     );
   }
 
-  testWidgets(
-    '01 dong viec',
-    (t) => shoot(t, app(const TimelinePage()), '01-dong-viec'),
-  );
-  testWidgets(
-    '01b dong viec dark',
-    (t) =>
-        shoot(t, app(const TimelinePage(), dark: true), '01b-dong-viec-dark'),
-  );
-  testWidgets(
-    '01c dong viec tho',
-    (t) => shoot(
-      t,
-      app(const TimelinePage(), perms: {'tasks.read', 'tasks.write'}),
-      '01c-dong-viec-tho',
-    ),
-  );
   testWidgets(
     '02 viec cua toi',
     (t) => shoot(t, app(const MyTasksPage()), '02-viec-cua-toi'),
@@ -554,10 +433,6 @@ void main() {
       '03b-chi-tiet-viec-trao-doi',
       scrollTo: find.text('Bình luận'),
     ),
-  );
-  testWidgets(
-    '04 team du an',
-    (t) => shoot(t, app(const TeamsPage()), '04-team-du-an'),
   );
   testWidgets(
     '05 bang du an',

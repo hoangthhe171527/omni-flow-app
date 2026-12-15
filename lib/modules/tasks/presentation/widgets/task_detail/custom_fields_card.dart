@@ -14,24 +14,20 @@ import 'detail_card.dart';
 /// `task.customFields`. Mỗi dòng 48: biểu tượng kiểu + nhãn 116, giá trị là
 /// nút cả dòng; chưa có thì "Nhập {tên}" / "Chọn {tên}" mờ.
 ///
-/// Việc trong kế hoạch LUÔN có thẻ, kể cả khi kế hoạch chưa khai báo trường
-/// nào — trước đây thẻ ẩn hẳn và không ai biết tính năng này có. Khi trống:
-/// người quản lý ([onManageFields] khác null) thấy nút "Thêm trường", thành
-/// viên chỉ thấy một dòng báo ai thêm được.
+/// Trang khai báo trường riêng của dự án đã bỏ cùng mục Dự án (15/12/2026):
+/// thẻ chỉ hiện trường bảng đã có sẵn.
 ///
 /// Dòng "Khách" chỉ hiện khi việc có `customer_id`: tên khách nếu tài liệu
 /// có `customer_name`, nếu không thì "Xem hồ sơ khách".
 ///
-/// Ẩn cả thẻ khi: việc không thuộc kế hoạch và không có khách; hoặc chưa đọc
-/// được kế hoạch (đang tải / lỗi) và không có khách — "chưa có trường nào"
-/// khi thật ra là lỗi mạng thì sai.
+/// Ẩn cả thẻ khi không có trường nào (kế hoạch chưa khai báo, đang tải hoặc
+/// lỗi) và không có khách.
 class CustomFieldsCard extends ConsumerWidget {
   const CustomFieldsCard({
     super.key,
     required this.task,
     this.onEdit,
     this.onOpenCustomer,
-    this.onManageFields,
     this.showCustomer = true,
   });
 
@@ -42,10 +38,6 @@ class CustomFieldsCard extends ConsumerWidget {
 
   /// Mở hồ sơ khách. null = chữ thường, không chạm được.
   final VoidCallback? onOpenCustomer;
-
-  /// Mở trang khai báo trường của kế hoạch (chủ / quản lý). null = không có
-  /// nút + ở đầu thẻ lẫn nút "Thêm trường".
-  final VoidCallback? onManageFields;
 
   /// false = không vẽ dòng "Khách": việc gắn với cây trong Kho đã có dòng
   /// Khách riêng (khách hiện tại của cây), hai dòng là lặp.
@@ -58,13 +50,11 @@ class CustomFieldsCard extends ConsumerWidget {
         ? null
         : ref.watch(planCustomFieldsProvider(projectId)).valueOrNull;
     final defs = loaded ?? const <CustomFieldDef>[];
-    final empty = loaded != null && loaded.isEmpty;
     final customerId = task.customerId;
     final hasCustomer =
         showCustomer && customerId != null && customerId.isNotEmpty;
-    if (defs.isEmpty && !empty && !hasCustomer) return const SizedBox.shrink();
+    if (defs.isEmpty && !hasCustomer) return const SizedBox.shrink();
 
-    final manage = projectId == null ? null : onManageFields;
     final iconColor = OmniTaskTones.of(context).fieldIcon;
 
     return Padding(
@@ -72,17 +62,9 @@ class CustomFieldsCard extends ConsumerWidget {
       child: DetailCard(
         flat: true,
         children: [
-          DetailCardHeader(
+          const DetailCardHeader(
             icon: LucideIcons.newspaper,
             title: 'Trường tuỳ chỉnh',
-            actions: [
-              if (manage != null)
-                DetailHeaderButton(
-                  tooltip: 'Quản lý trường của kế hoạch',
-                  icon: LucideIcons.plus,
-                  onPressed: manage,
-                ),
-            ],
           ),
           for (var i = 0; i < defs.length; i++)
             DetailRow(
@@ -100,7 +82,6 @@ class CustomFieldsCard extends ConsumerWidget {
                 onTap: onEdit == null ? null : () => onEdit!(defs[i]),
               ),
             ),
-          if (empty) _Empty(onAdd: manage),
           if (hasCustomer)
             DetailRow(
               label: 'Khách',
@@ -131,62 +112,6 @@ String customFieldPlaceholder(CustomFieldDef def) {
     CustomFieldType.select || CustomFieldType.date => 'Chọn $name',
     CustomFieldType.text || CustomFieldType.number => 'Nhập $name',
   };
-}
-
-/// Kế hoạch chưa khai báo trường nào.
-class _Empty extends StatelessWidget {
-  const _Empty({required this.onAdd});
-
-  /// null = thành viên: chỉ báo ai thêm được.
-  final VoidCallback? onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = OmniType.bodySm.copyWith(color: detailSecondary(context));
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: SizedBox(
-            height: 0.5,
-            child: ColoredBox(color: OmniColors.trackOf(context)),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                onAdd == null
-                    ? 'Kế hoạch này chưa có trường nào. Chủ hoặc quản lý kế hoạch '
-                          'thêm được trong menu của kế hoạch.'
-                    : 'Kế hoạch này chưa có trường nào. Thêm trường như Hãng, '
-                          'Model, Serial để mọi việc trong kế hoạch cùng ghi một '
-                          'kiểu.',
-                style: style,
-              ),
-              if (onAdd != null) ...[
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  onPressed: onAdd,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 44),
-                    shape: const StadiumBorder(),
-                  ),
-                  icon: const Icon(LucideIcons.plus, size: OmniIconSize.md),
-                  label: const Text('Thêm trường'),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// Chữ hiện cho một giá trị: ngày `YYYY-MM-DD` thành `dd/MM/yyyy`, số bỏ

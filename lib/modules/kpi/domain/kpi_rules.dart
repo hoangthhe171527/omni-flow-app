@@ -312,7 +312,6 @@ class KpiProject {
   const KpiProject({
     required this.id,
     required this.name,
-    this.teamId,
     this.archived = false,
     this.sections = const [],
   });
@@ -325,7 +324,6 @@ class KpiProject {
     return KpiProject(
       id: _s(j['id']) ?? '',
       name: _s(j['name']) ?? '—',
-      teamId: _s(j['team_id']),
       archived: j['status'] == 'archived',
       sections: [
         for (final s in sections)
@@ -338,9 +336,12 @@ class KpiProject {
     );
   }
 
+  /// `kind` của ba bảng hệ thống (API `SystemProjects`): chỉ chúng được
+  /// chọn làm bảng đếm cây.
+  static const systemKinds = {'ap_refurb', 'ep_refurb', 'loose_tasks'};
+
   final String id;
   final String name;
-  final String? teamId;
   final bool archived;
 
   /// Giai đoạn; [approval] = giai đoạn duyệt của kế hoạch (chọn theo cờ,

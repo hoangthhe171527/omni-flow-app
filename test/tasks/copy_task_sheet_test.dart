@@ -31,8 +31,7 @@ void main() {
     (
       id: 'pA',
       name: 'Tân trang',
-      teamId: 'T1',
-      teamName: 'Xưởng',
+      kind: 'ap_refurb',
       ownerId: null,
       memberRoles: const {},
       sections: [
@@ -43,8 +42,7 @@ void main() {
     (
       id: 'pC',
       name: 'Riêng',
-      teamId: null,
-      teamName: null,
+      kind: 'loose_tasks',
       ownerId: null,
       memberRoles: const {},
       sections: [],
@@ -52,8 +50,7 @@ void main() {
     (
       id: 'pB',
       name: 'Bảo hành',
-      teamId: 'T1',
-      teamName: 'Xưởng',
+      kind: 'ep_refurb',
       ownerId: null,
       memberRoles: const {},
       sections: [TaskSection(id: 'b1', name: 'Chờ')],
@@ -61,8 +58,7 @@ void main() {
     (
       id: 'pD',
       name: 'Kho tổng',
-      teamId: 'T2',
-      teamName: 'Kho',
+      kind: 'ep_refurb',
       ownerId: null,
       memberRoles: const {},
       sections: [TaskSection(id: 'd1', name: 'Nhập')],
@@ -224,7 +220,7 @@ void main() {
     expect(find.text('Trường tuỳ chỉnh'), findsNothing);
     expect(find.text('Giữ người thực hiện'), findsOneWidget);
     expect(find.text('Chép cả việc con'), findsOneWidget);
-    expect(inField('copy-team', 'Xưởng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('copy-team')), findsNothing);
     expect(inField('copy-plan', 'Tân trang'), findsOneWidget);
     expect(inField('copy-section', 'Thiện Piano'), findsOneWidget);
 
@@ -334,7 +330,7 @@ void main() {
   testWidgets('khác kế hoạch, không trường nào khớp → câu "không chép trường '
       'nào"', (t) async {
     await open(t);
-    await pick(t, 'copy-team', 'Kho');
+    await pick(t, 'copy-plan', 'Kho tổng');
     expect(
       find.text(
         'Kế hoạch đích không có trường cùng tên — sẽ không chép trường nào.',
@@ -343,40 +339,11 @@ void main() {
     );
   });
 
-  testWidgets('đổi team → kế hoạch đầu của team; "Chưa thuộc team" chứa C, '
-      'nằm cuối', (t) async {
-    await open(t);
-    await tapIt(t, find.byKey(const ValueKey('copy-team')));
-    final yXuong = t.getTopLeft(find.text('Xưởng').last).dy;
-    final yKho = t.getTopLeft(find.text('Kho').last).dy;
-    final yNone = t.getTopLeft(find.text('Chưa thuộc team').last).dy;
-    expect(yXuong, lessThan(yKho));
-    expect(yKho, lessThan(yNone));
-    await t.tap(find.text('Kho').last);
-    await t.pumpAndSettle();
-    expect(inField('copy-plan', 'Kho tổng'), findsOneWidget);
-    expect(inField('copy-section', 'Nhập'), findsOneWidget);
-
-    await pick(t, 'copy-team', 'Chưa thuộc team');
-    expect(inField('copy-plan', 'Riêng'), findsOneWidget);
-    await tapIt(t, find.byKey(const ValueKey('copy-plan')));
-    // Chỉ kế hoạch của "Chưa thuộc team" trong danh sách.
-    expect(find.text('Tân trang'), findsNothing);
-    expect(find.text('Bảo hành'), findsNothing);
-  });
-
   group('kế hoạch mình chỉ là người xem (server 403)', () {
-    MovablePlan extra(
-      String id,
-      String name, {
-      String teamId = 'T1',
-      String teamName = 'Xưởng',
-      String? ownerId,
-    }) => (
+    MovablePlan extra(String id, String name, {String? ownerId}) => (
       id: id,
       name: name,
-      teamId: teamId,
-      teamName: teamName,
+      kind: 'loose_tasks',
       ownerId: ownerId,
       memberRoles: const {'u9': 'viewer'},
       sections: const [TaskSection(id: 'x1', name: 'Nhóm X')],
@@ -387,24 +354,16 @@ void main() {
       extra('pV', 'Chỉ xem'),
       // Chủ thắng vai ghi rõ, như `roleFromAttributes`.
       extra('pO', 'Của tôi', ownerId: 'u9'),
-      extra('pK', 'Kho xem', teamId: 'T3', teamName: 'Team chỉ xem'),
     ];
 
-    testWidgets('không có trong danh sách kế hoạch; team chỉ có kế hoạch như '
-        'thế cũng biến mất', (t) async {
+    testWidgets('không có trong danh sách bảng', (t) async {
       await open(t, planList: withViewer);
       await tapIt(t, find.byKey(const ValueKey('copy-plan')));
       expect(find.text('Chỉ xem'), findsNothing);
       expect(find.text('Của tôi'), findsWidgets);
-      await t.tapAt(const Offset(5, 5));
-      await t.pumpAndSettle();
-
-      await tapIt(t, find.byKey(const ValueKey('copy-team')));
-      expect(find.text('Team chỉ xem'), findsNothing);
-      expect(find.text('Kho'), findsWidgets);
     });
 
-    testWidgets('việc gốc nằm ở kế hoạch chỉ xem → chọn sẵn kế hoạch khác', (
+    testWidgets('việc gốc nằm ở bảng chỉ xem → chọn sẵn bảng Việc lẻ', (
       t,
     ) async {
       await open(
@@ -413,16 +372,16 @@ void main() {
         data: {...taskJson(), 'project_id': 'pV', 'section_id': 'x1'},
       );
       expect(inField('copy-plan', 'Chỉ xem'), findsNothing);
-      expect(inField('copy-plan', 'Tân trang'), findsOneWidget);
+      expect(inField('copy-plan', 'Riêng'), findsOneWidget);
       final body = await submit(t);
-      expect(body['project_id'], 'pA');
+      expect(body['project_id'], 'pC');
     });
   });
 
   testWidgets('kế hoạch C (không nhóm) → ô nhóm tắt "Chưa xếp nhóm", body '
       'không có section_id', (t) async {
     await open(t);
-    await pick(t, 'copy-team', 'Chưa thuộc team');
+    await pick(t, 'copy-plan', 'Riêng');
     expect(inField('copy-section', 'Chưa xếp nhóm'), findsOneWidget);
     final field = t.widget<OmniGroupRow>(
       find.byKey(const ValueKey('copy-section')),
@@ -493,33 +452,29 @@ void main() {
     'custom_fields': <String, dynamic>{},
   };
 
-  testWidgets('việc cá nhân → chọn sẵn "Không thuộc kế hoạch", ẩn Team và Nhóm '
-      'việc; body KHÔNG có project_id/section_id', (t) async {
-    await open(t, data: personalJson());
-    expect(inField('copy-plan', 'Không thuộc kế hoạch'), findsOneWidget);
-    expect(find.byKey(const ValueKey('copy-team')), findsNothing);
-    expect(find.byKey(const ValueKey('copy-section')), findsNothing);
-    final body = await submit(t);
-    expect(body.containsKey('project_id'), isFalse);
-    expect(body.containsKey('section_id'), isFalse);
-    expect(body['title'], 'YAMAHA U1E (bản sao)');
-    expect(result!.placeName, isNull);
-  });
-
-  testWidgets('việc cá nhân + không có kế hoạch nào → "Sao chép" vẫn bật', (
+  // Mục Dự án đã bỏ (15/12/2026): việc chưa thuộc bảng nào chép vào Việc
+  // lẻ, không còn lựa chọn "Không thuộc kế hoạch".
+  testWidgets('việc cá nhân → chọn sẵn bảng Việc lẻ, gửi project_id', (
     t,
   ) async {
-    await open(t, data: personalJson(), planList: const []);
-    expect(copyButton(t).onPressed, isNotNull);
+    await open(t, data: personalJson());
+    expect(inField('copy-plan', 'Riêng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('copy-team')), findsNothing);
     final body = await submit(t);
-    expect(body.containsKey('project_id'), isFalse);
+    expect(body['project_id'], 'pC');
+    expect(body.containsKey('section_id'), isFalse);
+    expect(body['title'], 'YAMAHA U1E (bản sao)');
   });
 
-  testWidgets('việc cá nhân → chọn một kế hoạch: hiện Team + Nhóm, gửi '
-      'project_id + section_id', (t) async {
+  testWidgets('không tải được bảng nào → "Sao chép" tắt', (t) async {
+    await open(t, data: personalJson(), planList: const []);
+    expect(copyButton(t).onPressed, isNull);
+  });
+
+  testWidgets('việc cá nhân → chọn bảng khác: hiện Nhóm, gửi project_id + '
+      'section_id', (t) async {
     await open(t, data: personalJson());
     await pick(t, 'copy-plan', 'Bảo hành');
-    expect(inField('copy-team', 'Xưởng'), findsOneWidget);
     expect(inField('copy-section', 'Chờ'), findsOneWidget);
     final body = await submit(t);
     expect(body['project_id'], 'pB');
@@ -622,7 +577,7 @@ void main() {
     t,
   ) async {
     await open(t, failLoad: true);
-    expect(find.text('Chưa tải được danh sách kế hoạch.'), findsOneWidget);
+    expect(find.text('Chưa tải được danh sách bảng.'), findsOneWidget);
     expect(api.loads, 1);
     expect(copyButton(t).onPressed, isNull);
     await tapIt(t, find.text('Thử lại'));

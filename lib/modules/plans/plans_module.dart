@@ -23,9 +23,6 @@ import 'presentation/ep_refurb_page.dart';
 import 'presentation/loose_task_create_page.dart';
 import 'presentation/loose_tasks_page.dart';
 import 'presentation/plan_board_page.dart';
-import 'presentation/plan_fields_page.dart';
-import 'presentation/teams_page.dart';
-import 'presentation/timeline_page.dart';
 import 'presentation/work_allocation_page.dart';
 import 'presentation/work_documents_page.dart';
 import 'presentation/work_material_move_page.dart';
@@ -38,21 +35,17 @@ import 'presentation/work_settings_page.dart';
 import 'presentation/work_team_page.dart';
 import 'routes.dart';
 
-/// Tầng trên của cây công việc: Team → Dự án → Nhóm việc → Công việc.
+/// Ứng dụng Công việc: ba bảng hệ thống (Đàn cơ, Đàn điện, Việc lẻ), Dịch vụ,
+/// Vật tư, Tài liệu, Báo cáo. Mục Dự án (dự án tự tạo, Dòng việc, Cơ cấu) đã
+/// bỏ ngày 15/12/2026 — mọi việc thuộc một trong ba bảng.
 ///
-/// Đứng riêng khỏi [TasksModule] vì hai màn trả lời hai câu hỏi khác nhau.
-/// "Việc của tôi" là hàng đợi của một người; "Dự án" là toàn cảnh của xưởng.
-/// Gộp chúng lại là bắt người thợ đi qua một cái cây để tới danh sách của mình.
-///
-/// Dùng chung quyền của module Tasks: dự án LÀ `project` bên API, và nó nằm
-/// sau `tasks.read`/`tasks.write` ở đó. Đặt ra một bộ quyền thứ hai cho cùng
-/// một tài nguyên là cách hai bộ trôi khỏi nhau.
+/// Đứng riêng khỏi [TasksModule]: "Việc của tôi" là hàng đợi của một người,
+/// bảng là toàn cảnh của xưởng. Dùng chung quyền của module Tasks: bảng LÀ
+/// `project` bên API, nằm sau `tasks.read`/`tasks.write` ở đó.
 class PlansModule extends OmniModule {
   const PlansModule();
 
-  static const teams = PlanRoutes.teams;
   static const board = PlanRoutes.board;
-  static const timeline = PlanRoutes.timeline;
   static const archived = PlanRoutes.archived;
 
   @override
@@ -81,18 +74,6 @@ class PlansModule extends OmniModule {
 
   @override
   List<ModuleRoute> routes() => [
-    ModuleRoute(
-      path: '/timeline',
-      name: timeline,
-      access: const AccessRequirement.any(TaskPermissions.anyRead),
-      builder: (_, _) => const TimelinePage(),
-    ),
-    ModuleRoute(
-      path: '/teams',
-      name: teams,
-      access: const AccessRequirement.any(TaskPermissions.anyRead),
-      builder: (_, _) => const TeamsPage(),
-    ),
     ModuleRoute(
       path: '/plans/archived',
       name: archived,
@@ -325,45 +306,22 @@ class PlansModule extends OmniModule {
             : BoardView.board,
       ),
     ),
-    ModuleRoute(
-      path: '/plans/:id/fields',
-      name: PlanRoutes.fields,
-      rootNavigator: true,
-      access: const AccessRequirement.any(TaskPermissions.anyRead),
-      builder: (_, state) =>
-          PlanFieldsPage(planId: state.pathParameters['id']!),
-    ),
   ];
 
   @override
   List<ModuleNavEntry> navEntries() => const [
+    // Tab thứ tư mặc định (tab_order.dart) thay "Việc" (danh sách dự án) từ
+    // 15/12/2026: việc tạo ngoài bảng nào cũng vào Việc lẻ.
     ModuleNavEntry(
       moduleId: 'plans',
-      label: 'Dòng việc',
-      subtitle: 'Hoạt động gần đây của cả nhóm, và KPI tháng',
-      icon: LucideIcons.activity,
-      selectedIcon: LucideIcons.activity,
-      routeName: timeline,
+      label: 'Việc lẻ',
+      subtitle: 'Việc không thuộc Đàn cơ, Đàn điện',
+      icon: LucideIcons.wrench,
+      selectedIcon: LucideIcons.wrench,
+      routeName: PlanRoutes.loose,
       area: NavArea.work,
       weight: NavWeight.primary,
-      // Sau "Việc của tôi" (10) và "Dự án" (20). Thợ mở hàng đợi trước,
-      // toàn cảnh sau, rồi mới tới dòng thời gian.
-      order: 30,
-      access: AccessRequirement.any(TaskPermissions.anyRead),
-      feature: 'tasks',
-    ),
-    ModuleNavEntry(
-      moduleId: 'plans',
-      label: 'Việc',
-      subtitle: 'Mọi kế hoạch của xưởng, xếp theo tổ',
-      icon: LucideIcons.boxes,
-      selectedIcon: LucideIcons.boxes,
-      routeName: teams,
-      area: NavArea.work,
-      weight: NavWeight.primary,
-      // Thanh tab (tab_order.dart) chọn mục này theo tên route, không theo
-      // `order`; `order` chỉ còn quyết định thứ tự trong "Tất cả". Sau "Việc của
-      // tôi" (10): thợ mở hàng đợi của mình trước, toàn cảnh sau.
+      // Sau "Việc của tôi" (10).
       order: 20,
       access: AccessRequirement.any(TaskPermissions.anyRead),
       feature: 'tasks',

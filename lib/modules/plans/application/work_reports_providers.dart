@@ -5,7 +5,6 @@ import '../../tasks/tasks_domain.dart';
 import '../data/work_reports_api.dart';
 import '../domain/work_reports.dart';
 import '../domain/workshop_reports.dart';
-import 'plans_providers.dart';
 import 'work_services_providers.dart' show workTodayProvider;
 
 /// Quyền + cờ của nhóm Báo cáo / Cài đặt Công việc, theo route API (xem
@@ -176,7 +175,6 @@ class WorkReportsActions {
   Future<void> saveBonusTiers(Map<String, int> tiers) async {
     await _api.saveBonusTiers(tiers);
     _ref.invalidate(tenantSettingsProvider);
-    _ref.invalidate(workshopKpiProvider);
   }
 }
 

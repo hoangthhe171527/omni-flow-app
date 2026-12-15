@@ -203,8 +203,9 @@ mixin _TaskListCalls on _TasksApiBase {
 
   static const _maxMovePages = 50;
 
-  /// Mọi kế hoạch người dùng đọc được, kèm nhóm việc — cho sheet "Chuyển
-  /// việc". Gom hết các trang; dừng theo dữ liệu nhận được.
+  /// Ba bảng hệ thống (Đàn cơ, Đàn điện, Việc lẻ) người dùng đọc được, kèm
+  /// nhóm việc — cho sheet "Sao chép việc". Gom hết các trang; dừng theo dữ
+  /// liệu nhận được. Dự án tự tạo bị bỏ qua (mục Dự án đã bỏ 15/12/2026).
   Future<List<MovablePlan>> projectsForMove() async {
     final all = <MovablePlan>[];
     var page = 1;
@@ -215,12 +216,13 @@ mixin _TaskListCalls on _TasksApiBase {
       );
       final rows = response.list;
       for (final json in rows) {
+        final kind = json.str('kind');
+        if (!TaskProject.systemKinds.contains(kind)) continue;
         final access = TaskProject.fromJson(json);
         all.add((
           id: json.strOr('id', ''),
           name: json.strOr('name', ''),
-          teamId: json.str('team_id'),
-          teamName: json.str('team_name'),
+          kind: kind,
           ownerId: access.ownerId,
           memberRoles: access.memberRoles,
           sections: json.mapList('sections').map(TaskSection.fromJson).toList(),

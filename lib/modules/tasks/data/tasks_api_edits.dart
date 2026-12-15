@@ -30,6 +30,13 @@ mixin _TaskEditCalls on _TasksApiBase {
     return Task.fromJson(response.object);
   }
 
+  /// Id bảng hệ thống Việc lẻ (`GET /tasks/loose/project`, `tasks.read`):
+  /// server lấy hoặc tạo một lần mỗi công ty. Việc tạo ngoài bảng nào (Giao
+  /// việc, từ khách, hội thoại, việc cá nhân) vào Việc lẻ — mục Dự án đã bỏ
+  /// (15/12/2026).
+  Future<String> loosePlanId() async =>
+      (await _client.get('$_base/loose/project')).object.strOr('id', '');
+
   /// Tạo một công việc mới.
   ///
   /// Chỉ `title` là bắt buộc — đúng như API. Mọi thứ khác bỏ trống được, vì
@@ -182,20 +189,6 @@ mixin _TaskEditCalls on _TasksApiBase {
   /// Lưu trữ hoặc bỏ lưu trữ. Gửi `bool` thật, không chuỗi.
   Future<Task> setArchived(String taskId, bool archived) =>
       _patch(taskId, {'archived': archived});
-
-  /// Chuyển việc sang kế hoạch (và nhóm việc) khác.
-  ///
-  /// `section_id` LUÔN có khoá: null là "chưa xếp nhóm" ở kế hoạch đích. Bỏ
-  /// khoá thì việc mang theo `section_id` của kế hoạch cũ — một id không có
-  /// trong kế hoạch mới.
-  Future<Task> moveTask(
-    String taskId, {
-    required String projectId,
-    String? sectionId,
-  }) => _patch(taskId, <String, dynamic>{
-    'project_id': projectId,
-    'section_id': sectionId,
-  });
 
   /// Đặt hoặc XOÁ ngày bắt đầu. null = xoá, gửi khoá với giá trị null
   /// (`UpdateTaskDTO::$provided` giữ khoá đã gửi kể cả khi null).

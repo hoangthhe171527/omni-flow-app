@@ -51,18 +51,11 @@ void main() {
       expect(bodyOf(rec.requests[1]), {'archived': false});
     });
 
-    test('chuyển việc: {project_id, section_id}', () async {
-      await api.moveTask('t1', projectId: 'p2', sectionId: 's3');
-      expect(rec.single.method, 'PUT');
-      expect(rec.single.uri.path, '/api/v1/tasks/t1');
-      expect(bodyOf(rec.single), {'project_id': 'p2', 'section_id': 's3'});
-    });
-
-    test('chuyển việc: section null vẫn có khoá (null = gỡ nhóm)', () async {
-      await api.moveTask('t1', projectId: 'p2');
-      final body = bodyOf(rec.single);
-      expect(body.keys.toSet(), {'project_id', 'section_id'});
-      expect(body['section_id'], isNull);
+    test('bảng Việc lẻ: GET /tasks/loose/project, đọc id', () async {
+      rec.body = '{"success":true,"data":{"id":"p-loose"}}';
+      expect(await api.loosePlanId(), 'p-loose');
+      expect(rec.single.method, 'GET');
+      expect(rec.single.uri.path, '/api/v1/tasks/loose/project');
     });
 
     test('ngày bắt đầu: {start_date: "YYYY-MM-DD"}', () async {
@@ -218,7 +211,7 @@ void main() {
     });
 
     test(
-      'kế hoạch để chuyển việc: GET /projects, đọc id/name/sections',
+      'kế hoạch để chuyển việc: GET /projects, chỉ bảng hệ thống, đọc sections',
       () async {
         rec.body = jsonEncode({
           'success': true,
@@ -226,20 +219,24 @@ void main() {
             {
               'id': 'p1',
               'name': 'Đàn cơ',
+              'kind': 'ap_refurb',
               'sections': [
                 {'id': 's1', 'name': 'Nhập xưởng'},
                 {'id': 's2', 'name': 'QC'},
               ],
             },
-            {'id': 'p2', 'name': 'Đàn điện'},
+            {'id': 'p2', 'name': 'Đàn điện', 'kind': 'ep_refurb'},
+            // Dự án tự tạo (mục Dự án đã bỏ 15/12): không còn là đích chuyển.
+            {'id': 'p3', 'name': 'Bảo hành'},
           ],
-          'pagination': {'current_page': 1, 'last_page': 1, 'total': 2},
+          'pagination': {'current_page': 1, 'last_page': 1, 'total': 3},
         });
         final plans = await api.projectsForMove();
         expect(rec.single.method, 'GET');
         expect(rec.single.uri.path, '/api/v1/projects');
         expect(plans.map((p) => p.id), ['p1', 'p2']);
         expect(plans.first.name, 'Đàn cơ');
+        expect(plans.first.kind, 'ap_refurb');
         expect(plans.first.sections.map((s) => s.id), ['s1', 's2']);
         expect(plans.last.sections, isEmpty);
       },

@@ -29,8 +29,6 @@ const _screens = <String, String>{
   'viec': '/tasks',
   'khach-hang': '/customers',
   'co-hoi': '/opportunities',
-  'tien-do': '/timeline',
-  'doi-nhom': '/teams',
   'nhan-vien': '/team',
   'kenh': '/channels',
   'thong-bao': '/notifications',

@@ -385,7 +385,7 @@ class _MyTasksPageState extends ConsumerState<MyTasksPage> {
         {
           '#': i + 1,
           'Tiêu đề': items[i].title,
-          'Dự án': items[i].projectName ?? '',
+          'Bảng': items[i].projectName ?? '',
           'Bắt đầu': items[i].startDate == null
               ? ''
               : Formatters.date(items[i].startDate),

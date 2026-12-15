@@ -70,8 +70,7 @@ enum TaskArchiveScope { active, archived, all }
 typedef MovablePlan = ({
   String id,
   String name,
-  String? teamId,
-  String? teamName,
+  String? kind,
   String? ownerId,
   Map<String, String> memberRoles,
   List<TaskSection> sections,

@@ -7,7 +7,6 @@ import '../demo_seed.dart';
 import 'ep_demo.dart';
 import 'kho_demo.dart' show demoKhoUnitSummary;
 import 'work_documents_demo.dart' show workDocumentsDemo;
-import 'work_reports_demo.dart' show workDemoBonusTiersVnd;
 
 /// Dữ liệu mẫu: công việc, dự án (kế hoạch), đội nhóm, thành viên, nhãn việc.
 ///
@@ -211,9 +210,8 @@ class _WorkDemo {
   final _projects = <Map<String, dynamic>>[];
   final _tasks = <Map<String, dynamic>>[];
 
-  /// Thùng rác: việc / dự án đã xoá mềm (kèm `deleted_at`).
+  /// Thùng rác: việc đã xoá mềm (kèm `deleted_at`).
   final _trashedTasks = <Map<String, dynamic>>[];
-  final _trashedProjects = <Map<String, dynamic>>[];
 
   /// Lời nhắc theo id việc.
   final _reminders = <String, List<Map<String, dynamic>>>{};
@@ -1993,133 +1991,6 @@ class _WorkDemo {
 
   // ── KPI và dòng việc ─────────────────────────────────────────────────────
 
-  Map<String, dynamic> _kpi(DemoRequest req) {
-    final projectId = req.q('project_id');
-    final today = VnTime.today();
-    final asked = DateTime.tryParse(req.q('month') ?? '');
-    final month = asked == null
-        ? DateTime.utc(today.year, today.month)
-        : DateTime.utc(asked.year, asked.month);
-    final current = DateTime.utc(today.year, today.month);
-    final nextMonth = DateTime.utc(month.year, month.month + 1);
-
-    final counting = <String>[];
-    var live = 0;
-    for (final p in _projects) {
-      if (projectId != null && p['id'] != projectId) continue;
-      final kpiSections = {
-        for (final s in _maps(p['sections']))
-          if (s['counts_for_kpi'] == true) s['id'],
-      };
-      for (final s in _maps(p['sections'])) {
-        if (s['counts_for_kpi'] == true) counting.add('${s['name']}');
-      }
-      for (final t in _tasks) {
-        if (t['project_id'] == p['id'] &&
-            t['archived'] != true &&
-            kpiSections.contains(t['section_id'])) {
-          live++;
-        }
-      }
-    }
-
-    // Tháng đang chạy: một nền cố định cộng số việc đang nằm ở cột đích, để
-    // kéo một thẻ sang "Hoàn tất" là thấy KPI nhích. Tháng cũ: số cố định.
-    final int delivered;
-    if (counting.isEmpty || month.isAfter(current)) {
-      delivered = 0;
-    } else if (month == current) {
-      delivered = 19 + live;
-    } else {
-      delivered = 24 + (month.month % 3) * 4;
-    }
-
-    // D3: bảng ĐỒNG (`tiers_vnd`, `*_bonus_vnd`) như API đợt W; trường cũ
-    // (triệu khi tròn triệu, đồng khi lẻ — `BonusTiers::legacyAmount`) giữ
-    // cho bản app cũ.
-    final tiers = workDemoBonusTiersVnd();
-    int legacy(int vnd) => vnd % 1000000 == 0 ? vnd ~/ 1000000 : vnd;
-    var reached = 0;
-    Map<String, dynamic>? next;
-    for (final e in tiers.entries) {
-      final count = int.parse(e.key);
-      if (delivered >= count) {
-        reached = e.value;
-      } else {
-        next ??= {
-          'count': count,
-          'bonus': legacy(e.value),
-          'bonus_vnd': e.value,
-          'remaining': count - delivered,
-        };
-      }
-    }
-    final lastDay = nextMonth.subtract(const Duration(days: 1));
-
-    return {
-      'from': _ymd(month),
-      'until': _ymd(lastDay),
-      'delivered': delivered,
-      'reached_bonus': legacy(reached),
-      'reached_bonus_vnd': reached,
-      'next_tier': next,
-      'tiers': {for (final e in tiers.entries) e.key: legacy(e.value)},
-      'tiers_vnd': tiers,
-      'days_left': month == current ? lastDay.day - today.day : 0,
-      'counting_sections': counting,
-      'rework': counting.isEmpty || month.isAfter(current) ? 0 : 1,
-    };
-  }
-
-  DemoResponse _feed(DemoRequest req) {
-    final types = _csv(req.q('types')).toSet();
-    final since = req.q('since');
-    final limit = req.qInt('limit', 30).clamp(1, 200);
-
-    final entries = <Map<String, dynamic>>[];
-    void add(Map<String, dynamic> t, Map<String, dynamic> a) {
-      final at = DateTime.tryParse('${a['created_at']}');
-      if (at == null) return;
-      final day = _ymd(VnTime.day(at));
-      if (since != null && day.compareTo(since) < 0) return;
-      if (types.isNotEmpty && !types.contains(a['type'])) return;
-      entries.add({
-        ...a,
-        'task_id': t['id'],
-        'task_title': t['title'],
-        'project_name': ?_s(_project(t['project_id'])?['name']),
-        'user_name': ?_nameOf(a['user_id']),
-        'day': day,
-        'photos': <String>[],
-      });
-    }
-
-    for (final t in _tasks) {
-      if (t['archived'] == true) continue;
-      for (final a in _maps(t['activity'])) {
-        add(t, a);
-      }
-      // "Xong toàn bộ": một dòng riêng khi việc chuyển sang xong.
-      if (t['status'] == 'done' && _s(t['completed_at']) != null) {
-        add(t, {
-          'id': '${t['id']}-done',
-          'type': 'piano_done',
-          'user_id': _strs(t['assignee_ids']).firstOrNull ?? t['created_by'],
-          'created_at': t['completed_at'],
-        });
-      }
-    }
-    entries.sort(
-      (a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'),
-    );
-
-    return DemoResponse(200, {
-      'success': true,
-      'data': entries.length > limit ? entries.sublist(0, limit) : entries,
-      'truncated': false,
-    });
-  }
-
   // ── Bảng route ───────────────────────────────────────────────────────────
 
   void register(DemoRoutes r) {
@@ -2133,9 +2004,6 @@ class _WorkDemo {
   }
 
   void _registerTasks(DemoRoutes r) {
-    // Đường tĩnh ĐỨNG TRƯỚC `/tasks/{id}`: route khớp theo thứ tự đăng ký.
-    r.get('/tasks/kpi', (req) => ok(_kpi(req)));
-    r.get('/tasks/feed', _feed);
     r.get('/tasks/stats', (req) {
       final who = _userId(req.q('assignee_id')) ?? _me;
       final overdue = _tasks
@@ -2814,18 +2682,6 @@ class _WorkDemo {
   }
 
   void _registerProjects(DemoRoutes r) {
-    r.get('/projects/trashed', (req) {
-      return paged(req, [
-        for (final p in _trashedProjects.reversed)
-          {
-            'id': p['id'],
-            'name': p['name'],
-            'team_name': ?_s(_team(p['team_id'])?['name']),
-            'deleted_at': p['deleted_at'],
-          },
-      ], defaultPerPage: 50);
-    });
-
     r.get('/projects', (req) {
       final teamId = req.q('team_id');
       final search = req.q('search');
@@ -2842,44 +2698,6 @@ class _WorkDemo {
             _presentProject(p),
       ];
       return paged(req, rows, defaultPerPage: 30);
-    });
-
-    r.post('/projects', (req) {
-      final body = req.json;
-      final name = _s(body['name']);
-      if (name == null) {
-        return _invalid('name', 'Tên kế hoạch không được trống.');
-      }
-      final teamId = _s(body['team_id']);
-      if (teamId != null && _team(teamId) == null) {
-        return _invalid('team_id', 'Team không tồn tại.');
-      }
-      final now = _now();
-      final project = <String, dynamic>{
-        'id': demoNewId(),
-        'name': name,
-        'description': _s(body['description']),
-        'color': _s(body['color']) ?? '#0A7D76',
-        'cover': _s(body['cover']),
-        'status': 'active',
-        'team_id': teamId,
-        'owner_id': _me,
-        'sections': _maps(body['sections']),
-        'member_ids': [_me],
-        'member_roles': <String, dynamic>{},
-        'custom_fields': <Map<String, dynamic>>[],
-        'is_template': false,
-        'default_points': 0,
-        'start_date': null,
-        'end_date': null,
-        'tenant_id': demoTenantId,
-        'created_by': _me,
-        'created_at': now,
-        'updated_at': now,
-      };
-      // Kế hoạch mới đứng đầu danh sách, như API (mới nhất trước).
-      _projects.insert(0, project);
-      return created(_presentProject(project));
     });
 
     r.get('/projects/{id}', (req) {
@@ -2955,141 +2773,6 @@ class _WorkDemo {
       return ok(_presentProject(p));
     });
 
-    r.delete('/projects/{id}', (req) {
-      final p = _project(req.params['id']);
-      if (p == null) return notFound('Không tìm thấy kế hoạch.');
-      _projects.remove(p);
-      _favorites.remove(p['id']);
-      // Xoá mềm: dự án và công việc của nó vào thùng rác, khôi phục được.
-      p['deleted_at'] = _now();
-      p['deleted_tasks'] = [
-        for (final t in _tasks)
-          if (t['project_id'] == p['id']) t,
-      ];
-      _tasks.removeWhere((t) => t['project_id'] == p['id']);
-      _trashedProjects.add(p);
-      return ok(null);
-    });
-
-    r.post('/projects/{id}/restore', (req) {
-      final id = req.params['id'];
-      final p = _trashedProjects.where((x) => x['id'] == id).firstOrNull;
-      if (p == null) return notFound('Không tìm thấy kế hoạch.');
-      _trashedProjects.remove(p);
-      _tasks.addAll(_maps(p.remove('deleted_tasks')));
-      p.remove('deleted_at');
-      _projects.add(p);
-      return ok(_presentProject(p));
-    });
-
-    r.post('/projects/{id}/copy', (req) {
-      final source = _project(req.params['id']);
-      if (source == null) return notFound('Không tìm thấy kế hoạch.');
-      final body = req.json;
-      // Không gửi tên: server tự đặt (web "Nhân bản dự án" / "Lưu thành mẫu").
-      final name =
-          _s(body['name']) ??
-          (body['as_template'] == true
-              ? '${source['name']}'
-              : '${source['name']} (bản sao)');
-      final now = _now();
-      final copy = <String, dynamic>{
-        ...source,
-        'id': demoNewId(),
-        'name': name,
-        'owner_id': _me,
-        'is_template': body['as_template'] == true,
-        'start_date': _s(body['start_date']) ?? source['start_date'],
-        'sections': _maps(source['sections']),
-        'member_ids': [..._strs(source['member_ids'])],
-        'member_roles': Map<String, dynamic>.from(
-          (source['member_roles'] as Map?) ?? const {},
-        ),
-        'custom_fields': _maps(source['custom_fields']),
-        'created_by': _me,
-        'created_at': now,
-        'updated_at': now,
-      };
-      if (!_strs(copy['member_ids']).contains(_me)) {
-        copy['member_ids'] = [..._strs(copy['member_ids']), _me];
-      }
-      _projects.insert(0, copy);
-      if (body['copy_tasks'] != false) {
-        final originals = _tasks
-            .where(
-              (t) => t['project_id'] == source['id'] && t['archived'] != true,
-            )
-            .toList();
-        for (final t in originals) {
-          _newTask(
-            title: '${t['title']}',
-            projectId: copy['id'] as String,
-            sectionId: _s(t['section_id']),
-            order: (t['order'] as num?)?.toDouble(),
-            assignees: _strs(t['assignee_ids']),
-            due: _s(t['due_date']),
-            start: _s(t['start_date']),
-            priority: _priority(t['priority']),
-            description: _s(t['description']),
-            labels: _strs(t['labels']),
-            customerName: _s(t['customer_name']),
-            customFields: Map<String, dynamic>.from(
-              (t['custom_fields'] as Map?) ?? const {},
-            ),
-            checklist: [
-              for (final c in _maps(t['checklist']))
-                {...c, 'id': demoNewId(), 'done': false},
-            ],
-          );
-        }
-      }
-      return created(_presentProject(copy));
-    });
-
-    r.post('/projects/{id}/favorite', (req) {
-      final p = _project(req.params['id']);
-      if (p == null) return notFound('Không tìm thấy kế hoạch.');
-      _favorites.add(p['id'] as String);
-      return ok({'is_favorite': true});
-    });
-
-    r.delete('/projects/{id}/favorite', (req) {
-      final p = _project(req.params['id']);
-      if (p == null) return notFound('Không tìm thấy kế hoạch.');
-      _favorites.remove(p['id']);
-      return ok({'is_favorite': false});
-    });
-
-    r.post('/projects/{id}/transfer-owner', (req) {
-      final p = _project(req.params['id']);
-      if (p == null) return notFound('Không tìm thấy kế hoạch.');
-      final newOwner = _userId(req.json['owner_id']);
-      if (newOwner == null) {
-        return _invalid('owner_id', 'Chủ mới phải là thành viên đang làm.');
-      }
-      final previous = _s(p['owner_id']);
-      final role = switch (_s(req.json['previous_owner_role'])) {
-        'member' => 'member',
-        'viewer' => 'viewer',
-        _ => 'manager',
-      };
-      final roles = Map<String, dynamic>.from(
-        (p['member_roles'] as Map?) ?? const {},
-      )..remove(newOwner);
-      final members = _strs(p['member_ids']);
-      if (!members.contains(newOwner)) members.add(newOwner);
-      if (previous != null && previous != newOwner) {
-        roles[previous] = role;
-        if (!members.contains(previous)) members.add(previous);
-      }
-      p
-        ..['owner_id'] = newOwner
-        ..['member_roles'] = roles
-        ..['member_ids'] = members
-        ..['updated_at'] = _now();
-      return ok(_presentProject(p));
-    });
-
     // Ảnh nền: bản demo không lưu ảnh nào — đổi sang một nền gradient có sẵn
     // để người thử vẫn thấy thay đổi.
     r.post('/projects/{id}/cover', (req) {
@@ -3111,17 +2794,6 @@ class _WorkDemo {
   }
 
   void _registerTeams(DemoRoutes r) {
-    r.get('/teams', (req) {
-      final search = req.q('search');
-      final rows = [
-        for (final t in _teams)
-          if (search == null ||
-              foldDiacritics('${t['name']}').contains(foldDiacritics(search)))
-            t,
-      ];
-      return paged(req, rows, defaultPerPage: 30);
-    });
-
     // Cơ cấu tổ chức (`/org-units`, VIEC-6): phòng ban + team (mặt tiền
     // `/teams` dùng chung bản ghi team).
     Map<String, dynamic> unitOfTeam(Map<String, dynamic> t) => {
@@ -3244,68 +2916,6 @@ class _WorkDemo {
         );
       }
       _depts.remove(dept);
-      return ok(null);
-    });
-
-    r.post('/teams', (req) {
-      final body = req.json;
-      final name = _s(body['name']);
-      if (name == null) return _invalid('name', 'Tên team không được trống.');
-      final members = <String>[
-        for (final raw in _strs(body['member_ids'])) ?_userId(raw),
-      ];
-      if (!members.contains(_me)) members.insert(0, _me);
-      final now = _now();
-      final team = <String, dynamic>{
-        'id': demoNewId(),
-        'name': name,
-        'description': _s(body['description']),
-        'color': '#0E7490',
-        'member_ids': members,
-        'archived': false,
-        'org_unit_type': 'team',
-        'leader_user_id': _me,
-        'use_sales': false,
-        'use_inbox': false,
-        'leader_scope': false,
-        'created_at': now,
-        'updated_at': now,
-      };
-      _teams.add(team);
-      return created(team);
-    });
-
-    r.put('/teams/{id}', (req) {
-      final team = _team(req.params['id']);
-      if (team == null) return notFound('Không tìm thấy team.');
-      final body = req.json;
-      if (body.containsKey('name')) {
-        final name = _s(body['name']);
-        if (name == null) return _invalid('name', 'Tên team không được trống.');
-        team['name'] = name;
-      }
-      if (body.containsKey('description')) {
-        team['description'] = _s(body['description']);
-      }
-      if (body.containsKey('member_ids')) {
-        team['member_ids'] = [
-          for (final raw in _strs(body['member_ids'])) ?_userId(raw),
-        ];
-      }
-      team['updated_at'] = _now();
-      return ok(team);
-    });
-
-    r.delete('/teams/{id}', (req) {
-      final team = _team(req.params['id']);
-      if (team == null) return notFound('Không tìm thấy team.');
-      if (_projects.any((p) => p['team_id'] == team['id'])) {
-        return const DemoResponse(409, {
-          'success': false,
-          'message': 'Team còn kế hoạch. Chuyển hoặc xoá các kế hoạch trước.',
-        });
-      }
-      _teams.remove(team);
       return ok(null);
     });
   }

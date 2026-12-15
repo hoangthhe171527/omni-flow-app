@@ -6,9 +6,9 @@ import 'package:omni_app/demo/demo_app.dart';
 import 'package:omni_app/demo/demo_backend.dart';
 import 'package:omni_app/demo/demo_seed.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
-import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
 import 'package:omni_app/modules/tasks/domain/task_copy_request.dart';
+import 'package:omni_app/modules/tasks/domain/task_project.dart';
 import 'package:omni_app/modules/team/data/team_api.dart';
 
 /// Máy chủ demo phần công việc / kế hoạch / đội nhóm: mọi lượt đọc mà màn
@@ -86,20 +86,23 @@ void main() {
       expect(await tasks.reminders(task.id), isEmpty);
     });
 
-    test('kế hoạch nhìn từ module việc', () async {
+    test('kế hoạch nhìn từ module việc: chỉ bảng hệ thống', () async {
       final movable = await tasks.projectsForMove();
-      expect(movable.length, greaterThanOrEqualTo(4));
+      expect(movable, isNotEmpty);
       expect(movable.every((p) => p.sections.isNotEmpty), isTrue);
+      expect(
+        movable.every((p) => TaskProject.systemKinds.contains(p.kind)),
+        isTrue,
+      );
 
-      final warranty = movable.firstWhere((p) => p.name.contains('Bảo hành'));
-      expect(await tasks.projectCustomFields(warranty.id), isNotEmpty);
-      expect(await tasks.projectMemberIds(warranty.id), contains(demoMeId));
-      final access = await tasks.project(warranty.id);
+      final looseId = await tasks.loosePlanId();
+      final loose = movable.firstWhere((p) => p.id == looseId);
+      expect(loose.kind, 'loose_tasks');
+      final access = await tasks.project(loose.id);
       expect(access.ownerId, isNotNull);
 
-      final rows = await tasks.list(projectId: warranty.id);
-      expect(rows.items, isNotEmpty);
-      expect(rows.items.every((t) => t.projectId == warranty.id), isTrue);
+      final rows = await tasks.list(projectId: loose.id);
+      expect(rows.items.every((t) => t.projectId == loose.id), isTrue);
     });
 
     test('nhãn việc: bản quản trị và bản cho thợ', () async {
@@ -109,21 +112,11 @@ void main() {
       expect(await tasks.taskLabelsForReaders(), hasLength(labels.length));
     });
 
-    test('team, kế hoạch, bảng việc', () async {
-      final teams = await plans.teams();
-      expect(teams, hasLength(2));
-      expect(teams.every((t) => t.memberIds.isNotEmpty), isTrue);
-
+    test('kế hoạch, bảng việc', () async {
       final all = await plans.plans();
       expect(all.length, greaterThanOrEqualTo(4));
       expect(all.any((p) => p.teamId == null), isTrue);
-      expect(all.any((p) => p.isFavorite == true), isTrue);
       expect(all.every((p) => p.taskCount > 0), isTrue);
-
-      final ofTeam = await plans.plans(teamId: teams.first.id);
-      expect(ofTeam, isNotEmpty);
-      expect(ofTeam.every((p) => p.teamId == teams.first.id), isTrue);
-      expect(ofTeam.first.teamName, teams.first.name);
 
       final plan = await plans.plan(all.first.id);
       expect(plan.sections, isNotEmpty);
@@ -137,33 +130,12 @@ void main() {
         isTrue,
       );
 
-      expect(await plans.searchPlansNotEmpty('khuyen mai'), isTrue);
       final archived = await tasks.list(
         projectId: all.firstWhere((p) => p.teamId == null).id,
         archived: TaskArchiveScope.archived,
       );
       expect(archived.items, isNotEmpty);
       expect(archived.items.every((t) => t.archived), isTrue);
-    });
-
-    test('KPI tháng và dòng việc', () async {
-      final kpi = await plans.kpi();
-      expect(kpi.isConfigured, isTrue);
-      expect(kpi.delivered, greaterThan(0));
-      expect(kpi.tiers, isNotEmpty);
-      expect(kpi.nextTier, isNotNull);
-
-      final now = DateTime.now();
-      final previous = await plans.kpi(
-        month: DateTime(now.year, now.month - 1),
-      );
-      expect(previous.delivered, greaterThan(0));
-
-      final feed = await plans.feed(types: kFeedCompletionTypes);
-      expect(feed.entries, isNotEmpty);
-      expect(feed.truncated, isFalse);
-      expect(feed.entries.every((e) => e.day.isNotEmpty), isTrue);
-      expect(feed.entries.first.userName, isNotNull);
     });
 
     test('danh bạ thành viên', () async {
@@ -249,43 +221,9 @@ void main() {
       );
       expect(copy.title, 'Bản sao thử');
       expect(copy.subtasks.every((s) => !s.done), isTrue);
-
-      final feed = await plans.feed(types: kFeedCompletionTypes);
-      expect(feed.entries.first.detail, open.title);
     });
 
-    test('tạo kế hoạch, team; yêu thích; nhãn mới', () async {
-      final newTeam = await plans.createTeam(
-        name: 'Team thử nghiệm',
-        memberIds: {demoPeople[2].id},
-      );
-      expect((await plans.teams()).map((t) => t.id), contains(newTeam.id));
-
-      final plan = await plans.createPlan(
-        name: 'Trưng bày mùa hè',
-        teamId: newTeam.id,
-        sectionNames: ['Cần làm', 'Đang làm', 'Xong'],
-      );
-      expect(plan.sections, hasLength(3));
-      expect(
-        (await plans.plans(teamId: newTeam.id)).map((p) => p.id),
-        contains(plan.id),
-      );
-
-      expect(await plans.setFavorite(plan.id, true), isTrue);
-      expect((await plans.plan(plan.id)).isFavorite, isTrue);
-
-      final edited = await plans.updatePlan(
-        plan.id,
-        PlanPatch(
-          members: {
-            demoMeId: PlanRole.owner,
-            demoPeople[3].id: PlanRole.member,
-          },
-        ),
-      );
-      expect(edited.memberIds, contains(demoPeople[3].id));
-
+    test('nhãn mới', () async {
       final label = await tasks.createLabel(label: 'Trả góp', color: '#2563EB');
       expect(label.code, 'tra_gop');
       expect(
@@ -294,9 +232,4 @@ void main() {
       );
     });
   });
-}
-
-extension on PlansApi {
-  Future<bool> searchPlansNotEmpty(String query) async =>
-      (await plans(search: query)).isNotEmpty;
 }

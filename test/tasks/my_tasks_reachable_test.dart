@@ -37,11 +37,11 @@ void main() {
       final c = workerContainer();
       final tabs = c.read(tabEntriesProvider).map((e) => e.routeName);
       expect(tabs, isNot(contains(TaskRoutes.list)));
-      expect(tabs, contains(PlanRoutes.teams));
+      expect(tabs, contains(PlanRoutes.loose));
       final work = c
           .read(directoryGroupsProvider)[NavArea.work]!
           .map((e) => e.routeName);
-      expect(work, containsAll([TaskRoutes.list, PlanRoutes.timeline]));
+      expect(work, containsAll([TaskRoutes.list, PlanRoutes.archived]));
     },
   );
 

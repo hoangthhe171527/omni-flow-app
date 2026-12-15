@@ -33,7 +33,7 @@ class BoardActions {
 
   void _planChanged(String planId) {
     _ref.invalidate(planProvider(planId));
-    _ref.invalidate(teamsWithPlansProvider);
+    _ref.invalidate(systemPlansProvider);
   }
 
   // ── Việc trên bảng ────────────────────────────────────────────────────────
@@ -134,29 +134,6 @@ class BoardActions {
     final plan = await _plans.updatePlan(planId, patch);
     _planChanged(planId);
     return plan;
-  }
-
-  /// Nhân bản / Lưu thành mẫu (`POST /projects/{id}/copy`).
-  Future<Plan> copy(Plan plan, {required bool asTemplate}) async {
-    final copy = await _plans.copyPlan(plan.id, asTemplate: asTemplate);
-    _ref.invalidate(teamsWithPlansProvider);
-    return copy;
-  }
-
-  /// Xoá dự án (vào thùng rác, kèm công việc).
-  Future<void> deletePlan(String planId) async {
-    await _plans.deletePlan(planId);
-    _ref.invalidate(teamsWithPlansProvider);
-    _ref.invalidate(trashedPlansProvider);
-    _ref.read(taskRealtimeSignalProvider.notifier).bump();
-  }
-
-  /// Khôi phục dự án (kèm công việc).
-  Future<void> restorePlan(String planId) async {
-    await _plans.restorePlan(planId);
-    _ref.invalidate(trashedPlansProvider);
-    _ref.invalidate(teamsWithPlansProvider);
-    _ref.read(taskRealtimeSignalProvider.notifier).bump();
   }
 
   /// Lưu Cài đặt bảng Đàn cơ một lượt: ảnh nền tải lên trước (nếu có), rồi

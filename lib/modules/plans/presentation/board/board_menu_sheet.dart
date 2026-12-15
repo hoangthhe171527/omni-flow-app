@@ -4,29 +4,19 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../../design/components/components.dart';
 import '../../domain/plan.dart';
 
-/// Mục của ⋯ bảng (artifact viec-bang-menu): 7 mục như web
-/// `project-board-page.tsx` (menu dự án), xếp lại cho điện thoại.
-enum BoardMenuAction {
-  sections,
-  export,
-  edit,
-  duplicate,
-  saveTemplate,
-  trash,
-  delete,
-}
+/// Mục của ⋯ bảng (artifact viec-bang-menu). Sửa, nhân bản, lưu mẫu, xoá
+/// dự án đã bỏ cùng mục Dự án (15/12/2026): chỉ còn ba bảng hệ thống.
+enum BoardMenuAction { sections, export, trash }
 
 /// "Tuỳ chọn dự án…" của menu ⋮ bảng (kiểu xem, lọc, xếp thẻ đã lên menu ⋮).
 /// Mỗi mục chỉ hiện khi API cho làm (quyền như web/API):
 /// - [canManage]: chủ / quản lý kế hoạch hoặc `manage.all` (+ `tasks.write`).
-/// - [canDelete]: chủ kế hoạch hoặc `manage.all` (API `DeleteProject`).
 /// - [pointsNote]: "3 điểm · 2 nhóm" khi có khả năng `tasks.points`.
 Future<BoardMenuAction?> showBoardMenuSheet(
   BuildContext context, {
   required Plan plan,
   required int taskCount,
   required bool canManage,
-  required bool canDelete,
   required int? trashCount,
   String? pointsNote,
 }) => showOmniSheet<BoardMenuAction>(
@@ -65,28 +55,6 @@ Future<BoardMenuAction?> showBoardMenuSheet(
           OmniGroupSection(
             children: [
               OmniGroupRow(
-                key: const Key('board-menu-edit'),
-                icon: LucideIcons.pencil,
-                title: 'Sửa dự án',
-                value: 'thành viên, trường',
-                chevron: true,
-                onTap: () => pick(BoardMenuAction.edit),
-              ),
-              OmniGroupRow(
-                key: const Key('board-menu-duplicate'),
-                icon: LucideIcons.copy,
-                title: 'Nhân bản dự án',
-                chevron: false,
-                onTap: () => pick(BoardMenuAction.duplicate),
-              ),
-              OmniGroupRow(
-                key: const Key('board-menu-template'),
-                icon: LucideIcons.layoutTemplate,
-                title: 'Lưu thành mẫu',
-                chevron: false,
-                onTap: () => pick(BoardMenuAction.saveTemplate),
-              ),
-              OmniGroupRow(
                 key: const Key('board-menu-trash'),
                 icon: LucideIcons.trash2,
                 title: 'Thùng rác công việc',
@@ -95,19 +63,6 @@ Future<BoardMenuAction?> showBoardMenuSheet(
                     : '$trashCount',
                 chevron: true,
                 onTap: () => pick(BoardMenuAction.trash),
-              ),
-            ],
-          ),
-        if (canDelete)
-          OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                key: const Key('board-menu-delete'),
-                icon: LucideIcons.trash2,
-                title: 'Xoá dự án',
-                value: 'chỉ chủ dự án',
-                destructive: true,
-                onTap: () => pick(BoardMenuAction.delete),
               ),
             ],
           ),

@@ -4,8 +4,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/config/app_config.dart';
 import 'package:omni_app/core/network/api_client.dart';
-import 'package:omni_app/modules/plans/data/plans_api.dart';
-import 'package:omni_app/modules/plans/domain/feed_entry.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
 import 'package:omni_app/modules/team/data/team_api.dart';
 
@@ -28,7 +26,7 @@ import 'package:omni_app/modules/team/data/team_api.dart';
 ///
 /// Bài này gọi thật. Nó dựng một workspace mới mỗi lần chạy nên không đụng dữ
 /// liệu của ai, và nó dùng CHÍNH các lớp app dùng khi chạy — `TasksApi`,
-/// `PlansApi`, `TeamApi` — chứ không gọi curl rồi tự đọc JSON. Cái được kiểm
+/// `TeamApi` — chứ không gọi curl rồi tự đọc JSON. Cái được kiểm
 /// là đường đi từ màn hình xuống server và ngược lại.
 ///
 /// CHẠY:
@@ -52,7 +50,6 @@ void main() {
 
   late ApiClient client;
   late TasksApi tasks;
-  late PlansApi plans;
   late TeamApi team;
   late String tenantId;
 
@@ -96,40 +93,15 @@ void main() {
       ),
     );
     tasks = TasksApi(client);
-    plans = PlansApi(client);
     team = TeamApi(client);
   });
 
-  group('dự án và công việc', () {
-    test('tạo dự án rồi đọc lại thấy đúng nhóm việc', () async {
-      final plan = await plans.createPlan(
-        name: 'Phuc che dan co',
-        sectionNames: const ['Nhap xuong', 'Cho QC', 'Hoan thien'],
-        gatedSectionNames: const {'Cho QC'},
-      );
-
-      expect(plan.id, isNotEmpty);
-      expect(plan.sections.map((s) => s.name), [
-        'Nhap xuong',
-        'Cho QC',
-        'Hoan thien',
-      ]);
-
-      // Cờ cổng QC phải sống sót qua vòng ghi–đọc. Mất nó là mất §B3, và mất
-      // im lặng: bảng vẫn hiện đủ ba cột.
-      final gated = plan.sections.firstWhere((s) => s.name == 'Cho QC');
-      expect(gated.requiresChecklist, isTrue);
-    });
-
+  group('bảng và công việc', () {
     test('tạo việc, giao người, đọc lại thấy TÊN chứ không phải id', () async {
-      final plan = await plans.createPlan(
-        name: 'Ke hoach giao viec',
-        sectionNames: const ['Cho lam', 'Dang lam'],
-      );
-
+      // Mục Dự án đã bỏ (15/12/2026): việc mới vào bảng Việc lẻ.
       final created = await tasks.create(
         title: 'SCHWESTER No.53',
-        projectId: plan.id,
+        projectId: await tasks.loosePlanId(),
       );
       expect(created.id, isNotEmpty);
 
@@ -156,11 +128,10 @@ void main() {
     });
 
     test('tick việc con đi qua endpoint từng mục và LƯU được', () async {
-      final plan = await plans.createPlan(
-        name: 'Ke hoach tick',
-        sectionNames: const ['A', 'B'],
+      final task = await tasks.create(
+        title: 'KAWAI HAT-5',
+        projectId: await tasks.loosePlanId(),
       );
-      final task = await tasks.create(title: 'KAWAI HAT-5', projectId: plan.id);
 
       // Việc con đầu tiên: id do SERVER sinh.
       final withItem = await tasks.addSubtask(task.id, 'Body ngoai');
@@ -262,208 +233,6 @@ void main() {
         reason: 'API phải giải sẵn tên; app không có quyền tra ngược.',
       );
     });
-  });
-
-  group('dòng thời gian và KPI', () {
-    test('dòng thời gian gọi đúng /tasks/feed và có bản ghi', () async {
-      // Đường dẫn từng thiếu tiền tố `/tasks` và gọi vào một đường không tồn
-      // tại. Màn hình chỉ hiện rỗng — "chưa có hoạt động nào" và 404 trông y
-      // hệt nhau.
-      final plan = await plans.createPlan(
-        name: 'Ke hoach feed',
-        sectionNames: const ['A', 'B'],
-      );
-      await tasks.create(title: 'Cay dan cho feed', projectId: plan.id);
-
-      final feed = await plans.feed();
-      expect(
-        feed.entries,
-        isNotEmpty,
-        reason: 'Vừa tạo một việc thì dòng thời gian phải có bản ghi.',
-      );
-      expect(feed.entries.first.taskTitle, isNotEmpty);
-    });
-
-    test('mỗi dòng mang NGÀY do server tính', () async {
-      final plan = await plans.createPlan(
-        name: 'Ke hoach ngay',
-        sectionNames: const ['A'],
-      );
-      await tasks.create(title: 'Cay dan co ngay', projectId: plan.id);
-
-      final feed = await plans.feed();
-
-      // Thiếu `day` thì màn hình phải gom theo giờ THIẾT BỊ, và một điện thoại
-      // đặt sai múi giờ đủ làm hai người nhìn hai ngày khác nhau trên cùng một
-      // sự kiện. Đây là màn dùng để đối chiếu với ca làm.
-      expect(
-        feed.entries.first.day,
-        matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')),
-        reason: 'Server phải gửi `day` dạng YYYY-MM-DD theo giờ xưởng.',
-      );
-    });
-
-    test('ảnh đại diện đi tới được từng dòng feed', () async {
-      // Mối nối kiểu đã hỏng tám lần trong dự án này: server có trường, client
-      // đọc một tên khác, và không ai báo lỗi. Tài khoản kiểm thử chưa đặt
-      // ảnh, nên `userAvatar` phải là NULL — không phải chuỗi rỗng, và đọc nó
-      // không được ném lỗi.
-      final plan = await plans.createPlan(
-        name: 'Ke hoach avatar',
-        sectionNames: const ['A'],
-      );
-      await tasks.create(title: 'Cay dan avatar', projectId: plan.id);
-
-      final feed = await plans.feed();
-      final row = feed.entries.first;
-
-      expect(row.userName, isNotNull);
-      expect(row.userAvatar, isNull);
-    });
-
-    test('xin việc-đã-xong thì không nhận về mọi lần chuyển nhóm', () async {
-      // Bộ lọc `types` chạy trên nhật ký THÔ, còn nhãn `piano_done` chỉ có sau
-      // khi server tra cờ `counts_for_kpi`. Lọc trước khi gắn nhãn thì kết quả
-      // rỗng — không lỗi, và màn hình đọc đúng như "chưa cây nào xong".
-      final plan = await plans.createPlan(
-        name: 'Ke hoach loc',
-        sectionNames: const ['Nhap xuong', 'Hoan thien'],
-      );
-      final task = await tasks.create(title: 'Cay dan loc', projectId: plan.id);
-      await tasks.moveToSection(task.id, plan.sections.last.id);
-
-      final feed = await plans.feed(types: kFeedCompletionTypes);
-
-      expect(
-        feed.entries.where((e) => e.kind == FeedKind.section),
-        isEmpty,
-        reason: 'Chuyển nhóm việc thường không được lọt vào màn việc-đã-xong.',
-      );
-      expect(
-        feed.entries.where((e) => e.kind == FeedKind.created),
-        isEmpty,
-        reason: '`created` không nằm trong danh sách xin.',
-      );
-    });
-
-    test('KPI đọc được, và nói rõ khi chưa cấu hình', () async {
-      final kpi = await plans.kpi();
-
-      // Workspace mới chưa đánh dấu cột đích nào. Con số 0 ở đây phải phân
-      // biệt được với "tháng này chưa ai làm xong việc nào" — nếu không thì
-      // cuối tháng có người đọc nhầm nó để trả thưởng.
-      expect(kpi.isConfigured, isFalse);
-      expect(kpi.delivered, 0);
-    });
-
-    test('tháng ĐÃ QUA không còn ngày nào để chạy', () async {
-      // `diffInDays(absolute: true)` bên API không biết chiều, nên xem lại
-      // tháng trước từng trả về một số dương — và app chia nó ra thành "nhịp
-      // cần thiết" cho một tháng đã hết ngày.
-      final now = DateTime.now();
-      final past = await plans.kpi(month: DateTime(now.year, now.month - 1));
-
-      expect(past.daysLeft, 0);
-      expect(
-        past.perDayNeeded,
-        isNull,
-        reason: 'Không khuyên nhịp cho quá khứ.',
-      );
-
-      // Tháng đang chạy vẫn phải đếm ngược — sửa quá khứ mà hỏng hiện tại là
-      // mất đúng phần §B4 dùng.
-      expect((await plans.kpi()).daysLeft, greaterThan(0));
-    });
-  });
-
-  group('tổ và dự án — một nguồn sự thật', () {
-    // Lỗi người dùng báo: "tạo dự án trên điện thoại lại là tạo team trên
-    // web, dữ liệu có vẻ lệch nhau".
-    //
-    // `omni_projects.team_id` từng là con trỏ tự do. App tạo tổ bằng
-    // `POST /teams` (bảng `omni_teams`), web tạo bằng `POST /org-units`
-    // (`type=team`), và mỗi bên chỉ tra tên từ bảng của mình — nên mọi dự án
-    // tạo ở bên này hiện "chưa xếp tổ" ở bên kia. Vĩnh viễn, không một lỗi
-    // nào.
-    //
-    // Không một widget test nào bắt được: cả hai bên đều gửi đúng thứ mình
-    // tin là đúng. Chỉ một lượt gọi THẬT mới lộ ra hai bảng.
-
-    test('tổ tạo từ app đọc lại được, và dự án mang sẵn TÊN tổ', () async {
-      final team = await plans.createTeam(
-        name: 'To phuc che ${DateTime.now().microsecondsSinceEpoch}',
-      );
-      expect(team.id, isNotEmpty);
-
-      final plan = await plans.createPlan(
-        name: 'Du an trong to',
-        teamId: team.id,
-      );
-
-      // Tên tổ do SERVER giải. Chừng nào client còn tự tra id ra tên thì còn
-      // chỗ để tra nhầm bảng — đó chính là lỗi vừa sửa.
-      expect(
-        plan.teamName,
-        team.name,
-        reason: 'API phải gửi kèm team_name; app không được tra bảng nào cả.',
-      );
-
-      // Và đọc lại từ danh sách, không chỉ từ phản hồi vừa tạo: màn hình có
-      // nhóm là màn danh sách.
-      final listed = await plans.plans();
-      final reread = listed.firstWhere((p) => p.id == plan.id);
-      expect(reread.teamName, team.name);
-    });
-
-    test('team tạo kèm thành viên GIỮ ĐỦ người', () async {
-      // API nhận `member_ids` từ lâu; app chỉ chưa bao giờ gửi. Kiểu lỗi
-      // "client không gửi thứ server chờ" đã xảy ra nhiều lần ở dự án này, và
-      // chỉ một vòng đi–về qua HTTP thật mới bắt được.
-      final roster = await team.members();
-      final ids = roster.take(1).map((m) => m.userId).toSet();
-
-      final created = await plans.createTeam(
-        name: 'To co thanh vien',
-        memberIds: ids,
-      );
-
-      final found = (await plans.teams()).firstWhere((t) => t.id == created.id);
-
-      expect(found.memberIds, containsAll(ids));
-    });
-
-    test('nền dự án lưu rồi ĐỌC LẠI được', () async {
-      // `cover` phải đi qua CreateProjectRequest, CreateProjectDTO và
-      // `toAttributes()` — ba danh sách trường viết tay, và bỏ sót một chỗ nào
-      // cũng cho ra 201 rồi mất dữ liệu.
-      final plan = await plans.createPlan(
-        name: 'Ke hoach nen',
-        cover: 'amber-2',
-      );
-
-      expect((await plans.plan(plan.id)).cover, 'amber-2');
-    });
-
-    test('tổ vừa tạo xuất hiện trong danh sách tổ', () async {
-      final name = 'To hoan thien ${DateTime.now().microsecondsSinceEpoch}';
-      final team = await plans.createTeam(name: name);
-
-      final all = await plans.teams();
-      expect(all.map((t) => t.id), contains(team.id));
-      expect(all.firstWhere((t) => t.id == team.id).name, name);
-    });
-
-    test(
-      'team_id trỏ vào hư không bị TỪ CHỐI, không lặng lẽ ghi vào',
-      () async {
-        // Trước đây API nhận bất cứ chuỗi nào rồi trả 201, và dự án đó rơi khỏi
-        // mọi màn hình có nhóm.
-        await expectLater(
-          plans.createPlan(name: 'Du an mo coi', teamId: 'khong-ton-tai'),
-          throwsA(anything),
-        );
-      },
-    );
   });
 
   group('nhân sự', () {

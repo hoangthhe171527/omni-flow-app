@@ -695,16 +695,12 @@ class WorkshopCountingPage extends ConsumerWidget {
     super.key,
     required this.rules,
     required this.onChanged,
-    this.teamId,
     this.recount = true,
     this.readOnly = false,
   });
 
   final ValueListenable<KpiRules> rules;
   final ValueChanged<KpiRules> onChanged;
-
-  /// Đội của chỉ tiêu: kế hoạch của đội lên đầu khi thêm.
-  final String? teamId;
 
   /// Chỉ tiêu tháng: lưu cột mới thì cả tháng đếm lại.
   final bool recount;
@@ -717,22 +713,17 @@ class WorkshopCountingPage extends ConsumerWidget {
     KpiCountingCfg c,
     List<KpiProject> all,
   ) async {
-    final others =
-        [
-          for (final p in all)
-            if (!p.archived && !c.projectIds.contains(p.id)) p,
-        ]..sort((a, b) {
-          final ta = a.teamId != null && a.teamId == teamId ? 0 : 1;
-          final tb = b.teamId != null && b.teamId == teamId ? 0 : 1;
-          return ta != tb ? ta - tb : a.name.compareTo(b.name);
-        });
+    final others = [
+      for (final p in all)
+        if (!p.archived && !c.projectIds.contains(p.id)) p,
+    ]..sort((a, b) => a.name.compareTo(b.name));
     final picked = await showOmniSheet<KpiProject>(
       context: context,
       builder: (context) => OmniSheetBody(
-        header: const OmniSheetHeader(title: 'Thêm kế hoạch'),
+        header: const OmniSheetHeader(title: 'Thêm bảng'),
         children: [
           if (others.isEmpty)
-            _note(context, 'Không còn kế hoạch nào để thêm.')
+            _note(context, 'Không còn bảng nào để thêm.')
           else
             OmniGroupSection(
               dividerIndent: 14,
@@ -741,9 +732,6 @@ class WorkshopCountingPage extends ConsumerWidget {
                   OmniGroupRow(
                     key: ValueKey('wc-pick-${p.id}'),
                     title: p.name,
-                    subtitle: p.teamId != null && p.teamId == teamId
-                        ? 'Kế hoạch của đội'
-                        : null,
                     chevron: false,
                     onTap: () => Navigator.of(context).pop(p),
                   ),
@@ -771,7 +759,7 @@ class WorkshopCountingPage extends ConsumerWidget {
           final byId = {for (final p in all) p.id: p};
           final chosen = [
             for (final id in c?.projectIds ?? const <String>[])
-              byId[id] ?? KpiProject(id: id, name: 'Kế hoạch không còn'),
+              byId[id] ?? KpiProject(id: id, name: 'Bảng không còn'),
           ];
           final multi = chosen.length > 1;
           final sections = [
@@ -815,7 +803,7 @@ class WorkshopCountingPage extends ConsumerWidget {
                 const SizedBox(height: OmniGroupSection.gap),
                 OmniGroupSection(
                   key: const ValueKey('wc-projects'),
-                  title: 'Kế hoạch',
+                  title: 'Bảng',
                   dividerIndent: 14,
                   children: [
                     for (final p in chosen)
@@ -834,7 +822,7 @@ class WorkshopCountingPage extends ConsumerWidget {
                     if (projects.hasError)
                       OmniGroupRow(
                         key: const ValueKey('wc-projects-error'),
-                        title: 'Không tải được kế hoạch',
+                        title: 'Không tải được bảng',
                         value: 'Thử lại',
                         chevron: false,
                         onTap: () => ref.invalidate(kpiProjectsProvider),
@@ -843,8 +831,8 @@ class WorkshopCountingPage extends ConsumerWidget {
                       OmniGroupRow.add(
                         key: const ValueKey('wc-add'),
                         title: projects.isLoading
-                            ? 'Đang tải kế hoạch…'
-                            : 'Thêm kế hoạch',
+                            ? 'Đang tải bảng…'
+                            : 'Thêm bảng',
                         onTap: projects.hasValue
                             ? () => _addProject(context, c, all)
                             : null,
@@ -856,7 +844,7 @@ class WorkshopCountingPage extends ConsumerWidget {
                   const OmniGroupHeader(title: 'Cột “Đã duyệt”'),
                   _note(
                     context,
-                    'Chọn kế hoạch trước',
+                    'Chọn bảng trước',
                     key: const ValueKey('wc-sections-empty'),
                   ),
                 ] else

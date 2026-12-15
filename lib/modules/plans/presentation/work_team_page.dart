@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
@@ -11,7 +10,6 @@ import '../application/plans_providers.dart';
 import '../application/project_actions.dart';
 import '../application/work_reports_providers.dart';
 import '../domain/org_unit.dart';
-import '../routes.dart';
 
 /// Một nhóm làm việc (artifact viec-nhom-lv, duyệt 07/12/2026; web
 /// `work-teams-panel.tsx` `TeamDetail`): tên, thuộc phòng (không đổi được),
@@ -230,10 +228,6 @@ class _WorkTeamPageState extends ConsumerState<WorkTeamPage> {
         .where((u) => u.id == team.parentId && u.isDepartment)
         .firstOrNull;
     String nameOf(String uid) => byId[uid]?.name ?? 'Không rõ tên';
-    final projects = [
-      for (final t in ref.watch(teamsWithPlansProvider).valueOrNull ?? const [])
-        if (t.team.id == team.id) ...t.plans,
-    ].length;
 
     bool flagValue(String key, bool saved) => _pending[key] ?? saved;
     Widget flagRow(String key, String title, String note, bool saved) =>
@@ -386,17 +380,6 @@ class _WorkTeamPageState extends ConsumerState<WorkTeamPage> {
               'Trưởng nhóm xem dữ liệu nhóm',
               'Khách, cơ hội, báo giá của thành viên',
               team.leaderScope,
-            ),
-            OmniGroupRow(
-              key: const ValueKey('team-projects'),
-              title: 'Dự án',
-              subtitle: '$projects dự án gắn nhóm này',
-              trailing: Text(
-                'Xem dự án',
-                style: OmniType.body.copyWith(color: scheme.primary),
-              ),
-              chevron: false,
-              onTap: () => context.goNamed(PlanRoutes.teams),
             ),
           ],
         ),

@@ -15,7 +15,6 @@ import 'package:omni_app/modules/tasks/domain/custom_field.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
 import 'package:omni_app/modules/tasks/domain/task_permissions.dart';
 import 'package:omni_app/modules/tasks/domain/task_project.dart';
-import 'package:omni_app/modules/plans/routes.dart';
 import 'package:omni_app/modules/tasks/presentation/task_detail_page.dart';
 import 'package:omni_app/modules/tasks/presentation/widgets/task_detail/custom_fields_card.dart';
 import 'package:omni_app/modules/team/team.dart';
@@ -284,19 +283,14 @@ void main() {
       });
     });
 
-    // Mẫu đã duyệt (artifact "Trường tuỳ chỉnh – chi tiết việc"): việc trong
-    // kế hoạch LUÔN có thẻ, để người dùng biết tính năng có mà khai báo.
-    tw('kế hoạch chưa có trường, thành viên: chỉ dòng báo, không nút', (
+    // Trang khai báo trường của dự án đã bỏ cùng mục Dự án (15/12/2026):
+    // bảng chưa có trường thì không còn thẻ trống, kể cả với quản lý.
+    tw('kế hoạch chưa có trường: không có thẻ, không nút Thêm trường', (
       t,
     ) async {
-      await pumpMore(t, host(data: json(), defs: const [], perms: worker));
-      expect(find.text('Trường tuỳ chỉnh'), findsOneWidget);
-      expect(
-        find.textContaining('Chủ hoặc quản lý kế hoạch thêm được'),
-        findsOneWidget,
-      );
+      await pumpMore(t, host(data: json(), defs: const [], perms: assigner));
+      expect(find.text('Trường tuỳ chỉnh'), findsNothing);
       expect(find.text('Thêm trường'), findsNothing);
-      expect(find.byTooltip('Quản lý trường của kế hoạch'), findsNothing);
     });
 
     tw('việc không thuộc kế hoạch, không có khách: không có thẻ', (t) async {
@@ -457,61 +451,6 @@ void main() {
 
     test('quyền mở hồ sơ khách là bản sao đúng của CustomerPermissions', () {
       expect(TaskPermissions.openCustomer, CustomerPermissions.anyRead);
-    });
-  });
-
-  group('"Thêm trường" → trang trường của kế hoạch', () {
-    tw('quản lý bấm "Thêm trường" mở PlanRoutes.fields của đúng kế hoạch', (
-      t,
-    ) async {
-      final router = GoRouter(
-        routes: [
-          GoRoute(
-            path: '/',
-            builder: (_, _) => const TaskDetailPage(taskId: 't1'),
-          ),
-          GoRoute(
-            path: '/plans/:id/fields',
-            name: PlanRoutes.fields,
-            builder: (_, state) =>
-                Text('trường của ${state.pathParameters['id']}'),
-          ),
-        ],
-      );
-      await pumpMore(
-        t,
-        ProviderScope(
-          overrides: [
-            taskDetailProvider.overrideWith(
-              () => _Detail(TaskDetailState(task: Task.fromJson(json())), []),
-            ),
-            planCustomFieldsProvider.overrideWith((ref, id) async => const []),
-            taskProjectProvider.overrideWith(
-              (ref, id) async => const TaskProject(ownerId: 'u0'),
-            ),
-            taskLabelsProvider.overrideWith((ref) async => const []),
-            accessProvider.overrideWithValue(AccessPolicy(assigner)),
-            taskAccessProvider.overrideWithValue(
-              TaskAccess.of(AccessPolicy(assigner)),
-            ),
-          ],
-          child: MaterialApp.router(
-            theme: OmniTheme.light(TargetPlatform.android),
-            routerConfig: router,
-          ),
-        ),
-      );
-      // Kế hoạch chưa có trường, người quản lý: thẻ trống vẫn hiện, có nút.
-      expect(find.text('Trường tuỳ chỉnh'), findsOneWidget);
-      expect(
-        find.textContaining('Kế hoạch này chưa có trường nào.'),
-        findsOneWidget,
-      );
-      expect(find.byTooltip('Quản lý trường của kế hoạch'), findsOneWidget);
-
-      await t.tap(find.text('Thêm trường'));
-      await t.pumpAndSettle();
-      expect(find.text('trường của p1'), findsOneWidget);
     });
   });
 

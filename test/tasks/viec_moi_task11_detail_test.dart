@@ -866,8 +866,7 @@ class _Api implements TasksApi {
     (
       id: 'p1',
       name: 'Tân trang',
-      teamId: 'T1',
-      teamName: 'Xưởng',
+      kind: 'ap_refurb',
       ownerId: null,
       memberRoles: const {},
       sections: const [

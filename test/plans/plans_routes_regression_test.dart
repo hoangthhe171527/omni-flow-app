@@ -5,16 +5,19 @@ import 'package:omni_app/modules/plans/routes.dart';
 import 'package:omni_app/modules/tasks/routes.dart';
 import 'package:omni_app/modules/tasks/tasks_module.dart';
 
-/// Tab Việc viết lại không được làm rơi đường vào nào: bảng kế hoạch, Dòng
-/// việc, tab gốc, và các màn của module Việc (Việc của tôi, tìm, việc theo
-/// người, deep link `/tasks/:id`).
+/// Bỏ mục Dự án (15/12/2026) không được làm rơi đường vào nào còn dùng: bảng
+/// kế hoạch, ba bảng hệ thống, và các màn của module Việc (Việc của tôi, tìm,
+/// việc theo người, deep link `/tasks/:id`).
 void main() {
-  test('plans: /teams, /timeline, /plans/:id vẫn khai báo đúng tên', () {
+  test('plans: /plans/:id, ba bảng vẫn khai báo; /teams, /timeline đã gỡ', () {
     final routes = {
       for (final r in const PlansModule().routes()) r.name: r.path,
     };
-    expect(routes[PlanRoutes.teams], '/teams');
-    expect(routes[PlanRoutes.timeline], '/timeline');
+    expect(routes.values, isNot(contains('/teams')));
+    expect(routes.values, isNot(contains('/timeline')));
+    expect(routes.values, isNot(contains('/plans/:id/fields')));
+    expect(routes[PlanRoutes.acoustic], '/work/acoustic');
+    expect(routes[PlanRoutes.loose], '/work/loose');
     expect(routes[PlanRoutes.archived], '/plans/archived');
     expect(routes[PlanRoutes.board], '/plans/:id');
     expect(routes[PlanRoutes.electric], '/work/electric');
@@ -52,10 +55,14 @@ void main() {
     expect(routes[TaskRoutes.detail], '/tasks/:id');
   });
 
-  test('tab Việc vẫn trỏ về /teams', () {
+  test('tab thứ tư Việc lẻ trỏ về /work/loose, không còn Dòng việc', () {
     final entries = const PlansModule().navEntries();
-    expect(entries.where((e) => e.label == 'Việc').map((e) => e.routeName), [
-      PlanRoutes.teams,
-    ]);
+    expect(
+      entries
+          .where((e) => e.weight == NavWeight.primary)
+          .map((e) => e.routeName),
+      [PlanRoutes.loose],
+    );
+    expect(entries.map((e) => e.label), isNot(contains('Dòng việc')));
   });
 }
