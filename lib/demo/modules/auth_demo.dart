@@ -280,9 +280,6 @@ void registerAuthDemo(DemoRoutes r) {
         'channels': true,
         'settings': true,
         'finance': true,
-        // `?kpidoi=tat` = công ty chưa bật KPI đội: hiện KPI điểm (Tiến độ) và
-        // Mốc thưởng (Cài đặt công việc) — VIEC-8.
-        'kpi_team_v2': Uri.base.queryParameters['kpidoi'] != 'tat',
         // `?kpi=tat` = KPI dùng chung tắt.
         'kpi': Uri.base.queryParameters['kpi'] != 'tat',
         'hr_attendance': true,

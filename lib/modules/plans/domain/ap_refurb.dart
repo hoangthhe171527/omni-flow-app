@@ -76,16 +76,6 @@ class ApPoints {
 
   /// Điểm theo loại (để "Về theo loại").
   final int kindPoints;
-
-  /// Câu nguồn dưới số (đồng bộ web `ap.points.src*`).
-  String get sourceText {
-    final k = kind ?? 'loại khác';
-    return switch (source) {
-      ApPointsSource.own => 'Điểm riêng · theo $k: ${formatPoints(kindPoints)}',
-      ApPointsSource.none => 'Chưa có điểm',
-      _ => 'Theo $k',
-    };
-  }
 }
 
 /// Bảng điểm theo loại của KPI đội tháng này (`meta.points_rule`): điền sẵn

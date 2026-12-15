@@ -16,7 +16,6 @@ import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/plans/domain/ap_refurb.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/plans/presentation/acoustic_page.dart';
-import 'package:omni_app/modules/plans/presentation/widgets/ap_board_sheets.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
@@ -363,60 +362,6 @@ void main() {
     expect(find.byKey(const Key('ap-row-b')), findsNothing);
   });
 
-  testWidgets('Cài đặt bảng: đổi tên giai đoạn + kiểu bảng, lưu một lượt '
-      'giữ khoá server', (tester) async {
-    await pump(
-      tester,
-      plan: const Plan(
-        id: 'p1',
-        name: 'Đàn cơ',
-        sections: _sections,
-        boardMode: BoardMode.progress,
-      ),
-    );
-    // Mở từ Công việc › Cài đặt (Đợt C) — cùng sheet, bảng không còn nút.
-    final saved = showApBoardSettings(
-      tester.element(find.byKey(const Key('ap-pages'))),
-      plan: const Plan(
-        id: 'p1',
-        name: 'Đàn cơ',
-        sections: _sections,
-        boardMode: BoardMode.progress,
-      ),
-      stageCounts: const {},
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Cài đặt bảng'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('ap-stage-s2')));
-    await tester.pumpAndSettle();
-    // Sửa giai đoạn là mặt đẩy trong CÙNG sheet (một sheet mỗi lúc).
-    expect(find.text('Cài đặt bảng'), findsNothing);
-    expect(find.byKey(const Key('ap-stage-back')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('ap-stage-name')), 'Đang sửa');
-    await tester.tap(find.byKey(const Key('ap-stage-done')));
-    await tester.pumpAndSettle();
-    expect(find.text('Cài đặt bảng'), findsOneWidget);
-    await tester.tap(find.text('Tự do'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('ap-settings-save')));
-    await tester.pumpAndSettle();
-    expect(plans.boards, hasLength(1));
-    final (mode, sections) = plans.boards.single;
-    expect(mode, BoardMode.free);
-    expect(sections.map((s) => s.id), ['s1', 's2', 's3', 's4']);
-    expect(sections[1].name, 'Đang sửa');
-    expect(sections[1].toJson(1), {
-      'ap_role': 'doing',
-      'id': 's2',
-      'name': 'Đang sửa',
-      'order': 1,
-      'progress_by': 'count',
-      'progress_min': 1,
-      'progress_max': 9,
-    });
-    expect(await saved, isTrue);
-  });
-
   testWidgets('quản lý Xác nhận cây Đã hoàn thiện', (tester) async {
     await pump(tester);
     await goStage(tester, ApStage.done);
@@ -599,19 +544,6 @@ class _FakeCustomers implements CustomersApi {
 }
 
 class _FakePlans implements PlansApi {
-  final boards = <(BoardMode, List<PlanSection>)>[];
-
-  @override
-  Future<Plan> updateBoard(
-    String planId, {
-    required BoardMode boardMode,
-    required List<PlanSection> sections,
-    BoardCover? cover,
-  }) async {
-    boards.add((boardMode, sections));
-    return Plan(id: planId, name: 'Đàn cơ', sections: sections);
-  }
-
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -67,8 +67,6 @@ class KpiMetric {
 
   /// Ứng dụng sinh số (`crm`, `tasks`…; `KpiPlanSource`).
   final String? source;
-
-  bool get isMoney => unit == 'money';
 }
 
 /// Đối tượng của chỉ tiêu: một người (`person`, id = membership) hoặc đội.
@@ -357,12 +355,6 @@ class KpiMy {
   List<KpiItem> get teamItems => [
     for (final i in items)
       if (i.isTeam && !identical(i, primary)) i,
-  ];
-
-  /// Đội tôi thuộc mà kỳ này chưa có chỉ tiêu đội.
-  List<KpiTeamRef> get teamsWithoutPlan => [
-    for (final t in teams)
-      if (!items.any((i) => i.isTeam && i.subject.id == t.id)) t,
   ];
 
   /// Cả kỳ đã chốt (mọi chỉ tiêu có tôi đều đã chốt).

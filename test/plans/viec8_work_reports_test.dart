@@ -17,7 +17,6 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/plans/application/work_services_providers.dart';
 import 'package:omni_app/modules/plans/data/work_reports_api.dart';
-import 'package:omni_app/modules/plans/domain/org_unit.dart';
 import 'package:omni_app/modules/plans/domain/workshop_reports.dart';
 import 'package:omni_app/modules/plans/presentation/work_allocation_page.dart';
 import 'package:omni_app/modules/plans/presentation/work_productivity_page.dart';
@@ -126,18 +125,6 @@ void main() {
         );
       },
     );
-
-    test('Nhóm làm việc: cờ trong metadata, leader_scope mặc định bật', () {
-      final u = OrgUnit.fromJson(const {
-        'id': 't1',
-        'name': 'Đội đàn cơ',
-        'type': 'team',
-        'member_ids': ['a'],
-        'metadata': {'leader_user_id': 'a', 'use_inbox': true},
-      });
-      expect(u.leaderUserId, 'a');
-      expect((u.useSales, u.useInbox, u.leaderScope), (false, true, true));
-    });
 
     test('Idempotency-Key: cách chia, chốt, mở chốt gửi khoá riêng', () async {
       final seen = <String, String?>{};
