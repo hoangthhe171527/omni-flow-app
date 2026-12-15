@@ -574,7 +574,7 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
           16,
           4,
           16,
-          OmniDockLayer.listBottom(context),
+          OmniDockLayer.listBottom(context, rows: _step == 0 ? 2 : 1),
         ),
         children: [
           if (_formError case final e?) ...[
