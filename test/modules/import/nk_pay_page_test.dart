@@ -30,6 +30,14 @@ void main() {
     ) async {
       await openPay(t);
       expect(find.text('Cần thanh toán'), findsOneWidget);
+      expect(find.text('Khoản thanh toán'), findsOneWidget);
+      // Bản Chính: còn nợ NCC → băng nói rõ tỉ lệ giá vốn chưa đúng.
+      expect(
+        find.text(
+          'Còn 1.250.000 ¥ tiền hàng chưa trả, nên tỉ lệ giá vốn chưa đúng.',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('1.250.000 ¥'), findsWidgets);
       expect(find.text('Lần 2 · hạn 08/12'), findsOneWidget);
       expect(find.text('2.690.000 ¥'), findsOneWidget, reason: 'tổng ¥');
@@ -51,18 +59,28 @@ void main() {
       );
       expect(find.text('Dự kiến'), findsOneWidget);
       expect(find.text('Chưa trả'), findsNothing);
+      // Bản Chính: Tổng chi phí lên số phụ đầu màn, chân không lặp.
+      expect(find.text('Tổng chi phí'), findsOneWidget);
+      expect(find.text('239.706.000đ'), findsOneWidget);
+      expect(find.text('Đã trả 239.706.000đ · dự kiến 0đ'), findsOneWidget);
+      expect(find.text('Hiện thêm 5'), findsNothing);
+      // 8 dòng mẫu chưa nhập nằm trong nhóm của nó, nhãn "Chưa có".
+      Finder inGroup(String g, Finder f) =>
+          find.descendant(of: find.byKey(ValueKey(g)), matching: f);
       expect(
-        find.text(
-          'Tổng chi phí 239.706.000đ\nĐã trả 239.706.000đ · dự kiến 0đ',
-        ),
+        inGroup('nk-pay-goods', find.text('Tiền hàng theo invoice')),
         findsOneWidget,
       );
-      // 8 dòng mẫu chưa nhập: 3 hiện + "Hiện thêm 5"; dòng FOB có lý do.
-      expect(find.text('Hiện thêm 5'), findsOneWidget);
-      expect(find.text('Tiền hàng theo invoice'), findsOneWidget);
-      await tapKey(t, 'nk-pay-blank-more');
-      expect(find.text('Thêm vì lô mua theo FOB'), findsNWidgets(2));
-      expect(find.text('Từ tờ khai'), findsNWidgets(2));
+      await t.scrollUntilVisible(
+        find.byKey(const ValueKey('nk-pay-total')),
+        300,
+      );
+      expect(
+        inGroup('nk-pay-fees', find.textContaining('Từ tờ khai')),
+        findsNWidgets(2),
+      );
+      expect(find.text('Chưa có'), findsNWidgets(8));
+      expect(find.textContaining('Thêm vì lô mua theo FOB'), findsNWidgets(2));
     });
 
     testWidgets('tháng đã khoá sổ: băng + hộp "Đã hiểu", không mở sửa', (

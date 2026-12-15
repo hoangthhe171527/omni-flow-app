@@ -22,6 +22,12 @@ import 'widgets/nk_nav.dart';
 /// "Đã trả X · dự kiến Y"; "Chưa nhập" cho dòng mẫu chưa có số. Chạm khoản mở
 /// màn Sửa khoản (màn đẩy); khoản khoá (bảng kê, trừ cược, chia nhiều lô) chỉ
 /// báo nơi sửa; khoản đã trả trong tháng khoá sổ chỉ xem.
+///
+/// Bản Chính (artifact app "Khoản thanh toán", duyệt 14/12/2026): tên màn
+/// "Khoản thanh toán", tỉ lệ tạm ở dòng phụ; số phụ Tiền hàng · Tổng chi phí;
+/// băng "Còn X tiền hàng chưa trả" khi còn nợ NCC; hai nhóm "Tiền hàng trả NCC"
+/// và "Chi phí lô"; dòng mẫu chưa nhập nằm ngay trong nhóm của nó, nhãn "Chưa
+/// có" (web `pay.status.none`).
 class NkPayPage extends ConsumerStatefulWidget {
   const NkPayPage({super.key, required this.lotId});
 
@@ -35,10 +41,6 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
   NkLot? _local;
   NkLot? _localFor;
   bool _busy = false;
-  bool _allBlank = false;
-
-  /// Dòng mẫu chưa nhập hiện sẵn (artifact: 3 dòng + "Hiện thêm N").
-  static const _blankShown = 3;
 
   Future<void> _write(Future<NkLot> Function(NkActions a) run) async {
     if (_busy) return;
@@ -179,7 +181,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
     final lot = _local ?? fresh;
     if (lot == null) {
       return Scaffold(
-        appBar: const OmniAppBar(title: 'Thanh toán lô'),
+        appBar: const OmniAppBar(title: 'Khoản thanh toán'),
         body: OmniAsyncView<NkLot>(
           value: async,
           onRetry: () => ref.invalidate(nkLotProvider(widget.lotId)),
@@ -193,7 +195,13 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
     final rows = buildPayRows(lot, tpl);
     final edit = perms.payEdit && !_busy;
     return Scaffold(
-      appBar: OmniAppBar(title: 'Thanh toán lô', subtitle: 'Lô ${lot.code}'),
+      appBar: OmniAppBar(
+        title: 'Khoản thanh toán',
+        subtitle: [
+          'Lô ${lot.code}',
+          if (lot.rate case final r?) 'tỉ lệ tạm ${NkFormat.rate(r)}',
+        ].join(' · '),
+      ),
       body: !lot.hasMoney
           ? const OmniEmptyState(
               icon: LucideIcons.lock,
@@ -231,34 +239,41 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
     final estRate = fx ?? lastYenPayRate(lot.costs);
     final goods = [
       for (final r in rows)
-        if (r.filled && r.yenRow) r,
+        if (r.yenRow) r,
     ];
     final fees = [
       for (final r in rows)
-        if (r.filled && !r.yenRow) r,
+        if (!r.yenRow) r,
     ];
-    final blank = [
-      for (final r in rows)
-        if (!r.filled) r,
-    ];
-    final shownBlank = _allBlank ? blank : blank.take(_blankShown).toList();
     final tot = NkPayTotals.of(rows);
     int sum(Iterable<NkPayRow> rs, int Function(NkCost) of) =>
-        rs.fold(0, (s, r) => s + (r.cost!.refund ? -of(r.cost!) : of(r.cost!)));
+        rs.fold(0, (s, r) {
+          final c = r.cost;
+          if (c == null) return s;
+          return s + (c.refund ? -of(c) : of(c));
+        });
     final lockedMonth =
         locked != null && lot.costs.any((c) => c.lockedBy(locked));
     final scheme = Theme.of(context).colorScheme;
 
-    Widget costRow(NkPayRow r) => _CostRow(
-      key: ValueKey('nk-cost-${r.cost!.cid}'),
-      row: r,
-      locked: locked,
-      estRate: estRate,
-      currency: lot.fxCurrency,
-      onTap: edit || r.cost!.lock != null || r.cost!.lockedBy(locked)
-          ? () => _tap(lot, r, locked)
-          : null,
-    );
+    Widget costRow(NkPayRow r) => !r.filled
+        ? _BlankRow(
+            key: ValueKey('nk-blank-${r.name}'),
+            row: r,
+            onTap: edit && r.cat != 'duty' && r.cat != 'vat'
+                ? () => _tap(lot, r, locked)
+                : null,
+          )
+        : _CostRow(
+            key: ValueKey('nk-cost-${r.cost!.cid}'),
+            row: r,
+            locked: locked,
+            estRate: estRate,
+            currency: lot.fxCurrency,
+            onTap: edit || r.cost!.lock != null || r.cost!.lockedBy(locked)
+                ? () => _tap(lot, r, locked)
+                : null,
+          );
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -271,7 +286,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
             : OmniFabLayer.listBottom(context, hasFab: false),
       ),
       children: [
-        _hero(lot),
+        _hero(lot, tot),
         if (perms.payGrid) ...[
           const SizedBox(height: OmniGroupSection.gap),
           OmniGroupSection(
@@ -291,6 +306,16 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
             ],
           ),
         ],
+        if ((lot.dueYen ?? 0) > 0) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniBanner(
+            key: const ValueKey('nk-pay-due-warn'),
+            tone: OmniBannerTone.warning,
+            message:
+                'Còn ${NkFormat.fx(lot.dueYen!, lot.fxCurrency)} tiền hàng chưa '
+                'trả, nên tỉ lệ giá vốn chưa đúng.',
+          ),
+        ],
         if (lockedMonth) ...[
           const SizedBox(height: OmniGroupSection.gap),
           OmniBanner(
@@ -307,7 +332,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
         const SizedBox(height: OmniGroupSection.gap),
         OmniGroupSection(
           key: const ValueKey('nk-pay-goods'),
-          title: 'Tiền hàng NCC',
+          title: 'Tiền hàng trả NCC',
           trailingTitle: _Sum(
             NkFormat.fx(sum(goods, (c) => c.jpy), lot.fxCurrency),
           ),
@@ -320,7 +345,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
         const SizedBox(height: OmniGroupSection.gap),
         OmniGroupSection(
           key: const ValueKey('nk-pay-fees'),
-          title: 'Chi phí',
+          title: 'Chi phí lô',
           trailingTitle: _Sum(NkFormat.vnd(sum(fees, (c) => c.vnd))),
           children: [
             for (final r in fees) costRow(r),
@@ -334,8 +359,7 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
           child: Text(
             tot.count == 0
                 ? 'Chưa có khoản nào'
-                : 'Tổng chi phí ${NkFormat.vnd(tot.vnd)}\n'
-                      'Đã trả ${NkFormat.vnd(tot.paidVnd)} · dự kiến '
+                : 'Đã trả ${NkFormat.vnd(tot.paidVnd)} · dự kiến '
                       '${NkFormat.vnd(tot.openVnd)}',
             style: OmniType.caption.copyWith(
               color: scheme.onSurfaceVariant,
@@ -344,49 +368,13 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
             ),
           ),
         ),
-        if (blank.isNotEmpty) ...[
-          const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            key: const ValueKey('nk-pay-blank'),
-            title: 'Chưa nhập',
-            trailingTitle: blank.length > _blankShown
-                ? TextButton(
-                    key: const ValueKey('nk-pay-blank-more'),
-                    onPressed: () => setState(() => _allBlank = !_allBlank),
-                    child: Text(
-                      _allBlank
-                          ? 'Thu gọn'
-                          : 'Hiện thêm ${blank.length - _blankShown}',
-                    ),
-                  )
-                : null,
-            children: [
-              for (final r in shownBlank)
-                OmniGroupRow(
-                  key: ValueKey('nk-blank-${r.name}'),
-                  title: r.name,
-                  subtitle: r.inco == null
-                      ? null
-                      : 'Thêm vì lô mua theo ${r.inco}',
-                  value: r.cat == 'duty' || r.cat == 'vat'
-                      ? 'Từ tờ khai'
-                      : null,
-                  trailing: edit && r.cat != 'duty' && r.cat != 'vat'
-                      ? const NkAddText()
-                      : null,
-                  chevron: false,
-                  onTap: edit ? () => _tap(lot, r, locked) : null,
-                ),
-            ],
-          ),
-        ],
       ],
     );
   }
 
   /// Cần thanh toán (web `pay.sum.need`): còn nợ NCC là số chính; dòng nhỏ:
-  /// đợt tiền hàng sắp tới hạn.
-  Widget _hero(NkLot l) {
+  /// đợt tiền hàng sắp tới hạn; số phụ Tiền hàng · Tổng chi phí (Bản Chính).
+  Widget _hero(NkLot l, NkPayTotals tot) {
     final due = l.dueYen!;
     final next = [
       for (final c in l.costs)
@@ -418,13 +406,8 @@ class _NkPayPageState extends ConsumerState<NkPayPage> {
             value: NkFormat.fx(g, l.fxCurrency),
             label: 'Tiền hàng',
           ),
-        if (l.paidYen case final p?)
-          OmniTotalStat(
-            value: NkFormat.fx(p, l.fxCurrency),
-            label: 'Đã trả NCC',
-          ),
-        if (l.rate case final r?)
-          OmniTotalStat(value: NkFormat.rate(r), label: 'Tỉ lệ tạm tính'),
+        if (tot.count > 0)
+          OmniTotalStat(value: NkFormat.vnd(tot.vnd), label: 'Tổng chi phí'),
       ],
     );
   }
@@ -538,6 +521,47 @@ class _CostRow extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           OmniStatusLabel(label: label, tone: tone),
+        ],
+      ),
+    );
+  }
+}
+
+/// Dòng mẫu chưa nhập (Bản Chính): nằm trong nhóm của nó, số "—" + nhãn "Chưa
+/// có"; thuế / VAT nhập khẩu ghi "Từ tờ khai" (nhập ở Tờ khai, không ở đây).
+class _BlankRow extends StatelessWidget {
+  const _BlankRow({super.key, required this.row, required this.onTap});
+
+  final NkPayRow row;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final fromCustoms = row.cat == 'duty' || row.cat == 'vat';
+    final sub = [
+      if (fromCustoms) 'Từ tờ khai',
+      if (row.inco != null) 'Thêm vì lô mua theo ${row.inco}',
+    ].join(' · ');
+    return OmniGroupRow(
+      title: row.name,
+      subtitle: sub.isEmpty ? null : sub,
+      chevron: onTap != null,
+      onTap: onTap,
+      semanticsLabel: [row.name, if (sub.isNotEmpty) sub, 'chưa có'].join(', '),
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '—',
+            style: OmniType.bodyStrong.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+          const SizedBox(height: 2),
+          const OmniStatusLabel(label: 'Chưa có', tone: OmniTone.neutral),
         ],
       ),
     );
