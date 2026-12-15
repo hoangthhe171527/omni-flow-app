@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
 import '../error/app_exception.dart';
+import '../net/idempotency.dart';
 import 'api_envelope.dart';
 import 'active_tenant.dart';
 import 'api_exception_mapper.dart';
@@ -25,6 +26,10 @@ class ApiClient {
 
   final Dio _dio;
 
+  /// Khoá chống ghi trùng của các lệnh tạo ([needsIdempotencyKey]). Một kho mỗi
+  /// client, mà client dựng lại khi đổi công ty: khoá không lẫn giữa công ty.
+  final _autoKeys = IdempotencyKeys();
+
   Future<ApiEnvelope> get(
     String path, {
     Map<String, dynamic>? query,
@@ -42,14 +47,19 @@ class ApiClient {
     Object? body,
     Map<String, dynamic>? query,
     CancelToken? cancelToken,
-  }) => _send(
-    () => _dio.post<Map<String, dynamic>>(
-      _url(path),
-      data: body,
-      queryParameters: _clean(query),
-      cancelToken: cancelToken,
-    ),
-  );
+  }) {
+    Future<ApiEnvelope> run([Map<String, String>? headers]) => _send(
+      () => _dio.post<Map<String, dynamic>>(
+        _url(path),
+        data: body,
+        queryParameters: _clean(query),
+        cancelToken: cancelToken,
+        options: headers == null ? null : Options(headers: headers),
+      ),
+    );
+    if (!needsIdempotencyKey(path)) return run();
+    return _autoKeys.run(IdempotencyKeys.signature('POST', path, body), run);
+  }
 
   Future<ApiEnvelope> put(String path, {Object? body}) =>
       _send(() => _dio.put<Map<String, dynamic>>(_url(path), data: body));
