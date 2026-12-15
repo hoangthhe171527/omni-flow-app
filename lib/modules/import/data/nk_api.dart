@@ -147,8 +147,14 @@ class NkApi {
 
   /// Bỏ nhập kho (`POST /kho/lots/{id}/unreceive`, `kho.close`): cây rời tồn
   /// kho, phiếu nhận + phiếu chốt bị huỷ. Hàng mới đang giữ cho đơn → 422.
-  Future<KhoLot> unreceive(String id) =>
-      _khoWrite('POST', '/kho/lots/${_e(id)}/unreceive', null, KhoLot.fromJson);
+  /// [confirmCode]: mã lô người dùng gõ lại; API so lại, sai → 422
+  /// `confirm_code` (như web).
+  Future<KhoLot> unreceive(String id, String confirmCode) => _khoWrite(
+    'POST',
+    '/kho/lots/${_e(id)}/unreceive',
+    {'confirm_code': confirmCode},
+    KhoLot.fromJson,
+  );
 
   /// Mở chốt giá vốn (`POST /kho/lots/{id}/reopen`, `kho.close` + `kho.cost`):
   /// [note] ≤ 300 ký tự, lưu trên lô.

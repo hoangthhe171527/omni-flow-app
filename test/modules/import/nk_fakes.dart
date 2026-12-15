@@ -513,7 +513,7 @@ class FakeNkApi extends NkApi {
   // ---------------- NK-3 ----------------
   final receives = <(String, Map<String, Object?>)>[];
   final receivedAts = <(String, String)>[];
-  final unreceives = <String>[];
+  final unreceives = <(String, String)>[];
   final reopens = <(String, String?)>[];
   final closes = <(String, double, String?)>[];
   final fileSaves = <(String, List<KhoFile>)>[];
@@ -538,9 +538,9 @@ class FakeNkApi extends NkApi {
   }
 
   @override
-  Future<KhoLot> unreceive(String id) async {
+  Future<KhoLot> unreceive(String id, String confirmCode) async {
     _maybeFail();
-    unreceives.add(id);
+    unreceives.add((id, confirmCode));
     return _kho(id);
   }
 

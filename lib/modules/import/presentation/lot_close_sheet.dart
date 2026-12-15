@@ -245,15 +245,13 @@ Future<bool> confirmNkUnreceive(
   required KhoLot lot,
 }) async {
   // Bản Chính (như web #317): phá huỷ mức cao → gõ lại mã lô để xác nhận.
-  final ok =
-      await showOmniSheet<bool>(
-        context: context,
-        builder: (_) => _UnreceiveSheet(lot: lot),
-      ) ??
-      false;
-  if (!ok || !context.mounted) return false;
+  final code = await showOmniSheet<String>(
+    context: context,
+    builder: (_) => _UnreceiveSheet(lot: lot),
+  );
+  if (code == null || !context.mounted) return false;
   try {
-    await ref.read(nkActionsProvider).unreceive(lot.id);
+    await ref.read(nkActionsProvider).unreceive(lot.id, code);
     if (context.mounted) showOmniToast(context, 'Đã bỏ nhập kho ${lot.code}.');
     return true;
   } on Object catch (e) {
@@ -290,7 +288,7 @@ class _UnreceiveSheetState extends State<_UnreceiveSheet> {
           backgroundColor: Theme.of(context).colorScheme.error,
           foregroundColor: Theme.of(context).colorScheme.onError,
         ),
-        onPressed: ok ? () => Navigator.of(context).pop(true) : null,
+        onPressed: ok ? () => Navigator.of(context).pop(_typed.trim()) : null,
         child: const Text('Huỷ nhập kho'),
       ),
       children: [

@@ -331,7 +331,7 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
 const _dockEditLabel = 'Sửa lô';
 const _dockCostLabel = 'Chi phí';
 const _dockGap = 8.0;
-const _dockPad = 14.0;
+const _dockPad = 12.0;
 
 /// Nút khay đáy của lô: rộng theo chữ (theme đặt `Size.fromHeight` = rộng hết
 /// hàng, trong Row sẽ vỡ khung).
@@ -417,8 +417,10 @@ class _Body extends ConsumerWidget {
       padding: EdgeInsets.fromLTRB(16, 4, 16, bottom),
       children: [
         _hero(l),
-        const SizedBox(height: OmniGroupSection.gap),
-        _stageBar(context, l, ref.watch(nkTodayProvider)),
+        if (!received) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          _stageBar(context, l, ref.watch(nkTodayProvider)),
+        ],
         if (l.reclose case final r?) ...[
           const SizedBox(height: OmniGroupSection.gap),
           OmniBanner(
@@ -712,7 +714,8 @@ class _Body extends ConsumerWidget {
   }
 
   /// Vạch 6 chặng (Bản Chính): "Chặng 4/6 · trễ 17 ngày" trái, chặng kế phải.
-  /// Tên chặng đang đứng đã ở góc khối tổng và Hành trình nên không lặp.
+  /// Tên chặng đang đứng đã ở góc khối tổng và Hành trình nên không lặp; lô đã
+  /// về kho không có vạch (không còn chặng kế).
   Widget _stageBar(BuildContext context, NkLot l, String today) {
     const all = NkStage.values;
     final at = l.stage.index;
@@ -746,8 +749,7 @@ class _Body extends ConsumerWidget {
                 ),
                 style: muted,
               ),
-              if (at + 1 < all.length)
-                Text('Tiếp: ${all[at + 1].short}', style: muted),
+              Text('Tiếp: ${all[at + 1].short}', style: muted),
             ],
           ),
         ],
