@@ -305,7 +305,9 @@ NkCloseCalc nkCloseCalc(KhoLot l, double rate) {
         n.receivedQty * (FxMoney.vndRaw(n.yen ?? 0, rate, exp) + share).round(),
   );
   final int next;
-  if (received.isEmpty || recYen <= 0) {
+  // Thiếu cả cây lẫn hàng mới (chỉ có tổng): tính theo tỉ lệ, không ra 0 →
+  // "chênh" âm bằng cả lô.
+  if (recYen <= 0 || (received.isEmpty && news.isNotEmpty)) {
     next = newsCost;
   } else {
     final byYen = basis - perUnit;

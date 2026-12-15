@@ -330,7 +330,7 @@ void main() {
       await t.pump();
       expect(confirm().onPressed, isNotNull);
       await tapKey(t, 'nk-unreceive-confirm');
-      expect(api.unreceives, ['l63']);
+      expect(api.unreceives, [('l63', 'ep 63')]);
     });
 
     testWidgets('Sửa ngày nhận: tháng đã khoá sổ → khoá nút', (t) async {
@@ -353,6 +353,21 @@ void main() {
       await tapKey(t, 'nk-reopen-save');
       expect(api.reopens, [('l50', 'Sửa tờ khai')]);
     });
+  });
+
+  test('chốt giá vốn: lô chỉ có tổng vẫn ra chênh đúng dấu', () {
+    const lot = KhoLot(
+      id: 'x',
+      code: 'X',
+      appliedRate: 186,
+      totals: KhoLotTotals(
+        goodsYen: 1600000,
+        receivedYen: 1600000,
+        costBasisVnd: 338240000,
+        suggestedRate: 211.4,
+      ),
+    );
+    expect(nkCloseCalc(lot, 211.4).diff, 40640000);
   });
 
   group('Khay đáy chi tiết lô', () {

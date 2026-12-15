@@ -57,7 +57,8 @@ class NkActions {
   Future<KhoLot> setReceivedAt(String id, String date) =>
       _bumpAll(_api.setReceivedAt(id, date));
 
-  Future<KhoLot> unreceive(String id) => _bumpAll(_api.unreceive(id));
+  Future<KhoLot> unreceive(String id, String confirmCode) =>
+      _bumpAll(_api.unreceive(id, confirmCode));
 
   Future<KhoLot> reopen(String id, String? note) =>
       _bumpAll(_api.reopen(id, note));
