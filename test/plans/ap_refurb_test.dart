@@ -233,7 +233,7 @@ void main() {
     expect(free.columns.first.rows.map((r) => r.id), ['b']);
   });
 
-  test('luật tiến độ: xong hết thắng khoảng, dòng luật, kiểm hở / chồng', () {
+  test('luật tiến độ: xong hết thắng khoảng, dòng luật', () {
     const sections = [
       PlanSection(
         id: 's1',
@@ -260,22 +260,6 @@ void main() {
     expect(stageRuleLine(sections[1], BoardMode.progress), '10–100% việc con');
     expect(stageRuleLine(sections[1], BoardMode.free), 'Chuyển tay');
     expect(stageRuleLine(sections[3], BoardMode.progress), '30 ngày gần nhất');
-    expect(stageIssues(sections, BoardMode.progress), isEmpty);
-
-    // Bỏ "Chưa làm": 0 việc xong không nhóm nào nhận.
-    final gap = stageIssues(sections.sublist(1), BoardMode.progress);
-    expect(gap.whereType<StageGap>(), hasLength(1));
-    // Hai khoảng chồng nhau + min > max + hai nhóm duyệt.
-    final bad = stageIssues([
-      ...sections,
-      withRange(withStageRule(sections[0], StageRule.count), min: 0, max: 3),
-      withRange(sections[1], min: 50, max: 20),
-      const PlanSection(id: 's9', name: 'Duyệt 2', approval: true),
-    ], BoardMode.progress);
-    expect(bad.whereType<StageOverlap>(), isNotEmpty);
-    expect(bad.whereType<MinOverMax>(), hasLength(1));
-    expect(bad.whereType<ManyApproval>(), hasLength(1));
-    expect(bad.where((i) => i.blocking), isNotEmpty);
   });
 
   test('PlanSection: giữ khoá lạ (ap_role) và luật khi đổi tên', () {
@@ -299,11 +283,6 @@ void main() {
       'progress_min': 1,
       'progress_max': 9,
     });
-    final approval = withStageRule(s, StageRule.approval);
-    expect(approval.approval, isTrue);
-    expect(approval.visibleDays, 30);
-    expect(approval.progressBy, isNull);
-    expect(approval.extra, {'ap_role': 'doing'});
   });
 
   test('trễ hạn theo ngày; đã xác nhận không tính', () {

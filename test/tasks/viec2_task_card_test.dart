@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/error/app_exception.dart';
+import 'package:omni_app/core/module/workshop_points.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/core/storage/preferences_store.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
@@ -297,6 +298,7 @@ void main() {
         defaultPoints: 3,
         kpiSectionNames: ['Lên dây, kiểm tra'],
       ),
+      List<Override> extra = const [],
     }) async {
       t.view.physicalSize = const Size(390, 844);
       t.view.devicePixelRatio = 1;
@@ -321,6 +323,7 @@ void main() {
             taskAccessProvider.overrideWithValue(
               TaskAccess.of(AccessPolicy(perms)),
             ),
+            ...extra,
             sessionProvider.overrideWithValue(
               const Session(
                 status: SessionStatus.authenticated,
@@ -410,6 +413,82 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('points-save')), findsOneWidget);
+    });
+
+    // Artifact Dt3vr79U9HmHjf2wyY7GZf (duyệt 15/12/2026): việc Đàn cơ.
+    testWidgets('việc Đàn cơ: điểm "theo loại", Giao bởi, Ưu tiên lên thẻ; '
+        'Thông tin thêm bỏ ô không dùng', (t) async {
+      final port = _Points();
+      await pump(
+        t,
+        json(),
+        project: const TaskProject(ownerId: 'u0', kind: 'ap_refurb'),
+        extra: [workshopPointsProvider.overrideWithValue(port)],
+      );
+      final row = find.byKey(const Key('task-info-points'));
+      expect(
+        find.descendant(of: row, matching: find.text('20 điểm')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: row, matching: find.text('theo loại Upright')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('task-given-by')), findsOneWidget);
+      expect(find.byKey(const Key('task-info-priority')), findsOneWidget);
+      expect(find.byKey(const Key('task-info-section')), findsNothing);
+
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(find.text('Theo loại Upright: 20 điểm'), findsOneWidget);
+      expect(find.textContaining('chia đều'), findsNothing);
+      await t.tap(find.byTooltip('Thêm 1 điểm'));
+      await t.pump();
+      await t.tap(find.text('Lưu 21 điểm'));
+      await t.pumpAndSettle();
+      expect(api.calls.last, ('points', 21));
+      expect(port.refreshed, 1);
+
+      await more(t);
+      expect(find.byKey(const Key('more-status')), findsOneWidget);
+      for (final k in [
+        'more-priority',
+        'more-repeat',
+        'more-depends',
+        'more-labels',
+        'more-customer',
+        'more-like',
+      ]) {
+        expect(find.byKey(Key(k)), findsNothing, reason: k);
+      }
+    });
+
+    testWidgets('việc Đàn cơ: cây 0 điểm hiện đỏ; thợ không mở sheet', (
+      t,
+    ) async {
+      await pump(
+        t,
+        json(),
+        perms: worker,
+        project: const TaskProject(ownerId: 'u0', kind: 'ap_refurb'),
+        extra: [
+          workshopPointsProvider.overrideWithValue(
+            _Points(value: 0, note: null, canEdit: false),
+          ),
+        ],
+      );
+      final row = find.byKey(const Key('task-info-points'));
+      final zero = t.widget<Text>(
+        find.descendant(of: row, matching: find.text('0 điểm')),
+      );
+      expect(zero.style?.color, Theme.of(t.element(row)).colorScheme.error);
+      expect(
+        find.descendant(of: row, matching: find.text('chưa có điểm')),
+        findsOneWidget,
+      );
+      await t.tap(row);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('points-save')), findsNothing);
     });
 
     testWidgets('thợ: điểm chỉ xem, không mở sheet; không "Gắn cây"', (
@@ -749,4 +828,31 @@ class _Api implements TasksApi {
 class _Silent extends TaskRealtimeSignal {
   @override
   int build() => 0;
+}
+
+/// Điểm cây giả của bảng Đàn cơ (cổng [WorkshopPointsPort]).
+class _Points implements WorkshopPointsPort {
+  _Points({
+    this.value = 20,
+    this.note = 'theo loại Upright',
+    this.canEdit = true,
+  });
+
+  final int value;
+  final String? note;
+  final bool canEdit;
+  var refreshed = 0;
+
+  @override
+  WorkshopPoints? watch(WidgetRef ref, String taskId) => WorkshopPoints(
+    value: value,
+    own: false,
+    preset: value,
+    presetLabel: 'Theo loại Upright',
+    note: note,
+    canEdit: canEdit,
+  );
+
+  @override
+  void refresh(WidgetRef ref) => refreshed++;
 }

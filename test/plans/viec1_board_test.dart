@@ -15,7 +15,6 @@ import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/domain/board_filter.dart';
-import 'package:omni_app/modules/plans/domain/board_person.dart';
 import 'package:omni_app/modules/plans/domain/board_unit.dart';
 import 'package:omni_app/modules/plans/domain/board_views.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
@@ -490,11 +489,10 @@ void main() {
     test(
       'Cổng chất lượng: cột Lên dây không nhận việc chưa xong công đoạn',
       () {
-        final board = BoardBuckets.build(
-          (tasks: _tasks, truncated: false),
-          _plan().sections,
-          BoardPerson.everyone,
-        );
+        final board = BoardBuckets.build((
+          tasks: _tasks,
+          truncated: false,
+        ), _plan().sections);
         final t1 = _tasks.first;
         expect(
           boardDropBlockReason(board, t1, 3),

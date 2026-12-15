@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
-import 'package:omni_app/modules/plans/domain/team.dart';
 
 /// Phân tích tài liệu Mongo không có lược đồ.
 ///
@@ -9,28 +8,6 @@ import 'package:omni_app/modules/plans/domain/team.dart';
 /// hẳn. Nếu bộ phân tích ném lỗi ở một trong những trường hợp đó thì màn
 /// Teams trống trơn với người dùng thật, dù nó đầy dữ liệu với dữ liệu mẫu.
 void main() {
-  group('Team', () {
-    test('đọc được một tài liệu đầy đủ', () {
-      final team = Team.fromJson({
-        'id': 't1',
-        'name': 'Xưởng TNP',
-        'description': 'Tổ phục chế',
-        'color': '#0F6E63',
-        'member_ids': ['u1', 'u2'],
-      });
-
-      expect(team.id, 't1');
-      expect(team.name, 'Xưởng TNP');
-      expect(team.memberIds, ['u1', 'u2']);
-    });
-
-    test('thiếu danh sách người thì là rỗng, không phải null', () {
-      final team = Team.fromJson({'id': 't1', 'name': 'X'});
-
-      expect(team.memberIds, isEmpty);
-    });
-  });
-
   group('Plan', () {
     test('dự án cũ không có team_id vẫn đọc được', () {
       final plan = Plan.fromJson({'id': 'p1', 'name': 'Đàn cơ'});

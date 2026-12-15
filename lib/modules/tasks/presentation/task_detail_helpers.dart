@@ -201,3 +201,52 @@ Future<void> _reportIssue(
     showOmniToast(null, e.message, messenger: messenger);
   }
 }
+
+/// Chọn khách của việc (danh sách khách Bán hàng) → `controller.setCustomer`.
+Future<void> _pickCustomer(
+  BuildContext context,
+  CustomerPicker picker,
+  TaskController controller,
+  Task task,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final picked = await picker(context, selectedId: task.customerId);
+  if (picked == null) return;
+  final next = picked.cleared ? null : picked.id;
+  if (next == task.customerId) return;
+
+  await _guard(messenger, () => controller.setCustomer(next));
+}
+
+/// Chọn mức ưu tiên → `actions.editPriority`.
+Future<void> _editPriority(
+  BuildContext context,
+  TaskDetailActions actions,
+  Task task,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final tones = OmniTaskTones.of(context);
+  // Khoá lấy từ `kPriorities` (high / med / low): đúng giá trị
+  // `actions.editPriority` vẫn gửi từ trước tới nay, không phải "medium".
+  final keys = kPriorities.keys.toList();
+  final picked = await showOptionSheet(
+    context,
+    title: 'Mức ưu tiên',
+    selected: keys.indexOf(task.priority == 'medium' ? 'med' : task.priority),
+    items: [
+      for (final key in keys)
+        OptionItem(
+          label: kPriorities[key]!,
+          round: true,
+          color: switch (key) {
+            'high' => tones.priorityHigh,
+            'med' => tones.priorityNormal,
+            _ => tones.priorityLow,
+          },
+        ),
+    ],
+  );
+  if (picked == null) return;
+
+  await _guard(messenger, () => actions.editPriority(task, keys[picked]));
+}

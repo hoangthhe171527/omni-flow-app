@@ -22,7 +22,7 @@ export 'domain/custom_field.dart' show CustomFieldDef, CustomFieldType;
 export 'domain/progress_level.dart' show ProgressLevel, progressLevelOf;
 // Mô hình việc trọn vẹn (kèm task_unit/issue/recurrence mà task.dart export).
 export 'domain/task.dart';
-export 'domain/task_points.dart' show formatPoints;
+export 'domain/task_points.dart' show formatPoints, kMaxTaskPoints;
 export 'domain/task_status_labels.dart' show kReopenStatus, taskStatusLabels;
 export 'domain/task_unit_option.dart' show TaskUnitOption;
 export 'domain/ymd.dart' show ymd;

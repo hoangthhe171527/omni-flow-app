@@ -117,17 +117,6 @@ class TaskUnit {
 
   bool get hasCustomer => customerId != null || customerName != null;
 
-  /// Nhãn tình trạng — BẢN SAO của `UnitCondition` bên Kho;
-  /// `task_unit_test` canh hai bảng luôn bằng nhau.
-  String get conditionLabel => switch (condition) {
-    'sealed' => 'Nguyên thùng',
-    'refurbishing' => 'Đang làm',
-    'ready' => 'Sẵn sàng',
-    'defective' => 'Lỗi',
-    'missing' => 'Không thấy',
-    _ => 'Chưa kiểm',
-  };
-
   /// Dòng phụ trên thẻ bảng: "Trần Minh Khôi · Ep 61" / "Chưa có khách · Ep 61".
   String get customerLine => [
     customerName ?? (customerId != null ? 'Khách' : 'Chưa có khách'),

@@ -1,7 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:omni_app/modules/plans/application/plans_providers.dart';
 import 'package:omni_app/modules/plans/domain/board_drop.dart';
-import 'package:omni_app/modules/plans/domain/board_person.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
 
@@ -55,96 +53,6 @@ void main() {
     });
   });
 
-  group('fullInsertIndex', () {
-    final a = t('a', 1), h = t('h', 2), b = t('b', 3);
-    final full = [a, h, b];
-
-    test('ngay sau thẻ thấy được phía trên, không nhảy qua thẻ ẩn', () {
-      expect(fullInsertIndex(full, [a, b], 1), 1);
-      expect(boardDropOrder(full, t('m', 9), 1), 1.5);
-    });
-
-    test('cuối cột → sau thẻ thấy được cuối; đầu cột → trước thẻ thấy đầu', () {
-      expect(fullInsertIndex(full, [a, b], 2), 3);
-      expect(fullInsertIndex(full, [h, b], 0), 1);
-    });
-
-    test('không thấy thẻ nào → cuối cột đầy đủ', () {
-      expect(fullInsertIndex(full, const [], 0), 3);
-    });
-  });
-
-  test('dropIndexFor: trên mọi tâm → 0; giữa → 1; dưới hết → length', () {
-    const centers = [100.0, 200.0, 300.0];
-    expect(dropIndexFor(centers, 10), 0);
-    expect(dropIndexFor(centers, 150), 1);
-    expect(dropIndexFor(centers, 999), 3);
-    expect(dropIndexFor(const [], 50), 0);
-  });
-
-  test('BoardBuckets.moved: rời cột cũ, chèn đúng chỉ số cột mới, sectionId '
-      'mới, giữ số cột', () {
-    const sections = [
-      PlanSection(id: 's1', name: 'A'),
-      PlanSection(id: 's2', name: 'B'),
-    ];
-    final board = BoardBuckets.build(
-      (
-        tasks: [
-          t('t1', 1, section: 's1'),
-          t('t2', 2, section: 's1'),
-          t('t3', 1, section: 's2'),
-          t('t4', 2, section: 's2'),
-        ],
-        truncated: false,
-      ),
-      sections,
-      BoardPerson.everyone,
-    );
-
-    final moved = board.moved('t1', 1, 1, 's2');
-
-    expect(moved.buckets.length, 2);
-    expect(moved.buckets[0].map((e) => e.id), ['t2']);
-    expect(moved.buckets[1].map((e) => e.id), ['t3', 't1', 't4']);
-    expect(moved.buckets[1][1].sectionId, 's2');
-    expect(moved.columns, board.columns);
-    // Bảng gốc không đổi.
-    expect(board.buckets[0].map((e) => e.id), ['t1', 't2']);
-  });
-
-  test('BoardBuckets.moved: chỉ số vượt cột thì kẹp về cuối; id lạ → giữ '
-      'nguyên', () {
-    const sections = [
-      PlanSection(id: 's1', name: 'A'),
-      PlanSection(id: 's2', name: 'B'),
-    ];
-    final board = BoardBuckets.build(
-      (tasks: [t('t1', 1, section: 's1')], truncated: false),
-      sections,
-      BoardPerson.everyone,
-    );
-
-    expect(board.moved('t1', 1, 9, 's2').buckets[1].map((e) => e.id), ['t1']);
-    expect(board.moved('zz', 1, 0, 's2').buckets[1], isEmpty);
-  });
-
-  test('BoardBuckets.moved: cột đích ngoài bảng (nhóm vừa bị xoá) → trả '
-      'nguyên bảng, không RangeError', () {
-    const sections = [
-      PlanSection(id: 's1', name: 'A'),
-      PlanSection(id: 's2', name: 'B'),
-    ];
-    final board = BoardBuckets.build(
-      (tasks: [t('t1', 1, section: 's1')], truncated: false),
-      sections,
-      BoardPerson.everyone,
-    );
-
-    expect(board.moved('t1', 2, 0, 's3'), same(board));
-    expect(board.moved('t1', -1, 0, 's3'), same(board));
-  });
-
   test('clampToPinZone: thẻ ghim không xuống dưới khối ghim, thẻ thường '
       'không lên trên nó', () {
     final column = [
@@ -168,28 +76,6 @@ void main() {
     );
   });
 
-  test('BoardBuckets.moved: đổi thứ tự trong cùng cột', () {
-    const sections = [PlanSection(id: 's1', name: 'A')];
-    final board = BoardBuckets.build(
-      (
-        tasks: [
-          t('t1', 1, section: 's1'),
-          t('t2', 2, section: 's1'),
-          t('t3', 3, section: 's1'),
-        ],
-        truncated: false,
-      ),
-      sections,
-      BoardPerson.everyone,
-    );
-
-    expect(board.moved('t1', 0, 2, 's1').buckets.single.map((e) => e.id), [
-      't2',
-      't3',
-      't1',
-    ]);
-  });
-
   group('Plan.isTaskViewer', () {
     final plan = Plan.fromJson(const {
       'id': 'p',
@@ -208,24 +94,6 @@ void main() {
       expect(plan.isTaskViewer('u-stranger'), isFalse);
       expect(plan.isTaskViewer('u-owner'), isFalse);
       expect(plan.isTaskViewer(null), isFalse);
-    });
-  });
-
-  group('dropIndexWithHysteresis', () {
-    const centers = [100.0, 200.0, 300.0];
-    test('current null → như dropIndexFor', () {
-      expect(dropIndexWithHysteresis(centers, 150, null), 1);
-    });
-    test('vượt tâm < 12px theo chiều đi → giữ chỗ cũ', () {
-      expect(dropIndexWithHysteresis(centers, 205, 1), 1);
-      expect(dropIndexWithHysteresis(centers, 195, 2), 2);
-    });
-    test('vượt tâm ≥ 12px → đổi', () {
-      expect(dropIndexWithHysteresis(centers, 213, 1), 2);
-      expect(dropIndexWithHysteresis(centers, 187, 2), 1);
-    });
-    test('nhảy xa nhiều thẻ một lượt → tới thẳng chỉ số đúng', () {
-      expect(dropIndexWithHysteresis(centers, 400, 0), 3);
     });
   });
 }

@@ -7,3 +7,4 @@ library;
 export 'presentation/send_workshop_sheet.dart'
     show showSendToWorkshopSheet, WorkshopUnit;
 export 'routes.dart';
+export 'application/ap_workshop_points.dart' show ApWorkshopPoints;

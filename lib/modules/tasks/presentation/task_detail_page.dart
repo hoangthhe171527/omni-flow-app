@@ -10,6 +10,7 @@ import '../../../core/config/web_links.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/module/customer_picker.dart';
+import '../../../core/module/workshop_points.dart';
 import '../../../core/utils/copy_link.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -138,14 +139,22 @@ class _TaskDetailPageState extends ConsumerState<TaskDetailPage> {
     // ghi; ai cũng còn "Sao chép liên kết".
     final manager =
         loadedTask != null && _canEditTask(ref, loadedTask, me, access);
+    // Việc Đàn cơ / Đàn điện (artifact Dt3vr79U9HmHjf2wyY7GZf): không Ghim,
+    // không Khoá (việc đã khoá vẫn có Mở khoá).
+    final workshop =
+        loadedTask != null &&
+        (_projectOf(ref, loadedTask)?.isWorkshop ?? false);
     final groups = loadedTask == null
         ? const <List<TaskMenuAction>>[]
         : taskMenuGroups(
             canManage: manager,
             archived: loadedTask.archived,
-            canPin: api(ApiCapability.taskPin),
+            canPin: api(ApiCapability.taskPin) && !workshop,
             pinned: loadedTask.isPinned,
-            canLock: api(ApiCapability.taskLock) && manager,
+            canLock:
+                api(ApiCapability.taskLock) &&
+                manager &&
+                (!workshop || loadedTask.isLocked),
             locked: loadedTask.isLocked,
             canResolveIssue: loadedTask.issue != null && manager,
           );

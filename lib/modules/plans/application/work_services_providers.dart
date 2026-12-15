@@ -79,23 +79,6 @@ final deliveryPageProvider = FutureProvider.autoDispose
           .deliveries(tab: key.tab, page: key.page),
     );
 
-/// Một đơn trên bảng giao (màn Chuyến xe): tìm trong các trang đã tải của cả
-/// hai tab; không thấy → null.
-DeliveryRow? findDeliveryRow(WidgetRef ref, String orderId) {
-  for (final tab in DeliveryTab.values) {
-    for (var page = 1; page <= 20; page++) {
-      final v = ref.read(deliveryPageProvider((tab: tab, page: page)));
-      final data = v.valueOrNull;
-      if (data == null) break;
-      for (final r in data.rows) {
-        if (r.orderId == orderId) return r;
-      }
-      if (!data.hasMore) break;
-    }
-  }
-  return null;
-}
-
 // ------------------------------------------------------------- Ghi
 
 /// Các lượt GHI của ba màn. Màn không gọi thẳng `workServicesApiProvider`

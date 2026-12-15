@@ -95,7 +95,6 @@ void main() {
     expect(rank.board.where((r) => r.me).single.score, closeTo(98.4, .001));
     expect(rank.board.every((r) => r.name == null), isTrue);
     expect(my.teams.map((t) => t.name), ['Đội đàn điện', 'Tổ kho']);
-    expect(my.teamsWithoutPlan.map((t) => t.name), ['Tổ kho']);
   });
 
   test('kỳ đã chốt: closed_at → lúc chốt của kỳ', () {

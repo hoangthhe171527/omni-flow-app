@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/tasks/application/task_controller.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
@@ -106,13 +105,6 @@ void main() {
       expect(copy.subject, same(t.subject));
       expect(copy.unit, same(t.unit));
     });
-
-    test('nhãn tình trạng khớp bảng của Kho', () {
-      for (final c in UnitCondition.values) {
-        expect(TaskUnit(id: 'u', condition: c.wire).conditionLabel, c.label);
-      }
-      expect(const TaskUnit(id: 'u').conditionLabel, UnitCondition.noneLabel);
-    });
   });
 
   group('quy tắc bảng xưởng', () {
@@ -176,7 +168,6 @@ void main() {
       expect(container.read(unitWorkRevisionProvider), 1);
       final shown = container.read(taskDetailProvider('t1')).value!.task;
       expect(shown.unit!.condition, 'ready');
-      expect(shown.unit!.conditionLabel, 'Sẵn sàng');
     });
 
     test('việc thường: không đọc lại, không báo Kho', () async {

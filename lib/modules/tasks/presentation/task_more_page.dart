@@ -45,6 +45,10 @@ class _MoreBody extends ConsumerWidget {
     final controller = ref.read(taskDetailProvider(taskId).notifier);
     final actions = TaskDetailActions(controller);
     final project = _projectOf(ref, task);
+    // Việc Đàn cơ / Đàn điện (artifact Dt3vr79U9HmHjf2wyY7GZf duyệt
+    // 15/12/2026): Ưu tiên, Khách lên chi tiết việc; bỏ ô bảng xưởng không
+    // dùng (Lặp lại, Phụ thuộc, Nhắc việc, Nhãn, Đánh giá, theo dõi · thích).
+    final workshop = project?.isWorkshop ?? false;
     bool api(String name) => ref.watch(apiSupportsProvider(name));
     final scheme = Theme.of(context).colorScheme;
     final messenger = ScaffoldMessenger.of(context);
@@ -60,7 +64,8 @@ class _MoreBody extends ConsumerWidget {
         id;
 
     final projectId = task.projectId;
-    final canRemind = api(ApiCapability.taskReminders) && access.canRead;
+    final canRemind =
+        !workshop && api(ApiCapability.taskReminders) && access.canRead;
     final reminders = canRemind
         ? ref.watch(taskRemindersProvider(taskId)).valueOrNull
         : null;
@@ -112,16 +117,17 @@ class _MoreBody extends ConsumerWidget {
               : TaskPillChip.upcoming(statusName(task.status)),
         ),
       ),
-      TaskInfoRow(
-        key: const Key('more-priority'),
-        label: 'Ưu tiên',
-        icon: LucideIcons.flag,
-        onTap: p.edit ? () => _editPriority(context, actions, task) : null,
-        child: Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: taskPriorityChip(task.priority),
+      if (!workshop)
+        TaskInfoRow(
+          key: const Key('more-priority'),
+          label: 'Ưu tiên',
+          icon: LucideIcons.flag,
+          onTap: p.edit ? () => _editPriority(context, actions, task) : null,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: taskPriorityChip(task.priority),
+          ),
         ),
-      ),
       TaskInfoRow(
         label: 'Thời gian',
         icon: LucideIcons.calendarDays,
@@ -139,23 +145,24 @@ class _MoreBody extends ConsumerWidget {
             null => 'Chưa',
           }),
         ),
-      TaskInfoRow(
-        key: const Key('more-repeat'),
-        label: 'Lặp lại',
-        icon: LucideIcons.repeat,
-        onTap: p.edit
-            ? () => showRepeatSheet(
-                context,
-                current: task.recurrence,
-                onSave: controller.setRecurrence,
-              )
-            : null,
-        child: TaskInfoText(
-          task.recurrence?.summary ?? 'Không lặp',
-          link: p.edit,
+      if (!workshop)
+        TaskInfoRow(
+          key: const Key('more-repeat'),
+          label: 'Lặp lại',
+          icon: LucideIcons.repeat,
+          onTap: p.edit
+              ? () => showRepeatSheet(
+                  context,
+                  current: task.recurrence,
+                  onSave: controller.setRecurrence,
+                )
+              : null,
+          child: TaskInfoText(
+            task.recurrence?.summary ?? 'Không lặp',
+            link: p.edit,
+          ),
         ),
-      ),
-      if (projectId != null)
+      if (projectId != null && !workshop)
         TaskInfoRow(
           key: const Key('more-depends'),
           label: 'Phụ thuộc',
@@ -201,84 +208,90 @@ class _MoreBody extends ConsumerWidget {
             final n => '$n lời nhắc',
           }, link: true),
         ),
-      TaskInfoRow(
-        key: const Key('more-labels'),
-        label: 'Nhãn',
-        icon: LucideIcons.tag,
-        // Có nhãn thì dải nhãn tự có nút + (giữ ngữ nghĩa "Thêm nhãn"
-        // riêng); chưa có thì cả dòng là nút.
-        onTap: canLabels && task.labels.isEmpty
-            ? () => _openLabels(context, taskId, controller, task)
-            : null,
-        child: task.labels.isEmpty
-            ? TaskInfoText(canLabels ? 'Thêm nhãn' : 'Chưa có', link: canLabels)
-            : Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: LabelStrip(
-                  codes: task.labels,
-                  catalog: catalog,
-                  onAdd: canLabels
-                      ? () => _openLabels(context, taskId, controller, task)
-                      : null,
+      if (!workshop)
+        TaskInfoRow(
+          key: const Key('more-labels'),
+          label: 'Nhãn',
+          icon: LucideIcons.tag,
+          // Có nhãn thì dải nhãn tự có nút + (giữ ngữ nghĩa "Thêm nhãn"
+          // riêng); chưa có thì cả dòng là nút.
+          onTap: canLabels && task.labels.isEmpty
+              ? () => _openLabels(context, taskId, controller, task)
+              : null,
+          child: task.labels.isEmpty
+              ? TaskInfoText(
+                  canLabels ? 'Thêm nhãn' : 'Chưa có',
+                  link: canLabels,
+                )
+              : Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: LabelStrip(
+                    codes: task.labels,
+                    catalog: catalog,
+                    onAdd: canLabels
+                        ? () => _openLabels(context, taskId, controller, task)
+                        : null,
+                  ),
                 ),
-              ),
-      ),
+        ),
       // Khách (14/12): chọn / tìm / tạo trong danh sách khách Bán hàng, không
       // gõ tay, không bắt buộc. Cây đang thuộc khách thì khách theo cây.
-      TaskInfoRow(
-        key: const Key('more-customer'),
-        label: 'Khách',
-        icon: LucideIcons.users,
-        onTap: canPickCustomer
-            ? () => _pickCustomer(context, picker, controller, task)
-            : canOpenCustomer && customerId != null
-            ? () => context.pushNamed(
-                CustomerRoutes.detail,
-                pathParameters: {'id': customerId},
-              )
-            : null,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: TaskInfoText(
-                customerName ??
-                    (customerId != null
-                        ? 'Khách đã xoá'
-                        : canPickCustomer
-                        ? 'Chọn khách'
-                        : 'Chưa có'),
-                link: canPickCustomer,
-              ),
-            ),
-            if (canPickCustomer && canOpenCustomer && customerId != null)
-              IconButton(
-                key: const Key('more-customer-open'),
-                tooltip: 'Xem hồ sơ khách',
-                icon: const Icon(
-                  LucideIcons.externalLink,
-                  size: OmniIconSize.md,
-                ),
-                onPressed: () => context.pushNamed(
+      if (!workshop)
+        TaskInfoRow(
+          key: const Key('more-customer'),
+          label: 'Khách',
+          icon: LucideIcons.users,
+          onTap: canPickCustomer
+              ? () => _pickCustomer(context, picker, controller, task)
+              : canOpenCustomer && customerId != null
+              ? () => context.pushNamed(
                   CustomerRoutes.detail,
                   pathParameters: {'id': customerId},
+                )
+              : null,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: TaskInfoText(
+                  customerName ??
+                      (customerId != null
+                          ? 'Khách đã xoá'
+                          : canPickCustomer
+                          ? 'Chọn khách'
+                          : 'Chưa có'),
+                  link: canPickCustomer,
                 ),
               ),
-          ],
+              if (canPickCustomer && canOpenCustomer && customerId != null)
+                IconButton(
+                  key: const Key('more-customer-open'),
+                  tooltip: 'Xem hồ sơ khách',
+                  icon: const Icon(
+                    LucideIcons.externalLink,
+                    size: OmniIconSize.md,
+                  ),
+                  onPressed: () => context.pushNamed(
+                    CustomerRoutes.detail,
+                    pathParameters: {'id': customerId},
+                  ),
+                ),
+            ],
+          ),
         ),
-      ),
-      TaskInfoRow(
-        label: 'Đánh giá',
-        icon: LucideIcons.star,
-        child: TaskRatingValue(
-          rating: task.rating,
-          likes: task.likes.length,
-          likedByMe: me != null && task.isLikedBy(me),
-          onRate: p.edit ? (n) => _rate(context, controller, task, n) : null,
-          onLike: null,
-          showLikes: false,
+      if (!workshop)
+        TaskInfoRow(
+          label: 'Đánh giá',
+          icon: LucideIcons.star,
+          child: TaskRatingValue(
+            rating: task.rating,
+            likes: task.likes.length,
+            likedByMe: me != null && task.isLikedBy(me),
+            onRate: p.edit ? (n) => _rate(context, controller, task, n) : null,
+            onLike: null,
+            showLikes: false,
+          ),
         ),
-      ),
     ];
 
     final looseKind = task.looseKind;
@@ -351,36 +364,38 @@ class _MoreBody extends ConsumerWidget {
         ),
         // Đầu Lịch sử hoạt động (web `task-social-bar.tsx`): theo dõi, thích,
         // đã xem.
-        const SizedBox(height: OmniGroupSection.gap),
-        OmniGroupSection(
-          children: [
-            if (canFollow)
-              OmniGroupRow(
-                key: const Key('more-follow'),
-                icon: LucideIcons.eye,
-                title: following ? 'Đang theo dõi' : 'Theo dõi',
-                value: '$followers người · ${task.viewers.length} đã xem',
-                onTap: () => showFollowersSheet(
-                  context,
-                  taskId: taskId,
-                  myUserId: me,
-                  canEditOthers: p.edit,
+        if (!workshop) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          OmniGroupSection(
+            children: [
+              if (canFollow)
+                OmniGroupRow(
+                  key: const Key('more-follow'),
+                  icon: LucideIcons.eye,
+                  title: following ? 'Đang theo dõi' : 'Theo dõi',
+                  value: '$followers người · ${task.viewers.length} đã xem',
+                  onTap: () => showFollowersSheet(
+                    context,
+                    taskId: taskId,
+                    myUserId: me,
+                    canEditOthers: p.edit,
+                  ),
                 ),
+              OmniGroupRow(
+                key: const Key('more-like'),
+                icon: LucideIcons.heart,
+                title: likedByMe ? 'Đã thích' : 'Thích',
+                value: '${task.likes.length} lượt',
+                selected: likedByMe,
+                chevron: false,
+                semanticsLabel: 'Thích việc này, ${task.likes.length} lượt',
+                onTap: p.like && me != null
+                    ? () => _like(context, controller, me)
+                    : null,
               ),
-            OmniGroupRow(
-              key: const Key('more-like'),
-              icon: LucideIcons.heart,
-              title: likedByMe ? 'Đã thích' : 'Thích',
-              value: '${task.likes.length} lượt',
-              selected: likedByMe,
-              chevron: false,
-              semanticsLabel: 'Thích việc này, ${task.likes.length} lượt',
-              onTap: p.like && me != null
-                  ? () => _like(context, controller, me)
-                  : null,
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         if (task.activity.isNotEmpty || task.viewers.isNotEmpty) ...[
           const SizedBox(height: OmniGroupSection.gap),
           ActivityCard(task: task),
@@ -455,21 +470,6 @@ class _MoreBody extends ConsumerWidget {
     await _guard(messenger, () => controller.setLooseKind(next));
   }
 
-  Future<void> _pickCustomer(
-    BuildContext context,
-    CustomerPicker picker,
-    TaskController controller,
-    Task task,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final picked = await picker(context, selectedId: task.customerId);
-    if (picked == null) return;
-    final next = picked.cleared ? null : picked.id;
-    if (next == task.customerId) return;
-
-    await _guard(messenger, () => controller.setCustomer(next));
-  }
-
   /// Chi phí việc lẻ: số nguyên đồng ≥ 0 (`cost` `integer min:0`); rỗng =
   /// xoá.
   Future<void> _editCost(
@@ -496,38 +496,6 @@ class _MoreBody extends ConsumerWidget {
     if (next == current) return;
 
     await _guard(messenger, () => controller.setCost(next));
-  }
-
-  Future<void> _editPriority(
-    BuildContext context,
-    TaskDetailActions actions,
-    Task task,
-  ) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final tones = OmniTaskTones.of(context);
-    // Khoá lấy từ `kPriorities` (high / med / low): đúng giá trị
-    // `actions.editPriority` vẫn gửi từ trước tới nay, không phải "medium".
-    final keys = kPriorities.keys.toList();
-    final picked = await showOptionSheet(
-      context,
-      title: 'Mức ưu tiên',
-      selected: keys.indexOf(task.priority == 'medium' ? 'med' : task.priority),
-      items: [
-        for (final key in keys)
-          OptionItem(
-            label: kPriorities[key]!,
-            round: true,
-            color: switch (key) {
-              'high' => tones.priorityHigh,
-              'med' => tones.priorityNormal,
-              _ => tones.priorityLow,
-            },
-          ),
-      ],
-    );
-    if (picked == null) return;
-
-    await _guard(messenger, () => actions.editPriority(task, keys[picked]));
   }
 
   Future<void> _editDescription(

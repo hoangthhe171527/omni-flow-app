@@ -183,8 +183,6 @@ class KpiSplitCfg {
   /// Mã nhóm → hệ số nhóm.
   Map<String, double> get squadK => {for (final s in squads) s.id: s.k};
 
-  bool get hasSquads => squads.isNotEmpty;
-
   /// Kiểu chia hiện cho người chọn: cả ba kiểu — "Theo nhóm" tự thêm nhóm
   /// (danh sách tự đặt, 15/12/2026).
   List<String> get modes => kpiSplitModes;
@@ -446,19 +444,6 @@ class KpiPenaltiesCfg {
 
   /// Mã → tiền / % mỗi lần của mục đang có.
   Map<String, int> get amounts => {for (final r in rules) r.kind: r.amount};
-
-  /// Đặt tiền cho loại có sẵn [kind] (null = bỏ loại đó).
-  KpiPenaltiesCfg withRule(String kind, int? amount) {
-    final has = rules.any((r) => r.kind == kind);
-    return withRules([
-      for (final r in rules)
-        if (r.kind != kind)
-          r
-        else if (amount != null)
-          r.copyWith(amount: amount),
-      if (!has && amount != null) KpiPenaltyRuleCfg(kind: kind, amount: amount),
-    ]);
-  }
 
   KpiPenaltiesCfg withRules(List<KpiPenaltyRuleCfg> next) =>
       KpiPenaltiesCfg(rules: next, capPct: capPct, raw: raw);
