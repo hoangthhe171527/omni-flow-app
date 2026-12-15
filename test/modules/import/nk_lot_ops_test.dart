@@ -378,8 +378,8 @@ void main() {
       (390.0, 1.0, 'l63', 'Nhập bổ sung 1 cây'),
       (360.0, 1.0, 'l63', 'Nhập bổ sung 1 cây'),
       (390.0, 1.3, 'l63', 'Nhập bổ sung 1 cây'),
-      (390.0, 1.0, 'l64', 'Nhập kho'),
-      (360.0, 1.0, 'l64', 'Nhập kho'),
+      (390.0, 1.0, 'l63b', 'Nhập kho'),
+      (360.0, 1.0, 'l63b', 'Nhập kho'),
     ]) {
       testWidgets('đủ chữ: $id, khổ $w, cỡ chữ ×$scale', (t) async {
         // Phông thử mặc định rộng gần gấp đôi phông thật: đo bằng phông thật.
@@ -396,9 +396,8 @@ void main() {
         await pumpNk(
           t,
           initialLocation: '/t/$id',
-          // Lô đã về, còn cây báo thiếu, thấy tiền: đủ ba nút + ⋯.
-          setup: (api) =>
-              api.byId['l63'] = copyLot(api.byId['l63']!, dueYen: 0),
+          // Thấy tiền: đủ ba nút + ⋯.
+          setup: (api) => api.byId[id] = copyLot(api.byId[id]!, dueYen: 0),
         );
         t.view.devicePixelRatio = 1;
         t.view.physicalSize = Size(w, 844);
