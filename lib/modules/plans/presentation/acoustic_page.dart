@@ -8,12 +8,12 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/theme/omni_theme.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../kpi/kpi.dart';
 import '../../tasks/tasks.dart';
 import '../application/ap_refurb_providers.dart';
 import '../application/plans_providers.dart';
 import '../domain/ap_refurb.dart';
 import '../domain/plan.dart';
+import '../domain/progress_board.dart';
 import 'widgets/ap_board_sheets.dart';
 import 'widgets/ap_sheets.dart';
 import 'widgets/no_workflow_page.dart';
@@ -172,33 +172,6 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
     if (f != null && mounted) setState(() => _filter = f);
   }
 
-  /// Sheet KPI tháng ↔ Giao KPI của bảng (dùng chung, không viết cứng đàn).
-  void _openKpi(Plan? plan, {bool assign = false}) {
-    final sections = plan?.sections ?? const <PlanSection>[];
-    showBoardKpiSheet(
-      context,
-      projectId: widget.planId,
-      boardName: widget.title,
-      stages: [for (final s in sections) (id: s.id, name: s.name)],
-      defaultStageId:
-          sections.where((s) => s.approval).firstOrNull?.id ??
-          sections.lastOrNull?.id ??
-          '',
-      // Đàn cơ mặc định tính theo điểm (câu chốt 1, 15/12/2026).
-      defaultUnit: BoardUnit.points,
-      assign: assign,
-    );
-  }
-
-  Future<void> _openSettings(Plan plan, List<ApColumn> columns) async {
-    final saved = await showApBoardSettings(
-      context,
-      plan: plan,
-      stageCounts: {for (final c in columns) c.section.id: c.rows.length},
-    );
-    if (saved && mounted) showOmniToast(context, 'Đã lưu cài đặt bảng');
-  }
-
   /// Đổi tìm / lọc mà trang đang xem không còn cây khớp: sang trang khớp đầu.
   void _followFilter(List<List<ApRow>> shown) {
     if (_seen == _filter) return;
@@ -219,7 +192,6 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
     final plan = ref.watch(planProvider(widget.planId)).valueOrNull;
     final rights = ref.watch(planPermissionsProvider);
     final canEdit = plan != null && rights.canEditTasks(plan);
-    final canSettings = plan != null && rights.canManage(plan);
     final canConfirm = ref.watch(taskAccessProvider).isAssigner;
     final board = ref.watch(apBoardProvider);
     final data = board.valueOrNull;
@@ -276,31 +248,28 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Thanh KPI tháng thay ô tìm (artifact Nc9dy1vNvmgpSBH4QvL4Gk,
-                    // duyệt 15/12/2026) · nút Lọc (khách) cạnh thanh.
+                    // Một hàng mảnh (artifact Đợt C, duyệt 15/12/2026): nút
+                    // icon lọc theo khách + vạch tiến độ "x/y cây". Thẻ KPI,
+                    // nút cài đặt bảng chuyển vào Công việc › Cài đặt.
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 6, 8),
+                      padding: const EdgeInsets.fromLTRB(
+                        OmniSpacing.lg,
+                        0,
+                        OmniSpacing.lg,
+                        OmniSpacing.xs,
+                      ),
                       child: Row(
                         children: [
-                          Expanded(
-                            child: BoardKpiBar(
-                              projectId: widget.planId,
-                              onCover: true,
-                              onOpen: ({bool assign = false}) =>
-                                  _openKpi(plan, assign: assign),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          OmniSearchFilterButton(
+                          ApCustomerFilterButton(
                             key: const Key('ap-filter'),
-                            semanticsLabel: _filter.sheetCount > 0
-                                ? 'Lọc theo khách · đang bật '
-                                      '${_filter.sheetCount}'
-                                : 'Lọc theo khách',
-                            activeFilters: _filter.sheetCount,
+                            active: _filter.sheetCount > 0,
                             onPressed: data == null
                                 ? null
                                 : () => _openFilter(data.rows, today),
+                          ),
+                          const SizedBox(width: OmniSpacing.md),
+                          Expanded(
+                            child: ApTreeProgress(rows: data?.rows ?? const []),
                           ),
                         ],
                       ),
@@ -344,15 +313,6 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                             dim: filtering && shown[i].isEmpty,
                           ),
                       ],
-                      trailing: canSettings
-                          ? IconButton(
-                              key: const Key('ap-settings'),
-                              tooltip: 'Cài đặt bảng',
-                              onPressed: () => _openSettings(plan, columns),
-                              // Bánh răng: khác icon Lọc cạnh thanh KPI.
-                              icon: const Icon(LucideIcons.settings, size: 22),
-                            )
-                          : null,
                     ),
                   ],
                 ),
@@ -368,6 +328,10 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                       _StagePage(
                         key: Key('ap-page-${columns[i].section.id}'),
                         column: columns[i],
+                        rule: plan == null || plan.sections.isEmpty
+                            ? null
+                            : stageRuleLine(columns[i].section, plan.boardMode),
+                        defaultPoints: plan?.defaultPoints ?? 0,
                         rows: shown[i],
                         filtering: filtering,
                         board: board,
@@ -427,6 +391,8 @@ class _StagePage extends ConsumerWidget {
   const _StagePage({
     super.key,
     required this.column,
+    this.rule,
+    this.defaultPoints = 0,
     required this.rows,
     required this.filtering,
     required this.board,
@@ -440,6 +406,12 @@ class _StagePage extends ConsumerWidget {
   });
 
   final ApColumn column;
+
+  /// Dòng xám đầu danh sách: cách cây vào giai đoạn ("1–7 việc xong").
+  final String? rule;
+
+  /// Điểm KPI mặc định của kế hoạch (cây không có điểm riêng).
+  final int defaultPoints;
 
   /// Cây khớp lọc (không lọc thì là cả giai đoạn, đã sắp xếp).
   final List<ApRow> rows;
@@ -477,13 +449,32 @@ class _StagePage extends ConsumerWidget {
       );
     } else {
       final older = section.approval && data.confirmedOlder > 0;
+      final head = rule != null;
+      final ruleLine = Padding(
+        key: Key('ap-rule-${section.id}'),
+        padding: const EdgeInsets.fromLTRB(
+          OmniSpacing.lg,
+          OmniSpacing.xs,
+          OmniSpacing.lg,
+          OmniSpacing.xs,
+        ),
+        child: Text(
+          rule ?? '',
+          style: OmniType.bodySm.copyWith(
+            color: scheme.onSurfaceVariant,
+            fontFeatures: OmniType.tabular,
+          ),
+        ),
+      );
       list = RefreshIndicator.adaptive(
         onRefresh: () async => ref.invalidate(apBoardProvider),
         child: rows.isEmpty && !older
             ? ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(16, 32, 16, bottom),
+                padding: EdgeInsets.fromLTRB(0, 0, 0, bottom),
                 children: [
+                  if (head) ruleLine,
+                  const SizedBox(height: 32),
                   Text(
                     filtering
                         ? 'Không có cây khớp ở giai đoạn này'
@@ -509,14 +500,18 @@ class _StagePage extends ConsumerWidget {
             : ListView.separated(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: EdgeInsets.only(bottom: bottom),
-                itemCount: rows.length + (older ? 1 : 0),
-                separatorBuilder: (_, _) => Divider(
-                  height: 1,
-                  thickness: 1,
-                  indent: 92,
-                  color: scheme.outlineVariant,
-                ),
-                itemBuilder: (context, i) {
+                itemCount: rows.length + (older ? 1 : 0) + (head ? 1 : 0),
+                separatorBuilder: (_, i) => head && i == 0
+                    ? const SizedBox.shrink()
+                    : Divider(
+                        height: 1,
+                        thickness: 1,
+                        indent: 92,
+                        color: scheme.outlineVariant,
+                      ),
+                itemBuilder: (context, index) {
+                  if (head && index == 0) return ruleLine;
+                  final i = head ? index - 1 : index;
                   if (i == rows.length) {
                     return ApOlderBlock(
                       days: data.recentDays,
@@ -529,6 +524,7 @@ class _StagePage extends ConsumerWidget {
                     key: Key('ap-row-${r.id}'),
                     row: r,
                     today: today,
+                    points: r.task.points ?? defaultPoints,
                     onTap: () => onOpen(r),
                     onConfirm: canConfirm && r.confirmable
                         ? () => onConfirm(r)
@@ -576,12 +572,17 @@ class ApRowTile extends StatelessWidget {
     required this.today,
     required this.onTap,
     this.onConfirm,
+    this.points = 0,
   });
 
   final ApRow row;
   final DateTime today;
   final VoidCallback onTap;
   final VoidCallback? onConfirm;
+
+  /// Điểm KPI của cây (điểm riêng ?? mặc định kế hoạch — web
+  /// `effectiveTaskPoints`); 0 = không hiện.
+  final int points;
 
   @override
   Widget build(BuildContext context) {
@@ -649,6 +650,17 @@ class ApRowTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (points > 0) ...[
+                const SizedBox(width: OmniSpacing.sm),
+                Text(
+                  '${formatPoints(points)} điểm',
+                  key: Key('ap-points-${row.id}'),
+                  style: OmniType.bodySm.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: OmniType.tabular,
+                  ),
+                ),
+              ],
               if (onConfirm != null) ...[
                 const SizedBox(width: OmniSpacing.sm),
                 OutlinedButton(
@@ -728,6 +740,122 @@ class ApProgressBadge extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Nút tròn 36 (vùng chạm 44) chỉ có icon lọc theo khách, nền đặc tối trên
+/// ảnh bìa; chấm đỏ khi đang lọc (artifact Đợt C `.apline .kh`).
+class ApCustomerFilterButton extends StatelessWidget {
+  const ApCustomerFilterButton({
+    super.key,
+    required this.active,
+    required this.onPressed,
+  });
+
+  final bool active;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      label: active ? 'Lọc theo khách · đang lọc' : 'Lọc theo khách',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: 'Lọc theo khách',
+        excludeFromSemantics: true,
+        child: InkResponse(
+          onTap: onPressed,
+          radius: 22,
+          child: SizedBox.square(
+            dimension: 44,
+            child: Center(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: OmniCovers.chip,
+                      shape: BoxShape.circle,
+                      border: MediaQuery.highContrastOf(context)
+                          ? Border.all(color: scheme.outline)
+                          : null,
+                    ),
+                    child: Icon(
+                      LucideIcons.userRoundSearch,
+                      size: OmniIconSize.md,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                  if (active)
+                    const Positioned(
+                      top: 0,
+                      right: 0,
+                      child: OmniUnreadDot(
+                        key: Key('ap-filter-dot'),
+                        size: 9,
+                        ring: false,
+                        excludeSemantics: true,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Vạch tiến độ mảnh của cả bảng + "x/y cây": x = cây đã xong hết việc con
+/// (hoặc đã xác nhận), y = cây đang trên bảng. Không %, không màu trạng thái.
+class ApTreeProgress extends StatelessWidget {
+  const ApTreeProgress({super.key, required this.rows});
+
+  final List<ApRow> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final total = rows.length;
+    final done = rows
+        .where(
+          (r) =>
+              r.ap.stage == ApStage.confirmed ||
+              (r.ap.total > 0 && r.ap.done >= r.ap.total),
+        )
+        .length;
+    return Semantics(
+      label: '$done trên $total cây đã xong',
+      excludeSemantics: true,
+      child: Row(
+        children: [
+          Expanded(
+            child: OmniProgressBar(
+              key: const Key('ap-progress'),
+              value: total == 0 ? 0 : done / total,
+              color: scheme.onSurface,
+              trackColor: scheme.outlineVariant,
+              thin: true,
+            ),
+          ),
+          const SizedBox(width: OmniSpacing.md),
+          Text(
+            '$done/$total cây',
+            key: const Key('ap-progress-label'),
+            style: OmniType.bodySm.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+        ],
       ),
     );
   }

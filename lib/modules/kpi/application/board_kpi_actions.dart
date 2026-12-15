@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/kpi_api.dart';
 import '../domain/board_kpi.dart';
 import '../domain/kpi_config.dart';
-import '../domain/kpi_format.dart';
 import '../domain/kpi_models.dart';
 import 'kpi_providers.dart';
 
@@ -26,26 +25,6 @@ class BoardKpiActions {
 
   /// Chỉ tiêu đầy đủ để sửa (PUT gửi TRỌN cấu hình).
   Future<KpiPlanConfig> plan(String id) => _api.planConfig(id);
-
-  /// Nháp của tháng trước liền [month] cho bảng [projectId]; null khi tháng
-  /// trước chưa giao KPI cho bảng.
-  Future<BoardDraft?> previous({
-    required String projectId,
-    required String month,
-    required List<String> boardStageIds,
-    required String fallbackStage,
-  }) async {
-    final prev = await _api.board(projectId, KpiFormat.shift(month, -1));
-    final id = prev.planId;
-    if (id == null) return null;
-    final p = await _api.planConfig(id);
-    return BoardDraft.of(
-      p.config,
-      teamId: p.subject?.id,
-      boardStageIds: boardStageIds,
-      fallbackStage: fallbackStage,
-    );
-  }
 
   /// Lưu một lượt. [base] = chỉ tiêu đang sửa (bảng đã giao). Chưa giao mà
   /// đội đã có chỉ tiêu tháng này (giao ở KPI hoặc cho bảng khác) → sửa chỉ

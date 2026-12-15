@@ -151,10 +151,14 @@ class _KpiAdjustSheetState extends ConsumerState<KpiAdjustSheet> {
                 spacing: OmniSpacing.sm,
                 runSpacing: OmniSpacing.sm,
                 children: [
-                  for (final k in KpiFormat.penaltyKinds)
+                  // Mục trừ tự đặt của tổ (API #327) đứng sau các loại có sẵn.
+                  for (final k in [
+                    ...KpiFormat.penaltyKinds,
+                    for (final r in plan.customRules) r.kind,
+                  ])
                     OmniChoicePill(
                       key: ValueKey('kpi-kind-$k'),
-                      label: KpiFormat.reasonChip(k),
+                      label: plan.ruleName(k) ?? KpiFormat.reasonChip(k),
                       selected: _kind == k,
                       onTap: () => setState(() {
                         _kind = k;

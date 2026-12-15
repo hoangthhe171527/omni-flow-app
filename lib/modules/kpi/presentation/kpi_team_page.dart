@@ -327,7 +327,7 @@ class _AdjustmentRow extends StatelessWidget {
         a.isBonus ? LucideIcons.gift : LucideIcons.wrench,
         color: a.isBonus ? null : OmniColors.dangerTextOf(context),
       ),
-      title: KpiFormat.kindLabel(a.kind),
+      title: plan.ruleName(a.kind) ?? KpiFormat.kindLabel(a.kind),
       amount: KpiFormat.signedMoney(amount),
       amountColor: amount < 0 ? OmniColors.dangerTextOf(context) : null,
       subtitle: a.note == null ? null : Text(a.note!),

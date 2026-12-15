@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'kpi_format.dart';
 import 'kpi_models.dart';
 import 'sales_commission.dart';
 
@@ -200,6 +201,37 @@ Map<String, dynamic> newTemplateInput({
   'show': {'mine': true, 'rank_names': false},
 };
 
+/// Nguồn chép của chỉ tiêu tháng (`plan.carried_from`, API #327): tháng mới
+/// tự dùng cài đặt của [period]; [same] = chưa sửa riêng tháng này.
+@immutable
+class KpiCarried {
+  const KpiCarried({
+    required this.planId,
+    required this.period,
+    this.same = true,
+  });
+
+  static KpiCarried? fromJson(Object? v) {
+    if (v is! Map) return null;
+    final j = v.cast<String, dynamic>();
+    return KpiCarried(
+      planId: _s(j['plan_id']) ?? '',
+      period: _s(j['period']) ?? '',
+      same: j['same'] == true,
+    );
+  }
+
+  final String planId;
+  final String period;
+  final bool same;
+
+  /// Nhãn đầu trang KPI của tổ: "Giống tháng 11" / "Đã sửa cho tháng 12"
+  /// ([current] = kỳ của chỉ tiêu đang xem).
+  String label(String current) => same
+      ? 'Giống ${KpiFormat.monthWord(period)}'
+      : 'Đã sửa cho ${KpiFormat.monthWord(current)}';
+}
+
 /// Chỉ tiêu đang lưu (`GET /kpi/plans/{id}`) để sửa: cấu hình (`plan`) +
 /// ngữ cảnh của đội để xem trước phần chia (người, ngày công, quỹ).
 @immutable
@@ -217,6 +249,8 @@ class KpiPlanConfig {
     this.deducted = 0,
     this.bonus = 0,
     this.pool = 0,
+    this.carriedFrom,
+    this.achieved,
   });
 
   factory KpiPlanConfig.fromJson(Map<String, dynamic> j) {
@@ -251,8 +285,27 @@ class KpiPlanConfig {
       deducted: _i(_m(result['deductions'])['deducted']),
       bonus: _i(result['bonus']),
       pool: _i(result['pool']),
+      carriedFrom: KpiCarried.fromJson(plan['carried_from']),
+      achieved: _l(result['goals']).firstOrNull?['value'] is num
+          ? (_l(result['goals']).first['value'] as num).toDouble()
+          : null,
     );
   }
+
+  /// Số đạt của mục tiêu đầu tháng này (`result.goals[0].value`); null = chưa
+  /// có kết quả.
+  final double? achieved;
+
+  /// Đơn vị đếm của cột đếm (`counting.unit`): `points` → "điểm", còn lại
+  /// "cây"; null = chỉ tiêu không đếm cây.
+  String? get countUnit {
+    final c = config['counting'];
+    if (c is! Map) return null;
+    return c['unit'] == 'points' ? 'điểm' : 'cây';
+  }
+
+  /// Tháng này tự chép từ tháng trước (null = giao tay / API cũ).
+  final KpiCarried? carriedFrom;
 
   final String id;
   final int version;
@@ -451,14 +504,14 @@ List<KpiOverviewRow> workshopRows(List<KpiOverviewRow> rows) =>
 const splitModeLabels = {
   'percent': 'Tỉ lệ tự đặt',
   'coefficient': 'Hệ số × ngày công',
-  'squad': 'Theo tổ',
+  'squad': 'Hệ số theo nhóm',
 };
 
 /// Nhãn ngắn cho ô chọn kiểu chia ở khổ 390 (như web `rules.split.modes`).
 const splitModeShort = {
   'percent': '% cố định',
   'coefficient': 'Hệ số',
-  'squad': 'Theo tổ',
+  'squad': 'Theo nhóm',
 };
 
 // ── Chỉ tiêu tháng của Bán hàng (`/crm/kpi-targets`) ─────────────────────────

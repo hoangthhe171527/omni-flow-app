@@ -31,5 +31,9 @@ abstract final class KpiRoutes {
   static const workshopTemplate = 'kpi.workshopTemplate';
   static const workshopTemplatePath = '/kpi/workshop-templates/:templateId';
   static const workshopAssign = 'kpi.workshopAssign';
+
+  /// Công việc › Cài đặt › KPI đội thợ theo tháng (Đợt C, 15/12/2026).
+  static const workshopMonths = 'kpi.workshopMonths';
+  static const workshopMonthsPath = '/kpi/workshop-months';
   static const workshopAssignPath = '/kpi/workshop-assign';
 }

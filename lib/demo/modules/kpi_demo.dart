@@ -551,11 +551,17 @@ class _KpiDemoStore {
         'tiers': _treeTiers,
         'cap': null,
       },
+      // Tháng mới tự chép tháng trước (API #327); Đàn điện đã sửa riêng.
+      'carried_from': {
+        'plan_id': 'kpi-dan-dien-${_shift(period, -1)}',
+        'period': _shift(period, -1),
+        'same': false,
+      },
       'penalties': {
         'rules': [
-          {'kind': 'customer_defect', 'amount': 300000},
-          {'kind': 'rework', 'amount': 200000},
-          {'kind': 'late', 'amount': 100000},
+          {'kind': 'customer_defect', 'amount': 300000, 'per': 'tree'},
+          {'kind': 'rework', 'amount': 200000, 'per': 'error'},
+          {'kind': 'late', 'amount': 100000, 'per': 'time'},
         ],
         'pct_on': false,
         'pct': const [],
@@ -955,7 +961,14 @@ void registerKpiDemo(DemoRoutes r) {
 
   r.get('/kpi/metrics', (_) => ok(_metrics));
   r.get('/kpi/my', (req) => ok(s.my(period(req))));
-  r.get('/kpi/overview', (req) => ok(s.overview(period(req))));
+  r.get('/kpi/overview', (req) {
+    final p = period(req);
+    final o = s.overview(p);
+    return ok({
+      ...o,
+      'rows': [...(o['rows'] as List), ...board.overviewRows(p)],
+    });
+  });
   r.get('/kpi/plans/{id}', (req) {
     s._seed();
     if (board.plan(req.params['id']!) case final p?) return ok(p);
@@ -1081,7 +1094,7 @@ const _demoCommission = {
 /// Bảng Đàn cơ của demo (work_demo `_pAcoustic`) và đội nhận (`_teamTech`).
 const _demoAcoustic = '01900000-0000-7000-8000-00000000b005';
 const _demoTeamTech = '01900000-0000-7000-8000-00000000c002';
-const _demoTeamName = 'Kỹ thuật – giao lắp';
+const _demoTeamName = 'Tổ đàn cơ';
 
 /// KPI bảng của demo: chỉ tiêu đội có `counting.project_ids` chứa bảng. Số
 /// đạt cố định theo bảng (Đàn cơ 34 điểm); tháng này của Đàn cơ đã giao sẵn,
@@ -1118,24 +1131,62 @@ class _BoardKpiDemo {
         ],
         'cap': null,
       },
+      // Tháng này tự dùng cài đặt tháng trước, chưa sửa riêng (API #327).
+      'carried_from': {
+        'plan_id': 'kpi-board-ac-${_shift(m, -1)}',
+        'period': _shift(m, -1),
+        'same': true,
+      },
+      // Mục trừ tự đặt: tên + mức + cách tính (`per`).
       'penalties': {
         'rules': [
-          {'kind': 'qc_error', 'amount': 500000},
-          {'kind': 'customer_defect', 'amount': 1000000},
+          {
+            'kind': 'qc_error',
+            'amount': 500000,
+            'name': 'Lỗi QC sau hoàn thiện',
+            'per': 'error',
+          },
+          {
+            'kind': 'customer_defect',
+            'amount': 1000000,
+            'name': 'Khách báo lỗi sau giao',
+            'per': 'tree',
+          },
+          {
+            'kind': 'c_phanhoi1',
+            'amount': 5,
+            'name': 'Khách chê',
+            'per': 'pct',
+          },
         ],
         'pct_on': false,
         'pct': <Object>[],
         'cap_pct': 30,
       },
+      // Nhóm chia thưởng tự đặt (`split.squads`).
       'split': {
         'mode': 'squad',
         'workday': true,
         'std_days': 26,
         'round': 1000,
         'squads': [
-          {'id': 'sq-1', 'name': 'Chỉnh máy', 'k': 1.2},
+          {'id': 'sq_totruong', 'name': 'Tổ trưởng', 'k': 1.5},
+          {'id': 'sq_thochinh', 'name': 'Thợ chính', 'k': 1.2},
+          {'id': 'sq_hocviec', 'name': 'Thợ học việc', 'k': 0.8},
         ],
-        'members': <Object>[],
+        'members': [
+          for (final (i, p) in _piano.indexed)
+            {
+              'membership_id': p.$1,
+              'squad_id': i == 0
+                  ? 'sq_totruong'
+                  : i == 3
+                  ? 'sq_hocviec'
+                  : 'sq_thochinh',
+              'weight': 0,
+              'override_k': null,
+            },
+        ],
       },
       'show': {'mine': true, 'rank_names': false},
       'counting': {
@@ -1162,10 +1213,76 @@ class _BoardKpiDemo {
     return null;
   }
 
+  /// Người của đội (chia thưởng theo nhóm).
+  static final _members = [
+    for (final p in _piano)
+      {'membership_id': p.$1, 'user_id': 'u-${p.$1}', 'name': p.$2},
+  ];
+
   Map<String, dynamic>? plan(String id) {
     _seed();
     final p = _plans[id];
-    return p == null ? null : {'plan': p, 'members': const <Object>[]};
+    return p == null ? null : _detail(p);
+  }
+
+  Map<String, dynamic> _detail(Map<String, dynamic> p) {
+    final achieved = _achieved(p);
+    final goal = (p['goals'] as List).cast<Map>().first;
+    return {
+      'plan': p,
+      'members': _members,
+      'result': {
+        'goals': [
+          {
+            'metric': goal['metric'],
+            'target': goal['target'],
+            'weight': 100,
+            'value': achieved,
+            'pct': (goal['target'] as num) > 0
+                ? achieved * 100 / (goal['target'] as num)
+                : 0,
+          },
+        ],
+        'reward': {'gross': achieved >= 20 ? 2000000 : 0},
+        'deductions': {'deducted': achieved > 0 ? 500000 : 0},
+        'bonus': 0,
+        'pool': achieved >= 20 ? 1500000 : 0,
+        'payouts': const <Object>[],
+      },
+    };
+  }
+
+  num _achieved(Map<String, dynamic> p) {
+    final ids = ((p['counting'] as Map?)?['project_ids'] as List?) ?? const [];
+    return ids.contains(_demoAcoustic) && p['period'] == _month() ? 34 : 0;
+  }
+
+  /// Dòng của bảng kỳ (`/kpi/overview`) cho chỉ tiêu đội của bảng — để
+  /// Công việc › Cài đặt › KPI đội thợ thấy tổ của bảng.
+  List<Map<String, dynamic>> overviewRows(String period) {
+    _seed();
+    return [
+      for (final p in _plans.values)
+        if (p['period'] == period)
+          {
+            'plan_id': p['id'],
+            'subject': {...(p['subject'] as Map), 'name': p['subject_name']},
+            'title': p['title'],
+            'source': 'tasks',
+            'version': p['version'],
+            'score': 0,
+            'goals': (_detail(p)['result'] as Map)['goals'],
+            'reward': 2000000,
+            'deducted': 500000,
+            'bonus': 0,
+            'pool': 1500000,
+            'problems': const <Object>[],
+            'closed': false,
+            'closed_at': null,
+            'reward_rule': p['reward'],
+            'split_mode': (p['split'] as Map?)?['mode'],
+          },
+    ];
   }
 
   Map<String, dynamic> show(String projectId, String month) {
@@ -1263,7 +1380,10 @@ class _BoardKpiDemo {
       'period': cur['period'],
       'subject_name': cur['subject_name'],
       'version': (cur['version'] as int) + 1,
+      // Sửa tay tháng đã tự chép → hết "giống tháng trước" (như API).
+      if (cur['carried_from'] is Map)
+        'carried_from': {...(cur['carried_from'] as Map), 'same': false},
     };
-    return {'plan': _plans[id], 'members': const <Object>[]};
+    return _detail(_plans[id]!);
   }
 }

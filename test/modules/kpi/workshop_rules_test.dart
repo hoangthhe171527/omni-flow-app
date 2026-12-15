@@ -41,9 +41,15 @@ DemoRoutes _routes() {
 String get _planId => 'kpi-dan-dien-$thisMonth';
 
 /// Màn mở từ một trang trống (như từ Công việc › Cài đặt): Lưu đóng màn.
-Widget _app(DemoRoutes routes, Widget page) => kpiApp(
+Widget _app(
+  DemoRoutes routes,
+  Widget page, {
+  bool dark = false,
+  double? textScale,
+}) => kpiApp(
   routes: routes,
-  dark: false,
+  dark: dark,
+  textScale: textScale,
   home: Builder(
     builder: (context) => Scaffold(
       body: Center(
@@ -59,11 +65,17 @@ Widget _app(DemoRoutes routes, Widget page) => kpiApp(
   ),
 );
 
-Future<void> _open(WidgetTester t, DemoRoutes routes, Widget page) async {
+Future<void> _open(
+  WidgetTester t,
+  DemoRoutes routes,
+  Widget page, {
+  bool dark = false,
+  double? textScale,
+}) async {
   phone(t);
   // Phiên mới: bỏ cây cũ (kể cả màn đã đẩy) trước khi dựng lại.
   await t.pumpWidget(const SizedBox());
-  await t.pumpWidget(_app(routes, page));
+  await t.pumpWidget(_app(routes, page, dark: dark, textScale: textScale));
   await t.tap(find.byKey(const ValueKey('open')));
   await settle(t, frames: 20);
 }
@@ -116,7 +128,9 @@ void main() {
     expect(find.text('Đội đàn điện'), findsOneWidget);
     expect(rich('Nhảy bậc'), findsNWidgets(3));
     expect(rich('Hệ số × ngày công · 4 người'), findsOneWidget);
-    expect(rich('3 loại đang bật · trừ tối đa 30%'), findsOneWidget);
+    expect(rich('3 mục trừ · trừ tối đa 30%'), findsOneWidget);
+    // Tháng này tự chép tháng trước rồi sửa riêng (API #327).
+    expect(rich('Đã sửa cho tháng'), findsOneWidget);
     expect(rich('Theo KPI đội cũ'), findsOneWidget);
     expect(find.text('Sửa trên web'), findsNothing);
   });
@@ -130,7 +144,7 @@ void main() {
     expect(find.byKey(const ValueKey('ws-p-m-nam')), findsOneWidget);
     expect(rich('Hệ số 1,2 · 26/26 công'), findsOneWidget);
     expect(rich('24/26 công'), findsOneWidget);
-    expect(_money(t, 'ws-total'), _money(t, 'ws-pool'));
+    expect(_money(t, 'ws-total'), _money(t, 'ws-pool-total'));
 
     // Huỷ ở bước lý do → không ghi gì.
     await _tap(t, find.byKey(const ValueKey('ws-p-m-bao')));
@@ -187,10 +201,30 @@ void main() {
     expect(find.byKey(const ValueKey('ws-pct')), findsOneWidget);
     await _back(t);
 
+    // Trừ chất lượng: thêm mục tự đặt (tên + mức + cách tính).
     await _tap(t, find.byKey(const ValueKey('wp-penalty-row')));
-    await _tap(t, _switchIn('wl-qc_error'));
+    await _tap(t, find.byKey(const ValueKey('wl-add')));
+    await _tap(t, find.byKey(const ValueKey('wl-done')));
+    expect(find.byKey(const ValueKey('wl-error')), findsOneWidget);
+    await _tap(t, find.byKey(const ValueKey('wl-name')));
+    await t.enterText(
+      find.byKey(const ValueKey('wl-name-field')),
+      'Lỗi QC sau hoàn thiện',
+    );
+    await _tap(t, find.text('Đặt tên'));
+    await _tap(t, find.byKey(const ValueKey('wl-amount')));
     await _type(t, '50000');
-    expect(rich('50.000đ mỗi lần ghi'), findsOneWidget);
+    await _tap(t, find.byKey(const ValueKey('wl-per-tree')));
+    await _tap(t, find.byKey(const ValueKey('wl-done')));
+    expect(find.text('Lỗi QC sau hoàn thiện'), findsOneWidget);
+    expect(rich('50.000đ / cây'), findsOneWidget);
+    // Sửa mục có sẵn: đổi sang % thưởng đội.
+    await _tap(t, find.byKey(const ValueKey('wl-late')));
+    await _tap(t, find.byKey(const ValueKey('wl-per-pct')));
+    await _tap(t, find.byKey(const ValueKey('wl-amount')));
+    await _type(t, '5');
+    await _tap(t, find.byKey(const ValueKey('wl-done')));
+    expect(rich('5% thưởng đội'), findsOneWidget);
     await _back(t);
 
     await _tap(t, find.byKey(const ValueKey('wp-count-row')));
@@ -211,25 +245,24 @@ void main() {
 
     await _open(t, routes, WorkshopPlanPage(planId: _planId));
     expect(rich('% cố định × ngày công · 4 người'), findsOneWidget);
-    expect(rich('4 loại đang bật'), findsOneWidget);
+    expect(rich('4 mục trừ'), findsOneWidget);
+    // Đọc lại: tên + cách tính không bị nuốt khi lưu.
+    await _tap(t, find.byKey(const ValueKey('wp-penalty-row')));
+    expect(find.text('Lỗi QC sau hoàn thiện'), findsOneWidget);
+    expect(rich('50.000đ / cây'), findsOneWidget);
+    expect(rich('5% thưởng đội'), findsOneWidget);
+    await _back(t);
     expect(rich('1 cột · 1 kế hoạch'), findsOneWidget);
     await _tap(t, find.byKey(const ValueKey('wp-count-row')));
     expect(find.byKey(const ValueKey('wc-project-p1')), findsOneWidget);
   });
 
-  testWidgets('mẫu đội thợ: liệt kê dưới khối KPI đội thợ, sửa và lưu', (
+  testWidgets('mẫu đội thợ: liệt kê ở KPI đội thợ theo tháng, sửa và lưu', (
     t,
   ) async {
     final routes = _routes();
     phone(t);
-    await t.pumpWidget(
-      kpiApp(
-        routes: routes,
-        home: const Scaffold(
-          body: SingleChildScrollView(child: WorkshopKpiSection()),
-        ),
-      ),
-    );
+    await t.pumpWidget(kpiApp(routes: routes, home: const WorkshopKpiPage()));
     await settle(t, frames: 20);
     expect(find.byKey(const ValueKey('wk-tpl-tpl-dan-dien')), findsOneWidget);
     // Mẫu hoa hồng của Bán hàng không lẫn vào.
@@ -253,4 +286,67 @@ void main() {
     expect(rich('Mức 1: đạt 30'), findsOneWidget);
     expect(rich('Tăng đều từ 0'), findsOneWidget);
   });
+
+  testWidgets('chia thưởng theo nhóm: thêm, đổi hệ số, chọn người, xoá', (
+    t,
+  ) async {
+    final routes = _routes();
+    await _open(t, routes, WorkshopPlanPage(planId: _planId));
+    await _tap(t, find.byKey(const ValueKey('wp-split-row')));
+    await _tap(
+      t,
+      find.descendant(
+        of: find.byKey(const ValueKey('wp-split')),
+        matching: find.text('Theo nhóm'),
+      ),
+    );
+    expect(find.byKey(const ValueKey('ws-squads-empty')), findsOneWidget);
+    await _tap(t, find.byKey(const ValueKey('ws-squad-add')));
+    await t.enterText(
+      find.byKey(const ValueKey('ws-squad-name-field')),
+      'Thợ chính',
+    );
+    await _tap(t, find.text('Thêm'));
+    // Trang nhóm mở ngay: hệ số 1,5 + hai người.
+    await _tap(t, find.byKey(const ValueKey('wq-k')));
+    await _type(t, '150', clear: 3);
+    await _tap(t, find.byKey(const ValueKey('wq-p-m-nam')));
+    await _tap(t, find.byKey(const ValueKey('wq-p-m-hung')));
+    await _back(t);
+    expect(rich('Lê Hoàng Nam, Đặng Văn Hùng'), findsOneWidget);
+    expect(find.text('Hệ số 1,5'), findsOneWidget);
+    expect(rich('Hệ số 1,5 · 26/26 công · 50%'), findsNWidgets(2));
+    await _back(t);
+    await _tap(t, find.byKey(const ValueKey('wp-save')));
+    await settle(t, frames: 20);
+    expect(find.byKey(const ValueKey('wp-error')), findsNothing);
+
+    // Đọc lại: nhóm còn nguyên; xoá nhóm thì người về "chưa có nhóm".
+    await _open(t, routes, WorkshopPlanPage(planId: _planId));
+    await _tap(t, find.byKey(const ValueKey('wp-split-row')));
+    expect(find.text('Thợ chính'), findsOneWidget);
+    expect(rich('Lê Hoàng Nam, Đặng Văn Hùng'), findsOneWidget);
+    await _tap(t, find.text('Thợ chính'));
+    await _tap(t, find.byKey(const ValueKey('wq-delete')));
+    expect(find.byKey(const ValueKey('ws-squads-empty')), findsOneWidget);
+  });
+
+  for (final dark in [true, false]) {
+    testWidgets('chữ 1.3× ở 390: KPI đội, Chia thưởng, Trừ chất lượng '
+        'không tràn (${dark ? 'tối' : 'sáng'})', (t) async {
+      await _open(
+        t,
+        _routes(),
+        WorkshopPlanPage(planId: _planId),
+        dark: dark,
+        textScale: 1.3,
+      );
+      expect(t.takeException(), isNull);
+      await _tap(t, find.byKey(const ValueKey('wp-split-row')));
+      expect(t.takeException(), isNull);
+      await _back(t);
+      await _tap(t, find.byKey(const ValueKey('wp-penalty-row')));
+      expect(t.takeException(), isNull);
+    });
+  }
 }

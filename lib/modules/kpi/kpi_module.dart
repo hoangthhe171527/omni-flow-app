@@ -15,6 +15,7 @@ import 'presentation/kpi_team_page.dart';
 import 'presentation/sales_assign_page.dart';
 import 'presentation/sales_targets_page.dart';
 import 'presentation/workshop_assign_page.dart';
+import 'presentation/workshop_kpi_section.dart';
 import 'presentation/workshop_plan_page.dart';
 import 'routes.dart';
 
@@ -107,6 +108,13 @@ class KpiModule extends OmniModule {
       builder: (_, state) => WorkshopPlanPage(
         templateId: state.pathParameters['templateId'] ?? '',
       ),
+    ),
+    ModuleRoute(
+      path: KpiRoutes.workshopMonthsPath,
+      name: KpiRoutes.workshopMonths,
+      access: _view,
+      rootNavigator: true,
+      builder: (_, _) => const WorkshopKpiPage(),
     ),
     ModuleRoute(
       path: KpiRoutes.workshopAssignPath,

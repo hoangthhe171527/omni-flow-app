@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 
 import 'kpi_config.dart';
@@ -86,6 +88,14 @@ class KpiSplitMember {
     raw: raw,
   );
 
+  KpiSplitMember withSquad(String? id) => KpiSplitMember(
+    membershipId: membershipId,
+    squadId: id,
+    weight: weight,
+    overrideK: overrideK,
+    raw: raw,
+  );
+
   Map<String, dynamic> toJson() => {
     ...raw,
     'membership_id': membershipId,
@@ -95,7 +105,46 @@ class KpiSplitMember {
   };
 }
 
-/// Cách chia quỹ đội (`split`). Tổ (`squads`) chỉ đọc trên app.
+/// Một nhóm chia thưởng tự đặt (`split.squads[]`, API #327): mã giữ nguyên
+/// khi đổi tên, hệ số [k] cho mọi người trong nhóm.
+@immutable
+class KpiSquad {
+  const KpiSquad({required this.id, this.name = '', this.k = 1});
+
+  factory KpiSquad.fromJson(Map<String, dynamic> j) =>
+      KpiSquad(id: _s(j['id']) ?? '', name: _s(j['name']) ?? '', k: _d(j['k']));
+
+  final String id;
+  final String name;
+  final double k;
+
+  KpiSquad copyWith({String? name, double? k}) =>
+      KpiSquad(id: id, name: name ?? this.name, k: k ?? this.k);
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'k': _n(k)};
+}
+
+/// Mã mới cho nhóm chia thưởng / mục trừ tự đặt: [prefix] + 8 ký tự thường /
+/// số (mục trừ: `c_` khớp `PlanShape::CUSTOM_KIND_PATTERN`).
+String kpiNewCode(
+  String prefix, {
+  math.Random? random,
+  Set<String> taken = const {},
+}) {
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  final r = random ?? math.Random();
+  while (true) {
+    final code =
+        prefix +
+        String.fromCharCodes(
+          List.generate(8, (_) => chars.codeUnitAt(r.nextInt(chars.length))),
+        );
+    if (!taken.contains(code)) return code;
+  }
+}
+
+/// Cách chia quỹ đội (`split`). Nhóm (`squads`) là danh sách tự đặt: thêm,
+/// đổi tên, đổi hệ số, xoá (API #327).
 @immutable
 class KpiSplitCfg {
   const KpiSplitCfg({
@@ -103,7 +152,7 @@ class KpiSplitCfg {
     this.workday = false,
     this.stdDays = 26,
     this.round = 1000,
-    this.squadK = const {},
+    this.squads = const [],
     this.members = const [],
     this.raw = const {},
   });
@@ -113,7 +162,10 @@ class KpiSplitCfg {
     workday: j['workday'] == true,
     stdDays: j['std_days'] == null ? 26 : _d(j['std_days']),
     round: j['round'] == null ? 1000 : _i(j['round']),
-    squadK: {for (final s in _l(j['squads'])) ?_s(s['id']): _d(s['k'])},
+    squads: [
+      for (final s in _l(j['squads']))
+        if (_s(s['id']) != null) KpiSquad.fromJson(s),
+    ],
     members: [for (final m in _l(j['members'])) KpiSplitMember.fromJson(m)],
     raw: j,
   );
@@ -123,19 +175,19 @@ class KpiSplitCfg {
   final double stdDays;
   final int round;
 
-  /// Mã tổ → hệ số tổ.
-  final Map<String, double> squadK;
+  /// Nhóm chia thưởng, đúng thứ tự người dùng đặt.
+  final List<KpiSquad> squads;
   final List<KpiSplitMember> members;
   final Map<String, dynamic> raw;
 
-  bool get hasSquads => squadK.isNotEmpty;
+  /// Mã nhóm → hệ số nhóm.
+  Map<String, double> get squadK => {for (final s in squads) s.id: s.k};
 
-  /// Kiểu chia hiện cho người chọn: "Theo tổ" chỉ khi đội có tổ (hoặc đang
-  /// dùng) — như web.
-  List<String> get modes => [
-    for (final m in kpiSplitModes)
-      if (m != 'squad' || mode == 'squad' || hasSquads) m,
-  ];
+  bool get hasSquads => squads.isNotEmpty;
+
+  /// Kiểu chia hiện cho người chọn: cả ba kiểu — "Theo nhóm" tự thêm nhóm
+  /// (danh sách tự đặt, 15/12/2026).
+  List<String> get modes => kpiSplitModes;
 
   /// Tổng % của kiểu `percent` (phải đúng 100 mới chốt được).
   double get percentSum => members.fold(0, (s, m) => s + m.weight);
@@ -145,13 +197,14 @@ class KpiSplitCfg {
     bool? workday,
     double? stdDays,
     int? round,
+    List<KpiSquad>? squads,
     List<KpiSplitMember>? members,
   }) => KpiSplitCfg(
     mode: mode ?? this.mode,
     workday: workday ?? this.workday,
     stdDays: stdDays ?? this.stdDays,
     round: round ?? this.round,
-    squadK: squadK,
+    squads: squads ?? this.squads,
     members: members ?? this.members,
     raw: raw,
   );
@@ -163,13 +216,73 @@ class KpiSplitCfg {
     ],
   );
 
+  /// Thêm nhóm mới (mã tự sinh, không trùng).
+  KpiSplitCfg addSquad(String name, double k, {math.Random? random}) {
+    final id = kpiNewCode(
+      'sq_',
+      random: random,
+      taken: {for (final s in squads) s.id},
+    );
+    return copyWith(
+      squads: [
+        ...squads,
+        KpiSquad(id: id, name: name, k: k),
+      ],
+    );
+  }
+
+  /// Đổi tên / hệ số một nhóm — giữ nguyên mã.
+  KpiSplitCfg updateSquad(String id, {String? name, double? k}) => copyWith(
+    squads: [
+      for (final s in squads) s.id == id ? s.copyWith(name: name, k: k) : s,
+    ],
+  );
+
+  /// Xoá nhóm: người trong nhóm về "chưa có nhóm" (API báo sai nếu còn trỏ
+  /// tới nhóm đã xoá).
+  KpiSplitCfg removeSquad(String id) => copyWith(
+    squads: [
+      for (final s in squads)
+        if (s.id != id) s,
+    ],
+    members: [for (final m in members) m.squadId == id ? m.withSquad(null) : m],
+  );
+
+  /// Đưa một người vào nhóm [squadId] (null = bỏ khỏi nhóm). Người chưa có
+  /// trong danh sách chia thì thêm.
+  KpiSplitCfg withMemberSquad(String membershipId, String? squadId) {
+    final has = members.any((m) => m.membershipId == membershipId);
+    return copyWith(
+      members: [
+        for (final m in members)
+          m.membershipId == membershipId ? m.withSquad(squadId) : m,
+        if (!has) KpiSplitMember(membershipId: membershipId, squadId: squadId),
+      ],
+    );
+  }
+
+  /// Lỗi của danh sách nhóm (luật `PlanShape::problems`); null = gửi được.
+  String? get problem {
+    if (mode == 'squad' && squads.isEmpty) {
+      return 'Chia theo nhóm cần ít nhất một nhóm.';
+    }
+    if (squads.any((s) => s.name.trim().isEmpty)) {
+      return 'Mỗi nhóm chia thưởng cần tên.';
+    }
+    final names = [for (final s in squads) s.name.trim().toLowerCase()];
+    if (names.toSet().length != names.length) {
+      return 'Tên nhóm chia thưởng bị trùng.';
+    }
+    return null;
+  }
+
   Map<String, dynamic> toJson() => {
     ...raw,
     'mode': mode,
     'workday': workday,
     'std_days': _n(stdDays),
     'round': round,
-    'squads': raw['squads'] ?? const <Object>[],
+    'squads': [for (final s in squads) s.toJson()],
     'members': [for (final m in members) m.toJson()],
   };
 }
@@ -254,51 +367,154 @@ class KpiShareRow {
 
 // ── Danh mục lỗi ─────────────────────────────────────────────────────────────
 
-/// Danh mục phạt (`penalties`): tiền mỗi lần cho loại đang bật + trần trừ.
+/// Cách tính một mục trừ (`penalties.rules[].per`, API #327).
+const kpiPenaltyPers = ['error', 'tree', 'time', 'pct'];
+
+/// Một mục trừ chất lượng (`penalties.rules[]`): loại có sẵn
+/// ([kpiPenaltyKinds]) hoặc mã tự đặt `c_…` kèm [name]. [per] = `error` |
+/// `tree` | `time` (tiền mỗi lỗi / cây / lần) hoặc `pct` (% thưởng đội,
+/// [amount] ≤ 100).
+@immutable
+class KpiPenaltyRuleCfg {
+  const KpiPenaltyRuleCfg({
+    required this.kind,
+    required this.amount,
+    this.name,
+    this.per = 'error',
+  });
+
+  factory KpiPenaltyRuleCfg.fromJson(Map<String, dynamic> j) =>
+      KpiPenaltyRuleCfg(
+        kind: _s(j['kind']) ?? '',
+        amount: _i(j['amount']),
+        name: _s(j['name'])?.trim(),
+        per: kpiPenaltyPers.contains(j['per']) ? j['per'] as String : 'error',
+      );
+
+  final String kind;
+  final int amount;
+  final String? name;
+  final String per;
+
+  /// Mã tự đặt (`c_[a-z0-9]{4,24}`).
+  bool get custom => kpiIsCustomKind(kind);
+
+  KpiPenaltyRuleCfg copyWith({int? amount, String? name, String? per}) =>
+      KpiPenaltyRuleCfg(
+        kind: kind,
+        amount: amount ?? this.amount,
+        name: name ?? this.name,
+        per: per ?? this.per,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'amount': amount,
+    if (name != null && name!.trim().isNotEmpty) 'name': name!.trim(),
+    'per': per,
+  };
+}
+
+/// Mã mục trừ tự đặt hợp lệ (`PlanShape::CUSTOM_KIND_PATTERN`).
+bool kpiIsCustomKind(String kind) =>
+    RegExp(r'^c_[a-z0-9]{4,24}$').hasMatch(kind);
+
+/// Danh mục trừ chất lượng (`penalties`): danh sách mục tự đặt + trần trừ.
 @immutable
 class KpiPenaltiesCfg {
   const KpiPenaltiesCfg({
-    this.amounts = const {},
+    this.rules = const [],
     this.capPct = 30,
     this.raw = const {},
   });
 
   factory KpiPenaltiesCfg.fromJson(Map<String, dynamic> j) => KpiPenaltiesCfg(
-    amounts: {
+    rules: [
       for (final r in _l(j['rules']))
-        if (kpiPenaltyKinds.contains(r['kind']))
-          r['kind'] as String: _i(r['amount']),
-    },
+        if (kpiPenaltyKinds.contains(r['kind']) ||
+            kpiIsCustomKind('${r['kind']}'))
+          KpiPenaltyRuleCfg.fromJson(r),
+    ],
     capPct: j['cap_pct'] == null ? 30 : _d(j['cap_pct']),
     raw: j,
   );
 
-  /// Loại đang bật → tiền mỗi lần.
-  final Map<String, int> amounts;
+  /// Mục trừ, đúng thứ tự người dùng đặt.
+  final List<KpiPenaltyRuleCfg> rules;
   final double capPct;
   final Map<String, dynamic> raw;
 
-  KpiPenaltiesCfg withRule(String kind, int? amount) => KpiPenaltiesCfg(
-    amounts: {
-      for (final k in kpiPenaltyKinds)
-        if (k == kind ? amount != null : amounts.containsKey(k))
-          k: k == kind ? amount! : amounts[k]!,
-    },
-    capPct: capPct,
-    raw: raw,
-  );
+  /// Mã → tiền / % mỗi lần của mục đang có.
+  Map<String, int> get amounts => {for (final r in rules) r.kind: r.amount};
+
+  /// Đặt tiền cho loại có sẵn [kind] (null = bỏ loại đó).
+  KpiPenaltiesCfg withRule(String kind, int? amount) {
+    final has = rules.any((r) => r.kind == kind);
+    return withRules([
+      for (final r in rules)
+        if (r.kind != kind)
+          r
+        else if (amount != null)
+          r.copyWith(amount: amount),
+      if (!has && amount != null) KpiPenaltyRuleCfg(kind: kind, amount: amount),
+    ]);
+  }
+
+  KpiPenaltiesCfg withRules(List<KpiPenaltyRuleCfg> next) =>
+      KpiPenaltiesCfg(rules: next, capPct: capPct, raw: raw);
+
+  /// Thêm mục tự đặt (mã `c_…` tự sinh, không trùng).
+  KpiPenaltiesCfg addCustom(
+    String name,
+    int amount,
+    String per, {
+    math.Random? random,
+  }) => withRules([
+    ...rules,
+    KpiPenaltyRuleCfg(
+      kind: kpiNewCode(
+        'c_',
+        random: random,
+        taken: {for (final r in rules) r.kind},
+      ),
+      amount: amount,
+      name: name.trim(),
+      per: per,
+    ),
+  ]);
+
+  /// Sửa một mục — giữ nguyên mã.
+  KpiPenaltiesCfg update(KpiPenaltyRuleCfg rule) =>
+      withRules([for (final r in rules) r.kind == rule.kind ? rule : r]);
+
+  KpiPenaltiesCfg remove(String kind) => withRules([
+    for (final r in rules)
+      if (r.kind != kind) r,
+  ]);
 
   KpiPenaltiesCfg withCap(double pct) =>
-      KpiPenaltiesCfg(amounts: amounts, capPct: pct, raw: raw);
+      KpiPenaltiesCfg(rules: rules, capPct: pct, raw: raw);
+
+  /// Lỗi trước khi gửi (luật `PlanShape::problems`); null = gửi được.
+  String? get problem {
+    final seen = <String>{};
+    for (final r in rules) {
+      if (!seen.add(r.kind)) return 'Mục trừ bị lặp.';
+      if (r.custom && (r.name ?? '').trim().isEmpty) {
+        return 'Mục trừ tự đặt cần tên.';
+      }
+      if (r.per == 'pct' && r.amount > 100) {
+        return 'Trừ theo % thưởng đội không quá 100.';
+      }
+    }
+    return null;
+  }
 
   Map<String, dynamic> toJson() => {
     'pct_on': false,
     'pct': const <Object>[],
     ...raw,
-    'rules': [
-      for (final k in kpiPenaltyKinds)
-        if (amounts[k] case final a?) {'kind': k, 'amount': a},
-    ],
+    'rules': [for (final r in rules) r.toJson()],
     'cap_pct': _n(capPct),
   };
 }
@@ -535,6 +751,8 @@ class KpiRules {
     if (r.enabled && r.tiers.isEmpty) return 'Thêm ít nhất một mức thưởng.';
     final cap = penalties.capPct;
     if (cap < 0 || cap > 100) return 'Trừ tối đa từ 0 đến 100%.';
+    if (penalties.problem case final p?) return p;
+    if (split?.problem case final p?) return p;
     if (canCount) return counting?.problem;
     return null;
   }

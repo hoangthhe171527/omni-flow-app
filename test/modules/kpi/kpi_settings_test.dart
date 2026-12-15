@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omni_app/demo/demo_backend.dart';
 import 'package:omni_app/demo/demo_seed.dart';
 import 'package:omni_app/modules/kpi/application/kpi_settings.dart';
 import 'package:omni_app/modules/kpi/domain/kpi_format.dart';
@@ -99,10 +100,72 @@ void main() {
     );
     await settle(t);
     expect(find.text('Đội đàn điện'), findsOneWidget);
-    expect(rich('Hệ số × ngày công'), findsOneWidget);
+    // Tổ của bảng Đàn cơ: "còn 6 tới mốc 40" · "34 / 60 điểm" (Đợt C).
+    expect(find.text('Tổ đàn cơ'), findsOneWidget);
+    expect(rich('còn 6 tới mốc 40'), findsOneWidget);
+    expect(rich('34 / 60 điểm'), findsOneWidget);
     expect(find.text('Đội Bán hàng'), findsNothing);
-    expect(find.byKey(const ValueKey('wk-assign')), findsOneWidget);
+    // Giao / theo tháng ở màn riêng.
+    expect(find.byKey(const ValueKey('wk-assign')), findsNothing);
+    expect(find.byKey(const ValueKey('wk-months')), findsOneWidget);
   });
+
+  testWidgets('KPI đội thợ theo tháng: nhãn chép tháng trước, Giao đội mới', (
+    t,
+  ) async {
+    phone(t);
+    await t.pumpWidget(kpiApp(home: const WorkshopKpiPage()));
+    await settle(t);
+    expect(rich('Giống tháng'), findsOneWidget);
+    expect(rich('Đã sửa cho tháng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('wk-assign')), findsOneWidget);
+    expect(find.textContaining('Chép tháng'), findsNothing);
+  });
+
+  testWidgets('KPI đội thợ theo tháng: tháng chưa giao → dòng trống', (
+    t,
+  ) async {
+    phone(t);
+    await t.pumpWidget(
+      kpiApp(
+        home: const WorkshopKpiPage(),
+        routes: kpiRoutes(
+          fail: {
+            '/kpi/overview': ok({'period': thisMonth, 'rows': const []}),
+          },
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.byKey(const ValueKey('wk-empty')), findsOneWidget);
+    expect(find.textContaining('chưa giao KPI'), findsOneWidget);
+  });
+
+  testWidgets('KPI đội thợ theo tháng: tải lỗi → Thử lại', (t) async {
+    phone(t);
+    await t.pumpWidget(
+      kpiApp(
+        home: const WorkshopKpiPage(),
+        routes: kpiRoutes(fail: {'/kpi/overview': status(500)}),
+      ),
+    );
+    await settle(t);
+    expect(find.text('Thử lại'), findsOneWidget);
+    expect(find.byKey(const ValueKey('wk-rows')), findsNothing);
+  });
+
+  for (final dark in [true, false]) {
+    testWidgets('KPI đội thợ theo tháng: chữ 1.3× ở 390 không tràn '
+        '(${dark ? 'tối' : 'sáng'})', (t) async {
+      phone(t);
+      await t.pumpWidget(
+        kpiApp(home: const WorkshopKpiPage(), dark: dark, textScale: 1.3),
+      );
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.text('Tổ đàn cơ'), findsOneWidget);
+    });
+  }
 
   testWidgets('KPI tắt: khối đội thợ ẩn hẳn', (t) async {
     phone(t);
