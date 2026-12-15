@@ -13,7 +13,6 @@ abstract final class HrPermissions {
   static const requestsApprove = 'hr.requests.approve';
   static const settingsManage = 'hr.settings.manage';
   static const payslipsSelf = 'hr.payslips.self';
-  static const kpiSelf = 'kpi.team.self';
 
   static const all = [
     attendanceSelf,
@@ -22,7 +21,6 @@ abstract final class HrPermissions {
     requestsApprove,
     settingsManage,
     payslipsSelf,
-    kpiSelf,
   ];
 
   /// Xem xưởng hôm nay (API: `hr.attendance.read` hoặc `.manage`).
@@ -33,32 +31,16 @@ abstract final class HrPermissions {
 
   /// Thêm WiFi đang kết nối (`/hr/settings/wifi/capture`).
   static const wifiCapture = [settingsManage, requestsApprove];
-
-  /// Quyền mở "KPI" dùng chung (module `kpi`) — chép chuỗi để Nhân sự không
-  /// phụ thuộc module KPI; có một trong số này thì "Thưởng đội" nhường chỗ.
-  static const kpiCoreAny = [
-    'kpi.self',
-    'kpi.read',
-    'kpi.read.all',
-    'kpi.manage',
-    'kpi.close',
-  ];
 }
 
 /// Cờ công ty (`/auth/context` → `features`).
 abstract final class HrFlags {
-  static const kpiTeam = 'kpi_team_v2';
-
-  /// KPI dùng chung (thay `kpi_team_v2`, omni-flow-docs/api/kpi-chung/00 §2).
-  static const kpiCore = 'kpi';
   static const attendance = 'hr_attendance';
   static const payroll = 'hr_payroll';
 }
 
 /// Khả năng API (`/auth/context` → `api_capabilities`).
 abstract final class HrCapabilities {
-  static const kpiTeam = 'kpi.team';
-  static const kpiCore = 'kpi.core';
   static const attendance = 'hr.attendance';
   static const payroll = 'hr.payroll';
 }
@@ -72,7 +54,6 @@ class HrAccess {
     this.approve = false,
     this.wifiCapture = false,
     this.payslips = false,
-    this.kpi = false,
   });
 
   factory HrAccess.of(Session s) {
@@ -80,7 +61,6 @@ class HrAccess {
     final att =
         flag(HrFlags.attendance) && s.apiSupports(HrCapabilities.attendance);
     final pay = flag(HrFlags.payroll) && s.apiSupports(HrCapabilities.payroll);
-    final kpi = flag(HrFlags.kpiTeam) && s.apiSupports(HrCapabilities.kpiTeam);
     final p = s.policy;
     return HrAccess(
       clock: att && p.can(HrPermissions.attendanceSelf),
@@ -88,7 +68,6 @@ class HrAccess {
       approve: att && p.canAny(HrPermissions.approve),
       wifiCapture: att && p.canAny(HrPermissions.wifiCapture),
       payslips: pay && p.can(HrPermissions.payslipsSelf),
-      kpi: kpi && p.can(HrPermissions.kpiSelf),
     );
   }
 
@@ -102,9 +81,8 @@ class HrAccess {
   final bool approve;
   final bool wifiCapture;
   final bool payslips;
-  final bool kpi;
 
-  bool get any => clock || workshop || approve || payslips || kpi;
+  bool get any => clock || workshop || approve || payslips;
 
   @override
   bool operator ==(Object other) =>
@@ -113,10 +91,9 @@ class HrAccess {
       other.workshop == workshop &&
       other.approve == approve &&
       other.wifiCapture == wifiCapture &&
-      other.payslips == payslips &&
-      other.kpi == kpi;
+      other.payslips == payslips;
 
   @override
   int get hashCode =>
-      Object.hash(clock, workshop, approve, wifiCapture, payslips, kpi);
+      Object.hash(clock, workshop, approve, wifiCapture, payslips);
 }

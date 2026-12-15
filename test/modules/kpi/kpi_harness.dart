@@ -49,6 +49,7 @@ Widget kpiApp({
   bool kpiOn = true,
   bool dark = true,
   double? textScale,
+  Set<String> caps = const {'kpi.core'},
   List<Override> overrides = const [],
 }) {
   final dio = Dio(BaseOptions(baseUrl: 'http://demo.local'))
@@ -75,7 +76,7 @@ Widget kpiApp({
           membershipId: demoMembershipId,
           policy: AccessPolicy(perms),
           features: {'kpi': kpiOn},
-          apiCapabilities: const {'kpi.core'},
+          apiCapabilities: caps,
         ),
       ),
       ...overrides,

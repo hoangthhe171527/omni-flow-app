@@ -329,7 +329,11 @@ class KpiProject {
       archived: j['status'] == 'archived',
       sections: [
         for (final s in sections)
-          (id: _s(s['id']) ?? '', name: _s(s['name']) ?? '—'),
+          (
+            id: _s(s['id']) ?? '',
+            name: _s(s['name']) ?? '—',
+            approval: s['approval'] == true,
+          ),
       ],
     );
   }
@@ -338,7 +342,10 @@ class KpiProject {
   final String name;
   final String? teamId;
   final bool archived;
-  final List<({String id, String name})> sections;
+
+  /// Giai đoạn; [approval] = giai đoạn duyệt của kế hoạch (chọn theo cờ,
+  /// không theo tên).
+  final List<({String id, String name, bool approval})> sections;
 }
 
 /// "Cây được tính" (`counting`): kế hoạch + cột + ai duyệt thì tính.
@@ -378,9 +385,6 @@ class KpiCountingCfg {
   final bool worker;
   final Map<String, dynamic> raw;
 
-  /// Cột "Đã duyệt" được chọn sẵn khi thêm kế hoạch.
-  static final _approved = RegExp(r'^đã duyệt$', caseSensitive: false);
-
   KpiCountingCfg copyWith({
     List<String>? projectIds,
     List<String>? sectionIds,
@@ -396,7 +400,8 @@ class KpiCountingCfg {
     raw: raw,
   );
 
-  /// Thêm kế hoạch thì chọn sẵn cột "Đã duyệt" của nó; bỏ thì bỏ cột của nó.
+  /// Thêm kế hoạch thì chọn sẵn giai đoạn duyệt của nó (cờ `approval`, không
+  /// đoán theo tên — 15/12/2026); bỏ thì bỏ cột của nó.
   KpiCountingCfg toggleProject(KpiProject p) {
     final own = {for (final s in p.sections) s.id};
     if (projectIds.contains(p.id)) {
@@ -416,7 +421,7 @@ class KpiCountingCfg {
       sectionIds: {
         ...sectionIds,
         for (final s in p.sections)
-          if (_approved.hasMatch(s.name.trim())) s.id,
+          if (s.approval) s.id,
       }.toList(),
     );
   }

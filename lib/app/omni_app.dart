@@ -347,7 +347,8 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
       HrRoutes.payslip,
       id.isEmpty ? const <String, String>{} : {'period': id},
     ),
-    PushTarget.hrKpi => (HrRoutes.kpi, const <String, String>{}),
+    // Tin chốt kỳ KPI đội cũ: màn "Thưởng đội" đã gỡ → KPI của tôi.
+    PushTarget.hrKpi => (KpiRoutes.my, const <String, String>{}),
     // Thưởng / phạt KPI: "KPI của tôi" đúng kỳ (chỉ tiêu cá nhân hay đội
     // đều hiện ở đó); thiếu kỳ → tháng này.
     PushTarget.kpiPlan => (

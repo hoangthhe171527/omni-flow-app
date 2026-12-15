@@ -1,23 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
-import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
-import '../../hr/routes.dart';
+import '../../kpi/kpi.dart';
 import '../../tasks/tasks.dart';
 import '../application/ep_refurb_providers.dart';
+import '../application/plans_providers.dart';
 import '../domain/ep_refurb.dart';
+import '../domain/plan.dart';
 import '../routes.dart';
 import 'widgets/ep_sheets.dart';
 import 'widgets/no_workflow_page.dart';
 
 /// Màn "Đàn điện" (artifact viec-dien · viec-dien-chon · viec-loc-cot, duyệt
-/// 07/12/2026; đồng bộ web `/work/electric`): dải KPI tháng + "Chi tiết" ·
+/// 07/12/2026; đồng bộ web `/work/electric`): thanh KPI tháng của bảng ·
 /// thanh lọc Tất cả · Chờ admin kiểm tra · Chờ làm · Chờ duyệt · Lỗi · Không
 /// thấy · Đã xong tháng này · ô tìm + nút lọc cột · mỗi cây một dòng. Quản
 /// lý: khay đáy "Tạo việc" + "Duyệt cả n cây" (cây thiếu ảnh bỏ qua, báo
@@ -67,6 +67,30 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
     if (picked == null || !mounted) return;
     setState(() => _cols = picked.view);
     ref.read(epRowShowProvider.notifier).set(picked.show);
+  }
+
+  /// Sheet KPI tháng ↔ Giao KPI (dùng chung). Giai đoạn đọc từ kế hoạch hệ
+  /// thống; mặc định giai đoạn "tính KPI" của bảng, không có thì cột cuối.
+  Future<void> _openKpi(String projectId, {bool assign = false}) async {
+    List<PlanSection> sections = const [];
+    try {
+      sections = (await ref.read(planProvider(projectId).future)).sections;
+    } on Object {
+      // Không đọc được kế hoạch: vẫn mở được KPI tháng, Giao KPI báo thiếu
+      // giai đoạn.
+    }
+    if (!mounted) return;
+    await showBoardKpiSheet(
+      context,
+      projectId: projectId,
+      boardName: epScreenTitle,
+      stages: [for (final s in sections) (id: s.id, name: s.name)],
+      defaultStageId:
+          sections.where((s) => s.countsForKpi).firstOrNull?.id ??
+          sections.lastOrNull?.id ??
+          '',
+      assign: assign,
+    );
   }
 
   Future<void> _approve(List<EpRow> rows) async {
@@ -128,10 +152,9 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
     final list = _done ? ref.watch(epListProvider(true)) : open;
     final openRows = open.valueOrNull?.rows ?? const <EpRow>[];
     final counts = open.valueOrNull?.counts;
-    final kpi = ref.watch(epKpiProvider).valueOrNull;
+    final projectId = open.valueOrNull?.projectId ?? '';
     final manager = ref.watch(taskAccessProvider).isAssigner;
     final today = vnToday();
-    final month = int.parse(today.substring(5, 7));
     final visible = list.valueOrNull == null
         ? const <EpRow>[]
         : _visible(list.valueOrNull!);
@@ -232,12 +255,14 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
         ref
           ..invalidate(epListProvider(false))
           ..invalidate(epListProvider(true))
-          ..invalidate(epKpiProvider);
+          ..invalidate(boardKpiProvider);
       },
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          if (!_selecting)
+          // Thanh KPI tháng của bảng (dùng chung với Đàn cơ, artifact
+          // Nc9dy1vNvmgpSBH4QvL4Gk duyệt 15/12/2026) thay dải KPI cũ.
+          if (!_selecting && projectId.isNotEmpty)
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(
                 OmniSpacing.lg,
@@ -246,16 +271,10 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                 0,
               ),
               sliver: SliverToBoxAdapter(
-                child: _KpiCard(
-                  month: month,
-                  done: kpi != null && kpi.hasTeam
-                      ? kpi.trees
-                      : counts?.doneMonth,
-                  today: kpi != null && kpi.hasTeam
-                      ? (kpi.today ?? counts?.doneToday)
-                      : counts?.doneToday,
-                  kpi: kpi,
-                  onDetail: () => context.goNamed(HrRoutes.kpi),
+                child: BoardKpiBar(
+                  projectId: projectId,
+                  onOpen: ({bool assign = false}) =>
+                      _openKpi(projectId, assign: assign),
                 ),
               ),
             ),
@@ -555,170 +574,4 @@ class _SelectBar extends StatelessWidget implements PreferredSizeWidget {
       ),
     ),
   );
-}
-
-/// Dải KPI tháng (artifact viec-dien): "KPI tháng N" + "Chi tiết" sang KPI
-/// đội · số cây KPI đội đếm (chưa có đội thì số đã duyệt) · số duyệt hôm nay
-/// · thanh tới mốc kế "trees/at tới mốc" (quản lý thấy thêm tiền thưởng).
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({
-    required this.month,
-    required this.onDetail,
-    this.done,
-    this.today,
-    this.kpi,
-  });
-
-  final int month;
-  final int? done;
-  final int? today;
-  final EpKpi? kpi;
-  final VoidCallback onDetail;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (okFg, _) = OmniTone.success.of(context);
-    final k = kpi;
-    final next = k != null && k.hasTeam && !k.closed ? k.next : null;
-    final gross = k != null && k.hasTeam ? k.gross : null;
-    final pct = next == null || next.at <= 0
-        ? null
-        : (k!.trees / next.at).clamp(0.0, 1.0);
-    return OmniCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'KPI tháng $month',
-                  style: OmniType.caption.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              if (k != null && k.hasTeam)
-                InkWell(
-                  key: const ValueKey('ep-kpi-detail'),
-                  onTap: onDetail,
-                  borderRadius: OmniRadius.smAll,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 32),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Chi tiết',
-                          style: OmniType.bodyStrong.copyWith(
-                            color: scheme.primary,
-                          ),
-                        ),
-                        Icon(
-                          LucideIcons.chevronRight,
-                          size: OmniIconSize.sm,
-                          color: scheme.primary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: OmniSpacing.xs),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: done == null ? '—' : '$done',
-                        style: OmniType.moneyHero,
-                      ),
-                      TextSpan(
-                        text: ' ${Vocab.unit}',
-                        style: OmniType.bodySm.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // ▲ bằng icon (Be Vietnam Pro không có glyph U+25B2), như K6.
-              if ((today ?? 0) > 0)
-                Row(
-                  key: const ValueKey('ep-kpi-today'),
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      LucideIcons.triangle,
-                      size: OmniIconSize.xs,
-                      color: okFg,
-                    ),
-                    const SizedBox(width: OmniSpacing.xxs),
-                    Text(
-                      '$today hôm nay',
-                      style: OmniType.bodyStrong.copyWith(color: okFg),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-          if (pct != null) ...[
-            const SizedBox(height: OmniSpacing.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: OmniRadius.pillAll,
-                    child: LinearProgressIndicator(
-                      value: pct,
-                      minHeight: 6,
-                      backgroundColor: OmniColors.trackOf(context),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: OmniSpacing.sm),
-                Text(
-                  '${k!.trees}/${next!.at} tới mốc',
-                  style: OmniType.bodySm.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ],
-          if (next != null || gross != null) ...[
-            const SizedBox(height: OmniSpacing.sm),
-            Text.rich(
-              key: const ValueKey('ep-kpi-next'),
-              TextSpan(
-                style: OmniType.bodySm.copyWith(color: scheme.onSurfaceVariant),
-                children: [
-                  if (next != null)
-                    TextSpan(
-                      text: 'Còn ${next.need} ${Vocab.unit} tới mốc ${next.at}',
-                    ),
-                  if (next?.gain != null)
-                    TextSpan(
-                      text: '  +${Formatters.vnd(next!.gain)}',
-                      style: OmniType.bodyStrong.copyWith(
-                        color: scheme.onSurface,
-                      ),
-                    ),
-                  if (next != null && gross != null) const TextSpan(text: '\n'),
-                  if (gross != null)
-                    TextSpan(text: 'Thưởng đội ${Formatters.vnd(gross)}'),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }

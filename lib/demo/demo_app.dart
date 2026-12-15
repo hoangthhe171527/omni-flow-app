@@ -43,7 +43,7 @@ DemoRoutes buildDemoRoutes() {
   registerHrDemo(routes);
   // Phụ cấp & khoản lương (tách hoa hồng/KPI/phụ cấp 10/12/2026).
   registerPayItemsDemo(routes);
-  // KPI dùng chung (`/kpi/my`…) — khác `/kpi/me` của KPI đội cũ ở hr_demo.
+  // KPI dùng chung (`/kpi/my`…) + KPI bảng (`/projects/{id}/kpi`).
   registerKpiDemo(routes);
   registerSalesDemo(routes);
   registerFeedbackDemo(routes);

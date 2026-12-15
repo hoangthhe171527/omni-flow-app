@@ -93,7 +93,6 @@ const tabIcons = <String, IconData>{
   'hr.timesheet': OmniFillIcons.calendar,
   'hr.requests': OmniFillIcons.fileText,
   'hr.payslip': OmniFillIcons.money,
-  'hr.kpi': OmniFillIcons.trophy,
   'hr.workshop': OmniFillIcons.factory,
   'hr.approvals': OmniFillIcons.stamp,
   // KPI dùng chung (omni-flow-docs/api/kpi-chung K6)
@@ -177,7 +176,6 @@ const tabIconsLine = <String, IconData>{
   'hr.timesheet': OmniLineIcons.calendar,
   'hr.requests': OmniLineIcons.fileText,
   'hr.payslip': OmniLineIcons.money,
-  'hr.kpi': OmniLineIcons.trophy,
   'hr.workshop': OmniLineIcons.factory,
   'hr.approvals': OmniLineIcons.stamp,
   // KPI dùng chung (omni-flow-docs/api/kpi-chung K6)

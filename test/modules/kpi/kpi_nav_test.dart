@@ -13,8 +13,8 @@ import 'package:omni_app/security/session/session_controller.dart';
 
 import 'kpi_harness.dart';
 
-/// Lối vào KPI: mục "KPI" ở Bàn làm việc thay "Thưởng đội" khi cờ `kpi` +
-/// API `kpi.core` + quyền đủ; thiếu một điều thì màn cũ vẫn ở nguyên.
+/// Lối vào KPI: mục "KPI" ở Bàn làm việc khi cờ `kpi` + API `kpi.core` +
+/// quyền đủ. "Thưởng đội" cũ (`hr.kpi`) đã gỡ 15/12/2026: không bao giờ hiện.
 void main() {
   setUpAll(kpiInit);
 
@@ -43,27 +43,27 @@ void main() {
   List<String> routesOf(ProviderContainer c) =>
       c.read(visibleNavEntriesProvider).map((e) => e.routeName).toList();
 
-  test('đủ cờ + API + quyền: "KPI" hiện, "Thưởng đội" nhường chỗ', () {
+  test('đủ cờ + API + quyền: "KPI" hiện, không có "Thưởng đội"', () {
     final c = containerFor(perms: {'kpi.self', 'kpi.team.self'});
     expect(routesOf(c), contains(KpiRoutes.my));
     expect(routesOf(c), isNot(contains('hr.kpi')));
   });
 
-  test('API chưa có kpi.core: "Thưởng đội" cũ giữ nguyên, không có "KPI"', () {
+  test('API chưa có kpi.core: không có "KPI", "Thưởng đội" cũng không', () {
     final c = containerFor(perms: {'kpi.self', 'kpi.team.self'}, core: false);
-    expect(routesOf(c), contains('hr.kpi'));
+    expect(routesOf(c), isNot(contains('hr.kpi')));
     expect(routesOf(c), isNot(contains(KpiRoutes.my)));
   });
 
   test('cờ kpi tắt: như API cũ', () {
     final c = containerFor(perms: {'kpi.self', 'kpi.team.self'}, kpiOn: false);
-    expect(routesOf(c), contains('hr.kpi'));
+    expect(routesOf(c), isNot(contains('hr.kpi')));
     expect(routesOf(c), isNot(contains(KpiRoutes.my)));
   });
 
-  test('chưa được cấp kpi.*: "Thưởng đội" không mất', () {
+  test('chưa được cấp kpi.*: không có mục KPI nào', () {
     final c = containerFor(perms: {'kpi.team.self'});
-    expect(routesOf(c), contains('hr.kpi'));
+    expect(routesOf(c), isNot(contains('hr.kpi')));
     expect(routesOf(c), isNot(contains(KpiRoutes.my)));
   });
 

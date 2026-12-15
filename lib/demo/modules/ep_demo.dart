@@ -471,21 +471,6 @@ class _EpDemo {
       return ok(c);
     });
 
-    r.get('/tasks/ep/kpi', (_) {
-      final trees = 11 + _rows.where(_isDone).length;
-      final at = trees < 20 ? 20 : 30;
-      return ok({
-        'period': _ymd(0).substring(0, 7),
-        'team': {'id': 'team-ep', 'name': 'Đội đàn điện'},
-        'closed': false,
-        'trees': trees,
-        'target': 20,
-        'gross': 3000000,
-        'next_tier': {'at': at, 'need': at - trees, 'gain': 1500000},
-        'today': _counts()['done_today'],
-      });
-    });
-
     r.get('/tasks/ep/candidates', (req) {
       final q = (req.q('q') ?? '').toLowerCase();
       final open = {
@@ -675,9 +660,6 @@ class _EpDemo {
           'confirmed': confirmed.length,
           'flag_confirmed': flagged.length,
           'skipped': skipped,
-          'kpi_counted': confirmed.isNotEmpty,
-          'kpi_reason': null,
-          'kpi_team_id': 'team-ep',
         },
       });
     });

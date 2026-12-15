@@ -546,24 +546,49 @@ void main() {
         }
       });
 
-      testWidgets('${platform.name}: vuốt trên dải cuộn ngang không quay lại', (
-        tester,
-      ) async {
-        debugDefaultTargetPlatformOverride = platform;
-        try {
-          final c = containerFor(session());
-          addTearDown(c.dispose);
-          final router = await boot(tester, c);
-          router.go('/kho/lots/l1');
-          await settle(tester);
-          final strip = tester.getCenter(_key('strip'));
-          await swipe(tester, y: strip.dy);
-          expect(find.text('page Chi tiết lô'), findsOneWidget);
-          expect(_key('app-drawer'), findsNothing);
-        } finally {
-          debugDefaultTargetPlatformOverride = null;
-        }
-      });
+      // Luật 14/12 (đã duyệt): dải cuộn ngang đang ở đầu thì vuốt phải là
+      // thoát; đã lướt dở thì vuốt chỉ cuộn dải, không quay lại.
+      testWidgets(
+        '${platform.name}: dải cuộn ngang đã lướt dở không quay lại',
+        (tester) async {
+          debugDefaultTargetPlatformOverride = platform;
+          try {
+            final c = containerFor(session());
+            addTearDown(c.dispose);
+            final router = await boot(tester, c);
+            router.go('/kho/lots/l1');
+            await settle(tester);
+            final strip = tester.getCenter(_key('strip'));
+            await tester.dragFrom(Offset(300, strip.dy), const Offset(-600, 0));
+            await settle(tester);
+            await swipe(tester, y: strip.dy);
+            expect(find.text('page Chi tiết lô'), findsOneWidget);
+            expect(_key('app-drawer'), findsNothing);
+          } finally {
+            debugDefaultTargetPlatformOverride = null;
+          }
+        },
+      );
+
+      testWidgets(
+        '${platform.name}: dải cuộn ngang ở đầu, vuốt phải → quay lại',
+        (tester) async {
+          debugDefaultTargetPlatformOverride = platform;
+          try {
+            final c = containerFor(session());
+            addTearDown(c.dispose);
+            final router = await boot(tester, c);
+            router.go('/kho/lots/l1');
+            await settle(tester);
+            final strip = tester.getCenter(_key('strip'));
+            await swipe(tester, y: strip.dy);
+            expect(find.text('page Chi tiết lô'), findsNothing);
+            expect(find.text('page Lô hàng'), findsOneWidget);
+          } finally {
+            debugDefaultTargetPlatformOverride = null;
+          }
+        },
+      );
     }
   });
 

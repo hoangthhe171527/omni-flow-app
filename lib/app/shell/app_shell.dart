@@ -13,6 +13,7 @@ import '../apps/app_shell_layout.dart';
 import '../apps/app_title_leading.dart';
 import '../apps/recent_screens.dart';
 import '../router/shell_routes.dart';
+import '../router/swipe_back.dart';
 import '../../core/nav/search_mode.dart';
 import '../../core/nav/shell_bar_inset.dart';
 import '../../core/nav/shell_tab_routes.dart';
@@ -352,7 +353,13 @@ class _SwipeOpenerState extends State<_SwipeOpener> {
   }
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
+  Widget build(BuildContext context) => SwipeEdgeExit(
+    enabled: widget.enabled,
+    onExit: widget.onOpen,
+    child: _gesture(context),
+  );
+
+  Widget _gesture(BuildContext context) => GestureDetector(
     key: const ValueKey('app-drawer-swipe'),
     behavior: HitTestBehavior.translucent,
     excludeFromSemantics: true,

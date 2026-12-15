@@ -23,7 +23,7 @@ DemoRoutes _routes() {
         'sections': [
           {'id': 'p1-s1', 'name': 'Chờ làm', 'order': 0},
           {'id': 'p1-s2', 'name': 'Đang làm', 'order': 1},
-          {'id': 'p1-s3', 'name': 'Đã duyệt', 'order': 2},
+          {'id': 'p1-s3', 'name': 'Đã duyệt', 'order': 2, 'approval': true},
         ],
       },
       {

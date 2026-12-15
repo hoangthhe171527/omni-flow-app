@@ -514,7 +514,6 @@ const appItemSpecs = <String, AppItemSpec>{
   'hr_clock': AppItemSpec('hr.clock'),
   'hr_timesheet': AppItemSpec('hr.timesheet'),
   'hr_requests': AppItemSpec('hr.requests'),
-  'hr_kpi': AppItemSpec('hr.kpi'),
   'hr_payslip': AppItemSpec('hr.payslip'),
   'hr_workshop_today': AppItemSpec('hr.workshop'),
   'hr_approvals': AppItemSpec('hr.approvals'),
@@ -577,7 +576,6 @@ const tabLabels = <String, String>{
   'hr.timesheet': 'Công',
   'hr.requests': 'Đơn từ',
   'hr.payslip': 'Lương',
-  'hr.kpi': 'Thưởng',
   'hr.workshop': 'Xưởng',
   'hr.approvals': 'Duyệt',
 };

@@ -2,13 +2,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/config/app_config.dart';
+import '../domain/board_kpi.dart';
 import '../domain/kpi_config.dart';
 import '../domain/kpi_models.dart';
 import '../domain/kpi_rules.dart';
 
 /// Lời gọi KPI dùng chung (omni-flow-api `modules/Kpi/Interfaces/routes.php`,
-/// cờ `kpi`). Đường dẫn tương đối `/api/v1`. `/kpi/me` cũ (KPI đội) vẫn ở
-/// `HrApi` — đường mới là `/kpi/my`.
+/// cờ `kpi`). Đường dẫn tương đối `/api/v1`.
 class KpiApi {
   KpiApi(this._client);
 
@@ -115,6 +115,21 @@ class KpiApi {
       },
     )).object,
   );
+
+  /// Thanh KPI tháng của một bảng việc (`GET /projects/{id}/kpi?month=`,
+  /// capability `kpi.board`).
+  Future<BoardKpi> board(String projectId, String month) async =>
+      BoardKpi.fromJson(
+        (await _client.get(
+          '/projects/${Uri.encodeComponent(projectId)}/kpi',
+          query: {'month': month},
+        )).object,
+      );
+
+  /// Giao chỉ tiêu mới (`POST /kpi/plans`): [config] + `subject` + `period`.
+  /// 409 `EXISTS` khi đối tượng đã có chỉ tiêu kỳ đó.
+  Future<void> createPlan(Map<String, dynamic> body) =>
+      _client.post('/kpi/plans', body: body);
 
   /// Cấu hình đang lưu của chỉ tiêu (để sửa, giữ nguyên khoá chưa biết).
   Future<KpiPlanConfig> planConfig(String id) async => KpiPlanConfig.fromJson(

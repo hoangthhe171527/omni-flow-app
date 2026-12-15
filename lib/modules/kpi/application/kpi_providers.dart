@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/kpi_api.dart';
+import '../domain/board_kpi.dart';
 import '../domain/kpi_format.dart';
 import '../domain/kpi_models.dart';
 import '../domain/kpi_permissions.dart';
@@ -88,3 +89,23 @@ final kpiEvidenceProvider = FutureProvider.autoDispose
     .family<KpiEvidence, String>(
       (ref, id) => ref.watch(kpiApiProvider).entries(id),
     );
+
+/// Có thanh KPI ở bảng việc không: công ty bật KPI dùng chung + API có
+/// `kpi.board`. Quyền xem tiền do API lọc (`gross` / `mine` null).
+final boardKpiOnProvider = Provider<bool>((ref) {
+  final on = ref.watch(kpiAccessProvider).on;
+  return on &&
+      ref.watch(
+        sessionProvider.select((s) => s.apiSupports(KpiCapabilities.board)),
+      );
+});
+
+/// `GET /projects/{id}/kpi?month=` — thanh KPI tháng của một bảng. Null khi
+/// tắt ([boardKpiOnProvider]) hoặc chưa biết bảng.
+final boardKpiProvider = FutureProvider.autoDispose
+    .family<BoardKpi?, ({String projectId, String month})>((ref, k) {
+      if (!ref.watch(boardKpiOnProvider) || k.projectId.isEmpty) {
+        return Future.value(null);
+      }
+      return ref.watch(kpiApiProvider).board(k.projectId, k.month);
+    });

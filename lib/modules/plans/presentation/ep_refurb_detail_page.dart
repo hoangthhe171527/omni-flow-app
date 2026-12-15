@@ -209,11 +209,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             ? 'Đã xác nhận “${row.mark.label}”. Tồn kho'
                   '${code == null ? '' : ' và đơn $code'} đã hiện tình trạng này.'
             : res.confirmed > 0
-            ? [
-                'Đã duyệt ${row.name}.',
-                if (res.kpiCounted == false)
-                  'Lượt này không tính KPI đội: ${epKpiReason(res.kpiReason)}.',
-              ].join(' ')
+            ? 'Đã duyệt ${row.name}.'
             : 'Chưa ${row.flagged ? 'xác nhận' : 'duyệt'} được: '
                   '${res.skippedReasons.map(epSkipReason).join(', ')}.',
         messenger: messenger,

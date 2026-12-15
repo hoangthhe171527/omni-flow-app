@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../tasks/tasks_domain.dart';
 import '../../tasks/tasks.dart';
+import '../data/plan_cover_upload.dart';
 import '../data/plans_api.dart';
 import '../domain/board_unit.dart';
 import '../domain/plan.dart';
+import 'ap_refurb_providers.dart';
 import 'plans_providers.dart';
 
 /// Lượt ghi của bảng kế hoạch (VIEC-1): màn không gọi thẳng `xxxApiProvider`
@@ -117,17 +119,11 @@ class BoardActions {
 
   // ── Kế hoạch ──────────────────────────────────────────────────────────────
 
-  /// Đặt lại cả mảng nhóm việc (API thay cả mảng): giữ id và hai cờ.
+  /// Đặt lại cả mảng nhóm việc (API thay cả mảng): giữ id, hai cờ, luật
+  /// tiến độ và mọi khoá server ([PlanSection.toJson]).
   Future<Plan> saveSections(String planId, List<PlanSection> sections) async {
     final plan = await _plans.updateSections(planId, [
-      for (var i = 0; i < sections.length; i++)
-        PlanSection(
-          id: sections[i].id,
-          name: sections[i].name,
-          order: i,
-          requiresChecklist: sections[i].requiresChecklist,
-          countsForKpi: sections[i].countsForKpi,
-        ),
+      for (var i = 0; i < sections.length; i++) sections[i].copyWith(order: i),
     ]);
     _planChanged(planId);
     return plan;
@@ -161,6 +157,29 @@ class BoardActions {
     _ref.invalidate(trashedPlansProvider);
     _ref.invalidate(teamsWithPlansProvider);
     _ref.read(taskRealtimeSignalProvider.notifier).bump();
+  }
+
+  /// Lưu Cài đặt bảng Đàn cơ một lượt: ảnh nền tải lên trước (nếu có), rồi
+  /// `PUT /projects/{id}` gửi kiểu bảng + cả mảng giai đoạn (+ nền). Server
+  /// dời việc theo luật mới → tải lại kế hoạch và bảng.
+  Future<void> saveApBoard(
+    String planId, {
+    required BoardMode boardMode,
+    required List<PlanSection> sections,
+    BoardCover? cover,
+    String? imagePath,
+  }) async {
+    if (imagePath != null) {
+      await _ref.read(planCoverApiProvider).upload(planId, imagePath);
+    }
+    await _plans.updateBoard(
+      planId,
+      boardMode: boardMode,
+      sections: sections,
+      cover: cover,
+    );
+    _planChanged(planId);
+    _ref.invalidate(apBoardProvider);
   }
 
   /// Tìm cây trong Kho (Thêm cây, `GET /kho/units?tab=all`).

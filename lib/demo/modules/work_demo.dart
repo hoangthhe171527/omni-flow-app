@@ -1,5 +1,7 @@
 import '../../core/utils/formatters.dart';
 import '../../core/utils/text_search.dart';
+import '../../modules/plans/domain/plan.dart';
+import '../../modules/plans/domain/progress_board.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
 import 'ep_demo.dart';
@@ -38,6 +40,54 @@ const _pStore = '01900000-0000-7000-8000-00000000b004';
 
 /// Kế hoạch hệ thống Đàn cơ (`GET /tasks/ap/project`, VIEC-1).
 const _pAcoustic = '01900000-0000-7000-8000-00000000b005';
+
+/// Năm giai đoạn Đàn cơ theo tiến độ (cùng chặng cũ của API: 0 · <80% ·
+/// 80–99% · 100% · xác nhận trong 30 ngày).
+List<Map<String, dynamic>> get _apSections => [
+  {
+    'id': 's1',
+    'name': 'Chưa làm',
+    'order': 0,
+    'progress_by': 'percent',
+    'progress_min': 0,
+    'progress_max': 0,
+    'ap_role': 'todo',
+  },
+  {
+    'id': 's2',
+    'name': 'Đang làm',
+    'order': 1,
+    'progress_by': 'percent',
+    'progress_min': 1,
+    'progress_max': 79,
+    'ap_role': 'doing',
+  },
+  {
+    'id': 's3',
+    'name': 'Sắp hoàn thiện',
+    'order': 2,
+    'progress_by': 'percent',
+    'progress_min': 80,
+    'progress_max': 99,
+    'ap_role': 'near',
+  },
+  {
+    'id': 's4',
+    'name': 'Đã hoàn thiện',
+    'order': 3,
+    'progress_by': 'all',
+    'ap_role': 'done',
+  },
+  {
+    'id': 's5',
+    'name': 'Đã xác nhận',
+    'order': 4,
+    'approval': true,
+    'visible_days': 30,
+    'counts_for_kpi': true,
+    'ap_role': 'confirmed',
+  },
+];
 
 /// Kế hoạch hệ thống Việc lẻ (`GET /tasks/loose/project`, VIEC-4).
 const _pLoose = '01900000-0000-7000-8000-00000000b006';
@@ -269,16 +319,21 @@ class _WorkDemo {
     'status': 'active',
     'team_id': teamId,
     'owner_id': owner ?? _me,
-    'sections': [
-      for (var i = 0; i < sections.length; i++)
-        {
-          'id': 's${i + 1}',
-          'name': sections[i],
-          'order': i,
-          if (gatedSections.contains(sections[i])) 'requires_checklist': true,
-          if (kpiSections.contains(sections[i])) 'counts_for_kpi': true,
-        },
-    ],
+    // Đàn cơ: bảng theo tiến độ như sau `release:run bang-tien-do` (API #324).
+    'sections': id == _pAcoustic
+        ? _apSections
+        : [
+            for (var i = 0; i < sections.length; i++)
+              {
+                'id': 's${i + 1}',
+                'name': sections[i],
+                'order': i,
+                if (gatedSections.contains(sections[i]))
+                  'requires_checklist': true,
+                if (kpiSections.contains(sections[i])) 'counts_for_kpi': true,
+              },
+          ],
+    if (id == _pAcoustic) 'board_mode': 'progress',
     'member_ids': members,
     'member_roles': roles,
     'custom_fields': customFields,
@@ -2101,9 +2156,30 @@ class _WorkDemo {
     // Đàn cơ theo tiến độ (API #322 `ApRefurbController`): chặng tính từ
     // việc con, xác nhận = việc xong.
     r.get('/tasks/ap', (req) {
+      // Bảng theo tiến độ: việc nằm ở giai đoạn khớp số việc con đã xong
+      // (API `ProgressBoardReflow` dời việc khi lưu cài đặt / tick việc con).
+      final project = _project(_pAcoustic)!;
+      final sections = [
+        for (final s in _maps(project['sections'])) PlanSection.fromJson(s),
+      ];
+      final progress = project['board_mode'] == 'progress';
+      final approval = approvalSectionOf(sections);
+      String? sectionOf(Map<String, dynamic> t, Map<String, dynamic> ap) {
+        if (!progress) return _s(t['section_id']);
+        if (ap['stage'] == 'confirmed' && approval != null) return approval.id;
+        final at = stageIndexFor(
+          sections,
+          ap['done'] as int,
+          ap['total'] as int,
+        );
+        return at < 0 ? _s(t['section_id']) : sections[at].id;
+      }
+
       final rows = [
         for (final t in _tasks)
-          if (t['project_id'] == _pAcoustic) {..._present(t), 'ap': _apInfo(t)},
+          if (t['project_id'] == _pAcoustic)
+            if (_apInfo(t) case final ap)
+              {..._present(t), 'section_id': sectionOf(t, ap), 'ap': ap},
       ];
       final counts = <String, int>{
         for (final k in ['todo', 'doing', 'near', 'done', 'confirmed']) k: 0,
@@ -2174,12 +2250,7 @@ class _WorkDemo {
       return DemoResponse(200, {
         'success': true,
         'data': const <Object>[],
-        'meta': {
-          'confirmed': confirmed,
-          'skipped': skipped,
-          'kpi_counted': confirmed > 0,
-          'kpi_reason': null,
-        },
+        'meta': {'confirmed': confirmed, 'skipped': skipped},
       });
     });
     r.post('/tasks/{id}/ap/reopen', (req) {
@@ -2877,6 +2948,9 @@ class _WorkDemo {
         p['default_points'] = points;
       }
       if (body.containsKey('sections')) p['sections'] = _maps(body['sections']);
+      if (body['board_mode'] case 'free' || 'progress') {
+        p['board_mode'] = body['board_mode'];
+      }
       p['updated_at'] = _now();
       return ok(_presentProject(p));
     });

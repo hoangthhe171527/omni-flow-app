@@ -77,8 +77,6 @@ class ApRefurbApi {
           .whereType<Map>()
           .map((e) => '${e['reason'] ?? ''}')
           .toList(),
-      kpiCounted: m['kpi_counted'] is bool ? m['kpi_counted'] as bool : null,
-      kpiReason: m['kpi_reason'] is String ? m['kpi_reason'] as String : null,
     );
   }
 

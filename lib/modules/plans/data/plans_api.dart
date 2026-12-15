@@ -237,16 +237,37 @@ class PlansApi {
     final response = await _client.put(
       '/projects/${pathSegment(planId)}',
       body: {
+        // Đủ mọi khoá của nhóm (luật tiến độ, nhóm duyệt, khoá server lạ):
+        // API THAY cả mảng, bỏ khoá nào là xoá khoá đó.
         'sections': [
-          for (var i = 0; i < sections.length; i++)
-            {
-              'id': sections[i].id,
-              'name': sections[i].name,
-              'order': i,
-              if (sections[i].requiresChecklist) 'requires_checklist': true,
-              if (sections[i].countsForKpi) 'counts_for_kpi': true,
-            },
+          for (var i = 0; i < sections.length; i++) sections[i].toJson(i),
         ],
+      },
+    );
+
+    return Plan.fromJson(response.object);
+  }
+
+  /// Cài đặt bảng theo tiến độ (Đàn cơ, 15/12/2026): kiểu bảng + cả mảng nhóm
+  /// + nền trong MỘT lượt `PUT` — API dời việc sang nhóm khớp ngay khi lưu.
+  ///
+  /// [cover]: null = không đổi; [BoardCover.clear] = về nền mặc định (gửi
+  /// `cover: null`); còn lại là tên nền (`teal-1`…). Ảnh tải lên đi riêng qua
+  /// [PlanCoverApi] trước lượt này.
+  Future<Plan> updateBoard(
+    String planId, {
+    required BoardMode boardMode,
+    required List<PlanSection> sections,
+    BoardCover? cover,
+  }) async {
+    final response = await _client.put(
+      '/projects/${pathSegment(planId)}',
+      body: {
+        'board_mode': boardMode.name,
+        'sections': [
+          for (var i = 0; i < sections.length; i++) sections[i].toJson(i),
+        ],
+        if (cover != null) 'cover': cover.name,
       },
     );
 
@@ -510,6 +531,17 @@ class PlansApi {
       pagination: response.pagination ?? const ApiPagination.empty(),
     );
   }
+}
+
+/// Nền đổi trong Cài đặt bảng: tên nền, hoặc [clear] (về nền mặc định).
+class BoardCover {
+  const BoardCover.named(String this.name);
+  const BoardCover._clear() : name = null;
+
+  static const clear = BoardCover._clear();
+
+  /// Tên nền (`teal-1`…); null = xoá nền.
+  final String? name;
 }
 
 /// Một lượt sửa kế hoạch: chỉ những trường được đặt (khác null) đi lên.

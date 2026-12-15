@@ -14,7 +14,8 @@ class EpRefurbApi {
   final ApiClient _client;
   final IdempotencyKeys _keys;
 
-  /// `GET /tasks/ep?scope=open|done` — dòng việc + số đếm cho thanh lọc và dải KPI.
+  /// `GET /tasks/ep?scope=open|done` — dòng việc + số đếm cho thanh lọc; mã
+  /// kế hoạch hệ thống (`meta.project_id`) cho thanh KPI bảng.
   Future<EpList> list({bool done = false}) async {
     final res = await _client.get(
       '/tasks/ep',
@@ -23,6 +24,7 @@ class EpRefurbApi {
     final meta = res.raw['meta'];
     final counts = meta is Map ? meta['counts'] : null;
     return EpList(
+      projectId: meta is Map ? '${meta['project_id'] ?? ''}' : '',
       rows: res.list.map(EpRow.fromJson).toList(),
       counts: EpCounts.fromJson(
         counts is Map ? counts.cast<String, dynamic>() : const {},
@@ -71,17 +73,6 @@ class EpRefurbApi {
           .whereType<Map>()
           .map((e) => '${e['reason'] ?? ''}')
           .toList(),
-      kpiCounted: m['kpi_counted'] is bool ? m['kpi_counted'] as bool : null,
-      kpiReason: m['kpi_reason'] is String ? m['kpi_reason'] as String : null,
-    );
-  }
-
-  /// `GET /tasks/ep/kpi` — dải KPI đội (tiền chỉ trả cho quản lý).
-  Future<EpKpi> kpi() async {
-    final res = await _client.get('/tasks/ep/kpi');
-    final data = res.raw['data'];
-    return EpKpi.fromJson(
-      data is Map ? data.cast<String, dynamic>() : const {},
     );
   }
 

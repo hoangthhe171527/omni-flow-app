@@ -8,21 +8,24 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/theme/omni_theme.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../kpi/kpi.dart';
 import '../../tasks/tasks.dart';
 import '../application/ap_refurb_providers.dart';
 import '../application/plans_providers.dart';
 import '../domain/ap_refurb.dart';
 import '../domain/plan.dart';
+import 'widgets/ap_board_sheets.dart';
 import 'widgets/ap_sheets.dart';
 import 'widgets/no_workflow_page.dart';
 import 'widgets/project_cover.dart';
 
 /// Mục menu "Đàn cơ" — bảng theo tiến độ (yêu cầu anh Lê Nguyên 14/12/2026,
-/// artifact AuGua6MUetXQumFHGXDf8Z đã duyệt; web `/work/acoustic`
-/// `ApRefurbPage`). Ảnh bìa kế hoạch làm nền; chip chặng có số; mỗi chặng một
-/// trang lướt ngang trên tấm đặc, ô lọc riêng (khách, đàn, serial, thợ — không
-/// dấu cũng được); dòng gọn ~10 cây một màn. Cây TỰ nhảy chặng theo việc con
-/// (API tính) — không kéo thả. Xác nhận: admin / quản lý mọi kế hoạch.
+/// artifact PGyjCfWxvS2uweCee55odf đã duyệt; web `/work/acoustic`
+/// `ApRefurbPage`). Ảnh bìa kế hoạch làm nền; chip giai đoạn có số; mỗi giai
+/// đoạn một trang lướt ngang trên tấm đặc; thanh KPI tháng + lọc theo khách
+/// (ô tìm đã bỏ 15/12/2026); dòng gọn ~10 cây một màn. Cây TỰ sang giai đoạn
+/// theo việc con (API tính) — không
+/// kéo thả. Xác nhận: admin / quản lý mọi kế hoạch.
 ///
 /// Đợt 3b: gói ngành không khai bộ máy bảng việc thì API trả 404 (RFC 9457) —
 /// màn báo "gói ngành không có quy trình này" thay vì lỗi chung.
@@ -60,6 +63,11 @@ class AcousticBoardPage extends ConsumerWidget {
 }
 
 /// Bảng Đàn cơ theo tiến độ của kế hoạch hệ thống [planId].
+///
+/// Trang = giai đoạn THẬT của kế hoạch (`section_id`, như web). Thanh KPI
+/// tháng + lọc theo khách cho cả bảng (duyệt 15/12/2026): số trên chip = số
+/// cây khớp, chip 0 cây mờ đi nhưng vẫn giữ chỗ để lướt không nhảy trang. Viên
+/// chip trượt theo ngón tay. Người quản lý kế hoạch có nút Cài đặt bảng.
 class ApBoardPage extends ConsumerStatefulWidget {
   const ApBoardPage({super.key, required this.planId, required this.title});
 
@@ -71,19 +79,42 @@ class ApBoardPage extends ConsumerStatefulWidget {
 }
 
 class _ApBoardPageState extends ConsumerState<ApBoardPage> {
-  /// Mở ở Đang làm — chặng thợ xem nhiều nhất (artifact).
-  int _page = ApStage.doing.index;
+  /// Mở ở trang thứ hai (Đang làm — chặng thợ xem nhiều nhất, artifact).
+  int _page = 1;
   late final _pager = PageController(initialPage: _page);
-  final _queries = <ApStage, String>{};
+  late final _position = ValueNotifier<double>(_page.toDouble());
+  ApFilter _filter = const ApFilter();
 
-  /// Chip đang chọn luôn nằm trong tầm nhìn khi lướt trang (artifact
-  /// `scrollIntoView`): hàng chip rộng hơn 390 nên chip cuối ở ngoài màn.
-  final _chipKeys = {for (final s in ApStage.values) s: GlobalKey()};
+  /// Bộ lọc của lượt dựng trước — đổi lọc thì đưa trang khớp vào tầm nhìn.
+  ApFilter? _seen;
+
+  /// Chip đang chọn luôn nằm trong tầm nhìn khi lướt trang.
+  final _chipKeys = <String, GlobalKey>{};
+  GlobalKey _chipKey(String id) => _chipKeys.putIfAbsent(id, GlobalKey.new);
+  List<String> _ids = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _pager.addListener(() {
+      if (_pager.hasClients && _pager.position.haveDimensions) {
+        _position.value = _pager.page ?? _page.toDouble();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pager.dispose();
+    _position.dispose();
+    super.dispose();
+  }
 
   void _select(int i) {
     setState(() => _page = i);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _chipKeys[ApStage.values[i]]?.currentContext;
+      if (i >= _ids.length) return;
+      final ctx = _chipKeys[_ids[i]]?.currentContext;
       if (ctx == null || !ctx.mounted) return;
       Scrollable.ensureVisible(
         ctx,
@@ -95,16 +126,10 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
     });
   }
 
-  @override
-  void dispose() {
-    _pager.dispose();
-    super.dispose();
-  }
-
   void _go(int i) {
     _select(i);
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    if (reduce) {
+    if (!_pager.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
       _pager.jumpToPage(i);
     } else {
       _pager.animateToPage(
@@ -118,8 +143,8 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
   Future<void> _create() async {
     final created = await showApCreateSheet(context);
     if (created && mounted) {
-      _go(ApStage.todo.index);
-      showOmniToast(context, 'Đã tạo · nằm ở Chưa làm');
+      _go(0);
+      showOmniToast(context, 'Đã tạo · nằm ở giai đoạn đầu');
     }
   }
 
@@ -137,15 +162,85 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
     );
   }
 
+  Future<void> _openFilter(List<ApRow> rows, DateTime today) async {
+    final f = await showApFilterSheet(
+      context,
+      filter: _filter,
+      rows: rows,
+      today: today,
+    );
+    if (f != null && mounted) setState(() => _filter = f);
+  }
+
+  /// Sheet KPI tháng ↔ Giao KPI của bảng (dùng chung, không viết cứng đàn).
+  void _openKpi(Plan? plan, {bool assign = false}) {
+    final sections = plan?.sections ?? const <PlanSection>[];
+    showBoardKpiSheet(
+      context,
+      projectId: widget.planId,
+      boardName: widget.title,
+      stages: [for (final s in sections) (id: s.id, name: s.name)],
+      defaultStageId:
+          sections.where((s) => s.approval).firstOrNull?.id ??
+          sections.lastOrNull?.id ??
+          '',
+      // Đàn cơ mặc định tính theo điểm (câu chốt 1, 15/12/2026).
+      defaultUnit: BoardUnit.points,
+      assign: assign,
+    );
+  }
+
+  Future<void> _openSettings(Plan plan, List<ApColumn> columns) async {
+    final saved = await showApBoardSettings(
+      context,
+      plan: plan,
+      stageCounts: {for (final c in columns) c.section.id: c.rows.length},
+    );
+    if (saved && mounted) showOmniToast(context, 'Đã lưu cài đặt bảng');
+  }
+
+  /// Đổi tìm / lọc mà trang đang xem không còn cây khớp: sang trang khớp đầu.
+  void _followFilter(List<List<ApRow>> shown) {
+    if (_seen == _filter) return;
+    final changed = _seen != null;
+    _seen = _filter;
+    if (!changed || !_filter.active) return;
+    if (_page < shown.length && shown[_page].isNotEmpty) return;
+    final first = shown.indexWhere((r) => r.isNotEmpty);
+    if (first >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _go(first);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final plan = ref.watch(planProvider(widget.planId)).valueOrNull;
     final rights = ref.watch(planPermissionsProvider);
     final canEdit = plan != null && rights.canEditTasks(plan);
+    final canSettings = plan != null && rights.canManage(plan);
     final canConfirm = ref.watch(taskAccessProvider).isAssigner;
     final board = ref.watch(apBoardProvider);
     final data = board.valueOrNull;
     final light = Theme.of(context).brightness == Brightness.light;
+    final today = VnTime.today();
+
+    final columns = apColumns(
+      plan?.sections ?? const [],
+      plan?.boardMode,
+      data?.rows ?? const [],
+      today,
+    ).columns;
+    _ids = [for (final c in columns) c.section.id];
+    final shown = [for (final c in columns) _filter.apply(c.rows, today)];
+    final filtering = _filter.active;
+    if (data != null) _followFilter(shown);
+    if (_page >= columns.length && columns.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _go(columns.length - 1);
+      });
+    }
 
     final bar = OmniAppBar(title: widget.title, showAccount: true);
     final PreferredSizeWidget appBar = light
@@ -166,6 +261,7 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
           )
         : null;
 
+    final customer = _filter.customer;
     final body = OmniFabLayer(
       fab: fab,
       body: OmniTopBarOverlap.wrap(
@@ -174,22 +270,90 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: OmniTopBarOverlap.of(context)),
-              // Chip chặng trên ảnh bìa: theme tối để viên đọc rõ trên nền
-              // ảnh đã phủ lớp tối (đang chọn = nền sáng chữ đậm).
+              // Đầu bảng trên ảnh bìa: theme tối để viên / thanh KPI đọc rõ.
               Theme(
                 data: OmniTheme.dark(Theme.of(context).platform),
-                child: OmniPillFilter(
-                  key: const Key('ap-stages'),
-                  semanticsLabel: 'Chặng',
-                  index: _page,
-                  onChanged: _go,
-                  items: [
-                    for (final s in ApStage.values)
-                      OmniPillFilterItem(
-                        s.label,
-                        key: _chipKeys[s],
-                        tally: data?.countOf(s),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Thanh KPI tháng thay ô tìm (artifact Nc9dy1vNvmgpSBH4QvL4Gk,
+                    // duyệt 15/12/2026) · nút Lọc (khách) cạnh thanh.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 6, 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: BoardKpiBar(
+                              projectId: widget.planId,
+                              onCover: true,
+                              onOpen: ({bool assign = false}) =>
+                                  _openKpi(plan, assign: assign),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          OmniSearchFilterButton(
+                            key: const Key('ap-filter'),
+                            semanticsLabel: _filter.sheetCount > 0
+                                ? 'Lọc theo khách · đang bật '
+                                      '${_filter.sheetCount}'
+                                : 'Lọc theo khách',
+                            activeFilters: _filter.sheetCount,
+                            onPressed: data == null
+                                ? null
+                                : () => _openFilter(data.rows, today),
+                          ),
+                        ],
                       ),
+                    ),
+                    OmniActiveFilterRow(
+                      filters: [
+                        if (customer != null)
+                          (
+                            label: customer == ApFilter.noCustomer
+                                ? 'Chưa có khách'
+                                : 'Khách: $customer',
+                            onRemove: () => setState(
+                              () => _filter = _filter.copyWith(
+                                clearCustomer: true,
+                              ),
+                            ),
+                            key: const Key('ap-tag-customer'),
+                          ),
+                        if (_filter.lateOnly)
+                          (
+                            label: 'Trễ hạn',
+                            onRemove: () => setState(
+                              () => _filter = _filter.copyWith(lateOnly: false),
+                            ),
+                            key: const Key('ap-tag-late'),
+                          ),
+                      ],
+                    ),
+                    OmniPillFilter(
+                      key: const Key('ap-stages'),
+                      semanticsLabel: 'Giai đoạn',
+                      index: _page.clamp(0, columns.length - 1),
+                      position: _position,
+                      onChanged: _go,
+                      items: [
+                        for (var i = 0; i < columns.length; i++)
+                          OmniPillFilterItem(
+                            columns[i].section.name,
+                            key: _chipKey(columns[i].section.id),
+                            tally: data == null ? null : shown[i].length,
+                            dim: filtering && shown[i].isEmpty,
+                          ),
+                      ],
+                      trailing: canSettings
+                          ? IconButton(
+                              key: const Key('ap-settings'),
+                              tooltip: 'Cài đặt bảng',
+                              onPressed: () => _openSettings(plan, columns),
+                              // Bánh răng: khác icon Lọc cạnh thanh KPI.
+                              icon: const Icon(LucideIcons.settings, size: 22),
+                            )
+                          : null,
+                    ),
                   ],
                 ),
               ),
@@ -200,18 +364,23 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                   controller: _pager,
                   onPageChanged: _select,
                   children: [
-                    for (final s in ApStage.values)
+                    for (var i = 0; i < columns.length; i++)
                       _StagePage(
-                        key: Key('ap-page-${s.name}'),
-                        stage: s,
+                        key: Key('ap-page-${columns[i].section.id}'),
+                        column: columns[i],
+                        rows: shown[i],
+                        filtering: filtering,
                         board: board,
-                        query: _queries[s] ?? '',
-                        onQuery: (v) => setState(() => _queries[s] = v),
+                        filter: _filter,
+                        today: today,
                         hasFab: fab != null,
                         canConfirm: canConfirm,
                         onOpen: (r) =>
                             _open(r, canEdit: canEdit, canConfirm: canConfirm),
                         onConfirm: _confirm,
+                        onClearFilter: () => setState(
+                          () => _filter = ApFilter(sort: _filter.sort),
+                        ),
                       ),
                   ],
                 ),
@@ -253,35 +422,46 @@ class _Cover extends StatelessWidget {
   );
 }
 
-/// Một chặng: tấm đặc bo 16 gồm đầu (tên · số · khoảng), ô lọc, danh sách.
+/// Một giai đoạn: tấm đặc bo 16 chứa danh sách cây.
 class _StagePage extends ConsumerWidget {
   const _StagePage({
     super.key,
-    required this.stage,
+    required this.column,
+    required this.rows,
+    required this.filtering,
     required this.board,
-    required this.query,
-    required this.onQuery,
+    required this.filter,
+    required this.today,
     required this.hasFab,
     required this.canConfirm,
     required this.onOpen,
     required this.onConfirm,
+    required this.onClearFilter,
   });
 
-  final ApStage stage;
+  final ApColumn column;
+
+  /// Cây khớp lọc (không lọc thì là cả giai đoạn, đã sắp xếp).
+  final List<ApRow> rows;
+
+  /// Đang lọc (trống thì báo "không có cây khớp" + Bỏ lọc).
+  final bool filtering;
   final AsyncValue<ApBoard> board;
-  final String query;
-  final ValueChanged<String> onQuery;
+  final ApFilter filter;
+  final DateTime today;
   final bool hasFab;
   final bool canConfirm;
   final ValueChanged<ApRow> onOpen;
   final ValueChanged<ApRow> onConfirm;
 
+  /// Trống vì đang lọc: bỏ hết điều kiện (giữ sắp xếp).
+  final VoidCallback onClearFilter;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     final data = board.valueOrNull;
-    final all = data?.of(stage) ?? const <ApRow>[];
-    final rows = all.where((r) => r.matches(query)).toList();
+    final section = column.section;
     final bottom = OmniFabLayer.listBottom(context, hasFab: hasFab);
 
     final Widget list;
@@ -296,8 +476,7 @@ class _StagePage extends ConsumerWidget {
         child: OmniSkeletonList(inline: true, height: 60),
       );
     } else {
-      final today = VnTime.today();
-      final older = stage == ApStage.confirmed && data.confirmedOlder > 0;
+      final older = section.approval && data.confirmedOlder > 0;
       list = RefreshIndicator.adaptive(
         onRefresh: () async => ref.invalidate(apBoardProvider),
         child: rows.isEmpty && !older
@@ -306,13 +485,25 @@ class _StagePage extends ConsumerWidget {
                 padding: EdgeInsets.fromLTRB(16, 32, 16, bottom),
                 children: [
                   Text(
-                    query.trim().isEmpty ? 'Chưa có cây' : 'Không có cây khớp',
-                    key: Key('ap-empty-${stage.name}'),
+                    filtering
+                        ? 'Không có cây khớp ở giai đoạn này'
+                        : 'Chưa có cây',
+                    key: Key('ap-empty-${section.id}'),
                     textAlign: TextAlign.center,
                     style: OmniType.bodySm.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
+                  if (filtering) ...[
+                    const SizedBox(height: 8),
+                    Center(
+                      child: TextButton(
+                        key: const Key('ap-empty-clear'),
+                        onPressed: onClearFilter,
+                        child: const Text('Bỏ lọc'),
+                      ),
+                    ),
+                  ],
                 ],
               )
             : ListView.separated(
@@ -329,7 +520,7 @@ class _StagePage extends ConsumerWidget {
                   if (i == rows.length) {
                     return ApOlderBlock(
                       days: data.recentDays,
-                      query: query,
+                      match: (r) => filter.accepts(r, today),
                       onOpen: onOpen,
                     );
                   }
@@ -364,30 +555,9 @@ class _StagePage extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Tên chặng đã ở chip đang chọn: đầu tấm chỉ nói số cây + điều
-              // kiện của chặng (chấm điểm 14/12: bỏ lặp, "1–7/10" phải rõ).
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                child: Text(
-                  '${data?.countOf(stage) ?? '–'} cây · ${stage.hint}',
-                  key: Key('ap-head-${stage.name}'),
-                  style: OmniType.bodySm.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: OmniSearchField(
-                  fieldKey: Key('ap-filter-${stage.name}'),
-                  hint: 'Khách, đàn, serial, thợ',
-                  debounce: Duration.zero,
-                  dense: true,
-                  initialValue: query,
-                  onChanged: onQuery,
-                ),
-              ),
+              // Số cây đã ở chip, luật vào ở Cài đặt bảng: tấm không còn dòng
+              // chữ đầu (artifact 15/12/2026).
+              const SizedBox(height: OmniSpacing.sm),
               Expanded(child: list),
             ],
           ),

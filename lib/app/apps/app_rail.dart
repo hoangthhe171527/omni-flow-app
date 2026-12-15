@@ -159,7 +159,6 @@ const _groupsByApp = <String, List<_Group>>{
       'hr_approvals',
     ]),
     _Group('pay', 'KPI và lương', LucideIcons.award, [
-      'hr_kpi',
       'kpi',
       'hr_payroll',
       'hr_staff',

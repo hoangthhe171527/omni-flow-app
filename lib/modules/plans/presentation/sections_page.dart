@@ -89,12 +89,19 @@ class _PlanSectionsPageState extends ConsumerState<PlanSectionsPage> {
     final list = [...latest.sections];
     switch (result) {
       case SectionSaved(:final name, :final gate, :final kpi, :final shift):
-        final edited = PlanSection(
-          id: section?.id ?? newClientId(),
-          name: name,
-          requiresChecklist: gate,
-          countsForKpi: kpi,
-        );
+        // Sửa nhóm có sẵn: copyWith giữ luật tiến độ + khoá server của nó.
+        final edited =
+            section?.copyWith(
+              name: name,
+              requiresChecklist: gate,
+              countsForKpi: kpi,
+            ) ??
+            PlanSection(
+              id: newClientId(),
+              name: name,
+              requiresChecklist: gate,
+              countsForKpi: kpi,
+            );
         final at = list.indexWhere((s) => s.id == edited.id);
         if (at < 0) {
           list.add(edited);

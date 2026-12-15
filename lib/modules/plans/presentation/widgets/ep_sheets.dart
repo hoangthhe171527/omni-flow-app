@@ -668,12 +668,6 @@ Future<bool> epApprove(
     if (res.flagConfirmed > 0) {
       parts.add('Đã xác nhận tình trạng ${res.flagConfirmed} ${Vocab.unit}.');
     }
-    if (res.confirmed > 0 && res.kpiCounted == false) {
-      parts.add(
-        'Đã duyệt nhưng lượt này không tính KPI đội: '
-        '${epKpiReason(res.kpiReason)}.',
-      );
-    }
     noPhoto += res.skippedReasons.where((r) => r == 'no_photo').length;
     final others = res.skippedReasons.where((r) => r != 'no_photo').toList();
     if (others.isNotEmpty) {

@@ -210,7 +210,7 @@ void main() {
     });
 
     test(
-      'đọc: số Lỗi / Không thấy riêng, đủ dòng, KPI, cây tạo việc',
+      'đọc: số Lỗi / Không thấy riêng, đủ dòng, mã kế hoạch, cây tạo việc',
       () async {
         final open = await api.list();
         expect(open.rows, isNotEmpty);
@@ -222,7 +222,7 @@ void main() {
         expect(open.counts.check, isNotNull);
         final done = await api.list(done: true);
         expect(done.rows.every((r) => r.done), isTrue);
-        expect((await api.kpi()).hasTeam, isTrue);
+        expect(open.projectId, isNotEmpty);
         final cands = await api.candidates('');
         expect(cands.any((c) => c.locked), isTrue);
         expect(cands.any((c) => !c.locked), isTrue);
