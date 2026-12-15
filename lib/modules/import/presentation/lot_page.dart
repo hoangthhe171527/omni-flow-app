@@ -466,7 +466,7 @@ class _Body extends ConsumerWidget {
           OmniGroupSection(
             key: const ValueKey('nk-lot-deposits'),
             title: 'Cược vỏ container',
-            trailingTitle: perms.money && !busy
+            trailingTitle: perms.deposit && !busy
                 ? TextButton(
                     key: const ValueKey('nk-deposit-add'),
                     onPressed: () => _addDeposit(context, ref, fwdName),
@@ -478,7 +478,7 @@ class _Body extends ConsumerWidget {
                 _DepositRow(
                   key: ValueKey('nk-deposit-${d.id}'),
                   deposit: d,
-                  onTap: perms.money && !busy && d.held
+                  onTap: perms.deposit && !busy && d.held
                       ? () => _returnDeposit(context, ref, d)
                       : null,
                 ),

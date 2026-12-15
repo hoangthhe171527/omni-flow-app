@@ -38,6 +38,7 @@ class NkPerms {
     this.lotFiles = false,
     this.fwdDelete = false,
     this.vin = false,
+    this.deposit = false,
   });
 
   final bool read;
@@ -99,6 +100,10 @@ class NkPerms {
   /// NK trên tờ khai tự vào Tài chính › Hóa đơn đầu vào.
   final bool vin;
 
+  /// Ghi / hoàn / xoá cược vỏ (API #326: `nk.write` HOẶC `finance.expenses`,
+  /// cộng `kho.cost`) — Kế toán làm được.
+  final bool deposit;
+
   /// Sửa tờ khai hải quan (`PUT /nk/lots/{id}/customs`: `nk.write` +
   /// `kho.cost`).
   bool get customsEdit => money;
@@ -158,6 +163,10 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
     invoiceYen:
         lotsRead && s.policy.can('kho.cost') && s.apiSupports('nk.dot4'),
     close: lotsRead && s.policy.can('kho.close'),
+    deposit:
+        read &&
+        s.policy.can('kho.cost') &&
+        (write || s.policy.can('finance.expenses')),
     preEdit:
         lotsRead &&
         s.policy.can('orders.write') &&
@@ -248,6 +257,16 @@ final nkSuppliersProvider = FutureProvider.autoDispose<List<KhoSupplier>>((
 ) async {
   if (!ref.watch(nkPermsProvider).lotsRead) return const [];
   return ref.watch(khoApiProvider).suppliers();
+});
+
+/// Cược vỏ của mọi lô (tab Chi phí lô › Cược đang giữ): `nk.read` + `kho.cost`.
+final nkDepositsProvider = FutureProvider.autoDispose<NkDepositsPage>((
+  ref,
+) async {
+  ref.watch(nkRevisionProvider);
+  final perms = ref.watch(nkPermsProvider);
+  if (!perms.read || !perms.cost) return const NkDepositsPage();
+  return ref.watch(nkApiProvider).listDeposits();
 });
 
 final nkLotsProvider = FutureProvider.autoDispose<List<NkLot>>((ref) async {

@@ -168,6 +168,26 @@ abstract final class ImportRoutes {
   /// Tiền tố tên cây Chi tiết lô dưới hồ sơ NCC của Phân tích NCC.
   static const supplierReportBranch = 'import.supplierReport.';
 
+  /// Đối tác (Bản Chính 14/12/2026): Nhà cung cấp · Đại lý hải quan. Hồ sơ
+  /// NCC ở `:supplierId`, hồ sơ đại lý ở `fwd/:fwdId`.
+  static const partners = 'import.partners';
+  static const partnersPath = '/import/partners';
+  static const partnerSupplier = 'import.partners.supplier';
+  static const partnerFwdPath = 'fwd/:fwdId';
+  static const partnerFwd = 'import.partners.fwd';
+  static const partnersBranch = 'import.partners.';
+  static const partnerFwdBranch = 'import.partners.fwd.';
+
+  /// Báo cáo (Bản Chính): Phân tích NCC · Tỉ giá yên. Lô của một lần trả mở
+  /// dưới `lots/:lotId`, hồ sơ NCC của Phân tích ở `:supplierId`.
+  static const reports = 'import.reports';
+  static const reportsPath = '/import/reports';
+  static const reportsLotsPath = 'lots';
+  static const reportsLots = 'import.reports.lots';
+  static const reportsFxBranch = 'import.reports.fx.';
+  static const reportSupplier = 'import.reports.supplier';
+  static const reportsBranch = 'import.reports.';
+
   /// Đường hồ sơ đại lý [fid] (mở Bảng kê khi [bills]).
   static String forwarderLocation(String fid, {bool bills = false}) => Uri(
     path: '$forwardersPath/${Uri.encodeComponent(fid)}',

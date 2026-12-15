@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:omni_app/app/apps/app_manifest.dart';
-import 'package:omni_app/app/apps/app_rail.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/module/module_route.dart';
@@ -530,21 +529,15 @@ void main() {
       );
     }
 
-    test('kho.cost: Chi phí nhập hàng ở nhóm Đơn mua và ở Kho, cùng màn', () {
+    test('kho.cost: Chi phí lô ở Nhập khẩu và ở Kho, cùng màn', () {
       final l = layout({'nk.read', 'kho.read', 'kho.cost'});
       final nk = l.byKey('import')!;
-      expect(nk.items.map((i) => i.key), [
-        'nk_track',
-        'nk_lots',
-        'nk_suppliers',
-        'nk_costs',
-      ]);
-      final rail = railEntriesOf(nk);
-      expect(rail[1].items.map((i) => i.key), [
-        'nk_lots',
-        'nk_suppliers',
-        'nk_costs',
-      ]);
+      // Bản Chính: mục cũ (Theo dõi, NCC) không còn trong menu Nhập khẩu.
+      expect(nk.items.map((i) => i.key), ['nk_lots', 'nk_costs']);
+      expect(
+        nk.items.singleWhere((i) => i.key == 'nk_costs').entry.label,
+        'Chi phí lô',
+      );
       final kho = l.byKey('stock')!;
       final costs = kho.items.singleWhere((i) => i.key == 'kho_costs');
       expect(costs.entry.routeName, 'import.costs');

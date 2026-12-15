@@ -294,86 +294,38 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.coins,
     capabilities: [_kho],
   ),
-  // Nhập khẩu (artifact nk-menu, duyệt 07/12/2026): đủ 10 mục / 4 nhóm như
-  // web (`app_rail.dart`), mục nào cũng có màn app (NK-9 bật ba báo cáo).
-  'nk_track': AppItemSpec('import.track', capabilities: [_nhapKhau]),
-  // Quy trình nhập khẩu (NK-8): Chi tiết lô mở dưới nhánh này (tab giữ mục).
-  // Đọc `nk.read` + `kho.read`; Sửa quy trình cần `nk.settings`.
-  'nk_process': AppItemSpec(
-    'import.process',
-    label: 'Quy trình nhập khẩu',
-    icon: LucideIcons.listChecks,
-    selectedIcon: LucideIcons.listChecks,
-    capabilities: [_nhapKhau],
-  ),
-  // Lô hàng của Nhập khẩu (NK-2): cùng màn danh sách với Kho, chạm lô mở
-  // Chi tiết lô Nhập khẩu.
+  // Nhập khẩu (Bản Chính 14/12/2026, artifact app 1UfobA3Q…): bốn mục có
+  // thẻ — Lô hàng (Danh sách · Theo chặng), Chi phí lô (Khoản chi · Cược đang
+  // giữ), Đối tác (NCC · Đại lý hải quan), Báo cáo (Phân tích NCC · Tỉ giá
+  // yên). Mục cũ (Theo dõi, Quy trình, NCC, Đại lý, Hải quan, Vận chuyển, Tỉ
+  // giá, Phân tích) bỏ khỏi menu; route cũ vẫn mở được qua link.
   'nk_lots': AppItemSpec(
     'import.lots',
     label: 'Lô hàng',
-    icon: LucideIcons.layers,
-    selectedIcon: LucideIcons.layers,
+    icon: LucideIcons.package,
+    selectedIcon: LucideIcons.package,
     capabilities: [_nhapKhau],
   ),
-  // Nhà cung cấp của Nhập khẩu (NK-4): cùng màn với Kho, nhưng route riêng
-  // dưới `/import` — hồ sơ NCC và lô mở trong nhánh này, tab giữ "NCC".
-  'nk_suppliers': AppItemSpec(
-    'import.suppliers',
-    label: 'Nhà cung cấp',
-    icon: LucideIcons.store,
-    selectedIcon: LucideIcons.store,
-    capabilities: [_nhapKhau],
-  ),
-  // Chi phí nhập hàng (NK-5): Thanh toán lô / Chi tiết lô / khoản chia nhiều
-  // lô mở dưới nhánh này (tab giữ mục). Thiếu `kho.cost` thì mục ẩn.
   'nk_costs': AppItemSpec(
     'import.costs',
-    label: 'Chi phí nhập hàng',
-    icon: LucideIcons.coins,
-    selectedIcon: LucideIcons.coins,
+    label: 'Chi phí lô',
+    icon: LucideIcons.wallet,
+    selectedIcon: LucideIcons.wallet,
     capabilities: [_nhapKhau],
   ),
-  // Đại lý hải quan (NK-6): hồ sơ, bảng kê và Chi tiết lô của đại lý mở dưới
-  // nhánh này (tab giữ mục). Đọc `nk.read` + `kho.read`.
-  'nk_forwarders': AppItemSpec(
-    'import.forwarders',
-    label: 'Đại lý hải quan',
-    icon: LucideIcons.anchor,
-    selectedIcon: LucideIcons.anchor,
+  'nk_partners': AppItemSpec(
+    'import.partners',
+    label: 'Đối tác',
+    icon: LucideIcons.users,
+    selectedIcon: LucideIcons.users,
     capabilities: [_nhapKhau],
   ),
-  // Hải quan (NK-7): Tờ khai của lô mở dưới nhánh này (tab giữ mục). Đọc
-  // `nk.read` + `kho.read`; tiền + lưu tờ khai cần `kho.cost` (+ `nk.write`).
-  'nk_customs': AppItemSpec(
-    'import.customs',
-    label: 'Hải quan',
-    icon: LucideIcons.stamp,
-    selectedIcon: LucideIcons.stamp,
-    capabilities: [_nhapKhau],
-  ),
-  // Báo cáo Nhập khẩu (NK-9): `/nk/reports/*` cần `nk.read` + `kho.cost` —
-  // thiếu `kho.cost` thì mục ẩn. Vận chuyển ở nhóm "Thông quan và vận
-  // chuyển", Tỉ giá yên + Phân tích NCC ở nhóm Báo cáo (bản khai `group:
-  // reports`) như web.
-  'nk_shipping': AppItemSpec(
-    'import.shipping',
-    label: 'Vận chuyển',
-    icon: LucideIcons.container,
-    selectedIcon: LucideIcons.container,
-    capabilities: [_nhapKhau],
-  ),
-  'nk_fx': AppItemSpec(
-    'import.fx',
-    label: 'Tỉ giá yên',
-    icon: LucideIcons.japaneseYen,
-    selectedIcon: LucideIcons.japaneseYen,
-    capabilities: [_nhapKhau],
-  ),
-  'nk_supplier_report': AppItemSpec(
-    'import.supplierReport',
-    label: 'Phân tích nhà cung cấp',
-    icon: LucideIcons.chartBarBig,
-    selectedIcon: LucideIcons.chartBarBig,
+  // `/nk/reports/*` cần `nk.read` + `kho.cost` — thiếu thì mục ẩn.
+  'nk_reports': AppItemSpec(
+    'import.reports',
+    label: 'Báo cáo',
+    icon: LucideIcons.chartColumn,
+    selectedIcon: LucideIcons.chartColumn,
     capabilities: [_nhapKhau],
   ),
   // Công việc (artifact viec-menu, VIEC-1): nhóm Tân trang · Dịch vụ · Vật tư ·
@@ -531,13 +483,9 @@ const tabLabels = <String, String>{
   'sales.process': 'Quy trình',
   'sales.overview': 'Tổng quan',
   'import.track': 'Theo dõi',
-  'import.process': 'Quy trình',
   'import.costs': 'Chi phí',
-  'import.forwarders': 'Đại lý',
-  'import.customs': 'Hải quan',
-  'import.shipping': 'Vận tải',
-  'import.fx': 'Tỉ giá',
-  'import.supplierReport': 'Phân tích',
+  'import.partners': 'Đối tác',
+  'import.reports': 'Báo cáo',
   'finance.expenses': 'Sổ chi',
   'finance.summary': 'Tổng hợp',
   'finance.catalog': 'Danh mục',

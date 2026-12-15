@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../inventory/inventory.dart';
 import '../application/nk_providers.dart';
 import '../routes.dart';
+import 'widgets/nk_hub.dart';
 import 'widgets/nk_nav.dart';
 
 /// Nhà cung cấp của Nhập khẩu (artifact nk-suppliers, NK-4): cùng màn với Kho
@@ -13,10 +14,16 @@ class NkSuppliersPage extends StatelessWidget {
   const NkSuppliersPage({super.key});
 
   @override
-  Widget build(BuildContext context) => const SuppliersPage(
-    tabRoute: ImportRoutes.suppliers,
-    fallbackPath: ImportRoutes.lotsPath,
-  );
+  Widget build(BuildContext context) {
+    // Trong mục "Đối tác" (Bản Chính): tên mục + bộ chọn đoạn NCC · Đại lý.
+    final hub = NkHub.of(context);
+    return SuppliersPage(
+      tabRoute: hub?.tabRoute ?? ImportRoutes.suppliers,
+      fallbackPath: ImportRoutes.lotsPath,
+      title: hub?.title ?? 'Nhà cung cấp',
+      header: hub?.seg,
+    );
+  }
 }
 
 /// Hồ sơ NCC trong Nhập khẩu: chạm lô (hoặc lô vừa tạo từ "Tạo đơn mua từ …")

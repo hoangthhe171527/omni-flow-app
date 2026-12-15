@@ -13,6 +13,7 @@ import '../domain/nk_models.dart';
 import '../routes.dart';
 import 'forwarder_form_page.dart';
 import 'widgets/nk_nav.dart';
+import 'widgets/nk_hub.dart';
 
 /// Đại lý hải quan (artifact nk-fwd, duyệt 07/12/2026; web
 /// `forwarders-page.tsx` + `ForwarderTiles` + `ForwarderTable`): ô tìm (đại
@@ -35,7 +36,7 @@ class _NkForwardersPageState extends ConsumerState<NkForwardersPage> {
   Future<void> _add() async {
     final saved = (await openNkForwarderForm(context))?.saved;
     if (saved != null && mounted) {
-      await nkPushSub<void>(context, saved.id);
+      await nkPushSub<void>(context, NkHub.sub(context, saved.id));
     }
   }
 
@@ -78,10 +79,13 @@ class _NkForwardersPageState extends ConsumerState<NkForwardersPage> {
   Widget build(BuildContext context) {
     final perms = ref.watch(nkPermsProvider);
     final page = ref.watch(nkFwdPageProvider);
-    final subPage = !ShellTabRoutes.reachable(context, ImportRoutes.forwarders);
+    final subPage = !ShellTabRoutes.reachable(
+      context,
+      NkHub.tabOr(context, ImportRoutes.forwarders),
+    );
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Đại lý hải quan',
+        title: NkHub.titleOr(context, 'Đại lý hải quan'),
         showAccount: !subPage,
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(ImportRoutes.trackPath)
@@ -94,27 +98,30 @@ class _NkForwardersPageState extends ConsumerState<NkForwardersPage> {
               )
             : null,
       ),
-      body: OmniFabLayer(
-        fab: perms.write
-            ? OmniLiquidFab(
-                key: const ValueKey('nk-fwd-add'),
-                tooltip: 'Thêm đại lý',
-                onPressed: (_) => _add(),
-              )
-            : null,
-        body: !perms.read
-            ? const OmniEmptyState(
-                icon: LucideIcons.lock,
-                tone: OmniEmptyTone.neutral,
-                title: 'Chưa có quyền xem Nhập khẩu',
-                message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
-              )
-            : OmniAsyncView<NkFwdPage>(
-                value: page,
-                onRetry: () => ref.invalidate(nkFwdPageProvider),
-                loading: const OmniSkeletonList(count: 5, height: 72),
-                data: (p) => _list(context, perms, p),
-              ),
+      body: NkHub.wrap(
+        context,
+        OmniFabLayer(
+          fab: perms.write
+              ? OmniLiquidFab(
+                  key: const ValueKey('nk-fwd-add'),
+                  tooltip: 'Thêm đại lý',
+                  onPressed: (_) => _add(),
+                )
+              : null,
+          body: !perms.read
+              ? const OmniEmptyState(
+                  icon: LucideIcons.lock,
+                  tone: OmniEmptyTone.neutral,
+                  title: 'Chưa có quyền xem Nhập khẩu',
+                  message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
+                )
+              : OmniAsyncView<NkFwdPage>(
+                  value: page,
+                  onRetry: () => ref.invalidate(nkFwdPageProvider),
+                  loading: const OmniSkeletonList(count: 5, height: 72),
+                  data: (p) => _list(context, perms, p),
+                ),
+        ),
       ),
     );
   }
@@ -200,7 +207,8 @@ class _NkForwardersPageState extends ConsumerState<NkForwardersPage> {
                     fwd: f,
                     today: today,
                     cost: perms.cost,
-                    onTap: () => nkPushSub<void>(context, f.id),
+                    onTap: () =>
+                        nkPushSub<void>(context, NkHub.sub(context, f.id)),
                   ),
               ],
             )

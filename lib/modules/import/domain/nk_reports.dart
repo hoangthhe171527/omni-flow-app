@@ -448,3 +448,104 @@ List<int> nkSupplierYears(String today) {
       DateTime.now().year;
   return [y, y - 1, y - 2];
 }
+
+// ---------------------------------------------------------------- cược vỏ
+/// Một khoản cược vỏ container của mọi lô (`GET /nk/deposits`, Bản Chính —
+/// tab Chi phí lô › Cược đang giữ; API #326).
+class NkDepositRow {
+  const NkDepositRow({
+    required this.id,
+    required this.lotId,
+    required this.lotCode,
+    required this.amount,
+    required this.date,
+    required this.held,
+    this.holder,
+    this.days,
+    this.long = false,
+    this.returned,
+    this.returnedAt,
+    this.cut = 0,
+  });
+
+  factory NkDepositRow.fromJson(Map<String, dynamic> j) => NkDepositRow(
+    id: j.strOr('id', ''),
+    lotId: j.strOr('lot_id', ''),
+    lotCode: j.strOr('lot_code', ''),
+    amount: j.intOr('amount'),
+    date: j.strOr('date', ''),
+    held: j.str('status') != 'returned',
+    holder: j.str('holder') ?? j.str('forwarder'),
+    days: j['days'] is num ? (j['days'] as num).round() : null,
+    long: j['long'] == true,
+    returned: j['returned'] is num ? (j['returned'] as num).round() : null,
+    returnedAt: j.str('returned_at'),
+    cut: j.intOr('cut'),
+  );
+
+  final String id;
+  final String lotId;
+  final String lotCode;
+  final int amount;
+
+  /// Ngày nộp cược `YYYY-MM-DD`.
+  final String date;
+
+  /// Còn giữ (chưa hoàn).
+  final bool held;
+
+  /// Nộp cho (đại lý / hãng tàu).
+  final String? holder;
+
+  /// Số ngày từ ngày nộp tới hôm nay (đang giữ) hoặc tới ngày hoàn.
+  final int? days;
+
+  /// Đang giữ quá 60 ngày.
+  final bool long;
+  final int? returned;
+  final String? returnedAt;
+
+  /// Phần bị trừ khi hoàn (= khoản chi lô "Phí trừ cược vỏ container").
+  final int cut;
+}
+
+/// Trang cược (`GET /nk/deposits?status=all`): dòng + thẻ tổng của máy chủ.
+class NkDepositsPage {
+  const NkDepositsPage({
+    this.rows = const [],
+    this.heldCount = 0,
+    this.heldAmount = 0,
+    this.longCount = 0,
+    this.returnedCount = 0,
+    this.cutAmount = 0,
+    this.total = 0,
+  });
+
+  factory NkDepositsPage.fromRaw(Map<String, dynamic> raw) {
+    final s = raw.child('summary');
+    final meta = raw.child('meta');
+    final rows = [
+      for (final r in (raw['data'] is List ? raw['data'] as List : const []))
+        if (r is Map) NkDepositRow.fromJson(r.cast<String, dynamic>()),
+    ];
+    return NkDepositsPage(
+      rows: rows,
+      heldCount: s.intOr('held_count'),
+      heldAmount: s.intOr('held_amount'),
+      longCount: s.intOr('long_count'),
+      returnedCount: s.intOr('returned_count'),
+      cutAmount: s.intOr('cut_amount'),
+      total: meta.intOr('total', rows.length),
+    );
+  }
+
+  final List<NkDepositRow> rows;
+  final int heldCount;
+  final int heldAmount;
+  final int longCount;
+  final int returnedCount;
+  final int cutAmount;
+
+  /// Tổng số khoản (mọi trang) — app đọc một trang 100 dòng.
+  final int total;
+}

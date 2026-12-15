@@ -22,6 +22,7 @@ import 'package:omni_app/modules/import/presentation/customs_page.dart';
 import 'package:omni_app/modules/import/presentation/lot_form_page.dart';
 import 'package:omni_app/modules/import/presentation/lot_items_page.dart';
 import 'package:omni_app/modules/import/presentation/lots_page.dart';
+import 'package:omni_app/modules/import/presentation/nk_hub_pages.dart';
 import 'package:omni_app/modules/import/presentation/process_edit_page.dart';
 import 'package:omni_app/modules/import/presentation/process_page.dart';
 import 'package:omni_app/modules/import/presentation/track_page.dart';
@@ -75,6 +76,16 @@ class FakeNkApi extends NkApi {
 
   @override
   Future<List<NkLot>> listLots() async => byId.values.toList();
+
+  /// Cược của mọi lô (tab Chi phí lô › Cược đang giữ).
+  NkDepositsPage depositsPage = const NkDepositsPage();
+  int depositsCalls = 0;
+
+  @override
+  Future<NkDepositsPage> listDeposits() async {
+    depositsCalls++;
+    return depositsPage;
+  }
 
   @override
   Future<NkLot> lot(String id) async => byId[id]!;
@@ -1035,6 +1046,7 @@ const fullNkPerms = NkPerms(
   close: true,
   preEdit: true,
   lotFiles: true,
+  deposit: true,
 );
 
 const fakeKinds = [
@@ -1292,6 +1304,19 @@ Future<FakeNkApi> pumpNk(
         name: ImportRoutes.lots,
         builder: (_, s) => const NkLotsPage(),
         routes: [go(ImportModule.lotTree(ImportRoutes.lotsBranch))],
+      ),
+      // Menu Bản Chính: Lô hàng · Chi phí lô có thẻ (`?seg=`).
+      GoRoute(
+        path: '/hub-lots',
+        name: 'import.hubLots',
+        builder: (_, s) => NkLotsHubPage(seg: s.uri.queryParameters['seg']),
+        routes: [go(ImportModule.lotTree('import.hubLots.'))],
+      ),
+      GoRoute(
+        path: '/hub-costs',
+        name: 'import.hubCosts',
+        builder: (_, s) => NkCostsHubPage(seg: s.uri.queryParameters['seg']),
+        routes: [go(ImportModule.lotTree('import.hubCosts.'))],
       ),
       // Quy trình (NK-8): Sửa quy trình ở gốc (khai trước), Chi tiết lô dưới.
       GoRoute(

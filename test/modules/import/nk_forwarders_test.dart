@@ -787,10 +787,11 @@ void main() {
     });
   });
 
-  test('menu: Đại lý hải quan có khoá, nhãn tab, route dưới /import', () {
-    final spec = appItemSpecs['nk_forwarders']!;
-    expect(spec.routeName, ImportRoutes.forwarders);
-    expect(tabLabels['import.forwarders'], 'Đại lý');
+  test('menu: Đại lý hải quan ở mục Đối tác; route cũ dưới /import vẫn mở', () {
+    // Bản Chính 14/12/2026: Đại lý hải quan là đoạn của mục "Đối tác".
+    expect(appItemSpecs['nk_forwarders'], isNull);
+    expect(appItemSpecs['nk_partners']!.routeName, ImportRoutes.partners);
+    expect(tabLabels['import.partners'], 'Đối tác');
     final r = const ImportModule().routes().singleWhere(
       (r) => r.name == ImportRoutes.forwarders,
     );

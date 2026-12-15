@@ -11,6 +11,7 @@ import '../domain/nk_format.dart';
 import '../domain/nk_reports.dart';
 import '../routes.dart';
 import 'widgets/nk_nav.dart';
+import 'widgets/nk_hub.dart';
 
 /// Tỉ giá yên (artifact nk-fx · nk-fx-pays, duyệt 07/12/2026; đa ngành
 /// da-nganh-ui C, 08/12/2026: hàng viên chọn ngoại tệ khi công ty có từ hai
@@ -59,7 +60,10 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
   Widget build(BuildContext context) {
     final perms = ref.watch(nkPermsProvider);
     final view = ref.watch(nkFxViewProvider(_cur));
-    final subPage = !ShellTabRoutes.reachable(context, ImportRoutes.fx);
+    final subPage = !ShellTabRoutes.reachable(
+      context,
+      NkHub.tabOr(context, ImportRoutes.fx),
+    );
     // Đa ngành Đợt 4: báo cáo một ngoại tệ (của gói ngành khi không chọn;
     // piano ¥ như cũ) — chữ theo mã API trả.
     final v0 = view.valueOrNull;
@@ -70,53 +74,58 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
     final many = choices.length >= 2;
     return Scaffold(
       appBar: OmniAppBar(
-        title: many
-            ? 'Tỉ giá'
-            : legacy
-            ? 'Tỉ giá yên'
-            : 'Tỉ giá $fxCur',
+        title:
+            NkHub.of(context)?.title ??
+            (many
+                ? 'Tỉ giá'
+                : legacy
+                ? 'Tỉ giá yên'
+                : 'Tỉ giá $fxCur'),
         showAccount: !subPage,
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(ImportRoutes.trackPath)
             : null,
       ),
-      body: OmniFabLayer(
-        body: !perms.read
-            ? const OmniEmptyState(
-                icon: LucideIcons.lock,
-                tone: OmniEmptyTone.neutral,
-                title: 'Chưa có quyền xem Nhập khẩu',
-                message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
-              )
-            : !perms.cost
-            ? const OmniEmptyState(
-                key: ValueKey('nk-fx-no-cost'),
-                icon: LucideIcons.lock,
-                tone: OmniEmptyTone.neutral,
-                title: 'Cần quyền xem giá vốn để xem số tiền.',
-              )
-            : OmniAsyncView<NkFxView>(
-                value: view,
-                onRetry: () => ref.invalidate(nkFxViewProvider(_cur)),
-                loading: const OmniSkeletonList(count: 6, height: 72),
-                isEmpty: (v) => v.months.isEmpty && _choices(v).length < 2,
-                empty: legacy
-                    ? const OmniEmptyState(
-                        icon: LucideIcons.japaneseYen,
-                        title: 'Chưa có lần trả tiền yên nào',
-                        message:
-                            'Tỉ giá lấy từ các khoản trả tiền hàng có cả số yên '
-                            'và số đồng ở Chi phí nhập hàng.',
-                      )
-                    : OmniEmptyState(
-                        icon: LucideIcons.banknote,
-                        title: 'Chưa có lần trả tiền $fxCur nào',
-                        message:
-                            'Tỉ giá lấy từ các khoản trả tiền hàng có cả số '
-                            '$fxCur và số đồng ở Chi phí nhập hàng.',
-                      ),
-                data: (v) => _body(context, v, fxCur, choices),
-              ),
+      body: NkHub.wrap(
+        context,
+        OmniFabLayer(
+          body: !perms.read
+              ? const OmniEmptyState(
+                  icon: LucideIcons.lock,
+                  tone: OmniEmptyTone.neutral,
+                  title: 'Chưa có quyền xem Nhập khẩu',
+                  message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
+                )
+              : !perms.cost
+              ? const OmniEmptyState(
+                  key: ValueKey('nk-fx-no-cost'),
+                  icon: LucideIcons.lock,
+                  tone: OmniEmptyTone.neutral,
+                  title: 'Cần quyền xem giá vốn để xem số tiền.',
+                )
+              : OmniAsyncView<NkFxView>(
+                  value: view,
+                  onRetry: () => ref.invalidate(nkFxViewProvider(_cur)),
+                  loading: const OmniSkeletonList(count: 6, height: 72),
+                  isEmpty: (v) => v.months.isEmpty && _choices(v).length < 2,
+                  empty: legacy
+                      ? const OmniEmptyState(
+                          icon: LucideIcons.japaneseYen,
+                          title: 'Chưa có lần trả tiền yên nào',
+                          message:
+                              'Tỉ giá lấy từ các khoản trả tiền hàng có cả số yên '
+                              'và số đồng ở Chi phí nhập hàng.',
+                        )
+                      : OmniEmptyState(
+                          icon: LucideIcons.banknote,
+                          title: 'Chưa có lần trả tiền $fxCur nào',
+                          message:
+                              'Tỉ giá lấy từ các khoản trả tiền hàng có cả số '
+                              '$fxCur và số đồng ở Chi phí nhập hàng.',
+                        ),
+                  data: (v) => _body(context, v, fxCur, choices),
+                ),
+        ),
       ),
     );
   }
@@ -361,7 +370,7 @@ class _NkFxPageState extends ConsumerState<NkFxPage> {
             ].join(', '),
             onTap: x.lotId.isEmpty
                 ? null
-                : () => nkPushSub<void>(context, x.lotId),
+                : () => nkPushSub<void>(context, NkHub.sub(context, x.lotId)),
           ),
       ],
     );

@@ -67,7 +67,15 @@ class SuppliersPage extends ConsumerStatefulWidget {
     super.key,
     this.tabRoute = InventoryRoutes.khoSuppliers,
     this.fallbackPath = InventoryRoutes.khoLotsPath,
+    this.title = 'Nhà cung cấp',
+    this.header,
   });
+
+  /// Tiêu đề thanh trên (mục "Đối tác" của Nhập khẩu đặt tên mục).
+  final String title;
+
+  /// Khối đứng yên ngay dưới thanh trên (bộ chọn đoạn của mục chứa màn).
+  final Widget? header;
 
   /// Tên route của màn ở thanh tab / "Thêm" của ứng dụng đang mở.
   final String tabRoute;
@@ -78,6 +86,20 @@ class SuppliersPage extends ConsumerStatefulWidget {
   @override
   ConsumerState<SuppliersPage> createState() => _SuppliersPageState();
 }
+
+/// [header] đứng yên trên thân màn.
+Widget _withHeader(Widget? header, Widget body) => header == null
+    ? body
+    : Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: header,
+          ),
+          Expanded(child: body),
+        ],
+      );
 
 class _SuppliersPageState extends ConsumerState<SuppliersPage> {
   String _q = '';
@@ -129,7 +151,7 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
     ];
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Nhà cung cấp',
+        title: widget.title,
         showAccount: !subPage,
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(widget.fallbackPath)
@@ -157,28 +179,31 @@ class _SuppliersPageState extends ConsumerState<SuppliersPage> {
               )
             : null,
       ),
-      body: OmniFabLayer(
-        fab: perms.read && perms.write
-            ? OmniLiquidFab(
-                key: const ValueKey('kho-sup-new'),
-                tooltip: 'Thêm nhà cung cấp',
-                onPressed: (_) => _create(),
-              )
-            : null,
-        body: !perms.read
-            ? const OmniEmptyState(
-                icon: LucideIcons.lock,
-                title: 'Chưa có quyền xem nhà cung cấp',
-                message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
-              )
-            : OmniAsyncView<(List<KhoSupplier>, List<KhoLot>)>(
-                value: _both(sups, lots),
-                onRetry: () => ref
-                  ..invalidate(khoSuppliersProvider)
-                  ..invalidate(khoLotsProvider),
-                loading: const OmniSkeletonList(count: 5, height: 72),
-                data: (v) => _list(context, perms, v.$1, matched, v.$2),
-              ),
+      body: _withHeader(
+        widget.header,
+        OmniFabLayer(
+          fab: perms.read && perms.write
+              ? OmniLiquidFab(
+                  key: const ValueKey('kho-sup-new'),
+                  tooltip: 'Thêm nhà cung cấp',
+                  onPressed: (_) => _create(),
+                )
+              : null,
+          body: !perms.read
+              ? const OmniEmptyState(
+                  icon: LucideIcons.lock,
+                  title: 'Chưa có quyền xem nhà cung cấp',
+                  message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
+                )
+              : OmniAsyncView<(List<KhoSupplier>, List<KhoLot>)>(
+                  value: _both(sups, lots),
+                  onRetry: () => ref
+                    ..invalidate(khoSuppliersProvider)
+                    ..invalidate(khoLotsProvider),
+                  loading: const OmniSkeletonList(count: 5, height: 72),
+                  data: (v) => _list(context, perms, v.$1, matched, v.$2),
+                ),
+        ),
       ),
     );
   }
