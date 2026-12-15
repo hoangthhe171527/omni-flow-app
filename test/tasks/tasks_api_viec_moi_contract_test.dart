@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
-import 'package:omni_app/modules/tasks/domain/custom_field.dart';
 
 /// Khoá đúng method, path và TÊN KHOÁ mà API nhận cho các thao tác Việc mới
 /// (Nhóm 1). Đối chiếu `omni-flow-api` origin/main:
@@ -180,36 +179,6 @@ void main() {
   });
 
   group('/projects (đọc thẳng, không qua plans)', () {
-    test('định nghĩa trường: GET /projects/p1 → custom_fields', () async {
-      rec.body = jsonEncode({
-        'success': true,
-        'data': {
-          'id': 'p1',
-          'name': 'Đàn cơ',
-          'custom_fields': [
-            {
-              'id': 'f1',
-              'name': 'Màu',
-              'type': 'select',
-              'options': ['Đen'],
-            },
-            {'id': 'f2', 'name': 'Số máy', 'type': 'text'},
-          ],
-        },
-      });
-      final defs = await api.projectCustomFields('p1');
-      expect(rec.single.method, 'GET');
-      expect(rec.single.uri.path, '/api/v1/projects/p1');
-      expect(defs.map((d) => d.id), ['f1', 'f2']);
-      expect(defs.first.type, CustomFieldType.select);
-      expect(defs.first.options, ['Đen']);
-    });
-
-    test('định nghĩa trường: kế hoạch chưa có custom_fields → rỗng', () async {
-      rec.body = '{"success":true,"data":{"id":"p1"}}';
-      expect(await api.projectCustomFields('p1'), isEmpty);
-    });
-
     test(
       'kế hoạch để chuyển việc: GET /projects, chỉ bảng hệ thống, đọc sections',
       () async {

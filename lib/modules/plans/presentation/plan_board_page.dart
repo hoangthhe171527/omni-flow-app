@@ -24,7 +24,6 @@ import '../application/plans_providers.dart';
 import '../data/plans_api.dart';
 import '../domain/board_drop.dart';
 import '../domain/board_filter.dart';
-import '../domain/board_person.dart';
 import '../domain/board_views.dart';
 import '../domain/plan.dart';
 import '../routes.dart';
@@ -229,11 +228,10 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
   }) {
     final top = OmniTopBarOverlap.of(context);
     final filtered = _filter.apply(loaded.tasks);
-    final board = BoardBuckets.build(
-      (tasks: filtered, truncated: loaded.truncated),
-      plan.sections,
-      BoardPerson.everyone,
-    );
+    final board = BoardBuckets.build((
+      tasks: filtered,
+      truncated: loaded.truncated,
+    ), plan.sections);
     final sectionNames = {for (final s in plan.sections) s.id: s.name};
     final selected = math.max(
       0,
@@ -605,11 +603,10 @@ class _PlanBoardPageState extends ConsumerState<PlanBoardPage> {
 
   /// "Xem tất cả nhóm": danh sách nhóm + số việc, chạm là lướt tới cột.
   Future<void> _pickColumn(Rect anchor, Plan plan, List<Task> tasks) async {
-    final board = BoardBuckets.build(
-      (tasks: _filter.apply(tasks), truncated: false),
-      plan.sections,
-      BoardPerson.everyone,
-    );
+    final board = BoardBuckets.build((
+      tasks: _filter.apply(tasks),
+      truncated: false,
+    ), plan.sections);
     final picked = await showOmniAnchoredMenu<int>(
       context: context,
       anchor: anchor,

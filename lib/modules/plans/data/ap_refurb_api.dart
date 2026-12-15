@@ -37,11 +37,13 @@ class ApRefurbApi {
   }
 
   /// `POST /tasks/ap` — việc mới vào Chưa làm, việc con theo mẫu của bảng;
-  /// khách (không bắt buộc) là id trong danh sách khách Bán hàng.
+  /// khách (không bắt buộc) là id trong danh sách khách Bán hàng. Không giao
+  /// thợ (dọn Công việc 15/12: KPI theo tổ); [points] chỉ người quản lý KPI
+  /// gửi (≥ 1, API 403 với người khác).
   Future<String> create({
     required String title,
     String? customerId,
-    List<String> assigneeIds = const [],
+    int? points,
   }) async {
     final res = await _client.post(
       '/tasks/ap',
@@ -50,7 +52,7 @@ class ApRefurbApi {
         'customer_id': customerId == null || customerId.isEmpty
             ? null
             : customerId,
-        if (assigneeIds.isNotEmpty) 'assignee_ids': assigneeIds,
+        'points': ?points,
       },
     );
     final data = res.raw['data'];

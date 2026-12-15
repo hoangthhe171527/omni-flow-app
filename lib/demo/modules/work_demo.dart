@@ -222,8 +222,6 @@ class _WorkDemo {
   /// `zalo_user_id` theo membership id.
   final _zalo = <String, String>{};
 
-  int _coverTurn = 0;
-
   // ── Dữ liệu gốc ──────────────────────────────────────────────────────────
 
   void _seedLabels() {
@@ -2772,30 +2770,11 @@ class _WorkDemo {
       p['updated_at'] = _now();
       return ok(_presentProject(p));
     });
-
-    // Ảnh nền: bản demo không lưu ảnh nào — đổi sang một nền gradient có sẵn
-    // để người thử vẫn thấy thay đổi.
-    r.post('/projects/{id}/cover', (req) {
-      final p = _project(req.params['id']);
-      if (p == null) return notFound('Không tìm thấy kế hoạch.');
-      const covers = ['plum-1', 'moss-1', 'amber-2', 'teal-2', 'indigo-1'];
-      p['cover'] = covers[_coverTurn++ % covers.length];
-      p['updated_at'] = _now();
-      return ok(_presentProject(p));
-    });
-
-    r.delete('/projects/{id}/cover', (req) {
-      final p = _project(req.params['id']);
-      if (p == null) return notFound('Không tìm thấy kế hoạch.');
-      p['cover'] = null;
-      p['updated_at'] = _now();
-      return ok(_presentProject(p));
-    });
   }
 
   void _registerTeams(DemoRoutes r) {
-    // Cơ cấu tổ chức (`/org-units`, VIEC-6): phòng ban + team (mặt tiền
-    // `/teams` dùng chung bản ghi team).
+    // `GET /org-units`: phòng ban + nhóm làm việc (Khoản cộng/trừ, KPI). Sửa
+    // cơ cấu chỉ có ở web.
     Map<String, dynamic> unitOfTeam(Map<String, dynamic> t) => {
       'id': t['id'],
       'name': t['name'],
@@ -2817,106 +2796,6 @@ class _WorkDemo {
           {...d, 'type': 'department', 'parent_id': null, 'status': 'active'},
         for (final t in _teams) unitOfTeam(t),
       ], defaultPerPage: 50);
-    });
-    r.post('/org-units', (req) {
-      final body = req.json;
-      final name = _s(body['name']);
-      if (name == null) return _invalid('name', 'Tên không được trống.');
-      final now = _now();
-      if (body['type'] == 'team') {
-        final team = <String, dynamic>{
-          'id': demoNewId(),
-          'name': name,
-          'description': null,
-          'color': '#0E7490',
-          'member_ids': [
-            for (final raw in _strs(body['member_ids'])) ?_userId(raw),
-          ],
-          'archived': false,
-          'org_unit_type': 'team',
-          'parent_id': _s(body['parent_id']),
-          'leader_user_id': null,
-          'use_sales': false,
-          'use_inbox': false,
-          'leader_scope': false,
-          'created_at': now,
-          'updated_at': now,
-        };
-        _teams.add(team);
-        return created(unitOfTeam(team));
-      }
-      final dept = <String, dynamic>{'id': demoNewId(), 'name': name};
-      _depts.add(dept);
-      return created({...dept, 'type': 'department', 'parent_id': null});
-    });
-    r.put('/org-units/{id}', (req) {
-      final id = req.params['id'];
-      final body = req.json;
-      final name = _s(body['name']);
-      if (body.containsKey('name') && name == null) {
-        return _invalid('name', 'Tên không được trống.');
-      }
-      final team = _team(id);
-      if (team != null) {
-        // `UpdateOrgUnitRequest`: chỉ khoá gửi lên; metadata gộp nông; trưởng
-        // nhóm phải còn là thành viên sau lượt sửa (VIEC-8).
-        final members = body['member_ids'] is List
-            ? [for (final raw in _strs(body['member_ids'])) ?_userId(raw)]
-            : _strs(team['member_ids']);
-        final meta = body['metadata'] is Map
-            ? Map<String, dynamic>.from(body['metadata'] as Map)
-            : const <String, dynamic>{};
-        final leader = meta.containsKey('leader_user_id')
-            ? _s(meta['leader_user_id'])
-            : _s(team['leader_user_id']);
-        if (leader != null && !members.contains(leader)) {
-          return _invalid(
-            'metadata.leader_user_id',
-            'Trưởng nhóm phải là thành viên của nhóm.',
-          );
-        }
-        if (name != null) team['name'] = name;
-        team['member_ids'] = members;
-        team['leader_user_id'] = leader;
-        for (final k in ['use_sales', 'use_inbox', 'leader_scope']) {
-          if (meta[k] is bool) team[k] = meta[k];
-        }
-        team['updated_at'] = _now();
-        return ok(unitOfTeam(team));
-      }
-      if (name == null) return _invalid('name', 'Tên không được trống.');
-      final dept = _depts.where((d) => d['id'] == id).firstOrNull;
-      if (dept == null) return notFound('Không tìm thấy đơn vị.');
-      dept['name'] = name;
-      return ok({...dept, 'type': 'department', 'parent_id': null});
-    });
-    r.delete('/org-units/{id}', (req) {
-      final id = req.params['id'];
-      // RFC 9457 như API `OrgUnitController::destroy` (409, câu tiếng Việt).
-      DemoResponse conflict(String detail) => DemoResponse(409, {
-        'success': false,
-        'message': detail,
-        'type': 'https://api.omnicrm.vn/problems/org-unit-delete-conflict',
-        'title': 'Conflict',
-        'status': 409,
-        'detail': detail,
-      });
-      if (_team(id) != null) {
-        return conflict(
-          'Đây là nhóm làm việc: xoá ở mục Nhóm làm việc để kiểm tra các dự '
-          'án liên quan trước.',
-        );
-      }
-      final dept = _depts.where((d) => d['id'] == id).firstOrNull;
-      if (dept == null) return notFound('Không tìm thấy đơn vị.');
-      if (_teams.any((t) => t['parent_id'] == id)) {
-        return conflict(
-          'Phòng ban còn nhóm làm việc. Chuyển các nhóm sang phòng khác hoặc '
-          'xoá nhóm trước rồi xoá phòng ban.',
-        );
-      }
-      _depts.remove(dept);
-      return ok(null);
     });
   }
 

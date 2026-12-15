@@ -16,7 +16,6 @@ import 'package:omni_app/modules/plans/data/plans_api.dart';
 import 'package:omni_app/modules/plans/domain/ap_refurb.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
 import 'package:omni_app/modules/plans/presentation/acoustic_page.dart';
-import 'package:omni_app/modules/plans/presentation/widgets/ap_board_sheets.dart';
 import 'package:omni_app/modules/tasks/application/tasks_providers.dart';
 import 'package:omni_app/modules/tasks/data/tasks_api.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
@@ -91,9 +90,25 @@ void main() {
     },
   };
 
-  ApBoard seed() => ApBoard.fromJson({
+  ApBoard seed({bool points = false}) => ApBoard.fromJson({
     'data': [
-      row('a', 'YAMAHA YUS 3362878', stage: 'todo', done: 0),
+      if (points)
+        {
+          ...row('a', 'YAMAHA YUS 3362878', stage: 'todo', done: 0),
+          'ap': {
+            'stage': 'todo',
+            'done': 0,
+            'total': 10,
+            'points': {
+              'value': 30,
+              'source': 'kind',
+              'kind': 'Grand',
+              'kind_points': 30,
+            },
+          },
+        }
+      else
+        row('a', 'YAMAHA YUS 3362878', stage: 'todo', done: 0),
       row(
         'b',
         'KAWAI BL51 K101294',
@@ -124,6 +139,16 @@ void main() {
         'confirmed_older': 1,
       },
       'recent_days': 30,
+      if (points) ...{
+        'points_rule': {
+          'kinds': [
+            {'name': 'Upright', 'points': 20},
+            {'name': 'Grand', 'points': 30},
+          ],
+          'default_points': 5,
+        },
+        'can_edit_points': true,
+      },
     },
   });
 
@@ -132,11 +157,12 @@ void main() {
     bool manager = true,
     Plan plan = const Plan(id: 'p1', name: 'Đàn cơ'),
     List<Override> extra = const [],
+    bool points = false,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    api = _FakeApi(seed());
+    api = _FakeApi(seed(points: points));
     tasks = _FakeTasks();
     plans = _FakePlans();
     final router = GoRouter(
@@ -336,60 +362,6 @@ void main() {
     expect(find.byKey(const Key('ap-row-b')), findsNothing);
   });
 
-  testWidgets('Cài đặt bảng: đổi tên giai đoạn + kiểu bảng, lưu một lượt '
-      'giữ khoá server', (tester) async {
-    await pump(
-      tester,
-      plan: const Plan(
-        id: 'p1',
-        name: 'Đàn cơ',
-        sections: _sections,
-        boardMode: BoardMode.progress,
-      ),
-    );
-    // Mở từ Công việc › Cài đặt (Đợt C) — cùng sheet, bảng không còn nút.
-    final saved = showApBoardSettings(
-      tester.element(find.byKey(const Key('ap-pages'))),
-      plan: const Plan(
-        id: 'p1',
-        name: 'Đàn cơ',
-        sections: _sections,
-        boardMode: BoardMode.progress,
-      ),
-      stageCounts: const {},
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Cài đặt bảng'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('ap-stage-s2')));
-    await tester.pumpAndSettle();
-    // Sửa giai đoạn là mặt đẩy trong CÙNG sheet (một sheet mỗi lúc).
-    expect(find.text('Cài đặt bảng'), findsNothing);
-    expect(find.byKey(const Key('ap-stage-back')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('ap-stage-name')), 'Đang sửa');
-    await tester.tap(find.byKey(const Key('ap-stage-done')));
-    await tester.pumpAndSettle();
-    expect(find.text('Cài đặt bảng'), findsOneWidget);
-    await tester.tap(find.text('Tự do'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('ap-settings-save')));
-    await tester.pumpAndSettle();
-    expect(plans.boards, hasLength(1));
-    final (mode, sections) = plans.boards.single;
-    expect(mode, BoardMode.free);
-    expect(sections.map((s) => s.id), ['s1', 's2', 's3', 's4']);
-    expect(sections[1].name, 'Đang sửa');
-    expect(sections[1].toJson(1), {
-      'ap_role': 'doing',
-      'id': 's2',
-      'name': 'Đang sửa',
-      'order': 1,
-      'progress_by': 'count',
-      'progress_min': 1,
-      'progress_max': 9,
-    });
-    expect(await saved, isTrue);
-  });
-
   testWidgets('quản lý Xác nhận cây Đã hoàn thiện', (tester) async {
     await pump(tester);
     await goStage(tester, ApStage.done);
@@ -457,8 +429,50 @@ void main() {
     await tester.tap(find.byKey(const Key('ap-create-submit')));
     await tester.pumpAndSettle();
     expect(api.created, [('YAMAHA U3E 2290113', 'k1')]);
+    // Đội chưa tính KPI theo điểm: không ô Điểm, không gửi `points`.
+    expect(api.createdPoints, [null]);
     expect(find.text('Đã tạo · nằm ở giai đoạn đầu'), findsOneWidget);
     expect(find.byKey(const Key('ap-row-a')), findsOneWidget);
+  });
+
+  // Artifact Dt3vr79U9HmHjf2wyY7GZf (duyệt 15/12/2026): bỏ chọn Thợ; điểm
+  // điền sẵn theo loại đàn, 0 điểm báo đỏ, chỉ người quản lý KPI thấy.
+  testWidgets('tạo việc: điểm điền sẵn theo loại, 0 điểm chặn gửi', (
+    tester,
+  ) async {
+    await pump(tester, points: true);
+    await tester.tap(find.byKey(const Key('ap-create')));
+    await tester.pumpAndSettle();
+    expect(find.text('Thợ'), findsNothing);
+    expect(find.text('Loại khác'), findsOneWidget);
+    OmniStepper stepper() => tester.widget<OmniStepper>(
+      find.byKey(const Key('ap-create-points-stepper')),
+    );
+    expect(stepper().value, 5);
+    await tester.tap(find.byKey(const Key('ap-create-kind-Grand')));
+    await tester.pumpAndSettle();
+    expect(stepper().value, 30);
+    await tester.enterText(
+      find.byKey(const Key('ap-create-title')),
+      'KAWAI GL10 2440012',
+    );
+    stepper().onChanged!(0);
+    await tester.pumpAndSettle();
+    expect(find.text('Cây 0 điểm không được tính KPI.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ap-create-submit')));
+    await tester.pumpAndSettle();
+    expect(api.created, isEmpty);
+    stepper().onChanged!(32);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ap-create-submit')));
+    await tester.pumpAndSettle();
+    expect(api.created, [('KAWAI GL10 2440012', null)]);
+    expect(api.createdPoints, [32]);
+    // Thẻ cây ghi điểm KPI đội đang tính (`ap.points.value`).
+    expect(
+      tester.widget<Text>(find.byKey(const Key('ap-points-a'))).data,
+      '30 điểm',
+    );
   });
 
   testWidgets('tấm chi tiết: chọn khách từ danh sách, bỏ chọn được', (
@@ -530,19 +544,6 @@ class _FakeCustomers implements CustomersApi {
 }
 
 class _FakePlans implements PlansApi {
-  final boards = <(BoardMode, List<PlanSection>)>[];
-
-  @override
-  Future<Plan> updateBoard(
-    String planId, {
-    required BoardMode boardMode,
-    required List<PlanSection> sections,
-    BoardCover? cover,
-  }) async {
-    boards.add((boardMode, sections));
-    return Plan(id: planId, name: 'Đàn cơ', sections: sections);
-  }
-
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -559,6 +560,7 @@ class _FakeApi implements ApRefurbApi {
   final confirmed = <List<String>>[];
   final reopened = <String>[];
   final created = <(String, String?)>[];
+  final createdPoints = <int?>[];
   final customerSets = <(String, String?)>[];
   final olderPages = <int>[];
 
@@ -583,9 +585,10 @@ class _FakeApi implements ApRefurbApi {
   Future<String> create({
     required String title,
     String? customerId,
-    List<String> assigneeIds = const [],
+    int? points,
   }) async {
     created.add((title, customerId));
+    createdPoints.add(points);
     return 'new';
   }
 

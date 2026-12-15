@@ -188,19 +188,6 @@ mixin _TaskListCalls on _TasksApiBase {
     return TaskProject.fromJson(response.object);
   }
 
-  /// Định nghĩa trường tuỳ chỉnh của một kế hoạch (`projects.custom_fields`).
-  ///
-  /// Đọc thẳng `/projects/{id}` như [projectMemberIds]: tasks không import
-  /// plans.
-  Future<List<CustomFieldDef>> projectCustomFields(String projectId) async {
-    final response = await _client.get('/projects/${pathSegment(projectId)}');
-
-    return response.object
-        .mapList('custom_fields')
-        .map(CustomFieldDef.fromJson)
-        .toList();
-  }
-
   static const _maxMovePages = 50;
 
   /// Ba bảng hệ thống (Đàn cơ, Đàn điện, Việc lẻ) người dùng đọc được, kèm

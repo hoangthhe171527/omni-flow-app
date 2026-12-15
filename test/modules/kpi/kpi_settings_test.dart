@@ -9,6 +9,7 @@ import 'package:omni_app/modules/kpi/presentation/sales_commission_pages.dart';
 import 'package:omni_app/modules/kpi/presentation/sales_targets_page.dart';
 import 'package:omni_app/modules/kpi/presentation/workshop_kpi_section.dart';
 import 'package:omni_app/modules/kpi/routes.dart';
+import 'package:omni_app/modules/plans/presentation/work_settings_page.dart';
 import 'package:omni_app/modules/team/team.dart';
 
 import 'kpi_harness.dart';
@@ -166,6 +167,25 @@ void main() {
       expect(find.text('Tổ đàn cơ'), findsOneWidget);
     });
   }
+
+  // Artifact Dt3vr79U9HmHjf2wyY7GZf (15/12/2026): Cài đặt công việc chỉ còn
+  // KPI đội thợ — không nhóm Bảng, Nhóm làm việc, Mốc thưởng.
+  testWidgets('Cài đặt công việc: chỉ KPI đội thợ; KPI tắt thì báo quyền', (
+    t,
+  ) async {
+    phone(t);
+    await t.pumpWidget(kpiApp(home: const WorkSettingsPage()));
+    await settle(t);
+    expect(find.byKey(const ValueKey('wk-section')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ws-teams-note')), findsOneWidget);
+    for (final gone in ['Bảng', 'Nhóm làm việc', 'Mốc thưởng']) {
+      expect(find.text(gone), findsNothing, reason: gone);
+    }
+
+    await t.pumpWidget(kpiApp(home: const WorkSettingsPage(), kpiOn: false));
+    await settle(t);
+    expect(find.byKey(const ValueKey('ws-denied')), findsOneWidget);
+  });
 
   testWidgets('KPI tắt: khối đội thợ ẩn hẳn', (t) async {
     phone(t);

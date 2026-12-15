@@ -101,7 +101,5 @@ class TaskAccess extends ResourceAccess {
   /// Ticking a stage, changing status — the whole point of the app for a worker.
   bool get canComplete => can('complete');
 
-  bool get canComment => can('comment');
-
   bool get canAttach => can('attach');
 }

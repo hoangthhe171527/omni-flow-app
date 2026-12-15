@@ -36,6 +36,13 @@ class TaskInfoCard extends StatelessWidget {
     this.pointsLabel,
     this.onPoints,
     this.onMore,
+    this.workshop = false,
+    this.pointsNote,
+    this.pointsDanger = false,
+    this.customerLabel,
+    this.onCustomer,
+    this.priority,
+    this.onPriority,
   });
 
   final Task task;
@@ -63,26 +70,76 @@ class TaskInfoCard extends StatelessWidget {
   /// Dòng cuối "Thông tin thêm" (null = không vẽ).
   final VoidCallback? onMore;
 
-  @override
-  Widget build(BuildContext context) {
+  /// Việc của bảng Đàn cơ / Đàn điện (artifact Dt3vr79U9HmHjf2wyY7GZf duyệt
+  /// 15/12/2026): Điểm KPI · Khách · Giao bởi · Thời gian · Cây trong Kho ·
+  /// Ưu tiên — không có Nhóm công việc, Người phụ trách.
+  final bool workshop;
+
+  /// Câu nguồn điểm cạnh số ("theo loại Upright"); [pointsDanger] = 0 điểm.
+  final String? pointsNote;
+  final bool pointsDanger;
+
+  /// Dòng "Khách" (chế độ xưởng; null = không vẽ).
+  final String? customerLabel;
+  final VoidCallback? onCustomer;
+
+  /// Dòng "Ưu tiên" (chế độ xưởng; null = không vẽ).
+  final Widget? priority;
+  final VoidCallback? onPriority;
+
+  Widget? _pointsRow(BuildContext context) {
+    final points = pointsLabel;
+    if (points == null) return null;
     final scheme = Theme.of(context).colorScheme;
-    final rows = <Widget>[
-      if (sectionName case final name?)
+    final danger = pointsDanger ? scheme.error : null;
+    return TaskInfoRow(
+      key: const Key('task-info-points'),
+      label: 'Điểm KPI',
+      icon: LucideIcons.star,
+      onTap: onPoints,
+      child: pointsNote == null
+          ? TaskInfoText(points, link: onPoints != null, color: danger)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  points,
+                  style: OmniType.body.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: danger ?? scheme.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: TaskInfoText(
+                    pointsNote!,
+                    link: onPoints != null,
+                    color: danger ?? scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  List<Widget> _workshopRows(BuildContext context) {
+    final giver = task.assignerName;
+    return [
+      ?_pointsRow(context),
+      if (customerLabel case final c?)
         TaskInfoRow(
-          key: const Key('task-info-section'),
-          label: 'Nhóm công việc',
-          icon: LucideIcons.squareKanban,
-          onTap: onSection,
-          child: TaskInfoText(name, link: onSection != null),
+          key: const Key('task-info-customer'),
+          label: 'Khách',
+          icon: LucideIcons.users,
+          onTap: onCustomer,
+          child: TaskInfoText(c, link: onCustomer != null),
         ),
       TaskInfoRow(
-        label: 'Người phụ trách',
-        icon: LucideIcons.users,
-        child: _People(
-          task: task,
-          onAdd: onAddAssignee,
-          showAssigner: showAssigner,
-        ),
+        key: const Key('task-given-by'),
+        label: 'Giao bởi',
+        icon: LucideIcons.userCheck,
+        child: TaskInfoText(giver ?? 'Chưa rõ'),
       ),
       TaskInfoRow(
         label: 'Thời gian',
@@ -98,13 +155,13 @@ class TaskInfoCard extends StatelessWidget {
           onTap: onUnit,
           child: TaskInfoText(unit, link: onUnit != null),
         ),
-      if (pointsLabel case final points?)
+      if (priority case final p?)
         TaskInfoRow(
-          key: const Key('task-info-points'),
-          label: 'Điểm KPI',
-          icon: LucideIcons.star,
-          onTap: onPoints,
-          child: TaskInfoText(points, link: onPoints != null),
+          key: const Key('task-info-priority'),
+          label: 'Ưu tiên',
+          icon: LucideIcons.flag,
+          onTap: onPriority,
+          child: Padding(padding: const EdgeInsets.only(right: 8), child: p),
         ),
       if (onMore != null)
         TaskInfoRow(
@@ -115,6 +172,55 @@ class TaskInfoCard extends StatelessWidget {
           child: const TaskInfoText('', link: true),
         ),
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final rows = workshop
+        ? _workshopRows(context)
+        : <Widget>[
+            if (sectionName case final name?)
+              TaskInfoRow(
+                key: const Key('task-info-section'),
+                label: 'Nhóm công việc',
+                icon: LucideIcons.squareKanban,
+                onTap: onSection,
+                child: TaskInfoText(name, link: onSection != null),
+              ),
+            TaskInfoRow(
+              label: 'Người phụ trách',
+              icon: LucideIcons.users,
+              child: _People(
+                task: task,
+                onAdd: onAddAssignee,
+                showAssigner: showAssigner,
+              ),
+            ),
+            TaskInfoRow(
+              label: 'Thời gian',
+              icon: LucideIcons.calendarDays,
+              onTap: onTime,
+              child: TaskTimeValue(task: task, canEdit: onTime != null),
+            ),
+            if (unitLabel case final unit?)
+              TaskInfoRow(
+                key: const Key('task-info-unit'),
+                label: '${Vocab.unitCap} trong Kho',
+                icon: LucideIcons.piano,
+                onTap: onUnit,
+                child: TaskInfoText(unit, link: onUnit != null),
+              ),
+            ?_pointsRow(context),
+            if (onMore != null)
+              TaskInfoRow(
+                key: const Key('task-info-more'),
+                label: 'Thông tin thêm',
+                icon: LucideIcons.listPlus,
+                onTap: onMore,
+                child: const TaskInfoText('', link: true),
+              ),
+          ];
 
     // Thẻ nhóm lồng bo 16 (viomni-apple-uiux.html "Chi tiết việc").
     return Container(

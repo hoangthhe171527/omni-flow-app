@@ -2,41 +2,11 @@ import '../../core/utils/formatters.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
 
-/// Dữ liệu mẫu nhóm Báo cáo + Cài đặt của Công việc (VIEC-8):
-/// `/tasks/points/report` + `/tasks/points/targets` (KPI điểm — kiem-dinh C6,
-/// C7: 86 / 80 điểm = 108%), `/kho/workshop/productivity` (6 tháng, tháng cũ
-/// ở trên), `/kho/workshop/allocation*` (kiem-dinh C5: YAMAHA U1 2210457,
-/// KAWAI KU-1 1093312; tháng trước đã chốt), `/tenant/settings` (bảng mốc
-/// thưởng bằng ĐỒNG — D3). Ghi chỉ sống trong RAM.
-///
-/// Mở trên web demo: `?shell=1` → Công việc › Báo cáo / Cài đặt công việc.
-/// KPI điểm + Mốc thưởng chỉ hiện khi công ty CHƯA bật KPI đội: thêm
-/// `&kpidoi=tat` vào đường dẫn. Đăng ký TRƯỚC Công việc và Kho.
+/// Dữ liệu mẫu hai báo cáo của xưởng: `/kho/workshop/productivity` (6 tháng,
+/// tháng cũ ở trên) và `/kho/workshop/allocation*` (kiem-dinh C5: YAMAHA U1
+/// 2210457, KAWAI KU-1 1093312; tháng trước đã chốt). Ghi chỉ sống trong RAM.
+/// Đăng ký TRƯỚC Công việc và Kho.
 void registerWorkReportsDemo(DemoRoutes r) => _WorkReportsDemo().register(r);
-
-/// Bảng mốc thưởng (đồng) của công ty mẫu — `/tasks/kpi` của Công việc đọc
-/// cùng bảng này để thẻ KPI khớp màn Mốc thưởng.
-final Map<String, Object?> _settings = {
-  'workshop': {
-    'bonus_tiers_vnd': <String, int>{
-      '20': 2000000,
-      '35': 5000000,
-      '50': 8000000,
-    },
-  },
-};
-
-/// Bảng mốc `[số việc → đồng]`, xếp tăng theo số việc.
-Map<String, int> workDemoBonusTiersVnd() {
-  final workshop = _settings['workshop'];
-  final raw = workshop is Map ? workshop['bonus_tiers_vnd'] : null;
-  if (raw is! Map) return const {};
-  final keys = [
-    for (final k in raw.keys)
-      if ((int.tryParse('$k') ?? 0) > 0 && raw[k] is num) '$k',
-  ]..sort((a, b) => int.parse(a).compareTo(int.parse(b)));
-  return {for (final k in keys) k: (raw[k] as num).toInt()};
-}
 
 String _ym(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
@@ -50,9 +20,6 @@ DemoResponse _field(String field, String message) => DemoResponse(422, {
 });
 
 class _WorkReportsDemo {
-  /// Chỉ tiêu theo `tháng → người → điểm`.
-  final _targets = <String, Map<String, int>>{};
-
   /// Tháng đã chốt phân bổ → bản ghi chốt.
   final _locked = <String, Map<String, dynamic>>{};
 
@@ -70,8 +37,6 @@ class _WorkReportsDemo {
   String get _current => _ym(VnTime.today());
 
   void register(DemoRoutes r) {
-    r.get('/tasks/points/report', (req) => ok(_points(req.q('month'))));
-    r.put('/tasks/points/targets', _setTargets);
     r.get('/kho/workshop/productivity', (_) => ok(_productivity()));
     r.get(
       '/kho/workshop/allocation',
@@ -98,128 +63,6 @@ class _WorkReportsDemo {
       _locked.remove(m);
       return ok(_alloc(m));
     });
-    r.get('/tenant/settings', (_) => ok(_tenant()));
-    r.patch('/tenant/settings', _patchSettings);
-  }
-
-  // ------------------------------------------------------------ KPI điểm
-
-  Map<String, dynamic> _points(String? asked) {
-    final month = asked ?? _current;
-    final a = demoPeople[1], b = demoPeople[2], c = demoPeople[3];
-    final targets = _targets.putIfAbsent(
-      month,
-      () => month == _current ? {a.id: 40, b.id: 40} : <String, int>{},
-    );
-    Map<String, dynamic> task(
-      String id,
-      String title,
-      num points, {
-      int people = 1,
-    }) => {
-      'task_id': id,
-      'title': title,
-      'project_id': 'p-acoustic',
-      'project_name': 'Đàn cơ',
-      'entered_at': '$month-05T03:00:00Z',
-      'points': points,
-      'assignee_count': people,
-      'share': ((points / people) * 10).round() / 10,
-    };
-    // Tháng cũ: ít điểm hơn; tháng sau tháng này: trống.
-    if (month.compareTo(_current) > 0) {
-      return {
-        'month': month,
-        'scope': 'all',
-        'people': const [],
-        'totals': {'points': 0, 'target_points': null},
-      };
-    }
-    final people = <Map<String, dynamic>>[
-      {
-        'user_id': a.id,
-        'name': a.name,
-        'points': 34,
-        'tasks_count': 12,
-        'tasks': [
-          task('pt-1', 'KAWAI KU-1 · 1093312 — lên dây', 4),
-          task('pt-2', 'YAMAHA UX3 · 3561208 — vệ sinh', 3),
-        ],
-      },
-      {
-        'user_id': b.id,
-        'name': b.name,
-        'points': 40,
-        'tasks_count': 15,
-        'tasks': [
-          task('pt-3', 'YAMAHA U1 · 2210457', 3, people: 2),
-          task('pt-4', 'KAWAI KU-1 · 1093312 — sơn', 6),
-        ],
-      },
-      {
-        'user_id': c.id,
-        'name': c.name,
-        'points': 12,
-        'tasks_count': 5,
-        'tasks': [task('pt-5', 'Thay búa nốt La3', 2)],
-      },
-    ];
-    for (final p in people) {
-      p['target_points'] = targets[p['user_id']];
-    }
-    for (final id in targets.keys) {
-      if (people.any((p) => p['user_id'] == id)) continue;
-      people.add({
-        'user_id': id,
-        'name': demoPersonById(id)?.name,
-        'points': 0,
-        'target_points': targets[id],
-        'tasks_count': 0,
-        'tasks': const [],
-      });
-    }
-    final withTarget = [
-      for (final p in people)
-        if (p['target_points'] is num) p['target_points'] as num,
-    ];
-    return {
-      'month': month,
-      'scope': 'all',
-      'people': people,
-      'totals': {
-        'points': people.fold<num>(0, (s, p) => s + (p['points'] as num)),
-        'target_points': withTarget.isEmpty
-            ? null
-            : withTarget.fold<num>(0, (s, v) => s + v),
-      },
-    };
-  }
-
-  DemoResponse _setTargets(DemoRequest req) {
-    final month = '${req.json['period_month'] ?? ''}';
-    if (!RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(month)) {
-      return _field('period_month', 'Tháng không hợp lệ.');
-    }
-    final items = req.json['items'];
-    if (items is! List) return _field('items', 'Thiếu danh sách chỉ tiêu.');
-    final targets = _targets.putIfAbsent(month, () => {});
-    for (var i = 0; i < items.length; i++) {
-      final it = items[i];
-      if (it is! Map) continue;
-      final id = '${it['user_id']}';
-      final v = it['target_points'];
-      if (v == null) {
-        targets.remove(id);
-      } else if (v is! int || v < 0 || v > 1000000) {
-        return _field(
-          'items.$i.target_points',
-          'Chỉ tiêu phải là số nguyên từ 0 đến 1.000.000.',
-        );
-      } else {
-        targets[id] = v;
-      }
-    }
-    return ok({'month': month});
   }
 
   // ------------------------------------------------------------- Năng suất
@@ -362,37 +205,5 @@ class _WorkReportsDemo {
       'cats': [for (final c in cats) '$c'],
     };
     return ok(_opt);
-  }
-
-  // ----------------------------------------------------------- Mốc thưởng
-
-  Map<String, dynamic> _tenant() => {
-    'tenant': {'id': demoTenantId, 'code': 'demo', 'name': demoTenantName},
-    'settings': _settings,
-  };
-
-  DemoResponse _patchSettings(DemoRequest req) {
-    final settings = req.json['settings'];
-    if (settings is! Map) return ok(_tenant());
-    final workshop = settings['workshop'];
-    if (workshop is Map) {
-      final tiers = workshop['bonus_tiers_vnd'];
-      if (tiers is Map) {
-        for (final e in tiers.entries) {
-          final v = e.value;
-          if (v is! int || v < 0 || v > 100000000000) {
-            return _field(
-              'settings.workshop.bonus_tiers_vnd.${e.key}',
-              'Tiền thưởng phải là số nguyên từ 0 đồng.',
-            );
-          }
-        }
-      }
-      // `mergeSettings` thay cả khoá cấp một (`workshop`), như API.
-      _settings['workshop'] = {
-        for (final e in workshop.entries) '${e.key}': e.value,
-      };
-    }
-    return ok(_tenant());
   }
 }

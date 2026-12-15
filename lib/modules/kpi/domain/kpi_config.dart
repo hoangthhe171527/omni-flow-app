@@ -35,10 +35,6 @@ List<Map<String, dynamic>> _l(Object? v) => v is List
 /// Số gửi API: số nguyên thì gửi `int` (không "12.0").
 num _n(double v) => v == v.roundToDouble() ? v.round() : v;
 
-/// Trần của API (`PlanShape::MONEY_MAX` / `VALUE_MAX`).
-const kpiMoneyMax = 100000000000;
-const kpiValueMax = 10000000000000;
-
 /// Một mốc của thang thưởng: đạt [at] thì tổng thưởng [amount]; [ramp] = tăng
 /// đều từ mốc trước.
 @immutable
@@ -358,12 +354,6 @@ const commissionPrefix = 'Hoa hồng · ';
 const salesSource = 'crm';
 const workshopSource = 'tasks';
 
-/// Chỉ số tính hoa hồng (lợi nhuận chỉ khi API có `crm.kpi_profit`).
-const salesMetrics = {
-  'sales.profit': 'Lợi nhuận',
-  'sales.revenue': 'Doanh thu',
-};
-
 bool isCommissionTemplate(KpiTemplate t) =>
     t.subjectType == 'person' && t.name.startsWith(commissionPrefix);
 
@@ -499,13 +489,6 @@ List<KpiOverviewRow> workshopRows(List<KpiOverviewRow> rows) =>
           ? -1
           : 1,
     );
-
-/// Kiểu chia thưởng trong nhóm (`split.mode`).
-const splitModeLabels = {
-  'percent': 'Tỉ lệ tự đặt',
-  'coefficient': 'Hệ số × ngày công',
-  'squad': 'Hệ số theo nhóm',
-};
 
 /// Nhãn ngắn cho ô chọn kiểu chia ở khổ 390 (như web `rules.split.modes`).
 const splitModeShort = {

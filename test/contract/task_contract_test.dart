@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/modules/plans/domain/plan.dart';
-import 'package:omni_app/modules/plans/domain/team.dart';
 import 'package:omni_app/modules/tasks/domain/task.dart';
 
 /// Hợp đồng giữa app và API, đo trên PHẢN HỒI THẬT.
@@ -137,18 +136,6 @@ void main() {
               'lặng.',
         );
       }
-    });
-  });
-
-  group('GET /teams', () {
-    test('team đọc được', () {
-      final rows = listOf(load('teams_index'));
-      expect(rows, isNotEmpty);
-
-      final team = Team.fromJson(rows.first);
-
-      expect(team.id, isNotEmpty);
-      expect(team.name, isNotEmpty);
     });
   });
 }

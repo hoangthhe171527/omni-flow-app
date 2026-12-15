@@ -524,7 +524,10 @@ class _StagePage extends ConsumerWidget {
                     key: Key('ap-row-${r.id}'),
                     row: r,
                     today: today,
-                    points: r.task.points ?? defaultPoints,
+                    // Điểm đúng như KPI đội đang tính (theo loại / riêng);
+                    // API cũ chưa có `ap.points` thì như trước.
+                    points:
+                        r.ap.points?.value ?? r.task.points ?? defaultPoints,
                     onTap: () => onOpen(r),
                     onConfirm: canConfirm && r.confirmable
                         ? () => onConfirm(r)
