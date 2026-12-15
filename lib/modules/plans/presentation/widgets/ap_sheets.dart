@@ -9,7 +9,6 @@ import '../../../../design/tokens/tokens.dart';
 import '../../../customers/customers.dart';
 import '../../../tasks/routes.dart';
 import '../../../tasks/tasks.dart';
-import '../../../team/team.dart';
 import '../../application/ap_refurb_providers.dart';
 import '../../domain/ap_refurb.dart';
 import '../acoustic_page.dart' show ApRowTile;
@@ -222,8 +221,6 @@ class _ApDetailSheetState extends ConsumerState<_ApDetailSheet> {
                   ? _stage.label
                   : '${_stage.label} · $_done/$_total',
             ),
-            if (_task.assigneeNames.isNotEmpty)
-              OmniGroupRow(title: 'Thợ', value: _task.assigneeNames.join(', ')),
             if (_confirmed && ap.confirmedAt != null)
               OmniGroupRow(
                 title: 'Xác nhận lúc',
@@ -403,8 +400,10 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
   }
 }
 
-/// "Tạo việc Đàn cơ" (web `ApCreateDialog`): Tên đàn · Khách · Thợ. Việc mới
-/// nằm ở Chưa làm, việc con theo mẫu của bảng. Trả true khi đã tạo.
+/// "Tạo việc Đàn cơ" (web `ApCreateDialog`, artifact Dt3vr79U9HmHjf2wyY7GZf
+/// duyệt 15/12/2026): Tên đàn · Khách · (quản lý KPI) Loại đàn + Điểm KPI điền
+/// sẵn theo loại. Không chọn thợ — KPI xưởng tính theo tổ. Việc mới nằm ở Chưa
+/// làm, việc con theo mẫu của bảng. Trả true khi đã tạo.
 Future<bool> showApCreateSheet(BuildContext context) async =>
     await showOmniSheet<bool>(
       context: context,
@@ -425,7 +424,11 @@ class _ApCreateSheetState extends ConsumerState<_ApCreateSheet> {
 
   /// Khách chọn từ danh sách khách Bán hàng (không bắt buộc, không gõ tay).
   final _customer = ValueNotifier<({String id, String name})?>(null);
-  List<String> _assignees = const [];
+
+  /// Loại đàn đã chọn (null = loại khác) và điểm; điểm null = chưa điền sẵn
+  /// (bảng điểm chưa tải).
+  String? _kind;
+  int? _points;
   bool _saving = false;
   String? _titleError;
 
@@ -434,15 +437,6 @@ class _ApCreateSheetState extends ConsumerState<_ApCreateSheet> {
     _title.dispose();
     _customer.dispose();
     super.dispose();
-  }
-
-  Future<void> _pickPeople() async {
-    final picked = await showAssignTaskSheet(
-      context: context,
-      currentIds: _assignees,
-      title: 'Thợ',
-    );
-    if (picked != null && mounted) setState(() => _assignees = picked);
   }
 
   Future<void> _pickCustomer() async {
@@ -464,12 +458,21 @@ class _ApCreateSheetState extends ConsumerState<_ApCreateSheet> {
     );
   }
 
+  /// Ô điểm chỉ cho người quản lý KPI khi đội tính KPI theo điểm.
+  ApPointsRule? get _rule {
+    final board = ref.read(apBoardProvider).valueOrNull;
+    return board != null && board.canEditPoints ? board.pointsRule : null;
+  }
+
   Future<void> _submit() async {
     final title = _title.text.trim();
+    final rule = _rule;
+    final points = rule == null ? null : _points ?? rule.presetOf(_kind);
     if (title.isEmpty) {
       setState(() => _titleError = 'Nhập tên đàn.');
       return;
     }
+    if (points != null && points < 1) return;
     setState(() {
       _saving = true;
       _titleError = null;
@@ -481,7 +484,7 @@ class _ApCreateSheetState extends ConsumerState<_ApCreateSheet> {
           .create(
             title: title,
             customerId: _customer.value?.id,
-            assigneeIds: _assignees,
+            points: points,
           );
       if (mounted) navigator.pop(true);
     } on ValidationException catch (e) {
@@ -499,12 +502,9 @@ class _ApCreateSheetState extends ConsumerState<_ApCreateSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final members = {
-      for (final m
-          in ref.watch(teamMembersProvider).valueOrNull ?? const <TeamMember>[])
-        m.userId: m.name,
-    };
-    final names = [for (final id in _assignees) members[id] ?? 'Thành viên'];
+    final board = ref.watch(apBoardProvider).valueOrNull;
+    final rule = board != null && board.canEditPoints ? board.pointsRule : null;
+    final points = rule == null ? 0 : _points ?? rule.presetOf(_kind);
     return OmniSheetGuard(
       draftKind: 'plans.ap.create',
       length: OmniSheetLength.short,
@@ -579,15 +579,59 @@ class _ApCreateSheetState extends ConsumerState<_ApCreateSheet> {
                 chevron: true,
                 onTap: _pickCustomer,
               ),
-              OmniGroupRow(
-                key: const Key('ap-create-assignee'),
-                title: 'Thợ',
-                value: names.isEmpty ? 'Chưa giao' : names.join(', '),
-                chevron: true,
-                onTap: _pickPeople,
-              ),
             ],
           ),
+          if (rule != null) ...[
+            if (rule.kinds.isNotEmpty) ...[
+              const OmniGroupHeader(title: 'Loại đàn'),
+              OmniGroupSection(
+                key: const Key('ap-create-kinds'),
+                dividerIndent: 16,
+                children: [
+                  for (final k in [
+                    ...rule.kinds.map((k) => (name: k.name, label: k.name)),
+                    (name: null, label: 'Loại khác'),
+                  ])
+                    OmniGroupRow(
+                      key: Key('ap-create-kind-${k.name ?? 'other'}'),
+                      title: k.label,
+                      value: '${formatPoints(rule.presetOf(k.name))} điểm',
+                      selected: _kind == k.name,
+                      chevron: false,
+                      onTap: () => setState(() {
+                        _kind = k.name;
+                        _points = null;
+                      }),
+                    ),
+                ],
+              ),
+            ],
+            OmniGroupSection(
+              dividerIndent: 16,
+              footer: points < 1
+                  ? null
+                  : 'Điền sẵn theo loại đàn (Cài đặt KPI đội thợ).',
+              children: [
+                OmniGroupRow(
+                  key: const Key('ap-create-points'),
+                  title: 'Điểm KPI',
+                  error: points < 1 ? 'Cây 0 điểm không được tính KPI.' : null,
+                  chevron: false,
+                  trailing: OmniStepper(
+                    key: const Key('ap-create-points-stepper'),
+                    value: points,
+                    min: 0,
+                    max: kMaxTaskPoints,
+                    decrementLabel: 'Bớt 1 điểm',
+                    incrementLabel: 'Thêm 1 điểm',
+                    onChanged: _saving
+                        ? null
+                        : (n) => setState(() => _points = n),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

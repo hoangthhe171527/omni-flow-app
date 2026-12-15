@@ -98,6 +98,24 @@ class _Loaded extends ConsumerWidget {
     final canEditPoints = hasPoints && p.manager;
     final showPoints = hasPoints && (canEditPoints || effective > 0);
 
+    // Việc Đàn cơ / Đàn điện (artifact Dt3vr79U9HmHjf2wyY7GZf duyệt
+    // 15/12/2026): Điểm KPI ghi nguồn ("theo loại Upright"), Khách, Giao bởi,
+    // Ưu tiên lên thẻ; không Nhóm công việc, không Người phụ trách.
+    final workshop = project?.isWorkshop ?? false;
+    final pointsPort = project?.kind == 'ap_refurb'
+        ? ref.watch(workshopPointsProvider)
+        : null;
+    final wp = pointsPort?.watch(ref, taskId);
+    final picker = workshop ? ref.watch(customerPickerProvider) : null;
+    final canPickCustomer =
+        picker != null && p.edit && task.unit?.customerId == null;
+    final canOpenCustomer =
+        workshop &&
+        ref.watch(accessProvider).canAny(TaskPermissions.openCustomer) &&
+        GoRouter.maybeOf(context) != null;
+    final customerId = task.customerId ?? task.unit?.customerId;
+    final customerName = task.customerName ?? task.unit?.customerName;
+
     final next = _nextSection(task);
 
     final top = Column(
@@ -141,7 +159,8 @@ class _Loaded extends ConsumerWidget {
         _gap,
         TaskInfoCard(
           task: task,
-          sectionName: sectionName,
+          workshop: workshop,
+          sectionName: workshop ? null : sectionName,
           onSection: p.edit ? () => _moveSection(context, actions, task) : null,
           showAssigner: ref.watch(
             apiSupportsProvider(ApiCapability.taskAssignedBy),
@@ -164,8 +183,34 @@ class _Loaded extends ConsumerWidget {
                   canSeeStock: canSeeStock,
                   allowBusy: project?.isLoose ?? false,
                 ),
-          pointsLabel: showPoints ? '${formatPoints(effective)} điểm' : null,
-          onPoints: canEditPoints
+          pointsLabel: wp != null
+              ? '${formatPoints(wp.value)} điểm'
+              : showPoints
+              ? '${formatPoints(effective)} điểm'
+              : null,
+          pointsNote: wp == null ? null : wp.note ?? 'chưa có điểm',
+          pointsDanger: wp != null && wp.value < 1,
+          onPoints: wp != null
+              ? (wp.canEdit
+                    ? () => showPointsSheet(
+                        context,
+                        points: wp.own ? wp.value : null,
+                        defaultPoints: wp.preset,
+                        people: 0,
+                        kpiSections: const [],
+                        defaultLabel: wp.presetLabel,
+                        resetLabel: wp.presetLabel.startsWith('Theo')
+                            ? 'Về theo loại'
+                            : 'Về mặc định',
+                        explain:
+                            'Cây xong được tính số điểm này vào KPI đội thợ.',
+                        onSave: (n) async {
+                          await controller.setPoints(n);
+                          if (context.mounted) pointsPort?.refresh(ref);
+                        },
+                      )
+                    : null)
+              : canEditPoints
               ? () => showPointsSheet(
                   context,
                   points: task.points,
@@ -174,6 +219,26 @@ class _Loaded extends ConsumerWidget {
                   kpiSections: project?.kpiSectionNames ?? const [],
                   onSave: controller.setPoints,
                 )
+              : null,
+          customerLabel: workshop
+              ? customerName ??
+                    (customerId != null
+                        ? 'Khách đã xoá'
+                        : canPickCustomer
+                        ? 'Chọn khách'
+                        : 'Chưa có')
+              : null,
+          onCustomer: canPickCustomer
+              ? () => _pickCustomer(context, picker, controller, task)
+              : canOpenCustomer && customerId != null
+              ? () => context.pushNamed(
+                  CustomerRoutes.detail,
+                  pathParameters: {'id': customerId},
+                )
+              : null,
+          priority: workshop ? taskPriorityChip(task.priority) : null,
+          onPriority: workshop && p.edit
+              ? () => _editPriority(context, actions, task)
               : null,
           onMore: () => _openMore(context, taskId),
         ),

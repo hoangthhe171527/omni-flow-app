@@ -39,6 +39,86 @@ ApStage apStageOf(int done, int total, {required bool confirmed}) {
   return done * 5 < total * 4 ? ApStage.doing : ApStage.near;
 }
 
+/// Nguồn điểm KPI của cây (`ap.points.source`, API #329).
+enum ApPointsSource { own, kind, byDefault, none }
+
+/// Điểm KPI của cây đúng như KPI đội tháng này tính (`ap.points`); null khi
+/// đội chưa giao KPI theo điểm.
+class ApPoints {
+  const ApPoints({
+    required this.value,
+    required this.source,
+    this.kind,
+    this.kindPoints = 0,
+  });
+
+  static ApPoints? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final p = raw.cast<String, dynamic>();
+    return ApPoints(
+      value: _int(p['value']),
+      source: switch (p['source']) {
+        'own' => ApPointsSource.own,
+        'kind' => ApPointsSource.kind,
+        'default' => ApPointsSource.byDefault,
+        _ => ApPointsSource.none,
+      },
+      kind: _str(p['kind']),
+      kindPoints: _int(p['kind_points']),
+    );
+  }
+
+  final int value;
+  final ApPointsSource source;
+
+  /// Loại đàn khớp bảng điểm (null = "loại khác" → điểm mặc định).
+  final String? kind;
+
+  /// Điểm theo loại (để "Về theo loại").
+  final int kindPoints;
+
+  /// Câu nguồn dưới số (đồng bộ web `ap.points.src*`).
+  String get sourceText {
+    final k = kind ?? 'loại khác';
+    return switch (source) {
+      ApPointsSource.own => 'Điểm riêng · theo $k: ${formatPoints(kindPoints)}',
+      ApPointsSource.none => 'Chưa có điểm',
+      _ => 'Theo $k',
+    };
+  }
+}
+
+/// Bảng điểm theo loại của KPI đội tháng này (`meta.points_rule`): điền sẵn
+/// điểm khi tạo cây.
+class ApPointsRule {
+  const ApPointsRule({required this.kinds, required this.defaultPoints});
+
+  static ApPointsRule? fromJson(Object? raw) {
+    if (raw is! Map) return null;
+    final r = raw.cast<String, dynamic>();
+    final kinds = r['kinds'] is List ? r['kinds'] as List : const [];
+    return ApPointsRule(
+      kinds: [
+        for (final k in kinds)
+          if (k is Map && _str(k['name']) != null)
+            (name: _str(k['name'])!, points: _int(k['points'])),
+      ],
+      defaultPoints: _int(r['default_points']),
+    );
+  }
+
+  final List<({String name, int points})> kinds;
+  final int defaultPoints;
+
+  /// Điểm điền sẵn của một loại; null / loại lạ = điểm mặc định.
+  int presetOf(String? kind) {
+    for (final k in kinds) {
+      if (k.name == kind) return k.points;
+    }
+    return defaultPoints;
+  }
+}
+
 class ApInfo {
   const ApInfo({
     this.stage = ApStage.todo,
@@ -52,6 +132,7 @@ class ApInfo {
     this.confirmedBy,
     this.confirmedAt,
     this.reopenCount = 0,
+    this.points,
   });
 
   factory ApInfo.fromJson(Object? raw) {
@@ -74,6 +155,7 @@ class ApInfo {
       confirmedBy: _str(c['by']),
       confirmedAt: _str(c['at']),
       reopenCount: _int(a['reopen_count']),
+      points: ApPoints.fromJson(a['points']),
     );
   }
 
@@ -95,6 +177,9 @@ class ApInfo {
   final String? confirmedBy;
   final String? confirmedAt;
   final int reopenCount;
+
+  /// Điểm KPI của cây (null = đội chưa tính KPI theo điểm).
+  final ApPoints? points;
 
   bool get fromOrder => customerSource == 'order';
 }
@@ -301,6 +386,8 @@ class ApBoard {
     required this.counts,
     this.confirmedOlder = 0,
     this.recentDays = 30,
+    this.pointsRule,
+    this.canEditPoints = false,
   });
 
   factory ApBoard.fromJson(Map<String, dynamic> raw) {
@@ -323,6 +410,8 @@ class ApBoard {
       recentDays: _int(meta['recent_days']) > 0
           ? _int(meta['recent_days'])
           : 30,
+      pointsRule: ApPointsRule.fromJson(meta['points_rule']),
+      canEditPoints: meta['can_edit_points'] == true,
     );
   }
 
@@ -331,6 +420,19 @@ class ApBoard {
   final Map<ApStage, int> counts;
   final int confirmedOlder;
   final int recentDays;
+
+  /// Bảng điểm theo loại (null = đội chưa tính KPI theo điểm).
+  final ApPointsRule? pointsRule;
+
+  /// Người quản lý KPI: đặt điểm khi tạo / sửa điểm cây (`meta.can_edit_points`).
+  final bool canEditPoints;
+
+  ApRow? rowOf(String taskId) {
+    for (final r in rows) {
+      if (r.id == taskId) return r;
+    }
+    return null;
+  }
 
   List<ApRow> of(ApStage s) => [
     for (final r in rows)

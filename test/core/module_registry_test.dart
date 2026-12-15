@@ -66,15 +66,12 @@ void main() {
     // quyền thấy "Việc của tôi" trước "Hộp thư". Đổi lại là đổi thứ tự các
     // hằng trong enum NavArea — một dòng, một chỗ.
     //
-    // "Việc" (mục teams) đứng ngay sau "Việc của tôi" vì cùng NavArea.work và order 20 so
-    // với 10: thợ mở hàng đợi của mình trước, toàn cảnh xưởng sau.
-    // Ba mục của NavArea.work đứng trước, theo order 10/20/30: thợ mở hàng
-    // đợi của mình trước, toàn cảnh xưởng sau, rồi mới tới dòng thời gian.
+    // Mục NavArea.work đứng trước: hàng đợi của mình, rồi Việc lẻ (tab Việc
+    // đổi thành Việc lẻ, Dòng việc bỏ cùng mục Dự án — app #245, 15/12/2026).
     expect(labels, [
       'Tổng quan',
       'Việc của tôi',
-      'Việc',
-      'Dòng việc',
+      'Việc lẻ',
       'Hộp thư',
       'Khách',
     ]);

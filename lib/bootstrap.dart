@@ -13,6 +13,7 @@ import 'core/module/customer_picker.dart';
 import 'core/module/extra_segment.dart';
 import 'core/module/module_registry.dart';
 import 'core/module/omni_module.dart';
+import 'core/module/workshop_points.dart';
 import 'core/nav/screen_menu.dart';
 import 'core/storage/preferences_store.dart';
 import 'demo/demo_app.dart';
@@ -39,6 +40,7 @@ import 'modules/notifications/notifications_module.dart';
 import 'modules/opportunities/opportunities.dart'
     show opportunitiesCustomerSection, opportunitiesKhachSegment;
 import 'modules/opportunities/opportunities_module.dart';
+import 'modules/plans/plans.dart' show ApWorkshopPoints;
 import 'modules/plans/plans_module.dart';
 import 'modules/platform/platform_module.dart';
 import 'modules/sales/sales_module.dart';
@@ -131,6 +133,8 @@ Future<List<Override>> appOverrides(
   ),
   // Ô chọn khách của Việc: tasks không import customers (customers → tasks).
   customerPickerProvider.overrideWithValue(pickCustomer),
+  // Điểm cây Đàn cơ ở chi tiết việc: tasks không import plans.
+  workshopPointsProvider.overrideWithValue(const ApWorkshopPoints()),
   // Cây màn của Góp ý: tầng app dựng từ khung ứng dụng, module chỉ đọc.
   screenMenuProvider.overrideWith((ref) => ref.watch(appScreenMenuProvider)),
   // Dependency inversion: `security` declares the gateway, `modules/auth`

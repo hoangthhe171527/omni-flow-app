@@ -70,6 +70,11 @@ class TaskProject {
   /// Kế hoạch "Việc lẻ" (`SystemProjects::KIND_LOOSE`).
   bool get isLoose => kind == 'loose_tasks';
 
+  /// Bảng xưởng Đàn cơ / Đàn điện (dọn Công việc 15/12/2026, đồng bộ web
+  /// `isWorkshopKind`): KPI tính theo tổ — chi tiết việc không có người phụ
+  /// trách, nhóm công việc, lặp lại, nhãn, phụ thuộc, khoá, ghim.
+  bool get isWorkshop => kind == 'ap_refurb' || kind == 'ep_refurb';
+
   /// `kind` của ba bảng hệ thống (API `SystemProjects`): Đàn cơ, Đàn điện,
   /// Việc lẻ. Mục Dự án tự tạo đã bỏ (15/12/2026) — ô chọn bảng chỉ còn ba.
   static const systemKinds = {'ap_refurb', 'ep_refurb', 'loose_tasks'};

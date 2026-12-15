@@ -50,13 +50,13 @@ class ApRefurbActions {
   Future<String> create({
     required String title,
     String? customerId,
-    List<String> assigneeIds = const [],
+    int? points,
   }) async {
     try {
       return await _api.create(
         title: title,
         customerId: customerId,
-        assigneeIds: assigneeIds,
+        points: points,
       );
     } finally {
       _refresh();
