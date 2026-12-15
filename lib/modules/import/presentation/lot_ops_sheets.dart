@@ -11,6 +11,7 @@ import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_lot_ops.dart';
+import '../domain/nk_models.dart' show NkStage;
 import 'widgets/nk_fields.dart';
 
 part 'lot_close_sheet.dart';

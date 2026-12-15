@@ -366,8 +366,8 @@ void main() {
   group('Màn (widget)', () {
     /// Mở từ Chi tiết lô (để màn đẩy có chỗ quay về).
     Future<void> openForm(WidgetTester t) async {
-      await tapKey(t, 'nk-lot-more');
-      await tapKey(t, 'nk-lot-more-edit');
+      // Bản Chính: Sửa lô là nút đáy, không còn trong ⋯.
+      await tapKey(t, 'nk-lot-edit');
     }
 
     testWidgets('Lô hàng NK: chạm lô mở Chi tiết lô Nhập khẩu', (t) async {
@@ -550,6 +550,47 @@ void main() {
       await pumpNk(t, initialLocation: '/import/lots/l63/items');
       expect(find.byKey(const ValueKey('nk-items-readonly')), findsOneWidget);
       expect(find.byKey(const ValueKey('nk-items-save')), findsNothing);
+    });
+  });
+
+  group('Sửa lô hai bước (Bản Chính)', () {
+    testWidgets(
+      'Thông tin lô trước, không còn công tắc VAT; Tiếp → Hàng trong lô',
+      (t) async {
+        await pumpNk(t, initialLocation: '/import/lots/l66/edit');
+        expect(find.byKey(const ValueKey('nk-lot-form-steps')), findsOneWidget);
+        expect(find.byKey(const ValueKey('nk-lot-code')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('nk-lot-items-section')),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey('nk-lot-vat-switch')), findsNothing);
+        expect(find.byKey(const ValueKey('nk-lot-vat')), findsNothing);
+        await tapKey(t, 'nk-lot-form-next');
+        expect(
+          find.byKey(const ValueKey('nk-lot-items-section')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const ValueKey('nk-lot-code')), findsNothing);
+        expect(find.byKey(const ValueKey('nk-lot-form-next')), findsNothing);
+      },
+    );
+
+    testWidgets('lưu không gửi vat_into_cost (lô cũ giữ giá trị đã lưu)', (
+      t,
+    ) async {
+      final api = await pumpNk(t, initialLocation: '/t/l66');
+      await tapKey(t, 'nk-lot-edit');
+      await tapKey(t, 'nk-lot-invoice');
+      await t.enterText(
+        find.byKey(const ValueKey('nk-lot-invoice-input')),
+        'TG-2',
+      );
+      await t.tap(find.text('Xong'));
+      await t.pumpAndSettle();
+      await tapKey(t, 'nk-lot-save');
+      final (_, body) = api.lotUpdates.single;
+      expect(body.containsKey('vat_into_cost'), isFalse);
     });
   });
 }

@@ -30,32 +30,45 @@ void main() {
     kho = KhoApi(client);
   });
 
-  test('Nhập kho lô ở cảng: cây bỏ tích thành báo thiếu, lô về kho', () async {
-    final lot = await kho.lot('nk-63b');
-    expect(nkReceiveOpen(lot), hasLength(4));
-    final picked = nkReceiveDefaults(lot)
-      ..['i63b-4'] = const NkReceivePick(on: false, model: 'U1H', serial: '');
-    final today = DateTime.now();
-    String two(int n) => n.toString().padLeft(2, '0');
-    final date = '${today.year}-${two(today.month)}-${two(today.day)}';
-    final res = await nk.receive(
-      lot.id,
-      nkReceiveBody(lot: lot, picked: picked, date: date),
-    );
-    expect(res.docCode, isNotNull);
-    expect(res.lot.arrived, isTrue);
-    expect(res.lot.totals.missing, 1);
-    // Nhận bổ sung cây còn thiếu.
-    final again = await nk.receive(
-      lot.id,
-      nkReceiveBody(
-        lot: res.lot,
-        picked: nkReceiveDefaults(res.lot),
-        date: date,
-      ),
-    );
-    expect(again.lot.totals.missing, 0);
-  });
+  test(
+    'Nhập kho: chặn trước Đang thông quan; cây bỏ tích thành báo thiếu',
+    () async {
+      var lot = await kho.lot('nk-63b');
+      final today = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      final date = '${today.year}-${two(today.month)}-${two(today.day)}';
+      // Lô ở cảng: 422 (Bản Chính, API #326).
+      await expectLater(
+        nk.receive(
+          lot.id,
+          nkReceiveBody(lot: lot, picked: nkReceiveDefaults(lot), date: date),
+        ),
+        throwsA(isA<AppException>()),
+      );
+      await nk.updateShip(lot.id, {'stage': 'clearing'});
+      lot = await kho.lot('nk-63b');
+      expect(nkReceiveOpen(lot), hasLength(4));
+      final picked = nkReceiveDefaults(lot)
+        ..['i63b-4'] = const NkReceivePick(on: false, model: 'U1H', serial: '');
+      final res = await nk.receive(
+        lot.id,
+        nkReceiveBody(lot: lot, picked: picked, date: date),
+      );
+      expect(res.docCode, isNotNull);
+      expect(res.lot.arrived, isTrue);
+      expect(res.lot.totals.missing, 1);
+      // Nhận bổ sung cây còn thiếu.
+      final again = await nk.receive(
+        lot.id,
+        nkReceiveBody(
+          lot: res.lot,
+          picked: nkReceiveDefaults(res.lot),
+          date: date,
+        ),
+      );
+      expect(again.lot.totals.missing, 0);
+    },
+  );
 
   test('NK-9: ba báo cáo mở được, số khớp lô demo', () async {
     final ship = await nk.shipping();

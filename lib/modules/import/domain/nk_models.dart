@@ -367,8 +367,9 @@ class NkLot {
     ).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
   }
 
-  /// Lô đang ở cảng / thông quan: nhận hàng vào kho được (web `toReceive`).
-  bool get toReceive => stage == NkStage.atPort || stage == NkStage.clearing;
+  /// Nhận hàng vào kho chỉ từ chặng "Đang thông quan" (Bản Chính, câu chốt
+  /// 3; API #326 trả 422 ở chặng trước).
+  bool get toReceive => stage == NkStage.clearing;
 
   static int _itemsYen(Map<String, dynamic> j) {
     num units = 0;

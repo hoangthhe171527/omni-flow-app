@@ -513,7 +513,7 @@ class FakeNkApi extends NkApi {
   // ---------------- NK-3 ----------------
   final receives = <(String, Map<String, Object?>)>[];
   final receivedAts = <(String, String)>[];
-  final unreceives = <String>[];
+  final unreceives = <(String, String)>[];
   final reopens = <(String, String?)>[];
   final closes = <(String, double, String?)>[];
   final fileSaves = <(String, List<KhoFile>)>[];
@@ -538,9 +538,9 @@ class FakeNkApi extends NkApi {
   }
 
   @override
-  Future<KhoLot> unreceive(String id) async {
+  Future<KhoLot> unreceive(String id, String confirmCode) async {
     _maybeFail();
-    unreceives.add(id);
+    unreceives.add((id, confirmCode));
     return _kho(id);
   }
 
@@ -658,6 +658,7 @@ NkLot copyLot(
   List<({String name, bool yen})>? payRows,
   int? invoiceYen,
   bool clearInvoice = false,
+  double? dueYen,
 }) => NkLot(
   id: l.id,
   code: l.code,
@@ -675,7 +676,7 @@ NkLot copyLot(
   receivedAt: l.receivedAt,
   units: l.units,
   proc: l.proc,
-  dueYen: l.dueYen,
+  dueYen: dueYen ?? l.dueYen,
   rate: l.rate,
   supplierId: l.supplierId,
   closed: closed ?? l.closed,

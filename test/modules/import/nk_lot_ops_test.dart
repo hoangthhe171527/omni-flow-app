@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/device/barcode_camera.dart';
 import 'package:omni_app/core/error/app_exception.dart';
@@ -255,11 +259,21 @@ void main() {
         (e.key! as ValueKey<String>).value.substring('nk-lot-more-'.length),
     ];
 
-    testWidgets('lô đã về chưa chốt: 5 mục, Bỏ nhập kho cuối', (t) async {
-      await pumpNk(t, initialLocation: '/t/l63');
-      await tapKey(t, 'nk-lot-more');
-      expect(moreKeys(t), ['edit', 'stock', 'print', 'rcvdate', 'unreceive']);
-    });
+    testWidgets(
+      'lô đã về chưa chốt: Tờ khai đầu, Bỏ nhập kho cuối, Sửa ra đáy',
+      (t) async {
+        await pumpNk(t, initialLocation: '/t/l63');
+        expect(find.byKey(const ValueKey('nk-lot-edit')), findsOneWidget);
+        await tapKey(t, 'nk-lot-more');
+        expect(moreKeys(t), [
+          'customs',
+          'print',
+          'stock',
+          'rcvdate',
+          'unreceive',
+        ]);
+      },
+    );
 
     testWidgets('lô đã chốt: thêm Mở chốt giá vốn', (t) async {
       await pumpNk(t, initialLocation: '/t/l50');
@@ -282,7 +296,7 @@ void main() {
         ),
       );
       await tapKey(t, 'nk-lot-more');
-      expect(moreKeys(t), ['edit', 'stock', 'print']);
+      expect(moreKeys(t), ['customs', 'print', 'stock']);
     });
 
     testWidgets('Xem cây trong Tồn kho → Tồn kho lọc theo lô (KHO-1)', (
@@ -294,14 +308,29 @@ void main() {
       expect(find.text('Tồn kho lô l63'), findsOneWidget);
     });
 
-    testWidgets('Bỏ nhập kho hỏi lại rồi gửi', (t) async {
+    testWidgets('Huỷ nhập kho: gõ lại mã lô mới bật nút rồi gửi', (t) async {
       final api = await pumpNk(t, initialLocation: '/t/l63');
       await tapKey(t, 'nk-lot-more');
       await tapKey(t, 'nk-lot-more-unreceive');
-      expect(find.text('Bỏ nhập kho lô EP 63?'), findsOneWidget);
-      await t.tap(find.text('Bỏ nhập kho').last);
-      await t.pumpAndSettle();
-      expect(api.unreceives, ['l63']);
+      expect(find.text('Huỷ nhập kho · EP 63?'), findsOneWidget);
+      FilledButton confirm() => t.widget<FilledButton>(
+        find.byKey(const ValueKey('nk-unreceive-confirm')),
+      );
+      expect(confirm().onPressed, isNull);
+      await t.enterText(
+        find.byKey(const ValueKey('nk-unreceive-code')),
+        'EP 6',
+      );
+      await t.pump();
+      expect(confirm().onPressed, isNull);
+      await t.enterText(
+        find.byKey(const ValueKey('nk-unreceive-code')),
+        'ep 63',
+      );
+      await t.pump();
+      expect(confirm().onPressed, isNotNull);
+      await tapKey(t, 'nk-unreceive-confirm');
+      expect(api.unreceives, [('l63', 'ep 63')]);
     });
 
     testWidgets('Sửa ngày nhận: tháng đã khoá sổ → khoá nút', (t) async {
@@ -326,11 +355,99 @@ void main() {
     });
   });
 
+  test('chốt giá vốn: lô chỉ có tổng vẫn ra chênh đúng dấu', () {
+    const lot = KhoLot(
+      id: 'x',
+      code: 'X',
+      appliedRate: 186,
+      totals: KhoLotTotals(
+        goodsYen: 1600000,
+        receivedYen: 1600000,
+        costBasisVnd: 338240000,
+        suggestedRate: 211.4,
+      ),
+    );
+    expect(nkCloseCalc(lot, 211.4).diff, 40640000);
+  });
+
+  group('Khay đáy chi tiết lô', () {
+    // Nhãn nút từng bị nuốt còn "Sửa", "Chi", "Nhập b…" ở khổ 390 trong khi
+    // `find.text` vẫn xanh: đo chữ đã vẽ, không chỉ tìm chuỗi.
+    void expectFullLabels(WidgetTester t, List<String> labels) {
+      for (final label in labels) {
+        final p = t.renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.byKey(const ValueKey('nk-lot-dock')),
+            matching: find.text(label),
+          ),
+        );
+        expect(
+          p.size.width + 0.5,
+          greaterThanOrEqualTo(p.getMaxIntrinsicWidth(double.infinity)),
+          reason: '"$label" phải đủ chữ trên một dòng',
+        );
+      }
+    }
+
+    for (final (w, scale, id, main) in [
+      (390.0, 1.0, 'l63', 'Nhập bổ sung 1 cây'),
+      (360.0, 1.0, 'l63', 'Nhập bổ sung 1 cây'),
+      (390.0, 1.3, 'l63', 'Nhập bổ sung 1 cây'),
+      (390.0, 1.0, 'l63b', 'Nhập kho'),
+      (360.0, 1.0, 'l63b', 'Nhập kho'),
+    ]) {
+      testWidgets('đủ chữ: $id, khổ $w, cỡ chữ ×$scale', (t) async {
+        // Phông thử mặc định rộng gần gấp đôi phông thật: đo bằng phông thật.
+        await t.runAsync(() async {
+          final loader = FontLoader('Be Vietnam Pro');
+          for (final f in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+            final bytes = File(
+              'assets/fonts/BeVietnamPro-$f.ttf',
+            ).readAsBytesSync();
+            loader.addFont(Future.value(ByteData.view(bytes.buffer)));
+          }
+          await loader.load();
+        });
+        await pumpNk(
+          t,
+          initialLocation: '/t/$id',
+          // Thấy tiền: đủ ba nút + ⋯.
+          setup: (api) => api.byId[id] = copyLot(api.byId[id]!, dueYen: 0),
+        );
+        t.view.devicePixelRatio = 1;
+        t.view.physicalSize = Size(w, 844);
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(t.view.reset);
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pumpAndSettle();
+        expectFullLabels(t, ['Sửa lô', 'Chi phí', main]);
+        expect(t.takeException(), isNull);
+      });
+    }
+
+    testWidgets('vạch chặng: số chặng, trễ và chặng kế', (t) async {
+      await pumpNk(t, initialLocation: '/t/l63b');
+      final bar = find.byKey(const ValueKey('nk-lot-stage-bar'));
+      expect(bar, findsOneWidget);
+      expect(
+        find.descendant(
+          of: bar,
+          matching: find.textContaining('Chặng 4/6', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bar, matching: find.text('Tiếp: Thông quan')),
+        findsOneWidget,
+      );
+    });
+  });
+
   group('Chốt giá vốn', () {
     testWidgets('băng Cần chốt lại → khay; chốt theo gợi ý', (t) async {
       final api = await pumpNk(t, initialLocation: '/t/l63');
-      // Lô còn cây báo thiếu: nút đáy là Nhập kho bổ sung; chốt từ băng.
-      expect(find.text('Nhập kho bổ sung 1 cây'), findsOneWidget);
+      // Lô còn cây báo thiếu: nút đáy là Nhập bổ sung; chốt từ băng.
+      expect(find.text('Nhập bổ sung 1 cây'), findsOneWidget);
       await t.tap(find.text('Chốt lại giá vốn'));
       await t.pumpAndSettle();
       expect(find.text('Chốt giá vốn · 212,50 đ/¥'), findsOneWidget);
@@ -449,5 +566,88 @@ void main() {
     expect(p.closeCost, isFalse);
     const q = NkPerms(read: true, write: true, close: true, cost: true);
     expect(q.closeCost, isTrue);
+  });
+
+  group('Tiền hàng (Bản Chính)', () {
+    testWidgets(
+      'tách Đã trả theo invoice / ngoài invoice: "đã trả / cần trả"',
+      (t) async {
+        await pumpNk(
+          t,
+          initialLocation: '/t/l64',
+          setup: (api) {
+            final l = api.khoLots['l64']!;
+            api.khoLots['l64'] = KhoLot(
+              id: l.id,
+              code: l.code,
+              supplierName: l.supplierName,
+              status: l.status,
+              appliedRate: l.appliedRate,
+              items: l.items,
+              totals: const KhoLotTotals(
+                units: 3,
+                received: 2,
+                goodsYen: 400000,
+                paidInvoiceYen: 250000,
+                invoiceTargetYen: 300000,
+                paidOutsideYen: 40000,
+                outsideTargetYen: 100000,
+                dueYen: 110000,
+                costBasisVnd: 68000000,
+              ),
+            );
+          },
+        );
+        final goods = find.byKey(const ValueKey('nk-lot-goods'));
+        await t.scrollUntilVisible(goods, 200);
+        Finder inRow(String key, String text) => find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.text(text),
+        );
+        expect(
+          inRow('nk-lot-paid-invoice', '250.000 ¥ / 300.000 ¥'),
+          findsOneWidget,
+        );
+        expect(
+          inRow('nk-lot-paid-outside', '40.000 ¥ / 100.000 ¥'),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: goods, matching: find.text('Còn phải trả')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('API cũ (không tách): một dòng Đã trả', (t) async {
+      await pumpNk(
+        t,
+        initialLocation: '/t/l64',
+        setup: (api) {
+          final l = api.khoLots['l64']!;
+          api.khoLots['l64'] = KhoLot(
+            id: l.id,
+            code: l.code,
+            supplierName: l.supplierName,
+            status: l.status,
+            appliedRate: l.appliedRate,
+            items: l.items,
+            totals: const KhoLotTotals(
+              units: 3,
+              received: 2,
+              goodsYen: 400000,
+              paidYen: 290000,
+            ),
+          );
+        },
+      );
+      final goods = find.byKey(const ValueKey('nk-lot-goods'));
+      await t.scrollUntilVisible(goods, 200);
+      expect(find.byKey(const ValueKey('nk-lot-paid-invoice')), findsNothing);
+      expect(
+        find.descendant(of: goods, matching: find.text('290.000 ¥')),
+        findsOneWidget,
+      );
+    });
   });
 }
