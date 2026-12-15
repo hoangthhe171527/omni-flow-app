@@ -9,7 +9,6 @@ import '../../security/guard/access_requirement.dart';
 import 'domain/nk_lot_ops.dart';
 import 'domain/nk_models.dart';
 import 'presentation/cost_split_page.dart';
-import 'presentation/costs_page.dart';
 import 'presentation/customs_form_page.dart';
 import 'presentation/customs_page.dart';
 import 'presentation/forwarder_page.dart';
@@ -24,8 +23,8 @@ import 'presentation/supplier_report_page.dart';
 import 'presentation/suppliers_page.dart';
 import 'presentation/lot_form_page.dart';
 import 'presentation/lot_items_page.dart';
-import 'presentation/lots_page.dart';
 import 'presentation/lot_page.dart';
+import 'presentation/nk_hub_pages.dart';
 import 'presentation/pay_line_page.dart';
 import 'presentation/pay_page.dart';
 import 'presentation/process_edit_page.dart';
@@ -117,7 +116,8 @@ class ImportModule extends OmniModule {
       path: ImportRoutes.lotsPath,
       name: ImportRoutes.lots,
       access: _lotsRead,
-      builder: (_, _) => const NkLotsPage(),
+      builder: (_, state) =>
+          NkLotsHubPage(seg: state.uri.queryParameters['seg']),
       children: [lotTree(ImportRoutes.lotsBranch)],
     ),
     // Nhà cung cấp (artifact nk-suppliers · nk-supplier, NK-4): cùng màn với
@@ -148,7 +148,8 @@ class ImportModule extends OmniModule {
       path: ImportRoutes.costsPath,
       name: ImportRoutes.costs,
       access: _costRead,
-      builder: (_, _) => const NkCostsPage(),
+      builder: (_, state) =>
+          NkCostsHubPage(seg: state.uri.queryParameters['seg']),
       children: [
         ModuleRoute(
           path: ImportRoutes.splitsPath,
@@ -261,6 +262,66 @@ class ImportModule extends OmniModule {
             supplierId: state.pathParameters['supplierId'] ?? '',
           ),
           children: [lotTree(ImportRoutes.supplierReportBranch)],
+        ),
+      ],
+    ),
+    // Đối tác (Bản Chính): hồ sơ đại lý khai TRƯỚC hồ sơ NCC (`fwd` không
+    // thành `:supplierId`); lô của mỗi hồ sơ mở ngay dưới hồ sơ (giữ tab).
+    ModuleRoute(
+      path: ImportRoutes.partnersPath,
+      name: ImportRoutes.partners,
+      access: _lotsRead,
+      builder: (_, state) =>
+          NkPartnersPage(seg: state.uri.queryParameters['seg']),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.partnerFwdPath,
+          name: ImportRoutes.partnerFwd,
+          access: _read,
+          builder: (_, state) => NkForwarderPage(
+            forwarderId: state.pathParameters['fwdId'] ?? '',
+            tab: state.uri.queryParameters[ImportRoutes.forwarderTab] == 'bills'
+                ? NkFwdTab.bills
+                : NkFwdTab.info,
+          ),
+          children: [lotTree(ImportRoutes.partnerFwdBranch)],
+        ),
+        ModuleRoute(
+          path: ImportRoutes.supplierPath,
+          name: ImportRoutes.partnerSupplier,
+          access: _lotsRead,
+          builder: (_, state) => NkSupplierPage(
+            supplierId: state.pathParameters['supplierId'] ?? '',
+            startNewLot: state.uri.queryParameters['newLot'] == '1',
+          ),
+          children: [lotTree(ImportRoutes.partnersBranch)],
+        ),
+      ],
+    ),
+    // Báo cáo (Bản Chính): `/nk/reports/*` cần `nk.read` + `kho.cost`.
+    // `lots/:lotId` (Tỉ giá) khai TRƯỚC `:supplierId` (Phân tích NCC).
+    ModuleRoute(
+      path: ImportRoutes.reportsPath,
+      name: ImportRoutes.reports,
+      access: _reports,
+      builder: (_, state) =>
+          NkReportsPage(seg: state.uri.queryParameters['seg']),
+      children: [
+        ModuleRoute(
+          path: ImportRoutes.reportsLotsPath,
+          name: ImportRoutes.reportsLots,
+          access: _reports,
+          builder: (_, _) => const NkReportsPage(seg: 'fx'),
+          children: [lotTree(ImportRoutes.reportsFxBranch)],
+        ),
+        ModuleRoute(
+          path: ImportRoutes.supplierPath,
+          name: ImportRoutes.reportSupplier,
+          access: _reports,
+          builder: (_, state) => NkSupplierPage(
+            supplierId: state.pathParameters['supplierId'] ?? '',
+          ),
+          children: [lotTree(ImportRoutes.reportsBranch)],
         ),
       ],
     ),

@@ -33,8 +33,10 @@ const tabIcons = <String, IconData>{
   'import.lots': OmniFillIcons.stack,
   'kho.suppliers': OmniFillIcons.storefront,
   // Cùng màn với Kho nhưng khác mục (thanh tab không lặp icon).
-  'import.suppliers': OmniFillIcons.handshake,
   'import.costs': OmniFillIcons.coins,
+  // Menu Bản Chính (14/12/2026): Đối tác · Báo cáo.
+  'import.partners': OmniFillIcons.handshake,
+  'import.reports': OmniFillIcons.chartBarHorizontal,
   'import.forwarders': OmniFillIcons.anchor,
   'import.customs': OmniFillIcons.certificate,
   // Báo cáo Nhập khẩu (NK-9).
@@ -119,8 +121,9 @@ const tabIconsLine = <String, IconData>{
   'import.process': OmniLineIcons.listChecks,
   'import.lots': OmniLineIcons.stack,
   'kho.suppliers': OmniLineIcons.storefront,
-  'import.suppliers': OmniLineIcons.handshake,
   'import.costs': OmniLineIcons.coins,
+  'import.partners': OmniLineIcons.handshake,
+  'import.reports': OmniLineIcons.chartBarHorizontal,
   'import.forwarders': OmniLineIcons.anchor,
   'import.customs': OmniLineIcons.certificate,
   'import.shipping': OmniLineIcons.boat,

@@ -517,6 +517,16 @@ class NkApi {
     return NkFxPayments.fromJson(res.object);
   }
 
+  /// Cược vỏ container của mọi lô (`GET /nk/deposits`, API #326 — `nk.read`
+  /// + `kho.cost`): đang giữ trước, một trang ≤ 100 dòng + thẻ tổng.
+  Future<NkDepositsPage> listDeposits() async {
+    final res = await _api.get(
+      '/nk/deposits',
+      query: const {'status': 'all', 'per_page': 100},
+    );
+    return NkDepositsPage.fromRaw(res.raw);
+  }
+
   /// Phân tích nhà cung cấp (`GET /nk/reports/suppliers?year=`); [year] null
   /// = mọi lô.
   Future<List<NkSupplierStat>> supplierReport(int? year) async {

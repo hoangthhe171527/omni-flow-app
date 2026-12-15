@@ -16,6 +16,7 @@ import '../domain/nk_format.dart';
 import '../routes.dart';
 import 'lot_ops_sheets.dart';
 import 'widgets/nk_nav.dart';
+import 'widgets/nk_hub.dart';
 
 /// Chi phí nhập hàng (artifact nk-costs · nk-filter · nk-cost-pick, duyệt
 /// 07/12/2026; web `costs-page.tsx`) — một màn cho Nhập khẩu và Kho. Ô tìm
@@ -217,11 +218,14 @@ class _NkCostsPageState extends ConsumerState<NkCostsPage> {
       readyOnly: _readyOnly,
     );
     final rows = nkCostsSearch(filtered, _q);
-    final subPage = !ShellTabRoutes.reachable(context, widget.tabRoute);
+    final subPage = !ShellTabRoutes.reachable(
+      context,
+      NkHub.tabOr(context, widget.tabRoute),
+    );
     final filters = (_supplierId == null ? 0 : 1) + (_status == null ? 0 : 1);
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Chi phí nhập hàng',
+        title: NkHub.titleOr(context, 'Chi phí nhập hàng'),
         showAccount: !subPage,
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(widget.fallbackPath)
@@ -252,29 +256,32 @@ class _NkCostsPageState extends ConsumerState<NkCostsPage> {
               )
             : null,
       ),
-      body: OmniFabLayer(
-        fab: perms.split
-            ? OmniLiquidFab(
-                key: const ValueKey('nk-costs-add'),
-                tooltip: 'Thêm khoản thanh toán hoặc chia nhiều lô',
-                onPressed: (_) => _add(perms),
-              )
-            : null,
-        body: !perms.view
-            ? const OmniEmptyState(
-                icon: LucideIcons.lock,
-                tone: OmniEmptyTone.neutral,
-                title: 'Cần quyền xem giá vốn',
-                message:
-                    'Chi phí nhập hàng cần quyền “Xem giá Yên, giá vốn”. Quản '
-                    'trị cấp quyền ở Cài đặt › Vai trò.',
-              )
-            : OmniAsyncView<List<KhoLot>>(
-                value: lots,
-                onRetry: () => ref.invalidate(nkCostLotsProvider),
-                loading: const OmniSkeletonList(count: 6, height: 72),
-                data: (all) => _list(context, perms, all, filtered, rows),
-              ),
+      body: NkHub.wrap(
+        context,
+        OmniFabLayer(
+          fab: perms.split
+              ? OmniLiquidFab(
+                  key: const ValueKey('nk-costs-add'),
+                  tooltip: 'Thêm khoản thanh toán hoặc chia nhiều lô',
+                  onPressed: (_) => _add(perms),
+                )
+              : null,
+          body: !perms.view
+              ? const OmniEmptyState(
+                  icon: LucideIcons.lock,
+                  tone: OmniEmptyTone.neutral,
+                  title: 'Cần quyền xem giá vốn',
+                  message:
+                      'Chi phí nhập hàng cần quyền “Xem giá Yên, giá vốn”. Quản '
+                      'trị cấp quyền ở Cài đặt › Vai trò.',
+                )
+              : OmniAsyncView<List<KhoLot>>(
+                  value: lots,
+                  onRetry: () => ref.invalidate(nkCostLotsProvider),
+                  loading: const OmniSkeletonList(count: 6, height: 72),
+                  data: (all) => _list(context, perms, all, filtered, rows),
+                ),
+        ),
       ),
     );
   }

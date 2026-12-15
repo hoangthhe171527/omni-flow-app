@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
-import 'package:omni_app/app/shell/tab_icons.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/import/application/nk_providers.dart';
@@ -444,12 +443,9 @@ void main() {
     });
   });
 
-  test('menu: Hải quan có khoá, nhãn tab, icon, route dưới /import', () {
-    final spec = appItemSpecs['nk_customs']!;
-    expect(spec.routeName, ImportRoutes.customs);
-    expect(tabLabels['import.customs'], 'Hải quan');
-    expect(tabIcons['import.customs'], OmniFillIcons.certificate);
-    expect(tabIconsLine['import.customs'], OmniLineIcons.certificate);
+  test('menu: Hải quan rời menu, route dưới /import vẫn còn', () {
+    // Bản Chính 14/12/2026: Hải quan rời menu; tờ khai mở từ ⋯ của lô.
+    expect(appItemSpecs['nk_customs'], isNull);
     final r = const ImportModule().routes().singleWhere(
       (r) => r.name == ImportRoutes.customs,
     );

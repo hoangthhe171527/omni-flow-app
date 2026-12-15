@@ -2047,6 +2047,63 @@ void registerImportDemo(DemoRoutes r) {
     _retotal(lot);
     return ok(_present(lot));
   });
+  // Cược vỏ của mọi lô (API #326): đang giữ trước, cũ nhất trước; > 60 ngày
+  // là "lâu".
+  r.get('/nk/deposits', (_) {
+    final today = DateTime.now();
+    final rows = <Map<String, dynamic>>[];
+    for (final l in _lots) {
+      final ship = l['ship'] as Map;
+      for (final d in (l['deposits'] as List).cast<Map<String, dynamic>>()) {
+        final held = d['status'] == 'held';
+        final on = DateTime.tryParse('${d['date'] ?? ''}');
+        final days = on == null ? 0 : today.difference(on).inDays;
+        final amount = d['amount'] as int;
+        final back = (d['returned'] as int?) ?? 0;
+        rows.add({
+          'id': d['id'],
+          'lot_id': l['id'],
+          'lot_code': l['code'],
+          'supplier_name': l['supplier_name'],
+          'forwarder_id': ship['forwarder_id'],
+          'forwarder': ship['forwarder_name'],
+          'holder': d['holder'],
+          'amount': amount,
+          'date': d['date'],
+          'status': d['status'],
+          'days': days,
+          'long': held && days > 60,
+          'returned': back,
+          'returned_at': d['returned_at'],
+          'cut': held ? 0 : amount - back,
+          'reason': d['reason'],
+          'note': d['note'],
+        });
+      }
+    }
+    rows.sort((a, b) {
+      final h =
+          (a['status'] == 'held' ? 0 : 1) - (b['status'] == 'held' ? 0 : 1);
+      return h != 0 ? h : '${a['date']}'.compareTo('${b['date']}');
+    });
+    final held = rows.where((r) => r['status'] == 'held');
+    return DemoResponse(200, {
+      'data': rows,
+      'summary': {
+        'held_count': held.length,
+        'held_amount': held.fold<int>(0, (s, r) => s + (r['amount'] as int)),
+        'long_count': held.where((r) => r['long'] == true).length,
+        'returned_count': rows.length - held.length,
+        'cut_amount': rows.fold<int>(0, (s, r) => s + (r['cut'] as int)),
+      },
+      'meta': {
+        'page': 1,
+        'per_page': 100,
+        'total': rows.length,
+        'last_page': 1,
+      },
+    });
+  });
   r.post('/nk/lots/{id}/deposits', (req) {
     final lot = _find(req);
     if (lot == null) return notFound();

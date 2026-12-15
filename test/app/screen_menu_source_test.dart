@@ -40,14 +40,14 @@ void main() {
       shell: true,
       apps: [
         ManifestApp(
-          key: 'import',
-          name: 'Nhập khẩu',
+          key: 'stock',
+          name: 'Kho',
           order: 1,
           enabled: true,
           items: [
-            ManifestItem('nk_track'),
-            ManifestItem('nk_lots'),
-            ManifestItem('nk_customs'),
+            ManifestItem('kho_in'),
+            ManifestItem('kho_lots'),
+            ManifestItem('kho_vat'),
           ],
         ),
         ManifestApp(
@@ -62,16 +62,12 @@ void main() {
     final layout = AppShellLayout(
       home: _app(homeAppKey, 'Bàn làm việc', const []),
       apps: [
-        _app('import', 'Nhập khẩu', [
-          _item('nk_track', route: 'import.track', label: 'Theo dõi lô hàng'),
-          _item('nk_lots', route: 'import.lots', label: 'Lô hàng'),
+        _app('stock', 'Kho', [
+          _item('kho_in', route: 'kho.in', label: 'Nhập kho'),
+          _item('kho_lots', route: 'kho.lots', label: 'Lô hàng'),
           // Mục app đi trước API: không có trong bản khai báo → bỏ.
-          _item('nk_draft', route: 'import.draft'),
-          _item(
-            'nk_customs',
-            web: 'https://web/import/customs',
-            label: 'Hải quan',
-          ),
+          _item('kho_draft', route: 'kho.draft'),
+          _item('kho_vat', web: 'https://web/kho/vat', label: 'Hóa đơn'),
         ]),
         // Chỉ còn mục ngoài bản khai báo → ứng dụng rỗng, bỏ.
         _app('sales', 'Bán hàng', [_item('x_only', route: 'sales.x')]),
@@ -81,24 +77,20 @@ void main() {
       manifest: manifest,
       layout: layout,
       routes: {
-        'import.track': _route('import.track', '/import/track'),
-        'import.lots': _route('import.lots', '/import/lots/:id'),
-        'import.draft': _route('import.draft', '/import/draft'),
+        'kho.in': _route('kho.in', '/kho/in'),
+        'kho.lots': _route('kho.lots', '/kho/lots/:id'),
+        'kho.draft': _route('kho.draft', '/kho/draft'),
       },
     );
-    expect(apps.map((a) => a.key), ['import']);
+    expect(apps.map((a) => a.key), ['stock']);
     final nk = apps.single;
-    expect(nk.items.map((i) => i.key), ['nk_track', 'nk_lots', 'nk_customs']);
-    // Nhóm theo ngăn chức năng (Tổng quan · Đơn mua · Thông quan…).
-    expect(nk.sections.map((s) => s.label), [
-      'Tổng quan',
-      'Đơn mua',
-      'Thông quan và vận chuyển',
-    ]);
-    expect(nk.items.first.to, '/import/track');
+    expect(nk.items.map((i) => i.key), ['kho_in', 'kho_lots', 'kho_vat']);
+    // Nhóm theo ngăn chức năng (Nhập hàng · Xuất hàng).
+    expect(nk.sections.map((s) => s.label), ['Nhập hàng', 'Xuất hàng']);
+    expect(nk.items.first.to, '/kho/in');
     expect(nk.items[1].to, isNull, reason: 'route có tham số');
     expect(nk.items[2].to, isNull, reason: 'mục chỉ có trên web');
-    expect(nk.items[1].section, 'Đơn mua');
+    expect(nk.items[1].section, 'Nhập hàng');
     expect(nk.items[1].label, 'Lô hàng');
   });
 

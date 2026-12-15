@@ -251,35 +251,17 @@ void main() {
     expect(rail[1].single.isWeb, isTrue);
   });
 
-  test('Nhập khẩu: bốn nhóm như web; nhóm chỉ một trang thành ô lẻ', () {
+  test('Nhập khẩu (Bản Chính 14/12/2026): bốn mục phẳng, không nhóm', () {
     final rail = railEntriesOf(
-      _app(
-        'import',
-        [
-          _item('nk_track'),
-          _item('nk_process', route: 'p'),
-          _item('nk_lots'),
-          _item('nk_suppliers'),
-          _item('nk_costs', route: 'c'),
-          _item('nk_forwarders', route: 'f'),
-          _item('nk_customs', route: 'h'),
-          _item('nk_shipping', route: 's'),
-        ],
-        [_item('nk_fx', route: 'x'), _item('nk_supplier_report', route: 'r')],
-      ),
+      _app('import', [
+        _item('nk_lots'),
+        _item('nk_costs', route: 'c'),
+        _item('nk_partners', route: 'p'),
+        _item('nk_reports', route: 'r'),
+      ]),
     );
-    expect(_keys(rail), [
-      'group:overview=nk_track+nk_process',
-      'group:purchase=nk_lots+nk_suppliers+nk_costs',
-      'group:clearance=nk_forwarders+nk_customs+nk_shipping',
-      'group:reports=nk_fx+nk_supplier_report',
-    ]);
-    expect(rail.map((e) => e.label), [
-      'Tổng quan',
-      'Đơn mua',
-      'Thông quan và vận chuyển',
-      'Báo cáo',
-    ]);
+    expect(_keys(rail), ['nk_lots', 'nk_costs', 'nk_partners', 'nk_reports']);
+    expect(rail.map((e) => e.heading), [null, null, null, null]);
   });
 
   // Ngăn một cột (duyệt 09/12/2026): mỗi ô biết tiêu đề thẻ của nó.
@@ -288,24 +270,25 @@ void main() {
     () {
       final rail = railEntriesOf(
         _app(
-          'import',
+          'stock',
           [
-            _item('nk_track'),
-            // Đơn mua chỉ còn một trang thấy được → ô lẻ mang tên nhóm.
-            _item('nk_lots'),
-            _item('nk_forwarders', route: 'f'),
-            _item('nk_customs', route: 'h'),
+            // Nhập hàng chỉ còn một trang thấy được → ô lẻ mang tên nhóm.
+            _item('kho_in'),
+            _item('kho_stock', route: 's'),
+            _item('kho_moves', route: 'm'),
+            _item('kho_out', route: 'o'),
           ],
-          [_item('nk_fx', route: 'x')],
+          [_item('kho_aged', route: 'x')],
         ),
       );
       expect(rail.map((e) => e.heading), [
-        'Tổng quan',
-        'Đơn mua',
-        'Thông quan và vận chuyển',
-        'Báo cáo',
+        'Nhập hàng',
+        'Tồn kho',
+        'Xuất hàng',
+        'Báo cáo kho',
       ]);
-      expect(rail[1].isGroup, isFalse);
+      expect(rail[0].isGroup, isFalse);
+      expect(rail[1].isGroup, isTrue);
       expect(rail.last.divider, isTrue);
 
       final flat = railEntriesOf(_app('sales', [_item('a'), _item('b')]));

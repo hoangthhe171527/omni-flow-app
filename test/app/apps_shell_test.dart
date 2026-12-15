@@ -108,7 +108,7 @@ void main() {
         expect(stock.more.map((i) => i.key), [
           'inventory_delivered',
           'kho_aged',
-          'nk_track',
+          'nk_lots',
         ]);
         expect(stock.hasMore, isTrue);
         // Bán hàng chỉ có "Tồn kho" (lối vào thứ hai) — không đủ để hiện ô.
@@ -132,7 +132,7 @@ void main() {
       // Màn đã có chỗ trong bản khai báo không trôi về Bàn làm việc.
       expect(
         layout.home.all.map((i) => i.entry.routeName),
-        isNot(contains('import.track')),
+        isNot(contains('import.lots')),
       );
 
       final noKho = containerFor(session(caps: {appsManifestCapability}));
@@ -170,7 +170,7 @@ void main() {
                 ...a as Map<String, dynamic>,
                 'items': [
                   for (final i in a['items'] as List)
-                    (i as Map<String, dynamic>)['key'] == 'nk_track'
+                    (i as Map<String, dynamic>)['key'] == 'nk_lots'
                         ? {...i, 'group': 'settings'}
                         : i,
                 ],
@@ -186,8 +186,8 @@ void main() {
           for (final i in app.all) i.key,
       ];
       // Không lên ứng dụng nào, cũng không trôi về Bàn làm việc.
-      expect(keys, isNot(contains('nk_track')));
-      expect(keys, isNot(contains('import.track')));
+      expect(keys, isNot(contains('nk_lots')));
+      expect(keys, isNot(contains('import.lots')));
     });
 
     test(
@@ -532,7 +532,7 @@ final _manifestJson = <String, dynamic>{
           'kho_stock',
           'inventory_delivered',
           'kho_aged',
-          'nk_track',
+          'nk_lots',
           'kho_catalog',
         ])
           {'key': k, 'group': null},
@@ -625,7 +625,7 @@ class _FakeModule extends OmniModule {
     _r('/kho/counts', 'kho.counts', 'Kiểm kê', root: true),
     _r('/kho/out', 'kho.out', 'Hàng đã giao', root: true),
     _r('/kho/aged', 'kho.aged', 'Tồn lâu', root: true),
-    _r('/import/track', 'import.track', 'Theo dõi lô', root: true),
+    _r('/import/lots', 'import.lots', 'Theo dõi lô', root: true),
     _r('/kho/adjustments', 'kho.adjust', 'Điều chỉnh kho', root: true),
   ];
 
@@ -668,7 +668,7 @@ class _FakeModule extends OmniModule {
     ),
     _e('kho.stock', 'Tồn kho', ['kho.read'], order: 40),
     _e('kho.lots', 'Lô hàng', ['kho.read'], order: 41),
-    _e('import.track', 'Theo dõi lô', ['kho.read'], order: 42),
+    _e('import.lots', 'Theo dõi lô', ['kho.read'], order: 42),
     // Phiếu điều chỉnh chờ duyệt (Đợt 3a): huy hiệu "cần xử lý" → chấm ở
     // ô "Thêm" khi mục nằm trong "Thêm".
     ModuleNavEntry(

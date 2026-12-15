@@ -82,24 +82,8 @@ String _refurbLabel() => Vocab.refurbCap;
 
 /// Nhóm theo ứng dụng. Kho chép `STOCK_GROUPS` của web.
 const _groupsByApp = <String, List<_Group>>{
-  // Chép `omni-flow/src/config/app-menu-sections.ts` (nhóm Báo cáo của
-  // Nhập khẩu = `app.reports`, vẽ ở cuối).
-  'import': [
-    _Group('overview', 'Tổng quan', LucideIcons.layoutDashboard, [
-      'nk_track',
-      'nk_process',
-    ]),
-    _Group('purchase', 'Đơn mua', LucideIcons.shoppingBag, [
-      'nk_lots',
-      'nk_suppliers',
-      'nk_costs',
-    ]),
-    _Group('clearance', 'Thông quan và vận chuyển', LucideIcons.fileText, [
-      'nk_forwarders',
-      'nk_customs',
-      'nk_shipping',
-    ]),
-  ],
+  // Nhập khẩu (Bản Chính 14/12/2026): bốn mục phẳng, không nhóm.
+  'import': [],
   'stock': [
     _Group('inbound', 'Nhập hàng', LucideIcons.arrowDownToLine, [
       'kho_in',

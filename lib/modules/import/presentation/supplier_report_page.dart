@@ -12,6 +12,7 @@ import '../domain/nk_format.dart';
 import '../domain/nk_reports.dart';
 import '../routes.dart';
 import 'widgets/nk_nav.dart';
+import 'widgets/nk_hub.dart';
 
 /// Phân tích nhà cung cấp (artifact nk-supplier-report, duyệt 07/12/2026;
 /// web `supplier-report-page.tsx`, API `GET /nk/reports/suppliers?year=`,
@@ -38,32 +39,35 @@ class _NkSupplierReportPageState extends ConsumerState<NkSupplierReportPage> {
     final perms = ref.watch(nkPermsProvider);
     final subPage = !ShellTabRoutes.reachable(
       context,
-      ImportRoutes.supplierReport,
+      NkHub.tabOr(context, ImportRoutes.supplierReport),
     );
     return Scaffold(
       appBar: OmniAppBar(
-        title: 'Phân tích nhà cung cấp',
+        title: NkHub.titleOr(context, 'Phân tích nhà cung cấp'),
         showAccount: !subPage,
         fallbackBack: subPage
             ? () => GoRouter.maybeOf(context)?.go(ImportRoutes.trackPath)
             : null,
       ),
-      body: OmniFabLayer(
-        body: !perms.read
-            ? const OmniEmptyState(
-                icon: LucideIcons.lock,
-                tone: OmniEmptyTone.neutral,
-                title: 'Chưa có quyền xem Nhập khẩu',
-                message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
-              )
-            : !perms.cost
-            ? const OmniEmptyState(
-                key: ValueKey('nk-sup-no-cost'),
-                icon: LucideIcons.lock,
-                tone: OmniEmptyTone.neutral,
-                title: 'Cần quyền xem giá vốn để xem số tiền.',
-              )
-            : _body(context),
+      body: NkHub.wrap(
+        context,
+        OmniFabLayer(
+          body: !perms.read
+              ? const OmniEmptyState(
+                  icon: LucideIcons.lock,
+                  tone: OmniEmptyTone.neutral,
+                  title: 'Chưa có quyền xem Nhập khẩu',
+                  message: 'Quản trị cấp quyền ở Cài đặt › Vai trò.',
+                )
+              : !perms.cost
+              ? const OmniEmptyState(
+                  key: ValueKey('nk-sup-no-cost'),
+                  icon: LucideIcons.lock,
+                  tone: OmniEmptyTone.neutral,
+                  title: 'Cần quyền xem giá vốn để xem số tiền.',
+                )
+              : _body(context),
+        ),
       ),
     );
   }

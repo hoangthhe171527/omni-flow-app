@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
-import 'package:omni_app/app/shell/tab_icons.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/import/application/nk_providers.dart';
@@ -380,13 +379,9 @@ void main() {
     });
   });
 
-  test('menu: Quy trình có khoá, nhãn tab, icon, route dưới /import', () {
-    final spec = appItemSpecs['nk_process']!;
-    expect(spec.routeName, ImportRoutes.process);
-    expect(spec.label, 'Quy trình nhập khẩu');
-    expect(tabLabels['import.process'], 'Quy trình');
-    expect(tabIcons['import.process'], OmniFillIcons.listChecks);
-    expect(tabIconsLine['import.process'], OmniLineIcons.listChecks);
+  test('menu: Quy trình rời menu, route dưới /import vẫn còn', () {
+    // Bản Chính 14/12/2026: Quy trình rời menu, route giữ cho link cũ.
+    expect(appItemSpecs['nk_process'], isNull);
     final routes = const ImportModule().routes();
     final names = routes.map((r) => r.name).toList();
     // Sửa quy trình khai TRƯỚC Quy trình (`edit` không thành `:lotId`).
