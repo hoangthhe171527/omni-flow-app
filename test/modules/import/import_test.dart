@@ -5,6 +5,7 @@ import 'package:omni_app/app/apps/app_rail.dart';
 import 'package:omni_app/app/apps/app_shell_layout.dart';
 import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/modules/import/application/nk_providers.dart';
+import 'package:omni_app/modules/import/domain/nk_models.dart';
 import 'package:omni_app/modules/import/import_module.dart';
 import 'package:omni_app/modules/import/routes.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
@@ -236,7 +237,7 @@ void main() {
       expect(api.procs, isEmpty);
     });
 
-    testWidgets('lô Về cảng: nút đáy "Nhập kho" → màn Nhập kho (NK-3)', (
+    testWidgets('lô Về cảng: "Nhập kho" báo chưa tới chặng Đang thông quan', (
       t,
     ) async {
       await openLot(t, code: 'EP 63B');
@@ -245,6 +246,20 @@ void main() {
         findsNothing,
         reason: 'không tiền',
       );
+      await tapKey(t, 'nk-lot-receive');
+      expect(find.text('Chưa nhập kho được · EP 63B'), findsOneWidget);
+      expect(find.textContaining('Đang thông quan'), findsWidgets);
+      expect(find.byKey(const ValueKey('nk-recv-save')), findsNothing);
+      expect(lastRouter.state.matchedLocation, '/t/l63b');
+    });
+
+    testWidgets('lô Đang thông quan: nút đáy "Nhập kho" → màn Nhập kho', (
+      t,
+    ) async {
+      final api = await pumpNk(t);
+      api.byId['l63b'] = copyLot(api.byId['l63b']!, stage: NkStage.clearing);
+      await t.tap(find.text('EP 63B'));
+      await t.pumpAndSettle();
       await tapKey(t, 'nk-lot-receive');
       expect(find.byKey(const ValueKey('nk-recv-save')), findsOneWidget);
       expect(lastRouter.state.matchedLocation, '/t/l63b/receive');

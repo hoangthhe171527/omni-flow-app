@@ -2201,6 +2201,13 @@ void registerImportDemo(DemoRoutes r) {
     final date = '${body['date'] ?? ''}';
     final dateErr = _dateError(date);
     if (dateErr != null) return _fieldError('date', dateErr);
+    // Bản Chính (API #326): lô chưa về chỉ nhập kho từ "Đang thông quan".
+    if (lot['status'] != 'received' &&
+        (lot['ship'] as Map)['stage'] != 'clearing') {
+      return unprocessable(
+        'Lô chưa tới chặng Đang thông quan, chưa nhập kho được.',
+      );
+    }
     final extras = [
       for (final x in (body['extras'] as List? ?? const [])) Map.of(x as Map),
     ];

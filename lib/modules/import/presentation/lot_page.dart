@@ -27,9 +27,9 @@ import 'widgets/nk_nav.dart';
 /// ETD · ETA · ATA, Tàu · B/L, Container · seal, Đại lý · cảng, Ghi chú); Tiền
 /// của lô (Thanh toán lô, Tờ khai, Phí dịch vụ hải quan); Cược vỏ container;
 /// Lô Kho (cây, Mở bán trước, Tệp đính kèm, Lịch sử); nút đáy "Nhập kho" khi
-/// lô Về cảng / Thông quan ("Nhập kho bổ sung N cây" khi lô đã về còn cây báo
-/// thiếu), "Chốt giá vốn" / "Chốt lại giá vốn" khi lô về kho chưa chốt. ⋯ của
-/// lô (artifact nk-lot-more, NK-3): lô chưa về — Sửa, Xóa lô; lô đã về — Sửa,
+/// lô Đang thông quan (lô ở chặng trước: báo chưa nhập được; "Nhập bổ sung N
+/// cây" khi lô đã về còn cây báo thiếu), "Chốt giá vốn" / "Chốt lại giá vốn" khi lô về kho chưa chốt. Sửa lô ở đáy; ⋯ của
+/// lô (Bản Chính): Tờ khai hải quan, In phiếu; lô chưa về — Xóa lô; lô đã về —
 /// Xem cây trong Tồn kho, Biên bản kiểm đếm, Sửa ngày nhận, Mở chốt giá vốn,
 /// Bỏ nhập kho (đỏ, cuối).
 ///
@@ -82,8 +82,11 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
   ) {
     final received = lot.stage == NkStage.received;
     return [
-      if (perms.lotWrite)
-        ('edit', LucideIcons.pencil, 'Sửa chi tiết lô', false),
+      // Tờ khai hải quan mở từ ⋯ (Bản Chính: Hải quan rời menu).
+      if (perms.read) ('customs', LucideIcons.stamp, 'Tờ khai hải quan', false),
+      // Biên bản kiểm đếm ở mọi chặng khi lô có hàng (như web #320).
+      if (kho != null && kho.items.isNotEmpty)
+        ('print', LucideIcons.printer, 'Biên bản kiểm đếm', false),
       if (!received && perms.settings)
         ('delete', LucideIcons.trash2, 'Xóa lô', true),
       if (received && kho != null) ...[
@@ -93,8 +96,6 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           'Xem ${Vocab.unit} của lô trong Tồn kho',
           false,
         ),
-        if (kho.items.isNotEmpty)
-          ('print', LucideIcons.printer, 'Biên bản kiểm đếm', false),
         if (perms.close)
           ('rcvdate', LucideIcons.calendarDays, 'Sửa ngày nhận', false),
         if (perms.closeCost && kho.closed)
@@ -130,7 +131,9 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
     );
     if (pick == null || !mounted) return;
     switch (pick) {
-      case 'edit' || 'delete':
+      case 'customs':
+        await nkPushSub<void>(context, ImportRoutes.lotCustomsPath);
+      case 'delete':
         final res = await GoRouter.of(context).pushNamed<Object?>(
           ImportRoutes.lotEdit,
           pathParameters: {'lotId': lot.id},
@@ -154,6 +157,31 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
   }
 
   Future<void> _close(KhoLot kho) => showNkCloseSheet(context, lot: kho);
+
+  Future<void> _edit(NkLot lot) async {
+    final res = await GoRouter.of(context).pushNamed<Object?>(
+      ImportRoutes.lotEdit,
+      pathParameters: {'lotId': lot.id},
+    );
+    if (res == nkLotDeleted && mounted) Navigator.of(context).maybePop();
+  }
+
+  /// Nhập kho: lô chưa tới "Đang thông quan" thì báo lý do (như web), không
+  /// mở màn nhận hàng.
+  Future<void> _receive(NkLot lot) async {
+    if (lot.stage != NkStage.received && !lot.toReceive) {
+      await showOmniNotice(
+        context: context,
+        title: 'Chưa nhập kho được · ${lot.code}',
+        message:
+            'Lô đang ở chặng ${lot.stageLabel}. Nhập kho chỉ làm được khi '
+            'lô đã tới chặng ${NkStage.clearing.label}. Cập nhật chặng của lô '
+            'rồi nhập kho.',
+      );
+      return;
+    }
+    await nkPushSub<void>(context, ImportRoutes.receivePath);
+  }
 
   void _openKhoLot(NkLot lot) => GoRouter.of(
     context,
@@ -186,56 +214,86 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
     final missing = kho?.totals.missing ?? 0;
     // Nhận hàng cần `kho.write` (POST /kho/lots/{id}/receive): lô ở cảng /
     // thông quan có hàng, hoặc lô đã về còn cây báo thiếu (web `canReceive`).
-    final canReceive =
-        perms.createLot &&
-        (received
-            ? missing > 0
-            : lot.toReceive &&
-                  (kho == null || kho.items.length + kho.news.length > 0));
+    final hasGoods = kho == null || kho.items.length + kho.news.length > 0;
+    // Nhập kho cần `kho.write` (POST /kho/lots/{id}/receive). Lô chưa về:
+    // nút hiện khi lô có hàng; chưa tới "Đang thông quan" thì bấm ra lời báo
+    // (Bản Chính). Lô đã về còn cây báo thiếu: nhập bổ sung.
+    final canReceive = perms.createLot && (received ? missing > 0 : hasGoods);
     final canClose = received && !lot.closed && perms.closeCost && kho != null;
-    final dock = canReceive
-        ? OmniBottomDock(
-            key: const ValueKey('nk-lot-dock'),
-            action: FilledButton(
-              key: const ValueKey('nk-lot-receive'),
-              onPressed: _busy
-                  ? null
-                  : () => nkPushSub<void>(context, ImportRoutes.receivePath),
-              child: Text(
-                received
-                    ? 'Nhập kho bổ sung $missing ${Vocab.unit}'
-                    : 'Nhập kho',
-              ),
+    final moreItems = _moreItems(lot, kho, perms);
+    final scheme = Theme.of(context).colorScheme;
+    final Widget? main = canReceive
+        ? FilledButton(
+            key: const ValueKey('nk-lot-receive'),
+            onPressed: _busy ? null : () => _receive(lot),
+            child: Text(
+              received ? 'Nhập bổ sung $missing ${Vocab.unit}' : 'Nhập kho',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           )
         : canClose
-        ? OmniBottomDock(
+        ? FilledButton(
+            key: const ValueKey('nk-lot-close'),
+            onPressed: _busy ? null : () => _close(kho),
+            child: Text(
+              lot.reclose != null ? 'Chốt lại giá vốn' : 'Chốt giá vốn',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          )
+        : null;
+    // Khay đáy (Bản Chính): Sửa lô · Chi phí · việc chính · ⋯.
+    final dockButtons = <(Widget, int)>[
+      if (perms.lotWrite)
+        (
+          OutlinedButton(
+            key: const ValueKey('nk-lot-edit'),
+            onPressed: _busy ? null : () => _edit(lot),
+            child: const Text('Sửa lô', maxLines: 1),
+          ),
+          2,
+        ),
+      if (lot.hasMoney)
+        (
+          OutlinedButton(
+            key: const ValueKey('nk-lot-costs'),
+            onPressed: () => nkPushSub<void>(context, ImportRoutes.payPath),
+            child: const Text('Chi phí', maxLines: 1),
+          ),
+          2,
+        ),
+      if (main != null) (main, 3),
+    ];
+    final dock = dockButtons.isEmpty && moreItems.isEmpty
+        ? null
+        : OmniBottomDock(
             key: const ValueKey('nk-lot-dock'),
-            action: FilledButton(
-              key: const ValueKey('nk-lot-close'),
-              onPressed: _busy ? null : () => _close(kho),
-              child: Text(
-                lot.reclose != null ? 'Chốt lại giá vốn' : 'Chốt giá vốn',
-              ),
+            action: Row(
+              children: [
+                for (final (i, (b, flex)) in dockButtons.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(flex: flex, child: b),
+                ],
+                if (moreItems.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: const ValueKey('nk-lot-more'),
+                    tooltip: 'Thêm thao tác',
+                    constraints: const BoxConstraints.tightFor(
+                      width: 44,
+                      height: 44,
+                    ),
+                    onPressed: () => _more(lot, kho, perms),
+                    icon: OmniMoreIcon(
+                      size: OmniIconSize.md,
+                      color: scheme.onSurface,
+                    ),
+                  ),
+                ],
+              ],
             ),
-          )
-        : null;
-    final moreItems = _moreItems(lot, kho, perms);
-    // Header sạch (duyệt 09/12/2026): ⋮ ở thẻ đầu lô.
-    final Widget? more = moreItems.isNotEmpty
-        ? IconButton(
-            key: const ValueKey('nk-lot-more'),
-            tooltip: 'Thêm thao tác',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-            onPressed: () => _more(lot, kho, perms),
-            icon: OmniMoreIcon(
-              vertical: true,
-              size: OmniIconSize.md,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          )
-        : null;
+          );
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Lô ${lot.code}',
@@ -261,7 +319,6 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
                 ? OmniFabLayer.listBottom(context, hasFab: false)
                 : OmniDockLayer.listBottom(context),
             openKhoLot: () => _openKhoLot(lot),
-            more: more,
           ),
         ),
       ),
@@ -283,7 +340,6 @@ class _Body extends ConsumerWidget {
     required this.onAllSteps,
     required this.bottom,
     required this.openKhoLot,
-    this.more,
   });
 
   final NkLot lot;
@@ -301,9 +357,6 @@ class _Body extends ConsumerWidget {
   final VoidCallback onAllSteps;
   final double bottom;
   final VoidCallback openKhoLot;
-
-  /// ⋮ thao tác của lô — đặt ở thẻ đầu.
-  final Widget? more;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -415,6 +468,11 @@ class _Body extends ConsumerWidget {
             ),
           ],
         ),
+        if (kho?.totals case final t?
+            when l.hasMoney && t.goodsYen != null) ...[
+          const SizedBox(height: OmniGroupSection.gap),
+          _goods(t, kho!, l.fxCurrency),
+        ],
         if (l.hasMoney) ...[
           const SizedBox(height: OmniGroupSection.gap),
           OmniGroupSection(
@@ -566,6 +624,56 @@ class _Body extends ConsumerWidget {
     if (next != null) keep(next);
   }
 
+  /// Tiền hàng (Bản Chính): tiền hàng, đã trả theo invoice / ngoài invoice
+  /// ("đã trả / cần trả"; API cũ: một dòng Đã trả), còn phải trả, chi phí vào
+  /// giá vốn, tỉ lệ.
+  Widget _goods(KhoLotTotals t, KhoLot k, String cur) {
+    String fx(num? n) => NkFormat.fx(n ?? 0, cur);
+    String of(num? done, num? target) =>
+        '${NkFormat.fx(done ?? 0, cur)} / ${fx(target)}';
+    final rate = k.closed ? k.closedRate : (k.rate ?? k.appliedRate);
+    return OmniGroupSection(
+      key: const ValueKey('nk-lot-goods'),
+      title: 'Tiền hàng',
+      children: [
+        OmniGroupRow(title: 'Tiền hàng', value: fx(t.goodsYen), chevron: false),
+        if (t.paidInvoiceYen != null) ...[
+          OmniGroupRow(
+            key: const ValueKey('nk-lot-paid-invoice'),
+            title: 'Đã trả theo invoice',
+            value: of(t.paidInvoiceYen, t.invoiceTargetYen),
+            chevron: false,
+          ),
+          OmniGroupRow(
+            key: const ValueKey('nk-lot-paid-outside'),
+            title: 'Đã trả ngoài invoice',
+            value: of(t.paidOutsideYen, t.outsideTargetYen),
+            chevron: false,
+          ),
+        ] else
+          OmniGroupRow(title: 'Đã trả', value: fx(t.paidYen), chevron: false),
+        if (t.dueYen case final d?)
+          OmniGroupRow(
+            title: d < 0 ? 'Trả trước' : 'Còn phải trả',
+            value: fx(d.abs()),
+            chevron: false,
+          ),
+        if (t.costBasisVnd case final v?)
+          OmniGroupRow(
+            title: 'Chi phí vào giá vốn',
+            value: NkFormat.vnd(v),
+            chevron: false,
+          ),
+        if (rate != null)
+          OmniGroupRow(
+            title: k.closed ? 'Tỉ lệ đã chốt' : 'Tỉ lệ tạm tính',
+            value: '${NkFormat.rate(rate)} ${NkFormat.perFx(cur)}',
+            chevron: false,
+          ),
+      ],
+    );
+  }
+
   /// Còn trả NCC là số chính (artifact); thiếu `kho.cost` thì chặng + việc.
   Widget _hero(NkLot l) {
     final date = l.stage == NkStage.received ? l.receivedAt : l.eta;
@@ -585,7 +693,6 @@ class _Body extends ConsumerWidget {
         trailingLabel: date == null ? null : NkFormat.date(date),
         amount: l.stageLabel,
         stats: [procStat],
-        more: more,
       );
     }
     final due = l.dueYen!;
@@ -594,7 +701,6 @@ class _Body extends ConsumerWidget {
       label: due < 0 ? 'Trả trước NCC' : 'Còn trả NCC',
       trailingLabel: where,
       amount: due == 0 ? 'Đã trả đủ' : NkFormat.fx(due.abs(), l.fxCurrency),
-      more: more,
       stats: [
         if (l.goodsYen case final g?)
           OmniTotalStat(

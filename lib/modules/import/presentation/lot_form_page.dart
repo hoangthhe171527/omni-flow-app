@@ -58,6 +58,12 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
   Map<String, String> _errors = const {};
   String? _formError;
 
+  /// Bước đang mở (Bản Chính): 0 = Thông tin lô, 1 = Hàng trong lô.
+  int _step = 0;
+
+  static bool _isItemKey(String k) =>
+      k.startsWith('items') || k.startsWith('news');
+
   /// Serial máy chủ báo trùng khi lưu — ô tô đỏ tới khi sửa.
   Set<String> _taken = const {};
 
@@ -329,6 +335,8 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
     if (err != null) {
       setState(() {
         _formError = err;
+        // Ngoài mã lô, mọi lỗi kiểm trước là của hàng trong lô.
+        _step = _d.code.trim().isEmpty ? 0 : 1;
         if (_d.code.trim().isEmpty) {
           _errors = {..._errors, 'code': err};
         }
@@ -369,6 +377,10 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
         _formError = errs.isEmpty
             ? nkErrorText(e)
             : (errs['items'] ?? errs['news'] ?? errs.values.first);
+        // Lỗi chỉ ở hàng của lô thì mở bước Hàng trong lô.
+        if (errs.isNotEmpty) {
+          _step = errs.keys.every(_isItemKey) ? 1 : 0;
+        }
       });
     }
   }
@@ -538,6 +550,14 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
     final dups = nkDuplicateSerialRowsCount(_d, _taken);
     final dock = OmniBottomDock(
       key: const ValueKey('nk-lot-form-dock'),
+      extra: [
+        if (_step == 0)
+          OutlinedButton(
+            key: const ValueKey('nk-lot-form-next'),
+            onPressed: () => setState(() => _step = 1),
+            child: const Text('Tiếp: Hàng trong lô'),
+          ),
+      ],
       action: FilledButton(
         key: const ValueKey('nk-lot-save'),
         onPressed: _d.ready && !_busy && (_isNew || _dirty)
@@ -566,263 +586,269 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
             ),
             const SizedBox(height: OmniSpacing.md),
           ],
-          OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-code'),
-                title: 'Mã lô',
-                value: _d.code.isEmpty ? null : _d.code,
-                trailing: add(_d.code.isEmpty),
-                error: _errors['code'],
-                onTap: ro
-                    ? null
-                    : () async {
-                        final v = await _prompt(
-                          'Mã lô',
-                          _d.code,
-                          60,
-                          hint: 'NK43842',
-                          key: 'nk-lot-code-input',
-                          optional: false,
-                        );
-                        if (v != null && mounted) {
-                          _set(_d.copyWith(code: v), 'code');
-                        }
-                      },
-              ),
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-supplier'),
-                title: 'Nhà cung cấp',
-                value: supplierName,
-                trailing: add(_d.supplierId == null),
-                error: _errors['supplier_id'],
-                onTap: ro ? null : () => _pickSupplier(suppliers),
-              ),
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-invoice'),
-                title: 'Số invoice',
-                value: _d.invoice.isEmpty ? null : _d.invoice,
-                trailing: add(_d.invoice.isEmpty),
-                error: _errors['invoice'],
-                onTap: ro
-                    ? null
-                    : () async {
-                        final v = await _prompt(
-                          'Số invoice',
-                          _d.invoice,
-                          60,
-                          key: 'nk-lot-invoice-input',
-                        );
-                        if (v != null && mounted) {
-                          _set(_d.copyWith(invoice: v), 'invoice');
-                        }
-                      },
-              ),
-              if (perms.invoiceYen)
-                OmniGroupRow(
-                  key: const ValueKey('nk-lot-invoice-yen'),
-                  title:
-                      'Giá trên invoice (${NkFormat.fxSymbol(_d.fxCurrency)})',
-                  value: _d.invoiceYen == null
-                      ? null
-                      : NkFormat.fx(_d.invoiceYen!, _d.fxCurrency),
-                  trailing: add(_d.invoiceYen == null),
-                  error: _errors['invoice_fx'],
-                  onTap: ro ? null : _pickInvoiceYen,
-                ),
-            ],
+          // Hai bước trong một màn (Bản Chính, artifact app "Sửa lô").
+          OmniSegmented(
+            key: const ValueKey('nk-lot-form-steps'),
+            labels: const ['Thông tin lô', 'Hàng trong lô'],
+            counts: [null, kept + newsN],
+            index: _step,
+            onChanged: (i) => setState(() => _step = i),
           ),
           const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            children: [
-              for (final (field, label, value, apply) in [
-                (
-                  'ordered_at',
-                  'Ngày đặt',
-                  _d.orderedAt,
-                  (String? v) =>
-                      _set(_d.copyWith(orderedAt: () => v), 'ordered_at'),
-                ),
-                (
-                  'delivered_at',
-                  'Ngày giao hàng',
-                  _d.deliveredAt,
-                  (String? v) =>
-                      _set(_d.copyWith(deliveredAt: () => v), 'delivered_at'),
-                ),
-                (
-                  'eta',
-                  'Dự kiến về kho',
-                  _d.eta,
-                  (String? v) => _set(_d.copyWith(eta: () => v), 'eta'),
-                ),
-              ])
+          if (_step == 1) ...[
+            _itemsSection(perms, kept, newsN, dups),
+          ] else ...[
+            OmniGroupSection(
+              title: 'Đơn hàng',
+              children: [
                 OmniGroupRow(
-                  key: ValueKey('nk-lot-$field'),
-                  title: label,
-                  value: value == null ? null : dayText(value),
-                  trailing: add(value == null),
-                  error: _errors[field],
-                  onTap: ro
-                      ? null
-                      : () => _pickDate(field, label, value, apply),
-                ),
-            ],
-          ),
-          const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            footer: [
-              if (showFx && fxLock) ?_fxLockReason,
-              ?nkIncoHint(_d.inco),
-            ].join('\n').emptyNull,
-            children: [
-              // Gói piano (chỉ ¥: mọi NCC và lô là JPY) không hiện dòng này —
-              // màn y như trước; công ty có NCC / lô ngoại tệ khác thì hiện.
-              if (showFx)
-                OmniGroupRow(
-                  key: const ValueKey('nk-lot-fx-currency'),
-                  title: 'Ngoại tệ',
-                  value: fxLock ? null : fxValue,
-                  error: _errors['fx_currency'],
-                  chevron: !fxLock && !ro,
-                  trailing: fxLock
-                      ? Row(
-                          key: const ValueKey('nk-lot-fx-locked'),
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              LucideIcons.lock,
-                              size: 14,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _d.fxCurrency,
-                              style: OmniType.body.copyWith(
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        )
-                      : null,
-                  onTap: ro || fxLock ? null : _pickCurrency,
-                ),
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-rate'),
-                title: 'Tỉ lệ tạm tính',
-                value: _d.rate == null
-                    ? null
-                    : '${NkFormat.rate(_d.rate!)} ${NkFormat.perFx(_d.fxCurrency)}',
-                trailing: add(_d.rate == null),
-                error: _errors['rate'],
-                onTap: ro ? null : _pickRate,
-              ),
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-inco'),
-                title: 'Điều kiện giao hàng',
-                value:
-                    nkIncoLabel(
-                      _d.inco,
-                      supplier: supplier,
-                      currency: _d.fxCurrency,
-                    ) ??
-                    'Chưa chọn',
-                error: _errors['inco'],
-                onTap: ro ? null : () => _pickInco(supplier),
-              ),
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-place'),
-                title: 'Địa điểm giao',
-                value: _d.incoPlace.isEmpty ? null : _d.incoPlace,
-                trailing: add(_d.incoPlace.isEmpty),
-                error: _errors['inco_place'],
-                onTap: ro
-                    ? null
-                    : () async {
-                        final v = await _prompt(
-                          'Địa điểm giao',
-                          _d.incoPlace,
-                          120,
-                          hint: 'VD: Cát Lái, Osaka',
-                          key: 'nk-lot-place-input',
-                        );
-                        if (v != null && mounted) {
-                          _set(_d.copyWith(incoPlace: v), 'inco_place');
-                        }
-                      },
-              ),
-            ],
-          ),
-          const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            children: [
-              for (final (field, label, value, hint) in [
-                ('container', 'Số container', _d.container, 'VD: TGHU1234567'),
-                ('seal', 'Số seal', _d.seal, null),
-              ])
-                OmniGroupRow(
-                  key: ValueKey('nk-lot-$field'),
-                  title: label,
-                  value: value.isEmpty ? null : value,
-                  trailing: add(value.isEmpty),
-                  error: _errors[field],
+                  key: const ValueKey('nk-lot-code'),
+                  title: 'Mã lô',
+                  value: _d.code.isEmpty ? null : _d.code,
+                  trailing: add(_d.code.isEmpty),
+                  error: _errors['code'],
                   onTap: ro
                       ? null
                       : () async {
                           final v = await _prompt(
-                            label,
-                            value,
-                            40,
-                            hint: hint,
-                            key: 'nk-lot-$field-input',
+                            'Mã lô',
+                            _d.code,
+                            60,
+                            hint: 'NK43842',
+                            key: 'nk-lot-code-input',
+                            optional: false,
                           );
-                          if (v == null || !mounted) return;
-                          _set(
-                            field == 'container'
-                                ? _d.copyWith(container: v)
-                                : _d.copyWith(seal: v),
-                            field,
-                          );
+                          if (v != null && mounted) {
+                            _set(_d.copyWith(code: v), 'code');
+                          }
                         },
                 ),
-            ],
-          ),
-          const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            footer: 'Tắt: khấu trừ, không vào giá vốn (theo công ty)',
-            children: [
-              OmniGroupRow(
-                key: const ValueKey('nk-lot-vat'),
-                title: 'VAT nhập khẩu · Không được khấu trừ',
-                error: _errors['vat_into_cost'],
-                chevron: false,
-                trailing: Switch.adaptive(
-                  key: const ValueKey('nk-lot-vat-switch'),
-                  value: _d.vatOn,
-                  onChanged: ro
-                      ? null
-                      : (v) => _set(
-                          _d.copyWith(vatOn: v, vatDirty: true),
-                          'vat_into_cost',
-                        ),
-                ),
-              ),
-              if (!_received)
                 OmniGroupRow(
-                  key: const ValueKey('nk-lot-presale'),
-                  title: 'Mở bán trước',
-                  value: nkPresaleModes[_d.presaleMode],
-                  error: _errors['presale_mode'],
-                  onTap: ro ? null : _pickPresale,
+                  key: const ValueKey('nk-lot-supplier'),
+                  title: 'Nhà cung cấp',
+                  value: supplierName,
+                  trailing: add(_d.supplierId == null),
+                  error: _errors['supplier_id'],
+                  onTap: ro ? null : () => _pickSupplier(suppliers),
                 ),
-            ],
-          ),
-          const SizedBox(height: OmniGroupSection.gap),
-          _itemsSection(perms, kept, newsN, dups),
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-invoice'),
+                  title: 'Số invoice',
+                  value: _d.invoice.isEmpty ? null : _d.invoice,
+                  trailing: add(_d.invoice.isEmpty),
+                  error: _errors['invoice'],
+                  onTap: ro
+                      ? null
+                      : () async {
+                          final v = await _prompt(
+                            'Số invoice',
+                            _d.invoice,
+                            60,
+                            key: 'nk-lot-invoice-input',
+                          );
+                          if (v != null && mounted) {
+                            _set(_d.copyWith(invoice: v), 'invoice');
+                          }
+                        },
+                ),
+                if (perms.invoiceYen)
+                  OmniGroupRow(
+                    key: const ValueKey('nk-lot-invoice-yen'),
+                    title:
+                        'Giá trên invoice (${NkFormat.fxSymbol(_d.fxCurrency)})',
+                    value: _d.invoiceYen == null
+                        ? null
+                        : NkFormat.fx(_d.invoiceYen!, _d.fxCurrency),
+                    trailing: add(_d.invoiceYen == null),
+                    error: _errors['invoice_fx'],
+                    onTap: ro ? null : _pickInvoiceYen,
+                  ),
+              ],
+            ),
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              title: 'Ngày',
+              children: [
+                for (final (field, label, value, apply) in [
+                  (
+                    'ordered_at',
+                    'Ngày đặt',
+                    _d.orderedAt,
+                    (String? v) =>
+                        _set(_d.copyWith(orderedAt: () => v), 'ordered_at'),
+                  ),
+                  (
+                    'delivered_at',
+                    'Ngày giao hàng',
+                    _d.deliveredAt,
+                    (String? v) =>
+                        _set(_d.copyWith(deliveredAt: () => v), 'delivered_at'),
+                  ),
+                  (
+                    'eta',
+                    'Dự kiến về kho',
+                    _d.eta,
+                    (String? v) => _set(_d.copyWith(eta: () => v), 'eta'),
+                  ),
+                ])
+                  OmniGroupRow(
+                    key: ValueKey('nk-lot-$field'),
+                    title: label,
+                    value: value == null ? null : dayText(value),
+                    trailing: add(value == null),
+                    error: _errors[field],
+                    onTap: ro
+                        ? null
+                        : () => _pickDate(field, label, value, apply),
+                  ),
+              ],
+            ),
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              title: 'Tiền',
+              footer: [
+                if (showFx && fxLock) ?_fxLockReason,
+                ?nkIncoHint(_d.inco),
+              ].join('\n').emptyNull,
+              children: [
+                // Gói piano (chỉ ¥: mọi NCC và lô là JPY) không hiện dòng này —
+                // màn y như trước; công ty có NCC / lô ngoại tệ khác thì hiện.
+                if (showFx)
+                  OmniGroupRow(
+                    key: const ValueKey('nk-lot-fx-currency'),
+                    title: 'Ngoại tệ',
+                    value: fxLock ? null : fxValue,
+                    error: _errors['fx_currency'],
+                    chevron: !fxLock && !ro,
+                    trailing: fxLock
+                        ? Row(
+                            key: const ValueKey('nk-lot-fx-locked'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                LucideIcons.lock,
+                                size: 14,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _d.fxCurrency,
+                                style: OmniType.body.copyWith(
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          )
+                        : null,
+                    onTap: ro || fxLock ? null : _pickCurrency,
+                  ),
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-rate'),
+                  title: 'Tỉ lệ tạm tính',
+                  value: _d.rate == null
+                      ? null
+                      : '${NkFormat.rate(_d.rate!)} ${NkFormat.perFx(_d.fxCurrency)}',
+                  trailing: add(_d.rate == null),
+                  error: _errors['rate'],
+                  onTap: ro ? null : _pickRate,
+                ),
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-inco'),
+                  title: 'Điều kiện giao hàng',
+                  value:
+                      nkIncoLabel(
+                        _d.inco,
+                        supplier: supplier,
+                        currency: _d.fxCurrency,
+                      ) ??
+                      'Chưa chọn',
+                  error: _errors['inco'],
+                  onTap: ro ? null : () => _pickInco(supplier),
+                ),
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-place'),
+                  title: 'Địa điểm giao',
+                  value: _d.incoPlace.isEmpty ? null : _d.incoPlace,
+                  trailing: add(_d.incoPlace.isEmpty),
+                  error: _errors['inco_place'],
+                  onTap: ro
+                      ? null
+                      : () async {
+                          final v = await _prompt(
+                            'Địa điểm giao',
+                            _d.incoPlace,
+                            120,
+                            hint: 'VD: Cát Lái, Osaka',
+                            key: 'nk-lot-place-input',
+                          );
+                          if (v != null && mounted) {
+                            _set(_d.copyWith(incoPlace: v), 'inco_place');
+                          }
+                        },
+                ),
+              ],
+            ),
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              title: 'Vận chuyển',
+              children: [
+                for (final (field, label, value, hint) in [
+                  (
+                    'container',
+                    'Số container',
+                    _d.container,
+                    'VD: TGHU1234567',
+                  ),
+                  ('seal', 'Số seal', _d.seal, null),
+                ])
+                  OmniGroupRow(
+                    key: ValueKey('nk-lot-$field'),
+                    title: label,
+                    value: value.isEmpty ? null : value,
+                    trailing: add(value.isEmpty),
+                    error: _errors[field],
+                    onTap: ro
+                        ? null
+                        : () async {
+                            final v = await _prompt(
+                              label,
+                              value,
+                              40,
+                              hint: hint,
+                              key: 'nk-lot-$field-input',
+                            );
+                            if (v == null || !mounted) return;
+                            _set(
+                              field == 'container'
+                                  ? _d.copyWith(container: v)
+                                  : _d.copyWith(seal: v),
+                              field,
+                            );
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: OmniGroupSection.gap),
+            // VAT nhập khẩu theo công ty (Bản Chính: mặc định vào giá vốn);
+            // không còn công tắc theo lô — lô cũ giữ giá trị đã lưu (không gửi).
+            if (!_received)
+              OmniGroupSection(
+                title: 'Mở bán',
+                children: [
+                  OmniGroupRow(
+                    key: const ValueKey('nk-lot-presale'),
+                    title: 'Mở bán trước',
+                    value: nkPresaleModes[_d.presaleMode],
+                    error: _errors['presale_mode'],
+                    onTap: ro ? null : _pickPresale,
+                  ),
+                ],
+              ),
+          ],
           if (!_isNew && !_received && perms.settings) ...[
             const SizedBox(height: OmniSpacing.sm),
             Center(

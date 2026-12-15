@@ -34,6 +34,7 @@ export 'domain/kho_lot_models.dart'
         KhoLotItem,
         KhoLotItemStatus,
         KhoLotStage,
+        KhoLotTotals,
         KhoSupplier;
 export 'presentation/widgets/kho_ui.dart' show KhoUi;
 export 'presentation/widgets/money_keypad_sheet.dart' show showMoneyKeypad;

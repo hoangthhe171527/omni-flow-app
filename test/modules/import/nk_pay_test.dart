@@ -257,7 +257,12 @@ void main() {
       expect(l.payRows.single.name, 'Phí LCC');
       expect(l.newsQty, 2);
       expect(l.preCount, 1);
-      expect(l.toReceive, isTrue);
+      // Bản Chính: Nhập kho chỉ từ chặng Đang thông quan.
+      expect(l.toReceive, isFalse);
+      expect(
+        NkLot.fromJson({'id': 'y', 'stage': 'clearing'}).toReceive,
+        isTrue,
+      );
       final c = l.costs.single;
       expect((c.vi, c.remindDays, c.alloc), (10, 3, 'per_unit'));
     });

@@ -300,6 +300,10 @@ class KhoLotTotals {
     this.presaleOpen = 0,
     this.goodsYen,
     this.paidYen,
+    this.paidInvoiceYen,
+    this.paidOutsideYen,
+    this.invoiceTargetYen,
+    this.outsideTargetYen,
     this.dueYen,
     this.costBasisVnd,
     this.vatDeductibleVnd,
@@ -329,6 +333,10 @@ class KhoLotTotals {
     // Đa ngành Đợt 4: chỉ đọc `*_fx` (số đơn vị nhỏ của `fx_currency`).
     goodsYen: j.dbl('goods_fx'),
     paidYen: j.dbl('paid_fx'),
+    paidInvoiceYen: j.dbl('paid_invoice_fx'),
+    paidOutsideYen: j.dbl('paid_outside_fx'),
+    invoiceTargetYen: j.dbl('invoice_target_fx'),
+    outsideTargetYen: j.dbl('outside_target_fx'),
     dueYen: j.dbl('due_fx'),
     costBasisVnd: j.dbl('cost_basis_vnd'),
     vatDeductibleVnd: j.dbl('vat_deductible_vnd'),
@@ -364,6 +372,14 @@ class KhoLotTotals {
   final int presaleOpen;
   final double? goodsYen;
   final double? paidYen;
+
+  /// Bản Chính 14/12 (API #326): đã trả theo invoice / ngoài invoice và mức
+  /// cần trả mỗi phần (đơn vị nhỏ của `fx_currency`). Null ở API cũ hoặc
+  /// thiếu `kho.cost` — màn khi đó hiện một dòng "Đã trả" như cũ.
+  final double? paidInvoiceYen;
+  final double? paidOutsideYen;
+  final double? invoiceTargetYen;
+  final double? outsideTargetYen;
 
   /// Còn trả NCC (¥): > 0 còn nợ, < 0 trả trước, 0 đã trả đủ (#10).
   final double? dueYen;

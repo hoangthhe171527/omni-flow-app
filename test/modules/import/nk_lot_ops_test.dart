@@ -255,11 +255,21 @@ void main() {
         (e.key! as ValueKey<String>).value.substring('nk-lot-more-'.length),
     ];
 
-    testWidgets('lô đã về chưa chốt: 5 mục, Bỏ nhập kho cuối', (t) async {
-      await pumpNk(t, initialLocation: '/t/l63');
-      await tapKey(t, 'nk-lot-more');
-      expect(moreKeys(t), ['edit', 'stock', 'print', 'rcvdate', 'unreceive']);
-    });
+    testWidgets(
+      'lô đã về chưa chốt: Tờ khai đầu, Bỏ nhập kho cuối, Sửa ra đáy',
+      (t) async {
+        await pumpNk(t, initialLocation: '/t/l63');
+        expect(find.byKey(const ValueKey('nk-lot-edit')), findsOneWidget);
+        await tapKey(t, 'nk-lot-more');
+        expect(moreKeys(t), [
+          'customs',
+          'print',
+          'stock',
+          'rcvdate',
+          'unreceive',
+        ]);
+      },
+    );
 
     testWidgets('lô đã chốt: thêm Mở chốt giá vốn', (t) async {
       await pumpNk(t, initialLocation: '/t/l50');
@@ -282,7 +292,7 @@ void main() {
         ),
       );
       await tapKey(t, 'nk-lot-more');
-      expect(moreKeys(t), ['edit', 'stock', 'print']);
+      expect(moreKeys(t), ['customs', 'print', 'stock']);
     });
 
     testWidgets('Xem cây trong Tồn kho → Tồn kho lọc theo lô (KHO-1)', (
@@ -294,13 +304,28 @@ void main() {
       expect(find.text('Tồn kho lô l63'), findsOneWidget);
     });
 
-    testWidgets('Bỏ nhập kho hỏi lại rồi gửi', (t) async {
+    testWidgets('Huỷ nhập kho: gõ lại mã lô mới bật nút rồi gửi', (t) async {
       final api = await pumpNk(t, initialLocation: '/t/l63');
       await tapKey(t, 'nk-lot-more');
       await tapKey(t, 'nk-lot-more-unreceive');
-      expect(find.text('Bỏ nhập kho lô EP 63?'), findsOneWidget);
-      await t.tap(find.text('Bỏ nhập kho').last);
-      await t.pumpAndSettle();
+      expect(find.text('Huỷ nhập kho · EP 63?'), findsOneWidget);
+      FilledButton confirm() => t.widget<FilledButton>(
+        find.byKey(const ValueKey('nk-unreceive-confirm')),
+      );
+      expect(confirm().onPressed, isNull);
+      await t.enterText(
+        find.byKey(const ValueKey('nk-unreceive-code')),
+        'EP 6',
+      );
+      await t.pump();
+      expect(confirm().onPressed, isNull);
+      await t.enterText(
+        find.byKey(const ValueKey('nk-unreceive-code')),
+        'ep 63',
+      );
+      await t.pump();
+      expect(confirm().onPressed, isNotNull);
+      await tapKey(t, 'nk-unreceive-confirm');
       expect(api.unreceives, ['l63']);
     });
 
@@ -329,8 +354,8 @@ void main() {
   group('Chốt giá vốn', () {
     testWidgets('băng Cần chốt lại → khay; chốt theo gợi ý', (t) async {
       final api = await pumpNk(t, initialLocation: '/t/l63');
-      // Lô còn cây báo thiếu: nút đáy là Nhập kho bổ sung; chốt từ băng.
-      expect(find.text('Nhập kho bổ sung 1 cây'), findsOneWidget);
+      // Lô còn cây báo thiếu: nút đáy là Nhập bổ sung; chốt từ băng.
+      expect(find.text('Nhập bổ sung 1 cây'), findsOneWidget);
       await t.tap(find.text('Chốt lại giá vốn'));
       await t.pumpAndSettle();
       expect(find.text('Chốt giá vốn · 212,50 đ/¥'), findsOneWidget);
@@ -449,5 +474,88 @@ void main() {
     expect(p.closeCost, isFalse);
     const q = NkPerms(read: true, write: true, close: true, cost: true);
     expect(q.closeCost, isTrue);
+  });
+
+  group('Tiền hàng (Bản Chính)', () {
+    testWidgets(
+      'tách Đã trả theo invoice / ngoài invoice: "đã trả / cần trả"',
+      (t) async {
+        await pumpNk(
+          t,
+          initialLocation: '/t/l64',
+          setup: (api) {
+            final l = api.khoLots['l64']!;
+            api.khoLots['l64'] = KhoLot(
+              id: l.id,
+              code: l.code,
+              supplierName: l.supplierName,
+              status: l.status,
+              appliedRate: l.appliedRate,
+              items: l.items,
+              totals: const KhoLotTotals(
+                units: 3,
+                received: 2,
+                goodsYen: 400000,
+                paidInvoiceYen: 250000,
+                invoiceTargetYen: 300000,
+                paidOutsideYen: 40000,
+                outsideTargetYen: 100000,
+                dueYen: 110000,
+                costBasisVnd: 68000000,
+              ),
+            );
+          },
+        );
+        final goods = find.byKey(const ValueKey('nk-lot-goods'));
+        await t.scrollUntilVisible(goods, 200);
+        Finder inRow(String key, String text) => find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.text(text),
+        );
+        expect(
+          inRow('nk-lot-paid-invoice', '250.000 ¥ / 300.000 ¥'),
+          findsOneWidget,
+        );
+        expect(
+          inRow('nk-lot-paid-outside', '40.000 ¥ / 100.000 ¥'),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: goods, matching: find.text('Còn phải trả')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('API cũ (không tách): một dòng Đã trả', (t) async {
+      await pumpNk(
+        t,
+        initialLocation: '/t/l64',
+        setup: (api) {
+          final l = api.khoLots['l64']!;
+          api.khoLots['l64'] = KhoLot(
+            id: l.id,
+            code: l.code,
+            supplierName: l.supplierName,
+            status: l.status,
+            appliedRate: l.appliedRate,
+            items: l.items,
+            totals: const KhoLotTotals(
+              units: 3,
+              received: 2,
+              goodsYen: 400000,
+              paidYen: 290000,
+            ),
+          );
+        },
+      );
+      final goods = find.byKey(const ValueKey('nk-lot-goods'));
+      await t.scrollUntilVisible(goods, 200);
+      expect(find.byKey(const ValueKey('nk-lot-paid-invoice')), findsNothing);
+      expect(
+        find.descendant(of: goods, matching: find.text('290.000 ¥')),
+        findsOneWidget,
+      );
+    });
   });
 }
