@@ -109,20 +109,20 @@ Future<Widget> bootstrap() async {
   final preferences = await SharedPreferences.getInstance();
 
   return ProviderScope(
-    overrides: await appOverrides(preferences),
+    overrides: [
+      // Bản kiểm thử khép kín (`--dart-define=DEMO_MODE=true`): không đăng
+      // nhập, dữ liệu mẫu trong RAM, không gọi API thật. Điều kiện phải là
+      // hằng số ngay tại đây: bản phát hành mới bỏ được toàn bộ `lib/demo/`.
+      if (kDemoMode) ...await demoOverrides(preferences),
+      ...appOverrides(preferences),
+    ],
     child: const OmniApp(),
   );
 }
 
 /// Mọi override của app. Tách khỏi [bootstrap] để bài kiểm bản demo dựng đúng
 /// cây provider của app thật.
-Future<List<Override>> appOverrides(
-  SharedPreferences preferences, {
-  bool demo = kDemoMode,
-}) async => [
-  // Bản kiểm thử khép kín (`--dart-define=DEMO_MODE=true`): không đăng
-  // nhập, dữ liệu mẫu trong RAM, không gọi API thật.
-  if (demo) ...await demoOverrides(preferences),
+List<Override> appOverrides(SharedPreferences preferences) => [
   sharedPreferencesProvider.overrideWithValue(preferences),
   modulesProvider.overrideWithValue(appModules),
   // Đoạn Cơ hội của tab Khách: customers không import opportunities (sẽ

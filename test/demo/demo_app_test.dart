@@ -10,6 +10,7 @@ import 'package:omni_app/app/omni_app.dart';
 import 'package:omni_app/app/router/app_router.dart';
 import 'package:omni_app/app/shell/app_shell.dart';
 import 'package:omni_app/bootstrap.dart';
+import 'package:omni_app/demo/demo_app.dart';
 import 'package:omni_app/design/components/omni_states.dart';
 import 'package:omni_app/modules/auth/presentation/login_page.dart';
 import 'package:omni_app/security/session/session.dart';
@@ -79,7 +80,7 @@ void main() {
 
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
-    final overrides = await appOverrides(prefs, demo: true);
+    final overrides = [...await demoOverrides(prefs), ...appOverrides(prefs)];
 
     await tester.pumpWidget(
       ProviderScope(overrides: overrides, child: const OmniApp()),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/app_config.dart';
@@ -23,15 +24,34 @@ final _jitter = Random();
 /// máy chủ trong bộ nhớ vào đây từ `bootstrap.dart`; `core` không biết gì về nó.
 final httpClientAdapterProvider = Provider<HttpClientAdapter?>((ref) => null);
 
+/// Phiên bản + nền tảng gửi kèm mọi lượt gọi: máy chủ trả 426 `APP_TOO_OLD`
+/// cho bản quá cũ thay vì để app đọc sai dữ liệu. Chỉ có ở iOS / Android —
+/// bản chạy trên trình duyệt luôn mới nên không có mức tối thiểu.
+Map<String, String> appVersionHeaders() {
+  if (kIsWeb) return const {};
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.iOS => const {
+      'X-App-Version': AppConfig.appVersion,
+      'X-App-Platform': 'ios',
+    },
+    TargetPlatform.android => const {
+      'X-App-Version': AppConfig.appVersion,
+      'X-App-Platform': 'android',
+    },
+    _ => const {},
+  };
+}
+
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(
     BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
       connectTimeout: AppConfig.connectTimeout,
       receiveTimeout: AppConfig.receiveTimeout,
-      headers: const {
+      headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
+        ...appVersionHeaders(),
       },
     ),
   );
