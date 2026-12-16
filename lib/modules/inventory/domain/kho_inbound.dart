@@ -289,14 +289,6 @@ String khoShiftMonth(String ymd, int delta) {
   return '${d.year}-${d.month.toString().padLeft(2, '0')}-01';
 }
 
-/// Tháng liền trước của [ymd] (`YYYY-MM-DD` ngày bất kỳ trong tháng).
-String khoPrevMonth(String ymd) {
-  final y = int.parse(ymd.substring(0, 4));
-  final m = int.parse(ymd.substring(5, 7));
-  final d = DateTime(y, m - 1, 1);
-  return '${d.year}-${d.month.toString().padLeft(2, '0')}-01';
-}
-
 /// Chứng từ chia theo tuần (artifact kho-in: "Tuần này · 3 lần"). Tuần bắt
 /// đầu thứ Hai; [today] `YYYY-MM-DD`. Giữ thứ tự của [docs] (mới nhất trước).
 List<({String label, List<KhoInDoc> docs})> khoInWeekGroups(

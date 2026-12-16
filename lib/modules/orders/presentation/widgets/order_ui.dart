@@ -23,7 +23,8 @@ abstract final class OrderUi {
     OrderStage.confirmed => OmniTone.info,
     OrderStage.newOrder ||
     OrderStage.delivered ||
-    OrderStage.cancelled => OmniTone.neutral,
+    OrderStage.cancelled ||
+    OrderStage.merged => OmniTone.neutral,
   };
 
   static Widget stageLabel(OrderStage s, {Key? key}) =>

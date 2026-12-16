@@ -92,7 +92,8 @@ extension _KhoCountActions on _KhoCountPageState {
       title: 'Hoàn tất ${c.code}?',
       message: pending == 0
           ? 'Hoàn tất chỉ chỉnh số hàng mới.'
-          : 'Còn $pending ${Vocab.unit} chưa kiểm. Hoàn tất chỉ chỉnh số hàng mới.',
+          : 'Còn $pending ${Vocab.unit} chưa kiểm, giữ nguyên là chưa kiểm. '
+                'Hoàn tất chỉ chỉnh số hàng mới.',
       confirmLabel: 'Hoàn tất',
       cancelLabel: 'Kiểm tiếp',
     );

@@ -296,7 +296,10 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Hoàn tất KK-0007?'), findsOneWidget);
       expect(
-        find.text('Còn 2 cây chưa kiểm. Hoàn tất chỉ chỉnh số hàng mới.'),
+        find.text(
+          'Còn 2 cây chưa kiểm, giữ nguyên là chưa kiểm. '
+          'Hoàn tất chỉ chỉnh số hàng mới.',
+        ),
         findsOneWidget,
       );
       await t.tap(find.text('Hoàn tất').last);

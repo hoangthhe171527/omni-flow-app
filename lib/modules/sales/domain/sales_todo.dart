@@ -125,6 +125,7 @@ class SalesTodoOrder {
     'delivered' => 'Đã giao',
     'completed' => 'Hoàn tất',
     'cancelled' => 'Đã huỷ',
+    'merged' => 'Đã gộp',
     _ => status,
   };
 

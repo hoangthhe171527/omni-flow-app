@@ -431,7 +431,8 @@ class OrderUnits {
   /// Chưa cọc mà giữ hàng: "Giữ đến" bắt buộc, không gỡ được (API 422).
   bool get holdRequired => holdsStock && !hasDeposit;
 
-  bool get cancelled => status == OrderStatus.cancelled;
+  /// Đã huỷ hoặc đã gộp ([OrderStatus.dead]): chỉ để xem.
+  bool get dead => status.dead;
 
   /// Sẵn sàng giao (suy, như web): Đã chốt + mọi cây đã xong. Đơn không có
   /// cây (chỉ hàng mới / dịch vụ) cũng sẵn sàng (Kho Đợt 3a KH-10, thiết kế

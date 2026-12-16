@@ -46,7 +46,8 @@ class NkActions {
       _bumpAll(_api.updateLot(id, body));
 
   /// Xoá lô (`DELETE /kho/lots/{id}`): 422 `errors.id` = lý do chặn.
-  Future<void> deleteLot(String id) => _bumpAll(_api.deleteLot(id));
+  Future<void> deleteLot(String id, String confirmCode) =>
+      _bumpAll(_api.deleteLot(id, confirmCode));
 
   // ---------------- nhận hàng · ngày nhận · chốt (NK-3) ----------------
 

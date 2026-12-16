@@ -13,6 +13,7 @@ import '../domain/nk_format.dart';
 import '../domain/nk_lot_ops.dart';
 import '../domain/nk_models.dart' show NkStage;
 import 'widgets/nk_fields.dart';
+import 'widgets/nk_lot_code_sheet.dart';
 
 part 'lot_close_sheet.dart';
 part 'lot_presale_sheets.dart';

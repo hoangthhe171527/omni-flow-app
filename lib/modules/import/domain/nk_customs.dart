@@ -376,12 +376,6 @@ class NkCustomsDraft {
       'add_to_costs': addToCosts,
     };
   }
-
-  /// Số thuế / VAT / phí khác tờ khai đang lưu (API sửa khoản chi theo).
-  bool moneyChanged(NkCustoms? c) =>
-      (duty ?? 0) != (c?.duty ?? 0) ||
-      (vat ?? 0) != (c?.vat ?? 0) ||
-      (fee ?? 0) != (c?.fee ?? 0);
 }
 
 /// Khoản thuế, phí sinh từ tờ khai đã trả trong tháng khoá sổ: API chặn sửa

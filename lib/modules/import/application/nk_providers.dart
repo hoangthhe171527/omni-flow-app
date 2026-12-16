@@ -16,7 +16,7 @@ import '../domain/nk_pay.dart';
 import '../domain/nk_reports.dart';
 
 /// Quyền app Nhập khẩu của người đang đăng nhập. Đọc lô cần cả `nk.read` và
-/// `kho.read` (lô nằm ở `/kho/lots`), cờ `kho_moi` + `nhap_khau` và khả năng
+/// `kho.read` (lô nằm ở `/kho/lots`), cờ `nhap_khau` và khả năng
 /// API `nhap_khau`.
 class NkPerms {
   const NkPerms({
@@ -135,7 +135,6 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
   final s = ref.watch(sessionProvider);
   final on =
       s.apiSupports(NkPermissions.capability) &&
-      s.featureEnabled('kho_moi') &&
       s.featureEnabled(NkPermissions.feature);
   final lotsRead = on && s.policy.can('kho.read');
   final read = lotsRead && s.policy.can(NkPermissions.read);
@@ -424,31 +423,6 @@ final nkForwarderProvider = FutureProvider.autoDispose
       final page = await ref.watch(nkFwdPageProvider.future);
       return page.rows.where((f) => f.id == id).firstOrNull;
     });
-
-/// Lưu thay đổi của khay lô: hành trình trước, rồi từng việc quy trình. Trả lô
-/// sau lần ghi cuối. Lỗi giữa chừng ném ra; phần đã ghi vẫn giữ (màn tải lại).
-class NkLotSaver {
-  const NkLotSaver(this._api);
-
-  final NkApi _api;
-
-  Future<NkLot> save(
-    NkLot lot, {
-    required Map<String, Object?> ship,
-    required Map<String, bool> proc,
-  }) async {
-    var next = lot;
-    if (ship.isNotEmpty) next = await _api.updateShip(next.id, Map.of(ship));
-    for (final e in proc.entries) {
-      next = await _api.markProc(next.id, e.key, e.value);
-    }
-    return next;
-  }
-}
-
-final nkLotSaverProvider = Provider<NkLotSaver>(
-  (ref) => NkLotSaver(ref.watch(nkApiProvider)),
-);
 
 /// Đơn của một cây đặt trước (hộp Sửa đặt trước). Lỗi (đơn xoá, không quyền
 /// xem đơn) → màn vẫn cho Bỏ đặt trước mồ côi như web.

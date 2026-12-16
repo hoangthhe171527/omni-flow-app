@@ -530,9 +530,6 @@ class KhoCountActions {
         marks: {for (final id in unitIds) id: KhoCountMark.seen},
       );
 
-  Future<KhoCount> setCounted(String countId, String itemId, int? n) =>
-      _api.updateCount(countId, counted: {itemId: n});
-
   /// "Lưu số đếm": mọi số đếm hàng mới đã đổi trong một lượt.
   Future<KhoCount> saveCounted(String countId, Map<String, int?> counted) =>
       _api.updateCount(countId, counted: counted);

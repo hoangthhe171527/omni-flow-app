@@ -51,7 +51,7 @@ void main() {
       await api.aged();
       expect(server.lastQuery, isEmpty);
       expect(a.over, (qty: 4, value: 265500000.0));
-      expect(a.thresholdOf('k-up'), 90);
+      expect(a.kinds.singleWhere((k) => k.kindId == 'k-up').threshold, 90);
       expect(a.units.first.unit.name, 'YAMAHA G3');
       expect(a.units.first.overDays, 32);
     });

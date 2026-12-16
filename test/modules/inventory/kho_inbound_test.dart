@@ -200,7 +200,7 @@ void main() {
         from: '2026-12-01',
         to: '2026-12-31',
       ));
-      expect(khoPrevMonth('2026-01-15'), '2025-12-01');
+      expect(khoShiftMonth('2026-01-15', -1), '2025-12-01');
       final g = khoInWeekGroups([
         for (final d in _docs) KhoInDoc.fromJson(d),
       ], '2026-12-07');

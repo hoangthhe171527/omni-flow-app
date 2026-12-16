@@ -19,14 +19,18 @@ enum OrderPayStatus {
 
 /// Trạng thái đơn một trục (rà soát Bán hàng, chốt 01/12/2026 — câu 15; API
 /// `OrderLifecycle`): Mới → Đã chốt → Đã giao → Hoàn tất (server tự suy khi đã
-/// giao + thu đủ) | Đã huỷ. `awaiting` / `partial` là dữ liệu cũ — API không
+/// giao + thu đủ) | Đã huỷ | Đã gộp. `awaiting` / `partial` là dữ liệu cũ — API không
 /// còn nhận, app đọc như Đã chốt và không bao giờ gửi lên.
+///
+/// [merged] (Bản Chính 16/12/2026): đơn đã gộp vào đơn mới, chỉ để xem; chỉ
+/// server đặt, app không gửi lên.
 enum OrderStatus {
   newOrder('new', 'Mới'),
   processing('processing', 'Đã chốt'),
   delivered('delivered', 'Đã giao'),
   completed('completed', 'Hoàn tất'),
-  cancelled('cancelled', 'Đã huỷ');
+  cancelled('cancelled', 'Đã huỷ'),
+  merged('merged', 'Đã gộp');
 
   const OrderStatus(this.wire, this.label);
 
@@ -39,6 +43,7 @@ enum OrderStatus {
     'delivered' => delivered,
     'completed' => completed,
     'cancelled' => cancelled,
+    'merged' => merged,
     // `pending` (Chờ xử lý, đơn cũ) đi như Mới.
     _ => newOrder,
   };
@@ -46,8 +51,12 @@ enum OrderStatus {
   /// Đã giao hàng (đã xuất kho): Đã giao + Hoàn tất.
   bool get shipped => this == delivered || this == completed;
 
-  /// Còn sửa hàng được (thêm / gỡ cây, gộp đơn): chưa giao, chưa huỷ.
-  bool get open => !shipped && this != cancelled;
+  /// Đơn chết (`OrderStatuses::DEAD` của API): đã huỷ hoặc đã gộp. Không thu
+  /// tiền, không tính còn nợ, không cộng tổng, không sửa.
+  bool get dead => this == cancelled || this == merged;
+
+  /// Còn sửa hàng được (thêm / gỡ cây, gộp đơn): chưa giao, chưa chết.
+  bool get open => !shipped && !dead;
 }
 
 /// Bước hiển thị của đơn trên app (artifact Bán hàng, Đợt 2): như
@@ -59,7 +68,8 @@ enum OrderStage {
   ready('Sẵn sàng giao'),
   delivered('Đã giao'),
   completed('Hoàn tất'),
-  cancelled('Đã huỷ');
+  cancelled('Đã huỷ'),
+  merged('Đã gộp');
 
   const OrderStage(this.label);
   final String label;
@@ -70,6 +80,7 @@ enum OrderStage {
     OrderStatus.delivered => delivered,
     OrderStatus.completed => completed,
     OrderStatus.cancelled => cancelled,
+    OrderStatus.merged => merged,
   };
 }
 
@@ -179,8 +190,9 @@ class OrderRow {
   /// Tiền giữ lại khi huỷ (cọc khách bỏ), 0 = không giữ.
   final double kept;
 
-  bool get cancelled => status == OrderStatus.cancelled;
-  double get remaining => cancelled || paid >= value ? 0 : value - paid;
+  /// Đã huỷ hoặc đã gộp ([OrderStatus.dead]).
+  bool get dead => status.dead;
+  double get remaining => dead || paid >= value ? 0 : value - paid;
 
   OrderStage get stage => OrderStage.of(status, ready: units?.ready ?? false);
 }

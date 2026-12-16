@@ -50,7 +50,7 @@ class FakeNkApi extends NkApi {
   final procs = <(String, String, bool)>[];
   final created = <Map<String, Object?>>[];
   final lotUpdates = <(String, Map<String, Object?>)>[];
-  final lotDeletes = <String>[];
+  final lotDeletes = <(String, String)>[];
 
   /// Lô dạng Kho (form lô, Hàng của lô) — `FakeKhoApi` đọc cùng bản đồ.
   final khoLots = <String, KhoLot>{...fakeKhoLots};
@@ -301,9 +301,9 @@ class FakeNkApi extends NkApi {
   }
 
   @override
-  Future<void> deleteLot(String id) async {
+  Future<void> deleteLot(String id, String confirmCode) async {
     _maybeFail();
-    lotDeletes.add(id);
+    lotDeletes.add((id, confirmCode));
   }
 
   @override

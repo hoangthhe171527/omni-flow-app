@@ -135,8 +135,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
                   OrderUi.vnd(
                     group.fold<double>(
                       0,
-                      // Đơn huỷ không cộng (artifact: "Huỷ gạch, không cộng nhóm").
-                      (s, o) => o.cancelled
+                      // Đơn huỷ / đã gộp không cộng (artifact: "Huỷ gạch, không cộng nhóm").
+                      (s, o) => o.dead
                           ? s
                           : s + (o.remaining > 0 ? o.remaining : o.value),
                     ),
@@ -344,7 +344,7 @@ class _DueRing extends StatelessWidget {
   Widget build(BuildContext context) {
     double sum(OrderPayStatus st) => rows.fold<double>(
       0,
-      (s, o) => s + (!o.cancelled && o.payStatus == st ? o.remaining : 0),
+      (s, o) => s + (!o.dead && o.payStatus == st ? o.remaining : 0),
     );
     final partial = sum(OrderPayStatus.partial);
     final unpaid = sum(OrderPayStatus.unpaid);
@@ -391,7 +391,7 @@ class _OrderRowTile extends StatelessWidget {
   /// Dòng phụ (artifact): "mã · n cây" (chưa xong hết: "x/y cây") · "hẹn
   /// dd/MM" / "giao dd/MM"; đơn huỷ: "mã · giữ cọc X ₫".
   static String subtitleOf(OrderRow o) {
-    if (o.cancelled) {
+    if (o.dead) {
       return [
         o.code,
         if (o.kept > 0) 'giữ cọc ${OrderUi.vnd(o.kept)}',
@@ -430,7 +430,7 @@ class _OrderRowTile extends StatelessWidget {
       key: ValueKey('order-row-${o.id}'),
       title: o.customerName.isEmpty ? o.code : o.customerName,
       amount: OrderUi.vnd(money),
-      struck: o.cancelled,
+      struck: o.dead,
       // Không cắt ngày hẹn / số cây (Chuẩn Mobile UI): mã dài thì xuống dòng.
       subtitleMaxLines: 2,
       subtitle: Text(subtitleOf(o)),
