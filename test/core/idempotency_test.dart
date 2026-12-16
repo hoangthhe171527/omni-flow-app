@@ -145,4 +145,70 @@ void main() {
       expect(seen[2], seen[0]);
     },
   );
+
+  test('POST lệnh tạo tiền tự gắn khoá; lệnh khác thì không', () async {
+    final rec = _Recorder();
+    final api = ApiClient(
+      Dio(BaseOptions(baseUrl: 'http://x'))..httpClientAdapter = rec,
+    );
+    await api.post('/orders/o1/payments', body: {'amount': 1});
+    await api.post('/orders/o1/payments', body: {'amount': 1});
+    await api.post('/inbox/conversations/c1/messages', body: {'text': 'ok'});
+    expect(rec.keys[0], matches(uuid4));
+    expect(rec.keys[1], isNot(rec.keys[0]), reason: 'lượt trước đã xong');
+    expect(rec.keys[2], isNull);
+  });
+
+  test('POST tạo đơn hết giờ rồi bấm lại: dùng lại khoá', () async {
+    final rec = _Recorder(timeouts: 1);
+    final api = ApiClient(
+      Dio(BaseOptions(baseUrl: 'http://x'))..httpClientAdapter = rec,
+    );
+    await expectLater(
+      api.post('/orders/from-units', body: {'a': 1}),
+      throwsA(isA<TimeoutException>()),
+    );
+    await api.post('/orders/from-units', body: {'a': 1});
+    expect(rec.keys[1], rec.keys[0]);
+  });
+
+  test('danh sách route khớp API', () {
+    for (final p in [
+      '/orders',
+      '/orders/merge',
+      '/orders/o1/split',
+      '/finance/expenses/merge',
+      '/finance/expense-imports/i1/undo',
+      '/hr/cont-loads',
+      '/hr/payroll/2026-12/lock',
+      '/kpi/plans/p1/adjustments',
+      '/kho/units-retail',
+      '/quotes/q1/approve',
+      '/sales-opportunities/s1/win',
+    ]) {
+      expect(needsIdempotencyKey(p), isTrue, reason: p);
+    }
+    for (final p in ['/orders/o1', '/orders/o1/status', '/finance/reports']) {
+      expect(needsIdempotencyKey(p), isFalse, reason: p);
+    }
+  });
+
+  test('quá 10 phút: cùng nội dung là lệnh mới', () async {
+    var now = DateTime(2026, 12, 15, 8);
+    final keys = IdempotencyKeys(now: () => now);
+    final seen = <String>[];
+    Future<void> send() => keys
+        .run<void>('s', (h) async {
+          seen.add(h[idempotencyHeader]!);
+          throw const TimeoutException('x');
+        })
+        .catchError((Object _) {});
+    await send();
+    now = now.add(const Duration(minutes: 9));
+    await send();
+    now = now.add(const Duration(minutes: 2));
+    await send();
+    expect(seen[1], seen[0]);
+    expect(seen[2], isNot(seen[0]));
+  });
 }

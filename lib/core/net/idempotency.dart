@@ -15,6 +15,31 @@ import '../error/app_exception.dart';
 /// API lưu cả 422 theo khoá, gửi nội dung đã sửa bằng khoá cũ sẽ bị 409.
 const idempotencyHeader = 'Idempotency-Key';
 
+/// Lệnh tạo tiền, đơn, lương, KPI, hàng kho mà API khai `idempotency:required`:
+/// `ApiClient.post` tự gắn khoá. Phải khớp API (và `auto-idempotency.ts` của
+/// web); route thiếu ở đây hiện trong nhật ký API là `idempotency.key_missing`.
+final _autoKeyRoute = RegExp(
+  r'^/?(?:'
+  r'orders(?:/from-units|/merge)?'
+  r'|orders/[^/]+/(?:split|extra-lines|payments|refunds)'
+  r'|finance/(?:expense-groups|money-accounts|expenses|expenses/merge|periods'
+  r'|expense-imports|cash)'
+  r'|finance/expense-imports/[^/]+/undo'
+  r'|hr/(?:cont-loads|payroll-items)'
+  r'|hr/payroll/[^/]+/(?:reload|lock|unlock)'
+  r'|hr/imports/tanca/[^/]+/commit'
+  r'|hr/imports/[^/]+/undo'
+  r'|kpi/plans'
+  r'|kpi/plans/[^/]+/(?:adjustments|close|void-close)'
+  r'|kho/(?:items|units-retail)'
+  r'|quotes'
+  r'|quotes/[^/]+/(?:approve|convert-to-order)'
+  r'|sales-opportunities/[^/]+/win'
+  r')$',
+);
+
+bool needsIdempotencyKey(String path) => _autoKeyRoute.hasMatch(path);
+
 /// UUID v4 (122 bit ngẫu nhiên an toàn).
 String newIdempotencyKey([Random? random]) {
   final r = random ?? Random.secure();
@@ -29,25 +54,37 @@ String newIdempotencyKey([Random? random]) {
 /// Giữ khoá của các lượt gửi chưa có câu trả lời, theo chữ ký lượt gửi
 /// (phương thức + đường + thân). Đổi nội dung = chữ ký khác = khoá mới.
 class IdempotencyKeys {
-  IdempotencyKeys({String Function()? newKey})
-    : _newKey = newKey ?? newIdempotencyKey;
+  IdempotencyKeys({String Function()? newKey, DateTime Function()? now})
+    : _newKey = newKey ?? newIdempotencyKey,
+      _now = now ?? DateTime.now;
+
+  /// Quá hạn này thì cùng nội dung là một lệnh mới, không phải bấm lại.
+  static const keepFor = Duration(minutes: 10);
 
   final String Function() _newKey;
-  final _pending = <String, String>{};
+  final DateTime Function() _now;
+  final _pending = <String, ({String key, DateTime at})>{};
 
   /// Chữ ký của một lượt gửi.
   static String signature(String method, String path, [Object? body]) =>
       '$method $path ${body == null ? '' : jsonEncode(body)}';
 
   /// Khoá sẽ dùng cho [sig] (test đọc để kiểm dùng lại).
-  String? pendingFor(String sig) => _pending[sig];
+  String? pendingFor(String sig) => _pending[sig]?.key;
 
   /// Chạy [send] với header khoá; giữ khoá khi lượt gửi không có câu trả lời.
   Future<T> run<T>(
     String sig,
     Future<T> Function(Map<String, String> headers) send,
   ) async {
-    final key = _pending[sig] ??= _newKey();
+    final held = _pending[sig];
+    final String key;
+    if (held != null && _now().difference(held.at) < keepFor) {
+      key = held.key;
+    } else {
+      key = _newKey();
+      _pending[sig] = (key: key, at: _now());
+    }
     try {
       final out = await send({idempotencyHeader: key});
       _pending.remove(sig);
