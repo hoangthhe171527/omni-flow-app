@@ -54,23 +54,6 @@ mixin _KhoStockCalls on _KhoApiBase {
     return res.list.map(KhoUnit.fromJson).toList();
   }
 
-  Future<KhoUnitSummary> unitSummary({
-    String? q,
-    String? kindId,
-    KhoWork? work,
-    String? supplierId,
-  }) async => KhoUnitSummary.fromJson(
-    (await _api.get(
-      '/kho/units/summary',
-      query: {
-        'q': _q(q),
-        'kind_id': kindId,
-        'work': work?.name,
-        'supplier_id': ?supplierId,
-      },
-    )).object,
-  );
-
   // ---------------- Tồn kho (KHO-1) ----------------
 
   /// Một trang cây của màn Tồn kho theo [query] (phân đoạn, lọc, sắp xếp —

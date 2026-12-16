@@ -424,8 +424,16 @@ void main() {
       );
       await tapKey(t, 'nk-lot-delete');
       expect(find.text('Xóa lô EP 66?'), findsOneWidget);
-      await t.tap(find.text('Xóa lô').last);
-      await t.pumpAndSettle();
+      FilledButton confirm() => t.widget<FilledButton>(
+        find.byKey(const ValueKey('nk-lot-del-confirm')),
+      );
+      final code = find.byKey(const ValueKey('nk-lot-del-code'));
+      await t.enterText(code, 'EP 6');
+      await t.pump();
+      expect(confirm().onPressed, isNull, reason: 'mã chưa khớp');
+      await t.enterText(code, 'ep 66 ');
+      await t.pump();
+      await tapKey(t, 'nk-lot-del-confirm');
       expect(find.text('Chưa xóa được lô này'), findsOneWidget);
       expect(
         find.textContaining('7 khoản chi đã ghi (tổng 632.986.715 đ).'),
@@ -436,6 +444,14 @@ void main() {
         findsOneWidget,
       );
       expect(api.lotDeletes, isEmpty);
+
+      // Hết lý do chặn: xoá gửi kèm mã đã gõ.
+      await tapKey(t, 'nk-lot-del-ok');
+      await tapKey(t, 'nk-lot-delete');
+      await t.enterText(code, 'ep 66 ');
+      await t.pump();
+      await tapKey(t, 'nk-lot-del-confirm');
+      expect(api.lotDeletes, [('l66', 'ep 66')]);
     });
 
     testWidgets('thiếu kho.settings: không có Xóa lô', (t) async {

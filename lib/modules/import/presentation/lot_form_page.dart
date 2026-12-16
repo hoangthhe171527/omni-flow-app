@@ -18,6 +18,7 @@ import '../domain/nk_lot_form.dart';
 import '../domain/nk_lot_grid.dart';
 import 'lot_items_page.dart';
 import 'widgets/nk_fields.dart';
+import 'widgets/nk_lot_code_sheet.dart';
 
 /// Kết quả của form khi lô bị xoá (màn mở form rời khỏi lô đó).
 const nkLotDeleted = 'deleted';
@@ -387,22 +388,24 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
 
   Future<void> _delete() async {
     final lot = _lot!;
-    final ok = await showOmniConfirm(
-      context: context,
+    // Bản Chính 16/12 (N5): xoá lô là phá huỷ mức cao → gõ lại mã lô.
+    final code = await showNkLotCodeSheet(
+      context,
       title: 'Xóa lô ${lot.code}?',
       message:
           'Lô chưa nhận hàng nên xóa không ảnh hưởng tồn kho. Không khôi '
           'phục được.',
       confirmLabel: 'Xóa lô',
-      destructive: true,
+      lotCode: lot.code,
+      keyPrefix: 'nk-lot-del',
     );
-    if (!ok || !mounted) return;
+    if (code == null || !mounted) return;
     setState(() {
       _busy = true;
       _formError = null;
     });
     try {
-      await ref.read(nkActionsProvider).deleteLot(lot.id);
+      await ref.read(nkActionsProvider).deleteLot(lot.id, code);
       if (!mounted) return;
       setState(() => _done = true);
       showOmniToast(context, 'Đã xóa lô ${lot.code}');

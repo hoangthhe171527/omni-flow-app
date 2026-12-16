@@ -65,7 +65,7 @@ void main() {
     });
 
     test('ô tổng + Hàng mới + chi tiết cây', () async {
-      final s = await api.unitSummary(q: '');
+      final s = await api.stockSummary(const KhoStockQuery());
       expect(server.lastQuery, isEmpty);
       expect(s.available, 62);
       expect(s.aged, 6);

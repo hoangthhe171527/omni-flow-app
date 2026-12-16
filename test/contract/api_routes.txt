@@ -10,7 +10,6 @@ DELETE /chat/messages/{id}/reactions/{reaction}
 DELETE /chat/rooms/{id}/avatar
 DELETE /chat/rooms/{id}/members/{userId}
 DELETE /crm/reminders/{id}
-DELETE /customer-relationships/{id}
 DELETE /customers/{id}
 DELETE /devices/push-tokens
 DELETE /drive/files/{id}
@@ -127,7 +126,6 @@ GET /crm/customer-field-config
 GET /crm/kpi-targets
 GET /crm/reminders
 GET /crm/reminders/due
-GET /crm/sales-teams
 GET /customers
 GET /customers/accounts
 GET /customers/accounts/facets
@@ -136,7 +134,6 @@ GET /customers/check-duplicate
 GET /customers/export
 GET /customers/leads
 GET /customers/leads/facets
-GET /customers/{customerId}/relationships
 GET /customers/{id}
 GET /customers/{id}/summary
 GET /dashboard
@@ -441,7 +438,6 @@ POST /crm/reminders
 POST /crm/reminders/{id}/complete
 POST /crm/reminders/{id}/notified
 POST /crm/reminders/{id}/snooze
-POST /customer-relationships
 POST /customers
 POST /customers/{id}/view
 POST /desktop-build

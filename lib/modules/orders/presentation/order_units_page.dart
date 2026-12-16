@@ -138,8 +138,8 @@ class OrderUnitsPage extends ConsumerWidget {
     Widget? more,
   }) {
     final router = GoRouter.maybeOf(context);
-    // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ thì không.
-    final canPay = canWrite && !d.cancelled;
+    // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ / gộp thì không.
+    final canPay = canWrite && !d.dead;
     // Gỡ một cây khỏi đơn (omni-flow-docs/api/kho-moi/03): ghi đơn + giữ hàng, đơn còn mở
     // (chưa giao, chưa huỷ — `OrderLifecycle::isOpen`); server chặn tiếp (thu
     // vượt…) bằng câu của nó.
@@ -230,7 +230,7 @@ class OrderUnitsPage extends ConsumerWidget {
     // Thu đàn cũ đổi mới (KHO-4, web `TradeIn` ở khối Thanh toán): Kho Đợt 3a
     // + `kho.write`; đơn chưa huỷ còn phải thu (API trừ tối đa phần còn thu).
     final canTradeIn =
-        !d.cancelled &&
+        !d.dead &&
         d.remaining >= 1 &&
         ref.watch(khoInboundPermsProvider).tradeIn;
     Future<void> tradeIn() async {
@@ -364,7 +364,7 @@ class OrderUnitsPage extends ConsumerWidget {
               title: 'Ngày giao',
               value: OrderUi.dmy(d.deliveredOn!),
             )
-          else if (!d.cancelled)
+          else if (!d.dead)
             OmniGroupRow(
               key: const ValueKey('order-deliver-on'),
               title: 'Hẹn giao',
@@ -381,7 +381,7 @@ class OrderUnitsPage extends ConsumerWidget {
           // tóm tắt theo cây. Lựa chọn theo danh mục yêu cầu xử lý của gói
           // (Đợt 3a); gói không có yêu cầu nào (`chung`) → chỉ đọc.
           if (d.epSummary case final ep? when ep.total > 0)
-            if (actions != null && !d.cancelled && orderWorkRequests.isNotEmpty)
+            if (actions != null && !d.dead && orderWorkRequests.isNotEmpty)
               OmniGroupRow(
                 key: const ValueKey('order-ep-request'),
                 title: 'Yêu cầu ${Vocab.checklistNoun}',

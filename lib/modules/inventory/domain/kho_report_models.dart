@@ -198,9 +198,6 @@ class KhoAged {
     int at(int i) => i < counts.length ? counts[i] : 0;
     return [at(0), at(1), at(2), at(3) + at(4)];
   }
-
-  int? thresholdOf(String kindId) =>
-      kinds.where((k) => k.kindId == kindId).firstOrNull?.threshold;
 }
 
 /// Kiểu dòng thẻ kho (`kind`).

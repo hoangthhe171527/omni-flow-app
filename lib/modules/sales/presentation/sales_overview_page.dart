@@ -560,6 +560,7 @@ class _RecentGroup extends StatelessWidget {
     'delivered' => 'Đã giao',
     'completed' => 'Hoàn tất',
     'cancelled' => 'Đã huỷ',
+    'merged' => 'Đã gộp',
     _ => s,
   };
 

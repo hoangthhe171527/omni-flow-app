@@ -10,7 +10,7 @@ class _StatusLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = data;
     final scheme = Theme.of(context).colorScheme;
-    final String? note = d.cancelled
+    final String? note = d.dead
         ? (d.kept > 0 ? 'giữ cọc ${OrderUi.vnd(d.kept)}' : null)
         : d.status.shipped
         ? (d.deliveredOn == null ? null : 'giao ${OrderUi.dmy(d.deliveredOn!)}')
@@ -22,7 +22,7 @@ class _StatusLine extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         OrderUi.stageLabel(d.stage, key: const ValueKey('order-stage')),
-        if (!d.cancelled && d.value > 0)
+        if (!d.dead && d.value > 0)
           OrderUi.payLabel(d.payStatus, key: const ValueKey('order-pay')),
         if (note != null)
           Text(
@@ -101,12 +101,12 @@ class _ProgressBlock extends StatelessWidget {
         ? '${data.total} ${Vocab.unit} đã giao'
         : '${data.done}/${data.total} ${Vocab.unit} sẵn sàng';
     final hasMoney = data.value > 0;
-    final due = data.remaining > 0 && !data.cancelled;
+    final due = data.remaining > 0 && !data.dead;
     final label = !hasMoney
         ? 'Tiến độ'
         : due
         ? 'Còn phải thu'
-        : data.cancelled
+        : data.dead
         ? 'Tổng đơn'
         : 'Đã thu đủ';
     final amount = !hasMoney

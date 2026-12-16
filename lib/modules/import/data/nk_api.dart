@@ -97,13 +97,15 @@ class NkApi {
   }
 
   /// Xoá lô (`DELETE /kho/lots/{id}`, `kho.settings`, `idempotency`). Còn lý
-  /// do chặn → 422 `errors.id` là danh sách lý do.
-  Future<void> deleteLot(String id) {
+  /// do chặn → 422 `errors.id` là danh sách lý do. [confirmCode]: mã lô người
+  /// dùng gõ lại, sai → 422 `confirm_code`.
+  Future<void> deleteLot(String id, String confirmCode) {
     final path = '/kho/lots/${_e(id)}';
-    return _keys.run(IdempotencyKeys.signature('DELETE', path), (
+    final body = {'confirm_code': confirmCode};
+    return _keys.run(IdempotencyKeys.signature('DELETE', path, body), (
       headers,
     ) async {
-      await _api.send('DELETE', path, headers: headers);
+      await _api.send('DELETE', path, body: body, headers: headers);
     });
   }
 

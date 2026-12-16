@@ -245,9 +245,19 @@ Future<bool> confirmNkUnreceive(
   required KhoLot lot,
 }) async {
   // Bản Chính (như web #317): phá huỷ mức cao → gõ lại mã lô để xác nhận.
-  final code = await showOmniSheet<String>(
-    context: context,
-    builder: (_) => _UnreceiveSheet(lot: lot),
+  final n = lot.items
+      .where((i) => i.status == KhoLotItemStatus.received)
+      .length;
+  final code = await showNkLotCodeSheet(
+    context,
+    title: 'Huỷ nhập kho · ${lot.code}?',
+    message:
+        '${n > 0 ? '${NkFormat.number(n)} ${Vocab.unit}' : 'Các ${Vocab.unit}'} '
+        'của lô rút khỏi tồn kho, phiếu nhập kho và phiếu chốt giá vốn bị '
+        'huỷ, lô về lại chặng ${NkStage.clearing.label}.',
+    confirmLabel: 'Huỷ nhập kho',
+    lotCode: lot.code,
+    keyPrefix: 'nk-unreceive',
   );
   if (code == null || !context.mounted) return false;
   try {
@@ -258,60 +268,5 @@ Future<bool> confirmNkUnreceive(
     // Hàng mới đang giữ cho đơn → 422 `kho.cancel_stock_held` (câu của API).
     if (context.mounted) showOmniToast(context, nkErrorText(e));
     return false;
-  }
-}
-
-/// Huỷ nhập kho: nêu hệ quả, gõ lại mã lô mới bật nút (phá huỷ mức cao).
-class _UnreceiveSheet extends StatefulWidget {
-  const _UnreceiveSheet({required this.lot});
-  final KhoLot lot;
-
-  @override
-  State<_UnreceiveSheet> createState() => _UnreceiveSheetState();
-}
-
-class _UnreceiveSheetState extends State<_UnreceiveSheet> {
-  String _typed = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final l = widget.lot;
-    final n = l.items
-        .where((i) => i.status == KhoLotItemStatus.received)
-        .length;
-    final ok = _typed.trim().toLowerCase() == l.code.trim().toLowerCase();
-    return OmniSheetBody(
-      header: OmniSheetHeader(title: 'Huỷ nhập kho · ${l.code}?'),
-      footer: FilledButton(
-        key: const ValueKey('nk-unreceive-confirm'),
-        style: FilledButton.styleFrom(
-          backgroundColor: Theme.of(context).colorScheme.error,
-          foregroundColor: Theme.of(context).colorScheme.onError,
-        ),
-        onPressed: ok ? () => Navigator.of(context).pop(_typed.trim()) : null,
-        child: const Text('Huỷ nhập kho'),
-      ),
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: OmniSpacing.md),
-          child: Text(
-            '${n > 0 ? '${NkFormat.number(n)} ${Vocab.unit}' : 'Các ${Vocab.unit}'} '
-            'của lô rút khỏi tồn kho, phiếu nhập kho và phiếu chốt giá vốn bị '
-            'huỷ, lô về lại chặng ${NkStage.clearing.label}.',
-            style: OmniType.body,
-          ),
-        ),
-        OmniGroupField(
-          label: 'Gõ lại mã lô “${l.code}” để xác nhận',
-          child: TextField(
-            key: const ValueKey('nk-unreceive-code'),
-            autofocus: true,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.characters,
-            onChanged: (v) => setState(() => _typed = v),
-          ),
-        ),
-      ],
-    );
   }
 }

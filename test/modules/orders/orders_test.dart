@@ -134,13 +134,28 @@ void main() {
       expect(
         OrderStatus.values.map((s) => s.wire),
         everyElement(
-          isIn(['new', 'processing', 'delivered', 'completed', 'cancelled']),
+          isIn([
+            'new',
+            'processing',
+            'delivered',
+            'completed',
+            'cancelled',
+            'merged',
+          ]),
         ),
       );
       expect(OrderStatus.processing.open, isTrue);
       expect(OrderStatus.delivered.open, isFalse);
       expect(OrderStatus.delivered.shipped, isTrue);
       expect(OrderStatus.cancelled.open, isFalse);
+      // Đã gộp (Bản Chính 16/12): đơn chết, không rơi về "Mới".
+      expect(st('merged').label, 'Đã gộp');
+      expect(OrderStatus.merged.open, isFalse);
+      expect(OrderStatus.merged.dead, isTrue);
+      expect(
+        _row('m', {'value': 100, 'paid': 0, 'status': 'merged'}).remaining,
+        0,
+      );
     });
 
     test('sổ thu đọc hình thức; hình thức lạ → Khác', () {

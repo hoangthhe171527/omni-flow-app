@@ -418,7 +418,7 @@ mixin _KhoDocCalls on _KhoApiBase {
     }),
   );
 
-  /// Hoàn tất: cây chưa kiểm thành "Không thấy" (vẫn còn trong tồn), hàng
+  /// Hoàn tất: cây chưa kiểm giữ nguyên là chưa kiểm (vẫn còn trong tồn), hàng
   /// mới đã đếm ghi chênh lệch vào sổ.
   Future<KhoCount> completeCount(String countId) async => KhoCount.fromJson(
     await _write('POST', '/kho/counts/${_e(countId)}/complete', const {}),

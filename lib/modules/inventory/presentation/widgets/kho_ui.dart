@@ -86,39 +86,4 @@ abstract final class KhoUi {
     KhoWork.done => OmniTone.success,
     KhoWork.issue => OmniTone.danger,
   };
-
-  /// Dòng phụ của cây: `serial · lô · N ngày` — cây khách trả ghi
-  /// `khách trả 25/11` (ngày tồn tính từ ngày trả, câu 2); quá ngưỡng tồn lâu
-  /// của loại thì số ngày màu cảnh báo.
-  static Widget unitSubtitle(BuildContext context, KhoUnit u) {
-    final head = [
-      if (u.serial.isEmpty) 'Chưa có serial' else u.serial,
-      if (u.returned)
-        'khách trả ${dayMonth(u.returnedAt)}'
-      else if (u.lotText != null)
-        u.lotText!,
-      '',
-    ].join(' · ');
-    final days = u.days == null ? 'chưa có ngày' : '${u.days} ngày';
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: head),
-          TextSpan(
-            text: days,
-            style: u.aged
-                ? TextStyle(
-                    color: OmniColors.warningTextOf(context),
-                    fontWeight: FontWeight.w600,
-                  )
-                : null,
-          ),
-        ],
-      ),
-      style: TextStyle(fontFeatures: OmniType.tabular),
-      // Lô dài thì xuống dòng — không cắt mất số ngày tồn.
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
 }
