@@ -39,6 +39,7 @@ import 'perf/performance_scope_host.dart';
 import 'router/app_router.dart';
 import 'shell/directory_page.dart' show AppSettingsSections;
 import 'shell/launch_splash.dart';
+import 'update/app_update_gate.dart';
 
 Widget _accountExtras(BuildContext context) => const AppSettingsSections();
 
@@ -241,8 +242,11 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
                     child: LaunchSplash(
                       // Gọi thoại: màn gọi + thanh xanh "Chạm để quay lại"
                       // nằm trên router — đổi màn không ngắt cuộc gọi.
-                      child: ChatCallHost(
-                        child: child ?? const SizedBox.shrink(),
+                      // Bản quá cũ (426 APP_TOO_OLD): phủ màn "Cần cập nhật".
+                      child: AppUpdateGate(
+                        child: ChatCallHost(
+                          child: child ?? const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),

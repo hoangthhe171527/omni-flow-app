@@ -11,6 +11,7 @@ import '../storage/storage_keys.dart';
 import '../storage/token_store.dart';
 import 'active_tenant.dart';
 import 'api_exception_mapper.dart' show parseRetryAfter;
+import 'app_outdated.dart';
 import 'feature_disabled.dart';
 
 /// Chờ trước lượt refresh thứ hai sau 429. Test override bằng hàm trả ngay.
@@ -181,7 +182,21 @@ final dioProvider = Provider<Dio>((ref) {
 
         handler.next(options);
       },
+      onResponse: (response, handler) {
+        // Máy chủ nhận lại bản này (hạ mức tối thiểu). `/auth/` không tính:
+        // hai đường giữ phiên luôn chạy, kể cả khi bản đã bị chặn.
+        if (ref.read(appOutdatedProvider) != null &&
+            !response.requestOptions.path.contains('/auth/')) {
+          ref.read(appOutdatedProvider.notifier).state = null;
+        }
+        handler.next(response);
+      },
       onError: (error, handler) async {
+        final outdated = AppOutdated.fromResponse(error.response);
+        if (outdated != null) {
+          // Giữ đối tượng đầu tiên: các màn cùng gọi, mỗi lượt một 426.
+          ref.read(appOutdatedProvider.notifier).update((s) => s ?? outdated);
+        }
         // A business request with an expired access token is recoverable:
         // rotate its refresh token and replay the original request once.
         final status = error.response?.statusCode;
