@@ -9,7 +9,6 @@ import 'package:omni_app/modules/inventory/application/inventory_providers.dart'
 import 'package:omni_app/modules/inventory/domain/inventory_format.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/domain/cancel_settlement.dart';
 import 'package:omni_app/modules/orders/domain/order_batches.dart';
@@ -24,7 +23,7 @@ import '../inventory/fake_inventory_api.dart';
 
 /// Bán hàng trên app (rà soát Kho/NK/Bán Đợt 4c; artifact Bán hàng Đợt 2 ›
 /// App): danh sách theo bước đơn một trục, chi tiết có Đã giao / Mở
-/// lại / Huỷ (Hoàn · Giữ lại), tấm Bán Kho mới có cọc đủ + hẹn giao.
+/// lại / Huỷ (Hoàn · Giữ lại).
 class _Api extends OrdersApi {
   _Api({this.rows = const []}) : super(ApiClient(Dio()));
   final List<OrderRow> rows;
@@ -395,88 +394,5 @@ void main() {
     );
     expect(OrderStatus.values.map((s) => s.wire), isNot(contains('awaiting')));
     expect(OrderStatus.values.map((s) => s.wire), isNot(contains('partial')));
-  });
-
-  group('tấm Bán Kho mới (artifact › Bán / Đặt trước)', () {
-    testWidgets('cọc đủ: số, ngày nhận, tài khoản, hình thức + hẹn giao', (
-      t,
-    ) async {
-      t.view.physicalSize = const Size(390, 1800);
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.reset);
-      const unit = InventoryUnit(
-        id: 's1',
-        lotId: 'l61',
-        maker: 'YAMAHA',
-        model: 'U1H',
-        serial: '5193284',
-        listPrice: 38500000,
-        place: UnitPlace.inStock,
-      );
-      const ha = InventoryCustomer(id: 'c1', name: 'Nguyễn Hà');
-      final api = FakeInventoryApi(customers: [ha]);
-      await t.pumpWidget(
-        ProviderScope(
-          overrides: [
-            inventoryApiProvider.overrideWithValue(api),
-            inventoryPermsProvider.overrideWithValue(
-              const InventoryPerms(read: true, reserve: true, sell: true),
-            ),
-            inventoryTodayProvider.overrideWithValue(_today),
-            orderMoneyAccountsProvider.overrideWith(
-              (ref) async => const [
-                MoneyAccount(id: 'vcb', name: 'Vietcombank'),
-              ],
-            ),
-          ],
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => Center(
-                  child: FilledButton(
-                    onPressed: () => openSellSheet(context, units: [unit]),
-                    child: const Text('mở'),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await t.tap(find.text('mở'));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
-      await t.pumpAndSettle();
-      expect(find.text('38.500.000đ'), findsOneWidget);
-
-      await t.tap(find.byKey(const ValueKey('inv-sell-deposit')));
-      await t.pumpAndSettle();
-      for (var i = 0; i < 12; i++) {
-        await t.tap(find.byKey(const ValueKey('inv-key-del')));
-      }
-      for (final d in '10000000'.split('')) {
-        await t.tap(find.byKey(ValueKey('inv-key-$d')));
-      }
-      await t.pump();
-      await t.tap(find.byKey(const ValueKey('inv-keypad-done')));
-      await t.pumpAndSettle();
-
-      expect(find.byKey(const ValueKey('inv-sell-paid-at')), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('inv-sell-account')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Vietcombank'));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('inv-sell-method-cash')));
-      await t.pumpAndSettle();
-
-      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-      await t.pumpAndSettle();
-      final sent = api.sells.single;
-      expect(sent['paid'], 10000000);
-      expect(sent['paid_at'], '2026-12-01');
-      expect(sent['method'], 'cash');
-      expect(sent['account_id'], 'vcb');
-      expect(api.appends, isEmpty);
-    });
   });
 }

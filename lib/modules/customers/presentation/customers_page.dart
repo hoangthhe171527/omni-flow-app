@@ -35,9 +35,6 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   bool _filtersOpen = false;
   late int _segment = widget.initialSegment;
 
-  /// Chỉ một dòng mở hàng thao tác nhanh một lúc.
-  String? _openId;
-
   @override
   void initState() {
     super.initState();
@@ -66,7 +63,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   Future<void> _openQuickCreate() async {
     final saved = await showCustomerCreateDialog(context);
     if (saved == null || !mounted) return;
-    ref.invalidate(customerListProvider);
+    refreshCustomers(ref.invalidate);
     showOmniToast(context, 'Đã thêm ${saved.name}.');
   }
 
@@ -99,11 +96,6 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     final filter = ref.watch(customerFilterProvider);
     final access = ref.watch(customerAccessProvider);
 
-    // Đổi lọc/tìm kiếm là danh sách khác: dòng đang mở không còn nghĩa.
-    ref.listen(customerFilterProvider, (_, _) {
-      if (_openId != null) setState(() => _openId = null);
-    });
-
     // Đoạn Cơ hội chỉ khi được đọc cơ hội VÀ workspace bật tính năng; không
     // thì không có thanh chọn đoạn, kể cả khi đường dẫn đòi `?seg=co-hoi`.
     final extra = ref.watch(khachExtraSegmentProvider);
@@ -120,13 +112,17 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     OmniSearchItem<Customer> item(Customer c) => OmniSearchItem<Customer>(
       id: c.id,
       title: c.name,
-      subtitle: [c.phone, c.code].where((s) => s.isNotEmpty).join(' · '),
+      subtitle: [
+        c.shortName,
+        c.phone,
+        c.code,
+      ].where((s) => s.isNotEmpty).join(' · '),
       value: c,
       wordStart: true,
     );
     bool hit(Customer c, String q) =>
         omniMatches(c.name, q, wordStart: true) ||
-        omniMatchesAny([c.phone, c.code, c.contactName], q);
+        omniMatchesAny([c.shortName, c.phone, c.code, c.contactName], q);
     final loaded = list.valueOrNull?.items ?? const <Customer>[];
 
     return OmniSearchScreen<Customer>(
@@ -196,6 +192,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                   filterContent: const CustomerFilterMenuContent(),
                 ),
               ),
+        filters: segment == 1 ? null : const CustomerQuickPills(),
       ),
       body: OmniTopBarOverlap.wrap(
         child: Builder(
@@ -246,23 +243,20 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
           Expanded(
             child: RefreshIndicator.adaptive(
               edgeOffset: topInset,
-              onRefresh: () {
-                setState(() => _openId = null);
-                return ref.read(customerListProvider.notifier).refresh();
-              },
+              onRefresh: () =>
+                  ref.read(customerListProvider.notifier).refresh(),
               child: OmniAsyncView(
                 value: list,
-                onRetry: () => ref.invalidate(customerListProvider),
+                onRetry: () => refreshCustomers(ref.invalidate),
                 isEmpty: (state) => state.items.isEmpty,
                 empty: OmniEmptyState(
                   icon: LucideIcons.users,
-                  title: filter.search.isEmpty
-                      ? 'Chưa có khách hàng'
-                      : 'Không tìm thấy khách hàng',
-                  message: filter.search.isEmpty
-                      ? 'Khách từ hộp thư sẽ tự động xuất hiện ở đây khi được chuyển đổi.'
-                      : 'Thử từ khoá khác hoặc bỏ bớt bộ lọc.',
-                  actionLabel: access.canCreate ? 'Thêm khách hàng' : null,
+                  title: filter.isFiltered
+                      ? 'Không có khách nào khớp'
+                      : 'Chưa có khách hàng',
+                  actionLabel: access.canCreate && !filter.isFiltered
+                      ? 'Thêm khách hàng'
+                      : null,
                   onAction: _openQuickCreate,
                 ),
                 data: (state) => ListView.builder(
@@ -309,15 +303,10 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                         child: CustomerRow(
                           customer: customer,
                           divider: !first,
-                          expanded: _openId == customer.id,
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            setState(
-                              () => _openId = _openId == customer.id
-                                  ? null
-                                  : customer.id,
-                            );
-                          },
+                          onTap: () => context.pushNamed(
+                            CustomerRoutes.detail,
+                            pathParameters: {'id': customer.id},
+                          ),
                         ),
                       ),
                     );
@@ -373,22 +362,3 @@ class _SegmentSwitcher extends StatelessWidget {
     );
   }
 }
-
-/// Huy hiệu trạng thái trên dòng khách: VIP vàng, Mới xanh dương, Ngưng xám.
-/// "Đang hoạt động" là trạng thái thường — không cần huy hiệu.
-Widget? customerStatusBadge(CustomerStatus status, {bool large = false}) =>
-    switch (status) {
-      CustomerStatus.vip => OmniBadge(
-        label: 'VIP',
-        tone: OmniTone.warning,
-        icon: large ? Icons.star_rounded : null,
-        large: large,
-      ),
-      CustomerStatus.fresh => OmniBadge(
-        label: 'Mới',
-        tone: OmniTone.info,
-        large: large,
-      ),
-      CustomerStatus.inactive => OmniBadge(label: 'Ngưng', large: large),
-      CustomerStatus.active => null,
-    };

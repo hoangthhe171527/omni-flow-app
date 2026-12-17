@@ -22,6 +22,7 @@ final _autoKeyRoute = RegExp(
   r'^/?(?:'
   r'orders(?:/from-units|/merge)?'
   r'|orders/[^/]+/(?:extra-lines|payments|refunds|cancel|cancel-refunds)'
+  r'|order-draft/place'
   r'|order-merge-requests(?:/[^/]+/(?:approve|reject|withdraw))?'
   r'|orders/[^/]+/batches/[^/]+/(?:deliver|undeliver)'
   r'|finance/(?:expense-groups|money-accounts|expenses|expenses/merge|periods'

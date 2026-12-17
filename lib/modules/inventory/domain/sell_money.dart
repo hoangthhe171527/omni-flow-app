@@ -1,10 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart';
 
 import 'kho_models.dart' show KhoSale, KhoUnit;
 
-/// Tiền của tấm Bán / Đặt trước (Tạo đơn 9 bổ sung, artifact app
+/// Serial và tiền của Tạo đơn (Tạo đơn 9 bổ sung, artifact app
 /// UtmaPq5rFSWZqMFMMxcipk đã duyệt 11/12/2026). Hàm thuần, cùng công thức với
 /// web `kho/domain/sell-money.ts`; số tiền là đồng nguyên.
 abstract final class SellMoney {
@@ -18,40 +16,6 @@ abstract final class SellMoney {
   /// Đơn giá chưa VAT từ giá khách trả đã gồm VAT, làm tròn đồng.
   static int netOfGross(int gross, [int rate = vatInclRate]) =>
       (gross * 100 / (100 + rate)).round();
-
-  /// "Đã gồm VAT": giá gõ là giá khách trả; máy tách mỗi đơn giá về giá
-  /// chưa VAT lúc lưu, phần chênh là VAT (`vat_mode: custom`) — tổng thanh
-  /// toán đúng bằng tổng giá đã gõ.
-  static VatSplit splitVatIncluded(
-    List<({int price, int qty})> lines, [
-    int rate = vatInclRate,
-  ]) {
-    final nets = [for (final l in lines) netOfGross(l.price, rate)];
-    var gross = 0;
-    var goods = 0;
-    for (final (i, l) in lines.indexed) {
-      gross += l.price * l.qty;
-      goods += nets[i] * l.qty;
-    }
-    return VatSplit(nets: nets, goods: goods, vat: gross - goods, gross: gross);
-  }
-
-  /// Cảnh báo giá một dòng: dưới giá vốn (khi xem được vốn) nặng hơn dưới
-  /// giá sàn.
-  static PriceFlag? priceFlag(int? price, num? floor, num? cost) {
-    if (price == null || price <= 0) return null;
-    if (cost != null && cost > 0 && price < cost) return PriceFlag.belowCost;
-    if (floor != null && floor > 0 && price < floor) {
-      return PriceFlag.belowFloor;
-    }
-    return null;
-  }
-
-  /// Công nợ sau đơn so với hạn mức; hạn mức trống / 0 = không giới hạn.
-  static ({bool over, int after}) creditCheck(int? debt, int? limit, int add) {
-    final after = math.max<int>(0, debt ?? 0) + math.max<int>(0, add);
-    return (over: limit != null && limit > 0 && after > limit, after: after);
-  }
 
   /// Serial dán vào (phẩy, chấm phẩy, khoảng trắng, xuống dòng) — bỏ trùng
   /// theo chữ hoa, giữ thứ tự.
@@ -95,34 +59,6 @@ abstract final class SellMoney {
     }
     return (add: add, skip: skip);
   }
-}
-
-@immutable
-class VatSplit {
-  const VatSplit({
-    required this.nets,
-    required this.goods,
-    required this.vat,
-    required this.gross,
-  });
-
-  /// Đơn giá chưa VAT theo thứ tự dòng.
-  final List<int> nets;
-
-  /// Tiền hàng chưa VAT (= giá trị đơn).
-  final int goods;
-  final int vat;
-
-  /// Tổng giá đã gõ (= tổng thanh toán).
-  final int gross;
-}
-
-enum PriceFlag {
-  belowCost('Dưới giá vốn'),
-  belowFloor('Dưới giá sàn');
-
-  const PriceFlag(this.label);
-  final String label;
 }
 
 enum PasteSkipWhy {

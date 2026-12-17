@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
@@ -13,7 +12,10 @@ import 'package:omni_app/modules/quotes/domain/quote.dart';
 import 'package:omni_app/modules/quotes/presentation/quote_detail_page.dart';
 import 'package:omni_app/modules/quotes/presentation/quotes_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
+import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
+
+import '../inventory/order_draft_server.dart';
 
 /// Báo giá trên app (Bản Chính đợt 2): danh sách theo trạng thái máy chủ đếm,
 /// chi tiết sửa món / gia hạn / ghi khách trả lời / lên đơn, theo quyền.
@@ -114,17 +116,6 @@ class _Api extends QuotesApi {
     rows.first.addAll({'status': 'rejected', 'rejected_reason': reason});
     return q;
   }
-
-  @override
-  Future<({List<String> orderIds, bool created})> convert(String id) async {
-    _hit('convert');
-    rows.first.addAll({
-      'status': 'accepted',
-      'order_id': 'o1',
-      'order_code': 'DH-0148',
-    });
-    return (orderIds: ['o1'], created: true);
-  }
 }
 
 const _all = {
@@ -144,7 +135,12 @@ void main() {
     Widget home,
     List<Map<String, dynamic>> rows, {
     Set<String> perms = _all,
-    InventoryPerms kho = const InventoryPerms(read: true),
+    InventoryPerms kho = const InventoryPerms(
+      read: true,
+      reserve: true,
+      sell: true,
+    ),
+    DraftServer? draft,
   }) async {
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -154,6 +150,10 @@ void main() {
       ProviderScope(
         overrides: [
           quotesApiProvider.overrideWithValue(api),
+          apiClientProvider.overrideWith(
+            (_) => (draft ?? DraftServer()).client(),
+          ),
+          sessionProvider.overrideWithValue(const Session.restoring()),
           accessProvider.overrideWithValue(AccessPolicy(perms)),
           inventoryPermsProvider.overrideWithValue(kho),
           inventoryTodayProvider.overrideWithValue(_today),
@@ -267,24 +267,61 @@ void main() {
 
   const detail = QuoteDetailPage(quoteId: 'q1');
 
-  testWidgets('lên đơn: hỏi lại kèm số món và tổng, xong thành Mở đơn', (
+  DraftServer drafts() =>
+      DraftServer()..quotes['q1'] = {..._quote(), 'customer_id': 'c1'};
+
+  testWidgets('chuyển thành đơn: hàng vào đơn đang soạn, báo giá chưa đổi', (
     t,
   ) async {
-    final api = await pump(t, detail, [_quote()]);
+    final draft = drafts();
+    final api = await pump(t, detail, [_quote()], draft: draft);
+    expect(find.text('Chuyển thành đơn'), findsOneWidget);
     await tap(t, 'quote-convert');
-    expect(find.text('Lên đơn từ BG-q1?'), findsOneWidget);
-    expect(find.text('Đơn giữ đúng 1 món, tổng 35.500.000 ₫.'), findsOneWidget);
-    await t.tap(find.text('Lên đơn').last);
+    expect(draft.draft.fields['quote_id'], 'q1');
+    expect(draft.draft.fields['customer_id'], 'c1');
+    expect(draft.draft.fields['lines'], hasLength(1));
+    expect(api.calls, isEmpty);
+  });
+
+  testWidgets('đang soạn đơn khác: hỏi trước khi thay, Giữ lại thì không đổi', (
+    t,
+  ) async {
+    final draft = drafts()
+      ..draft.change({
+        'lines': [
+          {'key': 'k', 'unit_id': 'u2'},
+        ],
+      });
+    await pump(t, detail, [_quote()], draft: draft);
+    await tap(t, 'quote-convert');
+    expect(find.text('Thay đơn đang soạn?'), findsOneWidget);
+    await t.tap(find.text('Giữ lại'));
     await t.pumpAndSettle();
-    expect(api.calls.map((c) => c.$1), ['convert']);
+    expect(draft.draft.fields['quote_id'], isNull);
+
+    await tap(t, 'quote-convert');
+    await t.tap(find.text('Thay bằng BG-q1'));
+    await t.pumpAndSettle();
+    expect(draft.draft.fields['quote_id'], 'q1');
+  });
+
+  testWidgets('đã thành đơn: nút Mở đơn, khoá sửa món', (t) async {
+    await pump(t, detail, [
+      _quote(
+        status: 'accepted',
+        extra: {'order_id': 'o1', 'order_code': 'DH-0148'},
+      ),
+    ]);
     expect(find.text('Mở DH-0148'), findsOneWidget);
-    // Đã có đơn: khoá sửa món.
     expect(find.byKey(const ValueKey('quote-line-add')), findsNothing);
   });
 
-  testWidgets('có món đã bán: băng đỏ, không lên đơn được; bỏ món là xong', (
-    t,
-  ) async {
+  testWidgets('không có quyền bán: không nút Chuyển thành đơn', (t) async {
+    await pump(t, detail, [_quote()], kho: const InventoryPerms(read: true));
+    expect(find.byKey(const ValueKey('quote-convert')), findsNothing);
+  });
+
+  testWidgets('có món đã bán: băng đỏ, bỏ món là hết', (t) async {
     final api = await pump(t, detail, [
       _quote(
         lines: [
@@ -295,9 +332,6 @@ void main() {
     ]);
     expect(find.byKey(const ValueKey('quote-gone')), findsOneWidget);
     expect(find.text('SR-u2\nĐã có người mua'), findsOneWidget);
-    FilledButton convert() =>
-        t.widget<FilledButton>(find.byKey(const ValueKey('quote-convert')));
-    expect(convert().onPressed, isNull);
 
     await tap(t, 'quote-line-0');
     await tap(t, 'quote-line-remove');
@@ -308,7 +342,6 @@ void main() {
     expect((lines.single as Map)['name'], 'YAMAHA U3H');
     expect((lines.single as Map).containsKey('availability'), isFalse);
     expect(find.byKey(const ValueKey('quote-gone')), findsNothing);
-    expect(convert().onPressed, isNotNull);
   });
 
   testWidgets('món duy nhất: không có nút bỏ món', (t) async {
@@ -345,15 +378,11 @@ void main() {
     expect(find.byKey(const ValueKey('quote-redo')), findsOneWidget);
   });
 
-  testWidgets('máy chủ từ chối lên đơn: báo đúng câu, báo giá giữ nguyên', (
-    t,
-  ) async {
-    final api = await pump(t, detail, [_quote()]);
-    api.fail = const ValidationException('Cây U3H vừa được giữ.');
+  testWidgets('máy chủ từ chối: báo đúng câu, báo giá giữ nguyên', (t) async {
+    // Báo giá vừa bị xoá ở máy khác.
+    await pump(t, detail, [_quote()]);
     await tap(t, 'quote-convert');
-    await t.tap(find.text('Lên đơn').last);
-    await t.pumpAndSettle();
-    expect(find.text('Cây U3H vừa được giữ.'), findsOneWidget);
+    expect(find.text('Không tìm thấy báo giá.'), findsOneWidget);
     expect(find.byKey(const ValueKey('quote-convert')), findsOneWidget);
   });
 

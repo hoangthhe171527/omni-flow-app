@@ -56,6 +56,7 @@ DELETE /memberships/{id}/org-memberships/{orgMembershipId}
 DELETE /nk/forwarders/{id}
 DELETE /nk/forwarders/{id}/bills/{bill}
 DELETE /nk/lots/{id}/deposits/{dep}
+DELETE /order-draft
 DELETE /orders/{id}
 DELETE /orders/{id}/extra-lines/{lineId}
 DELETE /orders/{id}/lines/{lineId}
@@ -300,6 +301,7 @@ GET /notifications/settings
 GET /notifications/settings/{userId}
 GET /notifications/unread-count
 GET /notifications/{id}
+GET /order-draft
 GET /order-merge-requests
 GET /order-merge-requests/{id}
 GET /orders
@@ -590,6 +592,7 @@ POST /nk/lots/{id}/deposits
 POST /nk/lots/{id}/deposits/{dep}/return
 POST /notifications/mark-all-read
 POST /notifications/{id}/mark-read
+POST /order-draft/place
 POST /order-merge-requests
 POST /order-merge-requests/{id}/approve
 POST /order-merge-requests/{id}/reject
@@ -627,6 +630,7 @@ POST /quotes
 POST /quotes/{id}/approve
 POST /quotes/{id}/convert-to-order
 POST /quotes/{id}/reject
+POST /quotes/{id}/to-draft
 POST /sales-opportunities
 POST /sales-opportunities/move-stage
 POST /sales-opportunities/{id}/win
@@ -731,6 +735,7 @@ PUT /nk/lots/{id}/ship
 PUT /nk/settings
 PUT /notifications/settings
 PUT /notifications/settings/{userId}
+PUT /order-draft
 PUT /orders/{id}
 PUT /orders/{id}/batches
 PUT /orders/{id}/cost

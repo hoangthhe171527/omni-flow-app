@@ -17,9 +17,8 @@ import 'widgets/order_ui.dart';
 /// 02/12/2026 — câu 36, 37, 39, 40): khối "Còn phải thu" (đơn · đã cọc · chờ
 /// về), đơn gom theo lô (lô trễ lên đầu), mỗi dòng khách · giá trị · cây đã
 /// về x/y · cọc, nhãn loại khách; chưa cọc sắp / quá hạn giữ → nhãn đỏ. Cuối
-/// màn: lô còn mở bán trước — "Đặt trước" mở tấm Bán / Đặt trước với các
-/// dòng của lô (cây theo model + hàng mới chờ lô, gửi `lot_lines` — treo C,
-/// như web #190); người không giữ hàng được thì bấm lô mở cây mở bán trước.
+/// màn: lô còn mở bán trước, "Đặt trước" chọn hàng của lô vào đơn đang soạn;
+/// người không giữ hàng được thì bấm lô mở cây mở bán trước.
 class PreordersPage extends ConsumerWidget {
   const PreordersPage({super.key});
 
@@ -66,6 +65,22 @@ class PreordersPage extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// Chọn hàng của lô rồi thêm vào đơn đang soạn.
+  Future<void> _preorder(
+    BuildContext context,
+    WidgetRef ref,
+    String lotId,
+  ) async {
+    final picks = await showPickPresaleSheet(
+      context,
+      buyer: ref.read(draftBuyerProvider),
+      taken: ref.read(orderDraftProvider).sources,
+      lotId: lotId,
+    );
+    if (picks == null || picks.isEmpty || !context.mounted) return;
+    openCreateOrder(context, ref, picks);
   }
 
   List<Widget> _content(BuildContext context, WidgetRef ref, Preorders p) {
@@ -168,25 +183,7 @@ class PreordersPage extends ConsumerWidget {
               subtitleMaxLines: 2,
               semanticsLabel: canPre ? '${_presaleTitle(l)}, đặt trước' : null,
               onTap: canPre
-                  ? () => openSellSheet(
-                      context,
-                      title: 'Đặt trước',
-                      units: const [],
-                      presale: [
-                        for (final e in l.entries)
-                          PresaleLine(
-                            lotId: l.lotId,
-                            lotCode: l.lotCode,
-                            eta: l.eta,
-                            label: e.label,
-                            iids: e.iids,
-                            nid: e.nid,
-                            openQty: e.openQty,
-                            ws: e.ws,
-                            rt: e.rt,
-                          ),
-                      ],
-                    )
+                  ? () => _preorder(context, ref, l.lotId)
                   : router == null || l.lotId.isEmpty
                   ? null
                   : () => router.pushNamed(

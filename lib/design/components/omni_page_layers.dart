@@ -149,7 +149,7 @@ class OmniBottomDock extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              // Nút không chiếm quá 60% khay: chữ dài ("Bán / Đặt trước · 12 cây")
+              // Nút không chiếm quá 60% khay: chữ dài ("Gửi duyệt 2 đơn")
               // co lại thay vì đẩy tràn dòng tóm tắt.
               ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxAction),

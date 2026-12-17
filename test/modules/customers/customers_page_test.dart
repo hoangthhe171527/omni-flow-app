@@ -14,6 +14,7 @@ import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/customers/application/customers_providers.dart';
 import 'package:omni_app/modules/customers/data/customers_api.dart';
 import 'package:omni_app/modules/customers/customers_module.dart';
+import 'package:omni_app/modules/customers/routes.dart';
 import 'package:omni_app/modules/customers/domain/customer.dart';
 import 'package:omni_app/modules/customers/presentation/customer_form_page.dart';
 import 'package:omni_app/modules/customers/presentation/customers_page.dart';
@@ -27,6 +28,7 @@ import 'package:omni_app/modules/opportunities/presentation/widgets/stage_strip.
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/permissions/access_scope.dart';
 import 'package:omni_app/security/permissions/resource_access.dart';
+import 'package:omni_app/security/session/sales_policy.dart';
 import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
@@ -39,7 +41,13 @@ class _FakeApi implements CustomersApi {
   int createCalls = 0;
 
   @override
-  Future<Paged<Customer>> list({
+  Future<Map<String, int>> accountCounts(Map<String, dynamic> query) async => {
+    'all': 2,
+    'debt': 1,
+  };
+
+  @override
+  Future<Paged<Customer>> accounts({
     Map<String, dynamic> query = const {},
     int page = 1,
     int perPage = 20,
@@ -94,6 +102,7 @@ void main() {
 
   Widget host({
     bool canCreate = true,
+    AccessScope scope = AccessScope.own,
     ResourceAccess? oppAccess,
     Map<String, bool> features = const {},
     int initialSegment = 0,
@@ -106,7 +115,7 @@ void main() {
       if (oppAccess != null)
         opportunityAccessProvider.overrideWithValue(oppAccess),
       customerAccessProvider.overrideWithValue(
-        ResourceAccess(readScope: AccessScope.own, canCreate: canCreate),
+        ResourceAccess(readScope: scope, canCreate: canCreate),
       ),
       backgroundProvider.overrideWith(FixedBackground.new),
       sessionProvider.overrideWithValue(
@@ -116,6 +125,12 @@ void main() {
           tenant: const SessionTenant(id: 't1', name: 'X'),
           policy: AccessPolicy(const {'tasks.write'}),
           features: features,
+          salesPolicy: const SalesPolicy(
+            customerTiers: [
+              CustomerTierDef('vang', 'Vàng', 500000000),
+              CustomerTierDef('thuong', 'Thường', 0),
+            ],
+          ),
         ),
       ),
     ],
@@ -220,7 +235,7 @@ void main() {
     // 20px lệch tâm: ngoài hình 36 (bán kính 18), trong vùng chạm 44.
     await t.tapAt(icon + const Offset(20, 0));
     await t.pumpAndSettle();
-    expect(find.text('VIP'), findsOneWidget);
+    expect(find.byKey(const Key('customer-filter-menu')), findsOneWidget);
     // "Thêm khách" là nút + góc phải dưới (hướng iOS chuẩn 26/11: mọi màn
     // dùng chung dấu +).
     final add = t.getSize(find.byType(OmniLiquidFab));
@@ -247,52 +262,42 @@ void main() {
     expect(find.text('Báo giá'), findsNothing);
   });
 
-  testWidgets('mặc định phạm vi own → gọi API với assigned_sales_rep_id', (
-    t,
-  ) async {
+  testWidgets('viên lọc có số của máy chủ; chọn Đang nợ → tab=debt', (t) async {
     await t.pumpWidget(host());
     await t.pumpAndSettle();
-    expect(api.queries.last['assigned_sales_rep_id'], 'u1');
+    expect(api.queries.last, {'sort': 'sales_12m'});
+    expect(find.bySemanticsLabel(RegExp('Đang nợ, 1')), findsOneWidget);
+
+    await t.tap(find.byKey(const ValueKey('customer-pill-debt')));
+    await t.pumpAndSettle();
+    expect(api.queries.last, {'tab': 'debt'});
+    // Viên lọc không tính vào số trên nút lọc.
+    expect(find.byKey(const Key('customer-filter-count')), findsNothing);
   });
 
-  testWidgets('chạm dòng B đóng dòng A, mở dòng B', (t) async {
-    await t.pumpWidget(host());
-    await t.pumpAndSettle();
-    expect(find.text('Hồ sơ'), findsNothing);
-
-    await t.tap(find.text('An Nguyễn'));
-    await t.pumpAndSettle();
-    expect(find.text('Hồ sơ'), findsOneWidget);
-    final aY = t.getTopLeft(find.text('Hồ sơ')).dy;
-
-    await t.tap(find.text('Bình Trần'));
-    await t.pumpAndSettle();
-    expect(find.text('Hồ sơ'), findsOneWidget);
-    expect(t.getTopLeft(find.text('Hồ sơ')).dy, greaterThan(aY));
-
-    await t.tap(find.text('Bình Trần'));
-    await t.pumpAndSettle();
-    expect(find.text('Hồ sơ'), findsNothing);
-  });
-
-  testWidgets('nút lọc: mặc định không hiện 0; chọn VIP → 1 và API nhận WARM', (
-    t,
-  ) async {
-    await t.pumpWidget(host());
+  testWidgets('menu lọc: hạng của công ty và Của tôi', (t) async {
+    await t.pumpWidget(host(scope: AccessScope.all));
     await t.pumpAndSettle();
     Finder count(String n) => find.descendant(
       of: find.byKey(const Key('customer-filter-count')),
       matching: find.text(n),
     );
-    expect(find.byKey(const Key('customer-filter-count')), findsNothing);
+    Future<void> pick(String key) async {
+      if (find.byKey(const Key('customer-filter-menu')).evaluate().isEmpty) {
+        await t.tap(find.bySemanticsLabel('Bộ lọc'));
+        await t.pumpAndSettle();
+      }
+      await t.tap(find.byKey(ValueKey(key)));
+      await t.pumpAndSettle();
+    }
 
-    await t.tap(find.bySemanticsLabel('Bộ lọc'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('VIP'));
-    await t.pumpAndSettle();
-
+    await pick('customer-filter-tier-vang');
+    expect(api.queries.last['tier'], 'vang');
     expect(count('1'), findsOneWidget);
-    expect(api.queries.last['customer_status'], 'WARM');
+    await pick('customer-filter-mine');
+    expect(api.queries.last['sale'], 'u1');
+    expect(api.queries.last['tier'], 'vang');
+    expect(count('2'), findsOneWidget);
   });
 
   testWidgets('canCreate=false → không có nút Thêm khách', (t) async {
@@ -301,18 +306,24 @@ void main() {
     expect(find.byTooltip('Thêm khách'), findsNothing);
   });
 
-  testWidgets('đổi bộ lọc thì dòng đang mở đóng lại', (t) async {
-    await t.pumpWidget(host());
+  testWidgets('chạm dòng khách mở hồ sơ', (t) async {
+    final router = GoRouter(
+      initialLocation: '/customers',
+      routes: [
+        GoRoute(path: '/customers', builder: (_, _) => const CustomersPage()),
+        GoRoute(
+          path: '/customers/:id',
+          name: CustomerRoutes.detail,
+          builder: (_, s) => Text('hồ sơ ${s.pathParameters['id']}'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await t.pumpWidget(host(router: router));
     await t.pumpAndSettle();
-    await t.tap(find.text('An Nguyễn'));
+    await t.tap(find.text('Bình Trần'));
     await t.pumpAndSettle();
-    expect(find.text('Hồ sơ'), findsOneWidget);
-
-    await t.tap(find.bySemanticsLabel('Bộ lọc'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('VIP'));
-    await t.pumpAndSettle();
-    expect(find.text('Hồ sơ'), findsNothing);
+    expect(find.text('hồ sơ b'), findsOneWidget);
   });
 
   testWidgets('canCreate=true → có nút Thêm khách', (t) async {
@@ -397,17 +408,24 @@ void main() {
     expect(find.byKey(const Key('customer-form-contact')), findsOneWidget);
     expect(find.byKey(const Key('customer-form-phone')), findsOneWidget);
 
-    await t.drag(
-      find.byType(ListView).last,
-      const Offset(0, -700),
-      warnIfMissed: false,
-    );
-    await t.pumpAndSettle();
-    expect(find.byKey(const Key('customer-form-email')), findsOneWidget);
-    expect(find.byKey(const Key('customer-form-address')), findsOneWidget);
-    expect(find.byKey(const Key('customer-form-note')), findsOneWidget);
-    expect(find.text('Nguồn khách'), findsOneWidget);
-    expect(find.text('Trạng thái'), findsOneWidget);
+    final rest = {
+      'email': find.byKey(const Key('customer-form-email')),
+      'địa chỉ': find.byKey(const Key('customer-form-address')),
+      'ghi chú': find.byKey(const Key('customer-form-note')),
+      'loại khách': find.byKey(const ValueKey('customer-form-kind-dealer')),
+      'nguồn': find.text('Nguồn khách'),
+      'trạng thái': find.text('Trạng thái'),
+    };
+    for (var i = 0; i < 12 && rest.isNotEmpty; i++) {
+      rest.removeWhere((_, f) => f.evaluate().isNotEmpty);
+      await t.drag(
+        find.byType(ListView).last,
+        const Offset(0, -220),
+        warnIfMissed: false,
+      );
+      await t.pumpAndSettle();
+    }
+    expect(rest.keys, isEmpty);
   });
 
   testWidgets('double tap lưu chỉ tạo một khách hàng', (t) async {
@@ -428,15 +446,6 @@ void main() {
     await t.tap(save, warnIfMissed: false);
     await t.pumpAndSettle();
     expect(api.createCalls, 1);
-  });
-
-  test('activeCountFor: mặc định theo phạm vi tính 0', () {
-    const mine = CustomerFilter(quick: CustomerQuickFilter.mine);
-    const all = CustomerFilter();
-    expect(mine.activeCountFor(AccessScope.own), 0);
-    expect(mine.activeCountFor(AccessScope.all), 1);
-    expect(all.activeCountFor(AccessScope.all), 0);
-    expect(all.activeCountFor(AccessScope.own), 1);
   });
 }
 

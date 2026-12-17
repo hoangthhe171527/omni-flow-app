@@ -4,6 +4,9 @@ import '../../../core/domain/channel.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import 'customer_field.dart';
+import 'customer_tier.dart';
+
+export 'customer_tier.dart';
 
 enum CustomerStatus {
   fresh,
@@ -52,6 +55,12 @@ class Customer {
     this.rawStatus,
     this.metadata = const {},
     this.origin,
+    this.shortName = '',
+    this.priceTier,
+    this.discountPct = 0,
+    this.creditLimit = 0,
+    this.tier,
+    this.debt = 0,
   });
 
   /// Empty draft for the create form — filled by [applyForm].
@@ -95,8 +104,14 @@ class Customer {
       lastInteractionAt: DateUtilsX.parse(json['last_interaction_at']),
       createdAt: DateUtilsX.parse(json['created_at']),
       metadata: metadata,
+      shortName: json.strOr('short_name', ''),
+      priceTier: PriceTierOfCustomer.parse(json['price_tier']),
+      discountPct: json.intOr('discount_pct'),
+      creditLimit: json.dbl('credit_limit')?.round() ?? 0,
+      tier: CustomerTier.maybe(json['tier']),
+      debt: json.dbl('debt')?.round() ?? 0,
     );
-    return loaded._from(loaded);
+    return loaded.copyWith(origin: loaded);
   }
 
   final String id;
@@ -135,6 +150,31 @@ class Customer {
   /// The record as loaded from the API; null for a new draft. [toPayload]
   /// sends only what differs from it.
   final Customer? origin;
+
+  /// Tên viết tắt hiện ở bảng và lịch; trống = chưa đặt.
+  final String shortName;
+
+  /// Loại khách; null = chưa đặt, tính như khách lẻ.
+  final PriceTierOfCustomer? priceTier;
+
+  /// Chiết khấu trên giá sỉ, chỉ áp cho đại lý.
+  final int discountPct;
+
+  /// Hạn mức nợ; 0 = không giới hạn.
+  final int creditLimit;
+  final CustomerTier? tier;
+
+  /// Còn nợ — chỉ danh sách (`/customers/accounts`) trả.
+  final int debt;
+
+  bool get isDealer => priceTier == PriceTierOfCustomer.dealer;
+  bool get overLimit => creditLimit > 0 && debt > creditLimit;
+
+  /// "Đại lý, giảm 5%" · "Khách lẻ".
+  String get kindText => [
+    (priceTier ?? PriceTierOfCustomer.retail).label,
+    if (isDealer && discountPct > 0) 'giảm $discountPct%',
+  ].join(', ');
 
   /// What goes back to the API: the original code while the user keeps the
   /// same group, the group's own code once they pick another one.
@@ -185,7 +225,15 @@ class Customer {
     if (origin == null || id.isEmpty) {
       // Bản nháp tạo mới chưa chọn người phụ trách: null ở đây là "chưa chọn",
       // không phải "bỏ gán" — không gửi khoá.
-      if (ownerId == null) fields.remove('assigned_sales_rep_id');
+      for (final key in const [
+        'assigned_sales_rep_id',
+        'short_name',
+        'price_tier',
+        'discount_pct',
+        'credit_limit',
+      ]) {
+        if (fields[key] == null) fields.remove(key);
+      }
       return {
         'legal_name': name,
         ...fields,
@@ -247,6 +295,10 @@ class Customer {
     // null là giá trị thật: so với bản gốc nên chỉ được gửi khi bản gốc có
     // người (= bỏ gán); máy chủ ghi null (UpdateCustomer::CLEARABLE).
     'assigned_sales_rep_id': ownerId,
+    'short_name': shortName.isEmpty ? null : shortName,
+    'price_tier': priceTier?.wire,
+    'discount_pct': discountPct == 0 ? null : discountPct,
+    'credit_limit': creditLimit == 0 ? null : creditLimit,
   };
 
   /// The metadata keys this app writes. Notes go under the web's `notes` AND
@@ -282,6 +334,11 @@ class Customer {
     required Channel source,
     required CustomerStatus status,
     String? note,
+    String? taxCode,
+    String? shortName,
+    PriceTierOfCustomer? priceTier,
+    int? discountPct,
+    int? creditLimit,
   }) => copyWith(
     name: name,
     contactName: contactName,
@@ -290,7 +347,13 @@ class Customer {
     address: address,
     source: source,
     status: status,
-  )._withNote(note);
+    note: () => note,
+    taxCode: taxCode,
+    shortName: shortName,
+    priceTier: priceTier,
+    discountPct: discountPct,
+    creditLimit: creditLimit,
+  );
 
   /// Bản nháp với MỘT trường đổi — đầu vào của [toPayload] cho sửa tại chỗ.
   /// [value]: `String` (phone/email/address/note), `({String? id, String? name})`
@@ -299,7 +362,7 @@ class Customer {
     CustomerField.phone => copyWith(phone: (value as String).trim()),
     CustomerField.email => copyWith(email: (value as String).trim()),
     CustomerField.address => copyWith(address: (value as String).trim()),
-    CustomerField.note => _withNote((value as String).trim()),
+    CustomerField.note => copyWith(note: () => (value as String).trim()),
     CustomerField.owner => switch (value as ({String? id, String? name})) {
       // Xoá trước để tên cũ không sống sót khi tên mới null.
       (id: final id?, name: final name) => copyWith(
@@ -325,7 +388,12 @@ class Customer {
     String? ownerId,
     String? ownerName,
     bool clearOwner = false,
-    String? note,
+    String? Function()? note,
+    Customer? origin,
+    String? shortName,
+    PriceTierOfCustomer? priceTier,
+    int? discountPct,
+    int? creditLimit,
   }) {
     return Customer(
       id: id,
@@ -344,63 +412,19 @@ class Customer {
       customerType: customerType,
       ownerId: clearOwner ? null : (ownerId ?? this.ownerId),
       ownerName: clearOwner ? null : (ownerName ?? this.ownerName),
-      note: note ?? this.note,
+      note: note == null ? this.note : note(),
       lastInteractionAt: lastInteractionAt,
       createdAt: createdAt,
       // Kept only while the group is unchanged — see [statusCode].
       rawStatus: status == null || status == this.status ? rawStatus : null,
       metadata: metadata,
-      origin: origin,
+      origin: origin ?? this.origin,
+      shortName: shortName ?? this.shortName,
+      priceTier: priceTier ?? this.priceTier,
+      discountPct: discountPct ?? this.discountPct,
+      creditLimit: creditLimit ?? this.creditLimit,
+      tier: tier,
+      debt: debt,
     );
   }
-
-  Customer _withNote(String? note) => Customer(
-    id: id,
-    name: name,
-    code: code,
-    legalName: legalName,
-    contactName: contactName,
-    phone: phone,
-    email: email,
-    address: address,
-    taxCode: taxCode,
-    source: source,
-    tags: tags,
-    lifetimeValue: lifetimeValue,
-    status: status,
-    customerType: customerType,
-    ownerId: ownerId,
-    ownerName: ownerName,
-    note: note,
-    lastInteractionAt: lastInteractionAt,
-    createdAt: createdAt,
-    rawStatus: rawStatus,
-    metadata: metadata,
-    origin: origin,
-  );
-
-  Customer _from(Customer origin) => Customer(
-    id: id,
-    name: name,
-    code: code,
-    legalName: legalName,
-    contactName: contactName,
-    phone: phone,
-    email: email,
-    address: address,
-    taxCode: taxCode,
-    source: source,
-    tags: tags,
-    lifetimeValue: lifetimeValue,
-    status: status,
-    customerType: customerType,
-    ownerId: ownerId,
-    ownerName: ownerName,
-    note: note,
-    lastInteractionAt: lastInteractionAt,
-    createdAt: createdAt,
-    rawStatus: rawStatus,
-    metadata: metadata,
-    origin: origin,
-  );
 }

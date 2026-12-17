@@ -5,9 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
-import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
+import 'package:omni_app/modules/inventory/domain/presale.dart';
+import 'package:omni_app/modules/inventory/domain/price_warning.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/orders/domain/order_units.dart';
@@ -16,13 +16,15 @@ import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
 import 'package:omni_app/modules/orders/presentation/preorders_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/sales_policy.dart';
+import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
 import '../inventory/fake_inventory_api.dart';
+import '../inventory/order_draft_server.dart';
 
 /// Treo C (app, sau rà soát Kho/NK/Bán hàng): Giữ đến sửa được, Khách · SĐT,
-/// gỡ dòng chờ, Đặt trước từ "Còn mở bán trước" gửi `lot_lines`, cảnh báo
-/// giá dưới sàn sau khi tạo đơn.
+/// gỡ dòng chờ, Đặt trước từ "Còn mở bán trước" vào đơn đang soạn, câu cảnh
+/// báo giá dưới sàn.
 class _Api extends OrdersApi {
   _Api() : super(ApiClient(Dio()));
   final updates = <Map<String, Object?>>[];
@@ -264,52 +266,56 @@ void main() {
       expect(lot.entries.first.iids, ['a', 'b']);
     });
 
-    Future<FakeInventoryApi> pumpPre(WidgetTester t) async {
+    const data = {
+      'totals': {'orders': 0},
+      'lots': <Object>[],
+      'presale': [
+        {
+          'lot_id': 'l64',
+          'lot_code': 'EP 64',
+          'eta': '2026-12-12',
+          'iid': 'a',
+          'model': 'U1H',
+          'rt': 38500000,
+          'ws': 35000000,
+        },
+        {
+          'lot_id': 'l64',
+          'lot_code': 'EP 64',
+          'iid': 'b',
+          'model': 'U1H',
+          'rt': 38500000,
+        },
+      ],
+      'presale_items': [
+        {
+          'lot_id': 'l64',
+          'lot_code': 'EP 64',
+          'nid': 'n1',
+          'model': 'Ghế BX-2',
+          'qty': 6,
+          'open_qty': 4,
+          'rt': 1250000,
+        },
+      ],
+    };
+
+    Future<DraftServer> pumpPre(WidgetTester t) async {
       t.view.physicalSize = const Size(390, 1800);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final inv = FakeInventoryApi(
-        customers: [const InventoryCustomer(id: 'c1', name: 'Nguyễn Hà')],
-      )..sellWarnings = const [];
+      final server = DraftServer();
       await t.pumpWidget(
         ProviderScope(
           overrides: [
             preordersProvider.overrideWith(
-              (ref) async => Preorders.fromJson({
-                'totals': {'orders': 0},
-                'lots': [],
-                'presale': [
-                  {
-                    'lot_id': 'l64',
-                    'lot_code': 'EP 64',
-                    'eta': '2026-12-12',
-                    'iid': 'a',
-                    'model': 'U1H',
-                    'rt': 38500000,
-                    'ws': 35000000,
-                  },
-                  {
-                    'lot_id': 'l64',
-                    'lot_code': 'EP 64',
-                    'iid': 'b',
-                    'model': 'U1H',
-                    'rt': 38500000,
-                  },
-                ],
-                'presale_items': [
-                  {
-                    'lot_id': 'l64',
-                    'lot_code': 'EP 64',
-                    'nid': 'n1',
-                    'model': 'Ghế BX-2',
-                    'qty': 6,
-                    'open_qty': 4,
-                    'rt': 1250000,
-                  },
-                ],
-              }),
+              (ref) async => Preorders.fromJson(data),
             ),
-            inventoryApiProvider.overrideWithValue(inv),
+            apiClientProvider.overrideWith((_) => server.client()),
+            sessionProvider.overrideWithValue(const Session.restoring()),
+            inventoryApiProvider.overrideWithValue(
+              FakeInventoryApi(lots: PresaleLot.parse(data)),
+            ),
             inventoryPermsProvider.overrideWithValue(
               const InventoryPerms(read: true, reserve: true, sell: true),
             ),
@@ -319,13 +325,13 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      return inv;
+      return server;
     }
 
-    testWidgets('nút Đặt trước → tấm Bán gửi lot_lines + hold_until', (
+    testWidgets('nút Đặt trước: chọn hàng của lô, thêm vào đơn đang soạn', (
       t,
     ) async {
-      final inv = await pumpPre(t);
+      final server = await pumpPre(t);
       expect(
         find.text('EP 64 · 2 cây chưa có khách · 4 chiếc chờ lô'),
         findsOneWidget,
@@ -334,37 +340,34 @@ void main() {
       await t.tap(find.byKey(const ValueKey('preorders-presale-l64')));
       await t.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('inv-sell-lots')), findsOneWidget);
-      await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
-      await t.pumpAndSettle();
-      // Cây U1H ×2, hàng mới ×1.
-      final lot0 = find.byKey(const ValueKey('inv-sell-lot-0'));
-      final lot1 = find.byKey(const ValueKey('inv-sell-lot-1'));
-      await t.tap(
-        find.descendant(of: lot0, matching: find.byTooltip('Thêm')).first,
+      final stepper = find.descendant(
+        of: find.byKey(const ValueKey('pick-presale-l64-0')),
+        matching: find.byTooltip('Thêm'),
       );
+      await t.tap(stepper);
+      await t.pump();
+      await t.tap(stepper);
       await t.pump();
       await t.tap(
-        find.descendant(of: lot0, matching: find.byTooltip('Thêm')).first,
+        find.descendant(
+          of: find.byKey(const ValueKey('pick-presale-l64-1')),
+          matching: find.byTooltip('Thêm'),
+        ),
       );
       await t.pump();
-      await t.tap(
-        find.descendant(of: lot1, matching: find.byTooltip('Thêm')).first,
+      await t.tap(find.byKey(const ValueKey('pick-presale-done')));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+
+      expect(
+        [
+          for (final l in server.draft.fields['lines'] as List)
+            ((l as Map)['lot_id'], l['iid'] ?? l['nid'], l['qty']),
+        ],
+        [('l64', 'a', null), ('l64', 'b', null), ('l64', 'n1', 1)],
       );
-      await t.pumpAndSettle();
-
-      // Chưa cọc: "Giữ đến" điền sẵn hôm nay + 7 (cài đặt mặc định).
-      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-      await t.pumpAndSettle();
-
-      final sent = inv.sells.single;
-      expect(sent['customer_id'], 'c1');
-      expect(sent['lines'], [
-        {'lot_id': 'l64', 'iid': 'a', 'unit_price': 38500000},
-        {'lot_id': 'l64', 'iid': 'b', 'unit_price': 38500000},
-        {'lot_id': 'l64', 'nid': 'n1', 'qty': 1, 'unit_price': 1250000},
-      ]);
-      expect(sent['hold_until'], '2026-12-09');
+      expect(server.draft.placedAt, isEmpty);
     });
   });
 

@@ -15,13 +15,13 @@ import '../application/inventory_providers.dart';
 import '../application/kho_inbound_providers.dart';
 import '../application/kho_providers.dart';
 import '../domain/kho_lot_models.dart' show KhoLot, KhoSupplier;
-import '../domain/kho_adapters.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
+import 'create_order/open_create_order.dart';
 import 'kho_purchase_forms.dart' show showKhoInboundMenu;
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_ui.dart';
 import 'widgets/kho_stock_sheets.dart';
-import 'widgets/sell_sheet.dart';
 
 part 'kho_stock_actions.dart';
 part 'kho_stock_slivers.dart';
@@ -38,7 +38,7 @@ part 'kho_stock_slivers.dart';
 ///   đơn · Tồn lâu (chạm mở báo cáo).
 /// - Cây gom theo loại; dòng phụ theo "Cột hiển thị". Chạm giữ (hoặc "Chọn")
 ///   → chọn nhiều, khay "N cây · Thao tác": Dành bán lẻ / Bỏ (`kho.write`),
-///   Chuyển kho (`kho.write` + nhiều kho), Bán / Đặt trước (`orders.write` +
+///   Chuyển kho (`kho.write` + nhiều kho), Thêm vào đơn (`orders.write` +
 ///   `inventory.reserve`), Sửa nhanh (`kho.adjust`, một cây), Xuất Excel.
 /// - ⋯: Gom theo mã · Cột hiển thị · Xuất Excel · Danh mục hàng · Hàng mới.
 ///

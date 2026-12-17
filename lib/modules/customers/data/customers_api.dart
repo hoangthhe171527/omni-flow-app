@@ -48,6 +48,37 @@ class CustomersApi {
     );
   }
 
+  /// Danh sách khách có nợ, hạng và doanh số (`GET /customers/accounts`).
+  Future<Paged<Customer>> accounts({
+    Map<String, dynamic> query = const {},
+    int page = 1,
+    int perPage = AppConfig.defaultPerPage,
+  }) async {
+    final response = await _client.get(
+      '$_base/accounts',
+      query: {...query, 'page': page, 'per_page': perPage},
+    );
+    return Paged(
+      items: response.list.map(Customer.fromJson).toList(),
+      pagination: response.pagination ?? const ApiPagination.empty(),
+    );
+  }
+
+  /// Số khách của từng viên lọc (`GET /customers/accounts/facets`).
+  Future<Map<String, int>> accountCounts(Map<String, dynamic> query) async {
+    final response = await _client.get('$_base/accounts/facets', query: query);
+    return response.object.countMap('counts');
+  }
+
+  /// Giữ khách ở hạng [code]; null = để máy chủ tự xếp.
+  Future<Customer> setTier(String id, String? code) async {
+    final response = await _client.put(
+      '$_base/${pathSegment(id)}',
+      body: {'tier_manual': code},
+    );
+    return Customer.fromJson(response.object);
+  }
+
   Future<Customer> get(String id) async {
     final response = await _client.get('$_base/${pathSegment(id)}');
     return Customer.fromJson(response.object);

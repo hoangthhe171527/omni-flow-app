@@ -1,37 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../core/module/customer_opportunities_section.dart';
 import '../../../security/permissions/access_scope.dart';
 import '../../../security/session/session_controller.dart';
-import '../../opportunities/routes.dart';
+import '../../inventory/routes.dart';
 import '../../tasks/domain/task_permissions.dart';
-import '../../tasks/routes.dart';
-import '../../tasks/tasks.dart';
 import '../application/customer_editor.dart';
 import '../application/customers_providers.dart';
 import '../domain/customer.dart';
 import '../domain/customer_field.dart';
 import '../routes.dart';
-import 'customers_page.dart' show customerStatusBadge;
 import 'widgets/customer_activity_list.dart';
-import 'widgets/customer_row.dart';
-import 'widgets/inline_edit_row.dart';
+import 'widgets/customer_head.dart';
+import 'widgets/customer_money_card.dart';
+import 'widgets/customer_overview.dart';
+import 'widgets/customer_tier_section.dart';
 import 'widgets/owner_picker_sheet.dart';
 import 'widgets/tag_picker_sheet.dart';
 
 enum _Tab { overview, activity, opportunities }
 
-/// Hồ sơ khách theo `CustomerDetail.dc.html`: khối đầu (avatar, tên, bốn nút),
-/// dải số, thanh đoạn Tổng quan / Hoạt động / Cơ hội. Mọi trường sửa tại chỗ
-/// (không có nút Sửa); chỉ một dòng ở chế độ sửa tại một thời điểm.
+/// Hồ sơ khách: khối đầu (avatar, tên, bốn nút), thẻ nợ và doanh số, thanh
+/// đoạn Tổng quan / Hoạt động / Cơ hội; "Báo giá" và "Tạo đơn" ghim đáy. Trường
+/// liên hệ sửa tại chỗ, chỉ một dòng ở chế độ sửa tại một thời điểm.
 class CustomerDetailPage extends ConsumerStatefulWidget {
   const CustomerDetailPage({super.key, required this.customerId});
 
@@ -192,12 +188,53 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
     );
   }
 
+  /// Hai nút cùng mở Tạo đơn với khách chọn sẵn; báo giá tạo từ đơn đang soạn.
+  OmniBottomDock _sellDock(String id) {
+    Future<void> open() async {
+      await context.pushNamed(
+        InventoryRoutes.createOrder,
+        queryParameters: {'customer': id},
+      );
+      if (mounted) _invalidateDetail(activity: false, opps: false);
+    }
+
+    return OmniBottomDock(
+      action: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              key: const ValueKey('customer-quote'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
+              onPressed: open,
+              child: const Text('Báo giá'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton(
+              key: const ValueKey('customer-order'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+              ),
+              onPressed: open,
+              child: const Text('Tạo đơn'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final customer = ref.watch(customerProvider(_id));
     final access = ref.watch(customerAccessProvider);
     final activityOn = ref.watch(customerActivityAccessProvider);
-    final taskWrite = ref.watch(accessProvider).can(TaskPermissions.write);
+    final policy = ref.watch(accessProvider);
+    final taskWrite = policy.can(TaskPermissions.write);
+    final canSell = policy.canAll(InventoryRoutes.createOrderNeeds);
     final summary = ref.watch(customerSummaryProvider(_id)).valueOrNull;
     // Cơ hội do module opportunities cắm vào (tránh vòng phụ thuộc). Chỉ gọi
     // API cơ hội khi được đọc VÀ workspace bật tính năng.
@@ -238,48 +275,71 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                 Future<void> save(CustomerField f, String draft) =>
                     _save(data, f, draft, activity: activityOn, opps: oppsOn);
 
-                return RefreshIndicator.adaptive(
+                final edit = !canUpdate
+                    ? null
+                    : () async {
+                        await context.pushNamed(
+                          CustomerRoutes.edit,
+                          pathParameters: {'id': _id},
+                        );
+                        if (!mounted) return;
+                        _invalidateDetail(activity: activityOn, opps: oppsOn);
+                      };
+                final pane = switch (tab) {
+                  _Tab.overview => Column(
+                    children: [
+                      if (summary != null)
+                        CustomerTierSection(
+                          customer: data,
+                          summary: summary,
+                          canChange: canUpdate && policy.can('orders.approve'),
+                        ),
+                      CustomerOverview(
+                        customer: data,
+                        canUpdate: canUpdate,
+                        editing: _editing,
+                        onBeginEdit: _beginEdit,
+                        onEndEdit: _endEdit,
+                        onSave: save,
+                        onEdit: edit,
+                        onPickOwner: () => _pickOwner(
+                          data,
+                          activity: activityOn,
+                          opps: oppsOn,
+                        ),
+                        onPickTags: () =>
+                            _pickTags(data, activity: activityOn, opps: oppsOn),
+                      ),
+                    ],
+                  ),
+                  _Tab.activity => _ActivityTab(customerId: _id),
+                  _Tab.opportunities => section!.body(_id),
+                };
+
+                final content = RefreshIndicator.adaptive(
                   edgeOffset: topInset,
                   onRefresh: () => _refresh(activity: activityOn, opps: oppsOn),
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.only(
                       top: topInset,
-                      bottom: OmniSpacing.bottomSafe,
+                      bottom: canSell
+                          ? OmniDockLayer.listBottom(context)
+                          : OmniSpacing.bottomSafe,
                     ),
                     children: [
-                      _Header(
+                      CustomerHead(
                         customer: data,
+                        tier: summary?.tier,
                         // Header sạch (duyệt 09/12/2026): Sửa ở thẻ đầu khách.
-                        onEdit: !access.canUpdate
-                            ? null
-                            : () async {
-                                await context.pushNamed(
-                                  CustomerRoutes.edit,
-                                  pathParameters: {'id': _id},
-                                );
-                                if (!mounted) return;
-                                _invalidateDetail(
-                                  activity: activityOn,
-                                  opps: oppsOn,
-                                );
-                              },
+                        onEdit: edit,
                       ),
-                      _Actions(
+                      CustomerActions(
                         customer: data,
                         canCreateTask: taskWrite,
                         canCreateOpportunity: canCreateOpp,
                       ),
-                      if (summary != null)
-                        _Stats(
-                          bought: Formatters.vnd(summary.ordersTotal),
-                          orders: '${summary.ordersCount}',
-                          open: oppsOn
-                              ? (oppStats == null
-                                    ? '—'
-                                    : Formatters.vnd(oppStats.openValue))
-                              : null,
-                        ),
+                      if (summary != null) CustomerMoneyCard(summary: summary),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                         child: OmniSegmented(
@@ -307,609 +367,22 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                           duration: OmniMotion.of(context).fast,
                           curve: Curves.easeOutCubic,
                           alignment: Alignment.topCenter,
-                          child: switch (tab) {
-                            _Tab.overview => _Overview(
-                              customer: data,
-                              canUpdate: canUpdate,
-                              editing: _editing,
-                              onBeginEdit: _beginEdit,
-                              onEndEdit: _endEdit,
-                              onSave: save,
-                              onPickOwner: () => _pickOwner(
-                                data,
-                                activity: activityOn,
-                                opps: oppsOn,
-                              ),
-                              onPickTags: () => _pickTags(
-                                data,
-                                activity: activityOn,
-                                opps: oppsOn,
-                              ),
-                            ),
-                            _Tab.activity => _ActivityTab(customerId: _id),
-                            _Tab.opportunities => section!.body(_id),
-                          },
+                          child: pane,
                         )
                       else
-                        switch (tab) {
-                          _Tab.overview => _Overview(
-                            customer: data,
-                            canUpdate: canUpdate,
-                            editing: _editing,
-                            onBeginEdit: _beginEdit,
-                            onEndEdit: _endEdit,
-                            onSave: save,
-                            onPickOwner: () => _pickOwner(
-                              data,
-                              activity: activityOn,
-                              opps: oppsOn,
-                            ),
-                            onPickTags: () => _pickTags(
-                              data,
-                              activity: activityOn,
-                              opps: oppsOn,
-                            ),
-                          ),
-                          _Tab.activity => _ActivityTab(customerId: _id),
-                          _Tab.opportunities => section!.body(_id),
-                        },
+                        pane,
                     ],
                   ),
+                );
+                return OmniDockLayer(
+                  body: content,
+                  dock: canSell ? _sellDock(data.id) : null,
                 );
               },
             );
           },
         ),
       ),
-    );
-  }
-}
-
-/// Nút ‹ "Khách hàng" dưới thanh kính (bản mẫu: không nút Sửa).
-class _Header extends StatelessWidget {
-  const _Header({required this.customer, this.onEdit});
-
-  final Customer customer;
-  final VoidCallback? onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final created = customer.createdAt;
-    String? since;
-    if (created != null) {
-      final vn = VnTime.of(created);
-      since = 'Khách từ ${vn.month.toString().padLeft(2, '0')}/${vn.year}';
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: [
-          OmniAvatar(name: customer.name, size: 56),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        customer.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    if (customerStatusBadge(customer.status)
-                        case final badge?) ...[
-                      const SizedBox(width: 8),
-                      badge,
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: customer.source.sourceKind,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: customer.source.meta.textColorOf(
-                            theme.brightness,
-                          ),
-                        ),
-                      ),
-                      if (since != null) TextSpan(text: ' · $since'),
-                    ],
-                  ),
-                  key: const ValueKey('customer-source-line'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: OmniType.caption.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (onEdit case final edit?) ...[
-            const SizedBox(width: OmniSpacing.xs),
-            Transform.translate(
-              offset: const Offset(OmniRowActions.slack, 0),
-              child: OmniRowIcon(
-                key: const ValueKey('customer-edit'),
-                tooltip: 'Sửa đầy đủ thông tin',
-                onPressed: edit,
-                icon: const Icon(LucideIcons.notebookPen),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _Actions extends StatelessWidget {
-  const _Actions({
-    required this.customer,
-    required this.canCreateTask,
-    required this.canCreateOpportunity,
-  });
-
-  final Customer customer;
-  final bool canCreateTask;
-  final bool canCreateOpportunity;
-
-  @override
-  Widget build(BuildContext context) {
-    final phone = customer.phone.trim();
-    final buttons = <Widget>[
-      _ActButton(
-        icon: LucideIcons.messageCircle,
-        label: 'Nhắn',
-        primary: true,
-        onTap: customer.hasPhone
-            ? () => launchWithToast(
-                context,
-                Uri.parse('https://zalo.me/${zaloNumber(phone)}'),
-                'Không mở được Zalo.',
-                mode: LaunchMode.externalApplication,
-              )
-            : null,
-      ),
-      _ActButton(
-        icon: LucideIcons.phone,
-        label: 'Gọi',
-        onTap: customer.hasPhone
-            ? () => launchWithToast(
-                context,
-                Uri(scheme: 'tel', path: dialNumber(phone)),
-                'Không mở được ứng dụng gọi điện.',
-              )
-            : null,
-      ),
-      if (canCreateTask)
-        _ActButton(
-          icon: LucideIcons.circleCheckBig,
-          label: 'Việc',
-          onTap: () => context.pushNamed(
-            TaskRoutes.create,
-            extra: CreateTaskArgs(initialTitle: 'Liên hệ ${customer.name}'),
-          ),
-        ),
-      if (canCreateOpportunity)
-        _ActButton(
-          icon: LucideIcons.trendingUp,
-          label: 'Cơ hội',
-          onTap: () => context.pushNamed(
-            OpportunityRoutes.create,
-            queryParameters: {'customer': customer.id},
-          ),
-        ),
-    ];
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          for (var i = 0; i < buttons.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(child: buttons[i]),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// `.act`: nút viên thuốc cao 36 trong vùng chạm 44 (spec phong cách iOS
-/// §3.2): [primary] = bậc Phụ (nền xanh nhạt, chữ xanh), còn lại bậc Nhẹ
-/// (nền xám đặc, chữ mực).
-class _ActButton extends StatelessWidget {
-  const _ActButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final enabled = onTap != null;
-    final foreground = primary ? scheme.primary : scheme.onSurface;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: OmniRadius.pillAll,
-        child: SizedBox(
-          height: 44,
-          child: Center(
-            child: Opacity(
-              opacity: enabled ? 1 : 0.45,
-              child: Container(
-                height: 36,
-                alignment: Alignment.center,
-                decoration: primary
-                    ? BoxDecoration(
-                        color: scheme.primary.withValues(
-                          alpha: dark ? .16 : .10,
-                        ),
-                        borderRadius: OmniRadius.pillAll,
-                      )
-                    : OmniGlass.buttonDecoration(context),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 16, color: foreground),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: OmniType.chip.copyWith(color: foreground),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Ba số của hồ sơ thành ba dòng "nhãn — số" trong một nhóm lồng (hết dải KPI
-/// ba ô). Tiền luôn đủ số.
-class _Stats extends StatelessWidget {
-  const _Stats({required this.bought, required this.orders, this.open});
-
-  final String bought;
-  final String orders;
-
-  /// null = người dùng không đọc được cơ hội: không có dòng này.
-  final String? open;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-    child: OmniGroupSection(
-      dividerIndent: 14,
-      children: [
-        OmniGroupRow(title: 'Đã mua', value: bought),
-        OmniGroupRow(title: 'Đơn hàng', value: orders),
-        if (open != null) OmniGroupRow(title: 'Đang mở', value: open),
-      ],
-    ),
-  );
-}
-
-class _Overview extends StatelessWidget {
-  const _Overview({
-    required this.customer,
-    required this.canUpdate,
-    required this.editing,
-    required this.onBeginEdit,
-    required this.onEndEdit,
-    required this.onSave,
-    required this.onPickOwner,
-    required this.onPickTags,
-  });
-
-  final Customer customer;
-  final bool canUpdate;
-  final CustomerField? editing;
-  final void Function(CustomerField) onBeginEdit;
-  final void Function(CustomerField) onEndEdit;
-  final Future<void> Function(CustomerField, String) onSave;
-  final VoidCallback onPickOwner;
-  final VoidCallback onPickTags;
-
-  InlineEditRow _row(
-    CustomerField field,
-    String value, {
-    required IconData icon,
-    TextInputType? keyboardType,
-    int? maxLength,
-    bool multiline = false,
-    int viewMaxLines = 1,
-    Color? valueColor,
-    VoidCallback? onTapValue,
-  }) => InlineEditRow(
-    key: ValueKey('edit-${field.name}'),
-    label: field.label,
-    value: value,
-    icon: icon,
-    editable: canUpdate,
-    multiline: multiline,
-    viewMaxLines: viewMaxLines,
-    keyboardType: keyboardType,
-    maxLength: maxLength,
-    valueColor: valueColor,
-    onTapValue: onTapValue,
-    isEditing: editing == field,
-    onStartEdit: () => onBeginEdit(field),
-    onEndEdit: () => onEndEdit(field),
-    onSave: (draft) => onSave(field, draft),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final c = customer;
-    final phone = c.phone.trim();
-    final email = c.email.trim();
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        children: [
-          OmniGroupSection(
-            title: 'Liên hệ',
-            dividerIndent: 54,
-            children: [
-              _row(
-                CustomerField.phone,
-                c.phone,
-                icon: LucideIcons.phone,
-                keyboardType: TextInputType.phone,
-                valueColor: scheme.primary,
-                onTapValue: phone.isEmpty
-                    ? null
-                    : () => launchWithToast(
-                        context,
-                        Uri(scheme: 'tel', path: dialNumber(phone)),
-                        'Không mở được ứng dụng gọi điện.',
-                      ),
-              ),
-              _row(
-                CustomerField.email,
-                c.email,
-                icon: LucideIcons.mail,
-                keyboardType: TextInputType.emailAddress,
-                onTapValue: email.isEmpty
-                    ? null
-                    : () => launchWithToast(
-                        context,
-                        Uri(scheme: 'mailto', path: email),
-                        'Không mở được ứng dụng email.',
-                      ),
-              ),
-              _row(
-                CustomerField.address,
-                c.address,
-                icon: LucideIcons.mapPin,
-                maxLength: 500,
-                viewMaxLines: 3,
-              ),
-              _row(
-                CustomerField.note,
-                c.note ?? '',
-                icon: LucideIcons.notebookText,
-                multiline: true,
-              ),
-            ],
-          ),
-          const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            title: 'Phân công',
-            dividerIndent: 54,
-            children: [
-              _PickerRow(
-                icon: LucideIcons.user,
-                label: CustomerField.owner.label,
-                editable: canUpdate,
-                onTap: onPickOwner,
-                child: _OwnerValue(name: c.ownerName),
-              ),
-              _PickerRow(
-                icon: LucideIcons.tag,
-                label: CustomerField.tags.label,
-                editable: canUpdate,
-                onTap: onPickTags,
-                child: _TagsValue(tags: c.tags),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Dòng chạm-để-chọn (Phụ trách, Nhãn): cùng khung với [InlineEditRow].
-class _PickerRow extends StatelessWidget {
-  const _PickerRow({
-    required this.icon,
-    required this.label,
-    required this.editable,
-    required this.onTap,
-    required this.child,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool editable;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return InkWell(
-      onTap: editable ? onTap : null,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              OmniIconTile(icon),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 92,
-                child: Text(
-                  label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Align(alignment: Alignment.centerRight, child: child),
-              ),
-              if (editable) ...[
-                const SizedBox(width: 6),
-                Icon(
-                  LucideIcons.chevronRight,
-                  size: 18,
-                  color: OmniTaskTones.of(context).chevron,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _OwnerValue extends StatelessWidget {
-  const _OwnerValue({required this.name});
-
-  final String? name;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final has = name != null && name!.trim().isNotEmpty;
-    if (!has) {
-      return Text(
-        'Chưa gán',
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: scheme.onSurfaceVariant,
-        ),
-      );
-    }
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        OmniAvatar(name: name!, size: 24),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            name!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w500,
-              color: scheme.onSurface,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _TagsValue extends StatelessWidget {
-  const _TagsValue({required this.tags});
-
-  final List<String> tags;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    if (tags.isEmpty) {
-      return Text(
-        '—',
-        style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurface),
-      );
-    }
-    return Wrap(
-      alignment: WrapAlignment.end,
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final tag in tags)
-          // Nhãn thẻ nền xám đặc bo 6 (spec phong cách iOS §3.1, §3.5).
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(
-              color: scheme.onSurface.withValues(
-                alpha: theme.brightness == Brightness.dark ? .12 : .06,
-              ),
-              borderRadius: OmniRadius.smAll,
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: OmniLabelColors.of(tag),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  tag,
-                  style: OmniType.chip.copyWith(
-                    fontWeight: FontWeight.w500,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

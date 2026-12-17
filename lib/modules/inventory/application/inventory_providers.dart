@@ -49,30 +49,7 @@ final orderMoneyAccountsProvider =
       }
     });
 
-/// Đơn còn mở của khách (cho "Thêm vào đơn đang mở").
-final openOrdersProvider = FutureProvider.autoDispose
-    .family<List<OpenOrder>, String>((ref, customerId) async {
-      if (!ref.watch(inventoryPermsProvider).sell) return const [];
-      return ref.watch(inventoryApiProvider).openOrders(customerId);
-    });
-
-final customerSearchProvider = FutureProvider.autoDispose
-    .family<List<InventoryCustomer>, String>((ref, q) async {
-      return ref.watch(inventoryApiProvider).searchCustomers(q);
-    });
-
-/// Công nợ + hạn mức của khách cho tấm Bán (Tạo đơn 9): vượt hạn mức thì
-/// "Tạo đơn" hỏi lại. Lỗi (thiếu quyền đọc khách, mạng) → null, không chặn.
-final sellCreditProvider = FutureProvider.autoDispose
-    .family<({int debt, int? limit})?, String>((ref, customerId) async {
-      try {
-        return await ref.watch(inventoryApiProvider).customerCredit(customerId);
-      } catch (_) {
-        return null;
-      }
-    });
-
-/// "Lưu thành báo giá" của tấm Bán: tính năng `quotes` bật + quyền
+/// "Lưu thành báo giá" của màn Tạo đơn: tính năng `quotes` bật + quyền
 /// `crm.quotes.create` (route `POST /quotes`).
 final sellQuoteAllowedProvider = Provider<bool>((ref) {
   final s = ref.watch(sessionProvider);

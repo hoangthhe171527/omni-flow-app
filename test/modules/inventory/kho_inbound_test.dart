@@ -14,7 +14,8 @@ import 'package:omni_app/design/print/print_paper.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_inbound_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_providers.dart';
-import 'package:omni_app/modules/inventory/domain/sell_lines.dart';
+import 'package:omni_app/modules/inventory/domain/order_draft.dart';
+import 'package:omni_app/modules/inventory/domain/sell_item.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_in_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_purchase_forms.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_purchases_page.dart';
@@ -378,7 +379,7 @@ void main() {
   });
 
   test(
-    'Bán: POST /orders gửi Idempotency-Key, giữ khoá khi mất mạng',
+    'Thêm hàng vào đơn: gửi Idempotency-Key, giữ khoá khi mất mạng',
     () async {
       final seen = <String?>[];
       var fail = true;
@@ -401,16 +402,13 @@ void main() {
           );
         });
       final api = InventoryApi(ApiClient(dio), IdempotencyKeys());
-      const draft = PlaceOrderDraft(
+      final body = appendOrderBody(
         customerId: 'c1',
-        lines: [
-          SellUnitLine(key: 'u', name: 'U1H', unitPrice: 1, unitId: 'u1'),
-        ],
-        terms: SellTerms(wholesale: false),
+        orderId: 'o1',
+        lines: [DraftLine.unit('u1').copyWith(unitPrice: () => 1)],
       );
-      await expectLater(api.placeOrder(draft), throwsA(anything));
-      final r = await api.placeOrder(draft);
-      expect(r.orders.single.code, 'DH-2026-0150');
+      await expectLater(api.addToOrder(body), throwsA(anything));
+      expect(await api.addToOrder(body), isEmpty);
       expect(seen, hasLength(2));
       expect(seen.first, matches(RegExp(r'^[0-9a-f-]{36}$')));
       // Lượt trước chưa có câu trả lời → bấm lại dùng chung khoá.

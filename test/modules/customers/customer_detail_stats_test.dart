@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:omni_app/design/components/components.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/module/customer_opportunities_section.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
@@ -14,10 +13,8 @@ import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
-/// Dải số "Đã mua" / "Đơn hàng" của hồ sơ khách (GD-I11, APP-I4, Q8a).
-///
-/// Con số lấy từ `GET /customers/{id}/summary` (đơn không huỷ do máy chủ
-/// cộng), KHÔNG từ `lifetime_booking_value` cũ — số nhập tay không ai cập nhật.
+/// Thẻ tiền của hồ sơ khách (Bản Chính đợt 4A): số lấy từ `GET
+/// /customers/{id}/summary`, không từ `lifetime_booking_value` nhập tay.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -51,51 +48,55 @@ void main() {
         ),
       );
 
-  testWidgets(
-    'Đã mua theo summary máy chủ, không theo lifetime_booking_value',
-    (tester) async {
-      await tester.pumpWidget(
-        host(
-          const CustomerSummary(ordersTotal: 3200000, ordersCount: 7),
-          extra: {'lifetime_booking_value': 9000000},
+  testWidgets('thẻ tiền: nợ, phần hạn mức, doanh số 12 tháng', (t) async {
+    await t.pumpWidget(
+      host(
+        CustomerSummary(
+          ordersCount: 7,
+          debt: 12400000,
+          creditLimit: 50000000,
+          sales12m: 186000000,
+          lastOrderAt: DateTime(2026, 12, 10),
         ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Đã mua'), findsOneWidget);
-      expect(find.text('3.200.000đ'), findsOneWidget);
-      expect(find.text('9.000.000đ'), findsNothing);
-      expect(find.text('Đơn hàng'), findsOneWidget);
-      expect(find.text('7'), findsOneWidget);
-      // Không đọc được cơ hội → không có ô "Đang mở".
-      expect(find.text('Đang mở'), findsNothing);
-    },
-  );
-
-  testWidgets('summary không có (API cũ / 403) → không dải số', (tester) async {
-    await tester.pumpWidget(
-      host(null, extra: {'lifetime_booking_value': 9000000}),
+        extra: {'lifetime_booking_value': 9000000},
+      ),
     );
-    await tester.pumpAndSettle();
+    await t.pumpAndSettle();
 
-    expect(find.text('Chú Đức'), findsOneWidget);
-    expect(find.text('Đã mua'), findsNothing);
-    expect(find.text('9.000.000đ'), findsNothing);
+    expect(find.text('Đang nợ'), findsOneWidget);
+    expect(find.text('12.400.000đ'), findsOneWidget);
+    expect(find.text('25% hạn mức'), findsOneWidget);
+    expect(find.text('Còn được nợ 37.600.000đ'), findsOneWidget);
+    expect(find.text('186.000.000đ'), findsOneWidget);
+    expect(find.text('Mua gần nhất, 7 đơn'), findsOneWidget);
+    expect(find.textContaining('9.000.000'), findsNothing);
   });
 
-  testWidgets('summary chưa có đơn: tổng null hiện —', (tester) async {
-    await tester.pumpWidget(host(const CustomerSummary()));
-    await tester.pumpAndSettle();
+  testWidgets('vượt hạn mức: ghi số tiền vượt', (t) async {
+    await t.pumpWidget(
+      host(const CustomerSummary(debt: 60000000, creditLimit: 50000000)),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('120% hạn mức'), findsOneWidget);
+    expect(find.text('Vượt 10.000.000đ'), findsOneWidget);
+    expect(find.text('Chưa mua'), findsOneWidget);
+  });
 
-    expect(find.text('Đã mua'), findsOneWidget);
-    final stat = find.ancestor(
-      of: find.text('Đã mua'),
-      matching: find.byType(OmniGroupRow),
+  testWidgets('khách trả dư: hiện số phải trả lại', (t) async {
+    await t.pumpWidget(
+      host(const CustomerSummary(refundDue: 2000000, creditLimit: 50000000)),
     );
-    expect(
-      find.descendant(of: stat.first, matching: find.text('—')),
-      findsOneWidget,
-    );
-    expect(find.text('0'), findsOneWidget);
+    await t.pumpAndSettle();
+    expect(find.text('Phải trả lại khách'), findsOneWidget);
+    expect(find.text('2.000.000đ'), findsOneWidget);
+    expect(find.textContaining('hạn mức'), findsNothing);
+  });
+
+  testWidgets('summary không có (API cũ / 403) → không thẻ tiền', (t) async {
+    await t.pumpWidget(host(null, extra: {'lifetime_booking_value': 9000000}));
+    await t.pumpAndSettle();
+    expect(find.text('Chú Đức'), findsOneWidget);
+    expect(find.byKey(const ValueKey('customer-debt')), findsNothing);
+    expect(find.textContaining('9.000.000'), findsNothing);
   });
 }

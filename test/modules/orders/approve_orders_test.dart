@@ -8,7 +8,6 @@ import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/inventory.dart' show InventoryFormat;
-import 'package:omni_app/modules/inventory/domain/sell_lines.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/domain/cancel_settlement.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
@@ -247,117 +246,5 @@ void main() {
     expect((id, reason), ('DH-1', 'Sai khách'));
     expect(settlement, {'refund': 5000000, 'keep': 0, 'date': '2026-12-17'});
     expect(find.text('Đã từ chối đơn DH-1.'), findsOneWidget);
-  });
-
-  group('dòng hàng gửi máy chủ', () {
-    const lines = <SellLine>[
-      SellFreeLine(
-        key: 'f',
-        name: 'Phí',
-        unitPrice: 500000,
-        qty: 1,
-        unitCost: 200000,
-      ),
-      SellUnitLine(key: 'u', name: 'U3H', unitPrice: null, unitId: 'u1'),
-      SellItemLine(
-        key: 'i',
-        name: 'Ghế',
-        unitPrice: 1200000,
-        qty: 2,
-        itemId: 'p1',
-      ),
-      SellLotUnitLine(
-        key: 'l1',
-        name: 'U1H',
-        unitPrice: 28000000,
-        lotId: 'L1',
-        iid: 'i7',
-      ),
-      SellLotItemLine(
-        key: 'l2',
-        name: 'Ghế lô',
-        unitPrice: 900000,
-        qty: 3,
-        lotId: 'L2',
-        nid: 'n2',
-      ),
-    ];
-
-    test('POST /orders: một mảng lines cho mọi loại hàng', () {
-      final body = const PlaceOrderDraft(
-        customerId: 'c1',
-        lines: lines,
-        terms: SellTerms(wholesale: true, vatMode: 'custom', vatAmount: 100),
-        holdUntil: '2026-12-24',
-        paidAt: '2026-12-17',
-      ).toJson();
-      expect(body, {
-        'customer_id': 'c1',
-        'lines': [
-          {'name': 'Phí', 'qty': 1, 'unit_cost': 200000, 'unit_price': 500000},
-          {'unit_id': 'u1'},
-          {'item_id': 'p1', 'qty': 2, 'unit_price': 1200000},
-          {'lot_id': 'L1', 'iid': 'i7', 'unit_price': 28000000},
-          {'lot_id': 'L2', 'nid': 'n2', 'qty': 3, 'unit_price': 900000},
-        ],
-        'price_mode': 'wholesale',
-        'vat_mode': 'custom',
-        'vat_amount': 100,
-        // Chưa cọc: không gửi ngày thu.
-        'hold_until': '2026-12-24',
-      });
-      // Hàng có sẵn một đơn, mỗi lô một đơn; phí đi theo đơn đầu.
-      expect(sellOrderCount(lines), 3);
-      expect(
-        sellOrderCount(const [
-          SellFreeLine(key: 'f', name: 'Phí', unitPrice: 1, qty: 1),
-        ]),
-        1,
-      );
-    });
-
-    test('thêm vào đơn có sẵn: chia theo loại, giữ khoá lỗi đúng thứ tự', () {
-      const draft = AppendOrderDraft(
-        customerId: 'c1',
-        orderId: 'o9',
-        lines: lines,
-      );
-      expect(draft.toJson(), {
-        'customer_id': 'c1',
-        'order_id': 'o9',
-        'unit_ids': ['u1'],
-        'prices': <String, int>{},
-        'items': [
-          {'product_id': 'p1', 'qty': 2, 'price': 1200000},
-        ],
-        'lot_lines': [
-          {'lot_id': 'L1', 'iid': 'i7', 'unit_price': 28000000},
-          {'lot_id': 'L2', 'nid': 'n2', 'qty': 3, 'unit_price': 900000},
-        ],
-        'free_lines': [
-          {'name': 'Phí', 'qty': 1, 'unit_cost': 200000, 'unit_price': 500000},
-        ],
-      });
-      expect(draft.groups['lot_lines']!.map((l) => l.key), ['l1', 'l2']);
-    });
-
-    test('báo giá: item_ref giữ đúng món', () {
-      final body = const QuoteDraft(
-        customerId: 'c1',
-        title: 'Báo giá',
-        lines: lines,
-        terms: SellTerms(wholesale: false),
-      ).toJson();
-      expect(
-        [for (final l in body['line_items']! as List) (l as Map)['item_ref']],
-        [
-          {'kind': 'free', 'id': null},
-          {'kind': 'unit', 'id': 'u1'},
-          {'kind': 'sku', 'id': 'p1'},
-          {'kind': 'lot', 'id': 'L1:i7'},
-          {'kind': 'lot_item', 'id': 'L2:n2'},
-        ],
-      );
-    });
   });
 }

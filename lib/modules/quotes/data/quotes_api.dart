@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_envelope.dart';
-import '../../../core/utils/json.dart';
 import '../domain/quote.dart';
 
 final quotesApiProvider = Provider<QuotesApi>(
@@ -65,17 +64,6 @@ class QuotesApi {
   );
 
   Future<void> delete(String id) => _api.delete(_path(id));
-
-  /// Lên đơn: giữ đúng món, giá, VAT. `created: false` = cơ hội của báo giá đã
-  /// có đơn, máy chủ trả đơn đó. Hàng nhiều lô thì mỗi lô một đơn.
-  Future<({List<String> orderIds, bool created})> convert(String id) async {
-    final o = (await _once(_path(id, '/convert-to-order'))).object;
-    final ids = o.strList('order_ids');
-    return (
-      orderIds: ids.isEmpty ? [o.strOr('order_id', '')] : ids,
-      created: o.flag('order_created', fallback: true),
-    );
-  }
 
   /// Bấm lại khi lượt trước chưa có câu trả lời dùng chung khoá chống lặp.
   Future<ApiEnvelope> _once(String path, [Map<String, Object?>? body]) =>

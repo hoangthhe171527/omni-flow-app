@@ -8,18 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
-import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
-import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/presentation/preorders_page.dart';
-import 'package:omni_app/security/session/sales_policy.dart';
-
-import '../inventory/fake_inventory_api.dart';
 
 /// Bán hàng Đợt 5 trên app (câu 36, 37, 39, 40 — artifact `a-pre`): màn Đơn
-/// đặt trước đọc `/sales/preorders`; tấm Bán / Đặt trước Kho mới bắt "Giữ
-/// đến" khi đơn mới chưa cọc và điền giá sỉ cho khách Đại lý.
+/// đặt trước đọc `/sales/preorders`.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -103,157 +96,6 @@ void main() {
       });
       expect(find.byKey(const ValueKey('preorders-empty')), findsOneWidget);
       expect(find.text('Còn phải thu'), findsNothing);
-    });
-  });
-
-  group('tấm Bán Kho mới: Giữ đến + giá theo loại khách', () {
-    const unit = InventoryUnit(
-      id: 's1',
-      lotId: 'l61',
-      maker: 'YAMAHA',
-      model: 'U1H',
-      serial: '5193284',
-      listPrice: 38500000,
-      wholesalePrice: 32000000,
-      place: UnitPlace.inStock,
-    );
-
-    Future<FakeInventoryApi> pump(
-      WidgetTester t, {
-      SalesPolicy policy = const SalesPolicy(),
-    }) async {
-      t.view.physicalSize = const Size(390, 1800);
-      t.view.devicePixelRatio = 1;
-      addTearDown(t.view.reset);
-      final api = FakeInventoryApi(
-        customers: [
-          const InventoryCustomer(id: 'c1', name: 'Nguyễn Hà'),
-          const InventoryCustomer(
-            id: 'd1',
-            name: 'Nhạc cụ Hoà Bình',
-            priceTier: 'dealer',
-          ),
-        ],
-      );
-      await t.pumpWidget(
-        ProviderScope(
-          overrides: [
-            inventoryApiProvider.overrideWithValue(api),
-            inventoryPermsProvider.overrideWithValue(
-              const InventoryPerms(read: true, reserve: true, sell: true),
-            ),
-            inventoryTodayProvider.overrideWithValue(today),
-            salesPolicyProvider.overrideWithValue(policy),
-          ],
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => Center(
-                  child: FilledButton(
-                    onPressed: () => openSellSheet(context, units: [unit]),
-                    child: const Text('mở'),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await t.tap(find.text('mở'));
-      await t.pumpAndSettle();
-      return api;
-    }
-
-    testWidgets('công ty chưa đặt: điền sẵn hôm nay + 7, không chặn, gửi '
-        'hold_until', (t) async {
-      final api = await pump(t);
-      await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
-      await t.pumpAndSettle();
-      final row = find.byKey(const ValueKey('inv-sell-hold-until'));
-      expect(row, findsOneWidget);
-      expect(
-        find.descendant(of: row, matching: find.text('09/12/2026')),
-        findsOneWidget,
-      );
-      expect(find.text('GIỮ VÀ GIAO'), findsOneWidget);
-      // Không chặn → không có dòng "giữ tối đa".
-      expect(find.textContaining('giữ tối đa'), findsNothing);
-      expect(find.text('38.500.000đ'), findsOneWidget);
-
-      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-      await t.pumpAndSettle();
-      expect(api.sells.single['hold_until'], '2026-12-09');
-      expect(sentUnits(api.sells.single), {'s1': 38500000});
-    });
-
-    testWidgets('chế độ 14 ngày: điền hôm nay + 14, nhắc giữ tối đa', (
-      t,
-    ) async {
-      final api = await pump(
-        t,
-        policy: const SalesPolicy(unpaidHoldDays: 14, unpaidHoldCapped: true),
-      );
-      await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
-      await t.pumpAndSettle();
-      final row = find.byKey(const ValueKey('inv-sell-hold-until'));
-      expect(
-        find.descendant(of: row, matching: find.text('16/12/2026')),
-        findsOneWidget,
-      );
-      expect(find.text('Chưa cọc: giữ tối đa 14 ngày.'), findsOneWidget);
-
-      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-      await t.pumpAndSettle();
-      expect(api.sells.single['hold_until'], '2026-12-16');
-    });
-
-    testWidgets('Không giới hạn: ẩn "Giữ đến", nhóm "Giao", không gửi hạn', (
-      t,
-    ) async {
-      final api = await pump(
-        t,
-        policy: const SalesPolicy(unpaidHoldDays: null),
-      );
-      await t.tap(find.byKey(const ValueKey('inv-cust-c1')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('inv-sell-hold-until')), findsNothing);
-      expect(find.text('GIỮ VÀ GIAO'), findsNothing);
-      expect(find.text('GIAO'), findsOneWidget);
-      expect(find.byKey(const ValueKey('inv-sell-deliver-on')), findsOneWidget);
-
-      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-      await t.pumpAndSettle();
-      expect(api.sells.single.containsKey('hold_until'), isFalse);
-    });
-
-    testWidgets('khách Đại lý: điền giá sỉ, có cọc thì không đòi Giữ đến', (
-      t,
-    ) async {
-      final api = await pump(t);
-      await t.tap(find.byKey(const ValueKey('inv-cust-d1')));
-      await t.pumpAndSettle();
-      expect(find.text('32.000.000đ'), findsOneWidget);
-      expect(find.textContaining('Đại lý · giá sỉ'), findsOneWidget);
-
-      await t.tap(find.byKey(const ValueKey('inv-sell-deposit')));
-      await t.pumpAndSettle();
-      for (var i = 0; i < 12; i++) {
-        await t.tap(find.byKey(const ValueKey('inv-key-del')));
-      }
-      for (final d in '5000000'.split('')) {
-        await t.tap(find.byKey(ValueKey('inv-key-$d')));
-      }
-      await t.pump();
-      await t.tap(find.byKey(const ValueKey('inv-keypad-done')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('inv-sell-hold-until')), findsNothing);
-
-      await t.tap(find.byKey(const ValueKey('inv-sell-save')));
-      await t.pumpAndSettle();
-      final sent = api.sells.single;
-      expect(sentUnits(sent), {'s1': 32000000});
-      expect(sent['price_mode'], 'wholesale');
-      expect(sent.containsKey('hold_until'), isFalse);
     });
   });
 }

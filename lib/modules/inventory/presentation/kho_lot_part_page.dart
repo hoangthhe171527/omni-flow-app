@@ -139,7 +139,7 @@ class KhoLotPartPage extends ConsumerWidget {
                   KhoLotItemStatus.pending => OmniTone.neutral,
                 },
               ),
-              // Cây đã vào kho: mở chi tiết cây (Bán / Đặt trước ở đó).
+              // Cây đã vào kho: mở chi tiết cây (Thêm vào đơn ở đó).
               onTap: i.unitId == null || router == null
                   ? null
                   : () => router.pushNamed(

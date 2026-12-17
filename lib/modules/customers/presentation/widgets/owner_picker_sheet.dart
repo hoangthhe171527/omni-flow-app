@@ -16,19 +16,28 @@ Future<({String? id, String? name})?> showOwnerPicker(
   BuildContext context, {
   String? currentId,
   String? currentName,
+  String clearLabel = 'Bỏ gán',
 }) {
   return showOmniSheet<({String? id, String? name})>(
     context: context,
-    builder: (_) =>
-        _OwnerPickerSheet(currentId: currentId, currentName: currentName),
+    builder: (_) => _OwnerPickerSheet(
+      currentId: currentId,
+      currentName: currentName,
+      clearLabel: clearLabel,
+    ),
   );
 }
 
 class _OwnerPickerSheet extends ConsumerStatefulWidget {
-  const _OwnerPickerSheet({required this.currentId, this.currentName});
+  const _OwnerPickerSheet({
+    required this.currentId,
+    required this.clearLabel,
+    this.currentName,
+  });
 
   final String? currentId;
   final String? currentName;
+  final String clearLabel;
 
   @override
   ConsumerState<_OwnerPickerSheet> createState() => _OwnerPickerSheetState();
@@ -76,7 +85,7 @@ class _OwnerPickerSheetState extends ConsumerState<_OwnerPickerSheet> {
                 if (hasCurrent)
                   OmniGroupRow(
                     icon: LucideIcons.userX,
-                    title: 'Bỏ gán',
+                    title: widget.clearLabel,
                     chevron: false,
                     onTap: () =>
                         Navigator.of(context).pop((id: null, name: null)),

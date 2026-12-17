@@ -5,7 +5,6 @@ import '../../../core/realtime/realtime_client.dart';
 
 import '../../../core/network/active_tenant.dart';
 import '../../../core/network/api_envelope.dart';
-import '../../../security/permissions/access_scope.dart';
 import '../../../security/permissions/resource_access.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/customers_api.dart';
@@ -61,83 +60,105 @@ final customerAccessProvider = Provider<ResourceAccess>((ref) {
   return CustomerPermissions.of(ref.watch(accessProvider));
 });
 
+/// Viên lọc của danh sách khách; `wire` là `tab` của `/customers/accounts` và
+/// khoá số đếm ở `/customers/accounts/facets`.
 enum CustomerQuickFilter {
-  all,
-  mine,
-  vip,
-  fresh,
-  inactive;
+  all('all', 'Tất cả'),
+  dealer('dealer', 'Đại lý'),
+  retail('retail', 'Khách lẻ'),
+  ctv('ctv', 'GV-CTV'),
+  debt('debt', 'Đang nợ'),
+  overLimit('over_limit', 'Vượt hạn mức'),
+  fresh('new_month', 'Mới');
 
-  String get label => switch (this) {
-    CustomerQuickFilter.all => 'Tất cả',
-    CustomerQuickFilter.mine => 'Của tôi',
-    CustomerQuickFilter.vip => 'VIP',
-    CustomerQuickFilter.fresh => 'Mới',
-    CustomerQuickFilter.inactive => 'Ngưng hoạt động',
-  };
+  const CustomerQuickFilter(this.wire, this.label);
+  final String wire;
+  final String label;
 }
 
 class CustomerFilter {
   const CustomerFilter({
     this.quick = CustomerQuickFilter.all,
+    this.tier,
+    this.owner,
     this.search = '',
   });
 
   final CustomerQuickFilter quick;
+
+  /// Mã hạng khách; null = mọi hạng.
+  final String? tier;
+
+  /// Người phụ trách đang lọc; null = mọi người.
+  final ({String id, String name})? owner;
   final String search;
 
-  CustomerFilter copyWith({CustomerQuickFilter? quick, String? search}) =>
-      CustomerFilter(quick: quick ?? this.quick, search: search ?? this.search);
+  CustomerFilter copyWith({
+    CustomerQuickFilter? quick,
+    String? Function()? tier,
+    ({String id, String name})? Function()? owner,
+    String? search,
+  }) => CustomerFilter(
+    quick: quick ?? this.quick,
+    tier: tier == null ? this.tier : tier(),
+    owner: owner == null ? this.owner : owner(),
+    search: search ?? this.search,
+  );
 
-  /// Số bộ lọc đang bật trên nút lọc: viên lọc nhanh khác mặc định của phạm vi
-  /// (`own` mặc định "Của tôi", còn lại "Tất cả") tính 1.
-  int activeCountFor(AccessScope scope) {
-    final base = scope == AccessScope.own
-        ? CustomerQuickFilter.mine
-        : CustomerQuickFilter.all;
-    return quick == base ? 0 : 1;
-  }
+  /// Số điều kiện đang bật trong menu lọc (viên lọc tự hiện, không tính).
+  int get menuCount => (tier == null ? 0 : 1) + (owner == null ? 0 : 1);
 
-  Map<String, dynamic> toQuery({String? currentUserId}) => {
+  bool get isFiltered =>
+      quick != CustomerQuickFilter.all || menuCount > 0 || search.isNotEmpty;
+
+  /// Điều kiện chung của danh sách và số đếm từng viên.
+  Map<String, dynamic> get scopeQuery => {
     if (search.isNotEmpty) 'search': search,
+    'tier': ?tier,
+    'sale': ?owner?.id,
+  };
+
+  Map<String, dynamic> toQuery() => {
+    ...scopeQuery,
+    if (quick != CustomerQuickFilter.all) 'tab': quick.wire,
     ...switch (quick) {
-      CustomerQuickFilter.all => const {},
-      CustomerQuickFilter.mine => {'assigned_sales_rep_id': currentUserId},
-      CustomerQuickFilter.vip => const {'customer_status': 'WARM'},
-      // Khách tạo trong tháng (giờ VN) — API Đợt 7 A1; `sort=-created_at` cũ
-      // không có trong whitelist sort nên pill ra như "Tất cả" (CRM-X4).
-      CustomerQuickFilter.fresh => const {'tab': 'new_month'},
-      // Khớp nhãn `CustomerStatus.parse`: cả ba mã đều hiện "Ngưng hoạt
-      // động". API A1 nhận nhiều giá trị cách bằng dấu phẩy (CRM-X5).
-      CustomerQuickFilter.inactive => const {
-        'customer_status': 'INACTIVE,AT_RISK,LOST',
+      // Máy chủ tự xếp nợ giảm dần theo số nợ lúc mở.
+      CustomerQuickFilter.debt => const {},
+      CustomerQuickFilter.overLimit => const {'sort': 'debt'},
+      CustomerQuickFilter.fresh => const {
+        'sort': 'created',
+        'sort_dir': 'desc',
       },
+      _ => const {'sort': 'sales_12m'},
     },
   };
 
   @override
   bool operator ==(Object other) =>
-      other is CustomerFilter && other.quick == quick && other.search == search;
+      other is CustomerFilter &&
+      other.quick == quick &&
+      other.tier == tier &&
+      other.owner == owner &&
+      other.search == search;
 
   @override
-  int get hashCode => Object.hash(quick, search);
+  int get hashCode => Object.hash(quick, tier, owner, search);
 }
 
 class CustomerFilterController extends Notifier<CustomerFilter> {
   @override
-  CustomerFilter build() {
-    // A rep who can only see their own records starts on "Của tôi" — the "Tất
-    // cả" pill would silently return the same list and read as broken.
-    final scope = ref.watch(customerAccessProvider).readScope;
-    return CustomerFilter(
-      quick: scope == AccessScope.own
-          ? CustomerQuickFilter.mine
-          : CustomerQuickFilter.all,
-    );
-  }
+  CustomerFilter build() => const CustomerFilter();
 
   void setQuick(CustomerQuickFilter quick) =>
       state = state.copyWith(quick: quick);
+
+  void setTier(String? code) => state = state.copyWith(tier: () => code);
+
+  void setOwner(({String id, String name})? owner) =>
+      state = state.copyWith(owner: () => owner);
+
+  void clearMenu() =>
+      state = state.copyWith(tier: () => null, owner: () => null);
 
   void setSearch(String search) => state = state.copyWith(search: search);
 }
@@ -172,10 +193,9 @@ class CustomerListController
     _loadingMore = false;
     ref.watch(customerRealtimeSignalProvider);
     final filter = ref.watch(customerFilterProvider);
-    final userId = ref.watch(sessionProvider).user?.id;
     final page = await ref
         .watch(customersApiProvider)
-        .list(query: filter.toQuery(currentUserId: userId));
+        .accounts(query: filter.toQuery());
     if (gen != _generation) {
       return state.valueOrNull ?? const CustomerListState();
     }
@@ -183,6 +203,7 @@ class CustomerListController
   }
 
   Future<void> refresh() async {
+    ref.invalidate(customerCountsProvider);
     state = await AsyncValue.guard(build);
   }
 
@@ -202,14 +223,10 @@ class CustomerListController
     );
 
     final filter = ref.read(customerFilterProvider);
-    final userId = ref.read(sessionProvider).user?.id;
     try {
       final next = await ref
           .read(customersApiProvider)
-          .list(
-            query: filter.toQuery(currentUserId: userId),
-            page: current.pagination.nextPage,
-          );
+          .accounts(query: filter.toQuery(), page: current.pagination.nextPage);
       if (gen != _generation) return;
       final seen = {for (final item in current.items) item.id};
       final merged = [
@@ -239,6 +256,32 @@ final customerListProvider =
     AutoDisposeAsyncNotifierProvider<CustomerListController, CustomerListState>(
       CustomerListController.new,
     );
+
+/// Số khách của từng viên lọc, theo hạng và người phụ trách đang chọn. Lỗi →
+/// trống: viên lọc vẫn dùng được, chỉ không có số.
+final customerCountsProvider = FutureProvider.autoDispose<Map<String, int>>((
+  ref,
+) async {
+  ref.watch(customerRealtimeSignalProvider);
+  final scope = ref.watch(
+    customerFilterProvider.select(
+      (f) => CustomerFilter(tier: f.tier, owner: f.owner, search: f.search),
+    ),
+  );
+  try {
+    return await ref
+        .watch(customersApiProvider)
+        .accountCounts(scope.scopeQuery);
+  } catch (_) {
+    return const {};
+  }
+});
+
+/// Vừa thêm hoặc sửa khách: tải lại danh sách và số đếm.
+void refreshCustomers(void Function(ProviderOrFamily) invalidate) {
+  invalidate(customerListProvider);
+  invalidate(customerCountsProvider);
+}
 
 final customerProvider = FutureProvider.autoDispose.family<Customer, String>((
   ref,

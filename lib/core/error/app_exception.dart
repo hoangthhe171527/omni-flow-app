@@ -95,6 +95,7 @@ class RequestRejectedException extends AppException {
     super.code,
     this.reason,
     this.data,
+    this.body = const {},
   });
 
   /// Mã nghiệp vụ API gửi kèm (`code`, vd 409 `message_not_failed`).
@@ -103,6 +104,10 @@ class RequestRejectedException extends AppException {
   /// `data` của phản hồi lỗi khi API gửi kèm (vd 409 `/resend` trả tin hiện
   /// tại). Null khi không có.
   final Object? data;
+
+  /// Cả thân lỗi, cho mã trả thêm khoá ngoài `data` (409 của đơn đang soạn
+  /// kèm `orders`).
+  final Map<String, dynamic> body;
 }
 
 /// Câu cho NGƯỜI đọc từ một lỗi bất kỳ: lời của API khi có, không thì câu chung.

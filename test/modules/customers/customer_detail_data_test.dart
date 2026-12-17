@@ -42,21 +42,34 @@ class _FakeClient extends ApiClient {
 
 void main() {
   group('CustomerSummary.fromJson', () {
-    test('đọc orders.total_amount, orders.count, opportunities_count', () {
+    test('đọc nợ, hạn mức, doanh số 12 tháng, hạng', () {
       final s = CustomerSummary.fromJson({
         'orders': {'count': 4, 'total_amount': 186000000},
         'opportunities_count': 3,
+        'debt': 60000000,
+        'credit_limit': 50000000,
+        'sales_12m': 120000000,
+        'tier': {
+          'code': 'bac',
+          'name': 'Bạc',
+          'manual': false,
+          'auto_name': 'Bạc',
+          'next_name': 'Vàng',
+          'next_amount': 380000000,
+        },
       });
-      expect(s.ordersTotal, 186000000);
-      expect(s.ordersCount, 4);
-      expect(s.opportunitiesCount, 3);
+      expect((s.ordersCount, s.opportunitiesCount), (4, 3));
+      expect((s.debt, s.sales12m), (60000000, 120000000));
+      expect((s.overLimit, s.creditLeft, s.creditUsed), (true, -10000000, 1.2));
+      expect((s.tier!.name, s.tier!.nextAmount), ('Bạc', 380000000));
     });
 
-    test('thiếu orders → tổng null, số đơn 0', () {
-      final s = CustomerSummary.fromJson({'opportunities_count': 2});
-      expect(s.ordersTotal, isNull);
-      expect(s.ordersCount, 0);
-      expect(s.opportunitiesCount, 2);
+    test('API cũ hoặc chưa đặt hạn mức: số 0, không báo vượt', () {
+      final s = CustomerSummary.fromJson({'debt': 5000000});
+      expect((s.ordersCount, s.sales12m), (0, 0));
+      expect(s.overLimit, isFalse);
+      expect(s.creditUsed, isNull);
+      expect(s.tier, isNull);
     });
   });
 
@@ -69,8 +82,22 @@ void main() {
         };
       final s = await CustomersApi(client).summary('c1');
       expect(client.gets.single.path, '/customers/c1/summary');
-      expect(s.ordersTotal, 5.5);
+      expect(s.ordersCount, 1);
       expect(s.opportunitiesCount, 7);
+    });
+
+    test('danh sách, số đếm, đổi hạng gọi đúng đường', () async {
+      final client = _FakeClient()..data = <Object>[];
+      final api = CustomersApi(client);
+      await api.accounts(query: {'tab': 'debt'}, page: 2);
+      expect(client.gets.last.path, '/customers/accounts');
+      expect(client.gets.last.query, containsPair('tab', 'debt'));
+      expect(client.gets.last.query, containsPair('page', 2));
+      client.data = {
+        'counts': {'all': 12, 'debt': 3},
+      };
+      expect(await api.accountCounts({'tier': 'vang'}), {'all': 12, 'debt': 3});
+      expect(client.gets.last.path, '/customers/accounts/facets');
     });
 
     test(

@@ -215,17 +215,20 @@ class KhoUnit {
   /// Đợt 3b (`04-QUY-TRINH.md` §3): cây vào quy trình checklist = mẫu trỏ
   /// tới quy trình đó; mẫu lạ coi như chưa đặt; chỉ gói piano (checklist
   /// `ep_refurb`) còn đoán theo tên.
-  bool isElectric(String? kindName) {
-    final tpl = refurbTpl;
-    final cat = Vocab.catalogs;
-    final checklist = cat.workflowOf(IndustryFlow.checklist);
-    final t = tpl == null || tpl.isEmpty ? null : cat.template(tpl);
-    if (t != null) return checklist != null && t.workflow == checklist.key;
-    if (checklist?.key != 'ep_refurb') return false;
-    final c = (kindName ?? '').trim().toLowerCase();
-    if (c.isEmpty) return true;
-    return !RegExp(r'(^|\s)cơ(\s|$)|upright|grand').hasMatch(c);
-  }
+  bool isElectric(String? kindName) => isChecklistUnit(refurbTpl, kindName);
+}
+
+/// Cây có mẫu tân trang [tpl], loại hàng [kindName] có vào quy trình checklist
+/// không (xem [KhoUnit.isElectric]).
+bool isChecklistUnit(String? tpl, String? kindName) {
+  final cat = Vocab.catalogs;
+  final checklist = cat.workflowOf(IndustryFlow.checklist);
+  final t = tpl == null || tpl.isEmpty ? null : cat.template(tpl);
+  if (t != null) return checklist != null && t.workflow == checklist.key;
+  if (checklist?.key != 'ep_refurb') return false;
+  final c = (kindName ?? '').trim().toLowerCase();
+  if (c.isEmpty) return true;
+  return !RegExp(r'(^|\s)cơ(\s|$)|upright|grand').hasMatch(c);
 }
 
 /// Tình trạng hóa đơn bán ra của cây (`invoice`, web `InvoicePill`). Giá

@@ -1005,6 +1005,102 @@ const _kinds = [
 /// (`kho.lot_serials_taken`).
 const _stockSerials = {'4410099'};
 
+Iterable<Map<String, dynamic>> _rowsOf(Map<String, dynamic> lot, String key) =>
+    (lot[key] as List).cast<Map<String, dynamic>>();
+
+/// Lô còn mở bán trước.
+bool _presaleOpen(Map<String, dynamic> lot) =>
+    lot['status'] != 'received' && lot['presale_mode'] != 'none';
+
+/// Cây hoặc hàng mới chờ lô của một dòng giỏ (`order_draft_demo`).
+Map<String, dynamic>? demoLotGoods(Map<String, dynamic> line) {
+  final lot = _lots.where((l) => l['id'] == line['lot_id']).firstOrNull;
+  if (lot == null) return null;
+  final head = {
+    'kind': 'lot',
+    'lot': {'id': lot['id'], 'code': lot['code'], 'eta': lot['eta']},
+  };
+  final open = _presaleOpen(lot);
+  final item = _rowsOf(
+    lot,
+    'items',
+  ).where((i) => i['iid'] == line['iid']).firstOrNull;
+  if (item != null) {
+    return {
+      ...head,
+      'state': !open ? 'lot_closed' : (item['pre'] == null ? 'ok' : 'held'),
+      'name': '${item['brand']} ${item['model']}',
+      'serial': item['serial'],
+      'ws': item['ws'],
+      'rt': item['rt'],
+    };
+  }
+  final news = _rowsOf(
+    lot,
+    'news',
+  ).where((n) => n['nid'] == line['nid']).firstOrNull;
+  if (news == null) return null;
+  final free = _newsOpen(news);
+  return {
+    ...head,
+    'state': !open
+        ? 'lot_closed'
+        : (free >= (line['qty'] as int? ?? 1) ? 'ok' : 'short'),
+    'available': free,
+    'name': '${news['brand']} ${news['model']}',
+    'ws': news['ws'],
+    'rt': news['rt'],
+  };
+}
+
+int _newsOpen(Map<String, dynamic> n) =>
+    (n['qty'] as int) - (n['pre_qty'] as int? ?? 0);
+
+/// `GET /sales/preorders`: hàng của lô chưa về còn bán trước được.
+Map<String, dynamic> _preorders() {
+  Map<String, dynamic> row(Map<String, dynamic> lot, Map<String, dynamic> x) =>
+      {
+        'lot_id': lot['id'],
+        'lot_code': lot['code'],
+        'eta': lot['eta'],
+        for (final k in ['brand', 'model', 'serial', 'ws', 'rt']) k: x[k],
+      };
+  final lots = _lots.where(_presaleOpen);
+  return {
+    'orders': const <Object>[],
+    'presale': [
+      for (final l in lots)
+        for (final i in _rowsOf(l, 'items'))
+          if (i['pre'] == null) {...row(l, i), 'iid': i['iid']},
+    ],
+    'presale_items': [
+      for (final l in lots)
+        for (final n in _rowsOf(l, 'news'))
+          {...row(l, n), 'nid': n['nid'], 'open_qty': _newsOpen(n)},
+    ],
+  };
+}
+
+/// Các dòng của [order] vừa tạo từ giỏ: cây và hàng của lô đã có khách đặt.
+void demoLotHold(Map<String, dynamic> order, List<Map<String, dynamic>> lines) {
+  for (final l in lines) {
+    final lot = _lots.where((x) => x['id'] == l['lot_id']).firstOrNull;
+    if (lot == null) continue;
+    for (final i in _rowsOf(lot, 'items')) {
+      if (i['iid'] != l['iid']) continue;
+      i['pre'] = {
+        'order_id': order['id'],
+        'customer_id': order['customer_id'],
+        'price': l['price'],
+      };
+    }
+    for (final n in _rowsOf(lot, 'news')) {
+      if (n['nid'] != l['nid']) continue;
+      n['pre_qty'] = (n['pre_qty'] as int? ?? 0) + (l['qty'] as int? ?? 1);
+    }
+  }
+}
+
 Map<String, dynamic> _item(
   String iid,
   String model,
@@ -1051,6 +1147,10 @@ Map<String, dynamic> _file(
   'uploaded_at': '${at}T02:00:00Z',
   'type': type,
 };
+
+/// Đơn vừa tạo từ giỏ cũng vào đây để mở được chi tiết.
+void demoPutOrder(Map<String, dynamic> order) =>
+    _orders['${order['id']}'] = order;
 
 /// Đơn đặt trước demo (`GET /orders/{id}`, hộp Sửa đặt trước).
 final _orders = <String, Map<String, dynamic>>{
@@ -1765,6 +1865,7 @@ void registerImportDemo(DemoRoutes r) {
           _present(l),
     ]),
   );
+  r.get('/sales/preorders', (_) => ok(_preorders()));
   r.get('/kho/lots/{id}', (req) {
     final lot = _find(req);
     if (lot == null) return notFound();

@@ -88,6 +88,14 @@ abstract final class InventoryRoutes {
   static const khoLotPart = 'kho.lot.part';
   static const khoLotPartPath = '/kho/lots/:lotId/:part';
 
+  /// Tạo đơn (Bản Chính đợt 4): đơn đang soạn, web và app dùng chung.
+  /// `?customer=` chọn sẵn khách, `?opportunity=` gắn cơ hội.
+  static const createOrder = 'orders.create';
+  static const createOrderPath = '/orders/create';
+
+  /// Quyền phải có đủ để mở Tạo đơn (giữ hàng + ghi đơn).
+  static const createOrderNeeds = ['inventory.reserve', 'orders.write'];
+
   // Báo cáo trên app: Tồn lâu + Thẻ kho đủ của một cây (Đợt 5); KHO-7 thêm
   // Nhập–xuất–tồn, Thẻ kho (báo cáo), Luồng hàng như web.
   static const khoAged = 'kho.aged';
