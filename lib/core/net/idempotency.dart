@@ -21,7 +21,8 @@ const idempotencyHeader = 'Idempotency-Key';
 final _autoKeyRoute = RegExp(
   r'^/?(?:'
   r'orders(?:/from-units|/merge)?'
-  r'|orders/[^/]+/(?:extra-lines|payments|refunds)'
+  r'|orders/[^/]+/(?:extra-lines|payments|refunds|cancel|cancel-refunds)'
+  r'|order-merge-requests(?:/[^/]+/(?:approve|reject|withdraw))?'
   r'|orders/[^/]+/batches/[^/]+/(?:deliver|undeliver)'
   r'|finance/(?:expense-groups|money-accounts|expenses|expenses/merge|periods'
   r'|expense-imports|cash)'

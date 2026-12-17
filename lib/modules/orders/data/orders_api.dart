@@ -6,11 +6,14 @@ import '../../../core/network/api_envelope.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/inventory.dart';
+import '../domain/cancel_settlement.dart';
 import '../domain/order_batches.dart';
 import '../domain/order_lines.dart';
 import '../domain/order_list.dart';
+import '../domain/order_merge.dart';
 import '../domain/order_prints.dart';
 import '../domain/order_units.dart';
+import '../domain/payment_plan.dart';
 import '../domain/preorders.dart';
 
 final ordersApiProvider = Provider<OrdersApi>((ref) {
@@ -77,10 +80,12 @@ class OrdersApi {
       deliverOn: o.day('deliver_on'),
       deliveredOn: o.day('delivered_on'),
       ownerName: o.str('owner_name'),
-      kept: switch (o['cancel_settlement']) {
-        {'kept': final num k} => k.toDouble(),
-        _ => 0,
-      },
+      settlement: CancelSettlement.parse(o['cancel_settlement']),
+      plan: o.mapList('payment_plan').map(PlanItem.fromJson).toList(),
+      unplanned: o.intOr('unplanned'),
+      mergedInto: orderRef(o['merged_into']),
+      mergedSnapshot: MergedSnapshot.parse(o['merged_snapshot']),
+      mergedFrom: o.mapList('merged_from').map(orderRef).nonNulls.toList(),
       customerPhone: switch (o.str('customer_phone')) {
         final p? when p.trim().isNotEmpty => p.trim(),
         _ => null,
@@ -262,29 +267,131 @@ class OrdersApi {
   }
 
   /// Từ chối duyệt: `PATCH /orders/{id}/status` `{status: cancelled,
-  /// cancellation: {kind: rejected, reason}}`; đơn đã thu cọc kèm
-  /// [settlement] (API 422 khi thiếu).
+  /// cancellation: {kind: rejected, reason}}`; đơn đã thu cọc kèm cách chia
+  /// tiền [split] ngày [on] (API 422 khi thiếu).
   Future<void> reject(
     String orderId, {
     required String reason,
-    OrderSettlement? settlement,
-  }) => _api.patch(
-    '/orders/${_e(orderId)}/status',
-    body: {
+    CancelSplit? split,
+    DateTime? on,
+  }) async {
+    final path = '/orders/${_e(orderId)}/status';
+    final body = {
       'status': OrderStatus.cancelled.wire,
       'cancellation': {'kind': 'rejected', 'reason': reason.trim()},
-      'settlement': ?settlement?.toJson(),
+      if (split != null && on != null)
+        'settlement': split.settlementBody(InventoryFormat.isoDay(on)),
+    };
+    await _keys.run(
+      IdempotencyKeys.signature('PATCH', path, body),
+      (headers) => _api.send('PATCH', path, body: body, headers: headers),
+    );
+  }
+
+  /// Huỷ đơn (`POST /orders/{id}/cancel`): hàng mở bán lại; đơn đã thu tiền
+  /// kèm cách chia [split]. 422 mang câu của server theo ô.
+  Future<void> cancel(
+    String orderId, {
+    required String reason,
+    CancelSplit? split,
+  }) => _api.post(
+    '/orders/${_e(orderId)}/cancel',
+    body: {'reason': reason.trim(), ...?split?.cancelBody},
+  );
+
+  /// Hoàn nốt tiền còn nợ khách của đơn đã huỷ
+  /// (`POST /orders/{id}/cancel-refunds`).
+  Future<void> refundCancelled(
+    String orderId, {
+    required int amount,
+    required DateTime on,
+    String? accountId,
+  }) => _api.post(
+    '/orders/${_e(orderId)}/cancel-refunds',
+    body: {
+      'amount': amount,
+      'date': InventoryFormat.isoDay(on),
+      'account_id': ?accountId,
     },
   );
 
-  /// Sửa đơn: `PUT /orders/{id}` — đổi trạng thái (Mở lại, Huỷ +
-  /// [settlement]) hoặc hẹn giao. App chỉ gửi trạng thái trong
+  /// Ghi cả lịch thu (`PUT /orders/{id}/payment-plan`); rỗng = bỏ lịch.
+  Future<void> savePaymentPlan(
+    String orderId,
+    List<Map<String, Object?>> plan,
+  ) => _api.put('/orders/${_e(orderId)}/payment-plan', body: {'plan': plan});
+
+  /// Đơn chưa giao của cùng khách, đơn [orderId] đứng đầu.
+  Future<List<MergeCandidate>> mergeCandidates(String orderId) async {
+    final o = (await _api.get(
+      '/orders/${_e(orderId)}/merge-candidates',
+    )).object;
+    return [
+      MergeCandidate.fromJson(o.child('order')),
+      ...o.mapList('candidates').map(MergeCandidate.fromJson),
+    ];
+  }
+
+  static Map<String, Object?> _mergeBody(List<String> ids, MergeVat? vat) => {
+    'order_ids': ids,
+    'vat_mode': ?vat?.wire,
+  };
+
+  /// Đơn mới sẽ ra sao, chưa ghi gì.
+  Future<MergePreview> mergePreview(List<String> ids, MergeVat? vat) async =>
+      MergePreview.fromJson(
+        (await _api.post(
+          '/orders/merge/preview',
+          body: _mergeBody(ids, vat),
+        )).object,
+      );
+
+  /// Gộp các đơn thành một đơn mới (quyền `orders.approve`).
+  Future<OrderRef> merge(List<String> ids, MergeVat? vat) async =>
+      _newOrder(await _api.post('/orders/merge', body: _mergeBody(ids, vat)));
+
+  /// Người bán gửi yêu cầu gộp cho quản trị.
+  Future<void> requestMerge(List<String> ids, String reason) => _api.post(
+    '/order-merge-requests',
+    body: {'order_ids': ids, 'reason': reason.trim()},
+  );
+
+  /// Yêu cầu gộp đang chờ; [orderId] = chỉ yêu cầu có đơn đó.
+  Future<List<MergeRequest>> mergeRequests({String? orderId}) async =>
+      (await _api.get(
+        '/order-merge-requests',
+        query: {'status': 'pending', 'order_id': orderId, 'per_page': 20},
+      )).list.map(MergeRequest.fromJson).toList();
+
+  Future<MergeRequest> mergeRequest(String id) async => MergeRequest.fromJson(
+    (await _api.get('/order-merge-requests/${_e(id)}')).object,
+  );
+
+  /// Chấp nhận yêu cầu: gộp ngay. Đơn đã đổi sau khi gửi → 409.
+  Future<OrderRef> approveMerge(String id, MergeVat? vat) async => _newOrder(
+    await _api.post(
+      '/order-merge-requests/${_e(id)}/approve',
+      body: {'vat_mode': ?vat?.wire},
+    ),
+  );
+
+  Future<void> rejectMerge(String id, String note) => _api.post(
+    '/order-merge-requests/${_e(id)}/reject',
+    body: {'note': note.trim()},
+  );
+
+  Future<void> withdrawMerge(String id) =>
+      _api.post('/order-merge-requests/${_e(id)}/withdraw');
+
+  static OrderRef _newOrder(ApiEnvelope res) =>
+      orderRef(res.object) ?? (id: '', code: 'đơn mới');
+
+  /// Sửa đơn: `PUT /orders/{id}` — đổi trạng thái (Mở lại) hoặc hẹn giao. App chỉ gửi trạng thái trong
   /// `OrderStatus.wire` (không bao giờ `awaiting` / `partial`); sai thứ tự,
   /// cây chưa giữ / chưa về → 422 mang câu của server.
   Future<void> update(
     String orderId, {
     OrderStatus? status,
-    OrderSettlement? settlement,
     DateTime? deliverOn,
     bool clearDeliverOn = false,
     DateTime? holdUntil,
@@ -293,7 +400,6 @@ class OrdersApi {
       '/orders/${_e(orderId)}',
       body: {
         'status': ?status?.wire,
-        if (settlement != null) 'settlement': settlement.toJson(),
         if (deliverOn != null)
           'deliver_on': InventoryFormat.isoDay(deliverOn)
         else if (clearDeliverOn)

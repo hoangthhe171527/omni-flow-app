@@ -21,17 +21,23 @@ import '../application/orders_providers.dart';
 import '../domain/order_batches.dart';
 import '../domain/order_lines.dart';
 import '../domain/order_list.dart';
+import '../domain/order_merge.dart';
 import '../domain/order_prints.dart';
 import '../domain/order_units.dart';
+import '../domain/payment_plan.dart';
 import '../routes.dart';
 import 'print/order_print_page.dart';
 import 'widgets/approve_orders_sheet.dart';
 import 'widgets/cancel_order_sheet.dart';
+import 'widgets/cancel_refund_sheet.dart';
 import 'widgets/deliver_order_sheet.dart';
 import 'widgets/edit_batches_sheet.dart';
+import 'widgets/merge_orders_sheet.dart';
+import 'widgets/merge_request_sheet.dart';
 import 'widgets/order_batches_card.dart';
 import 'widgets/order_docs_sheet.dart';
 import 'widgets/order_ui.dart';
+import 'widgets/payment_plan_sheet.dart';
 import 'widgets/record_payment_sheet.dart';
 
 part 'order_units_actions.dart';
@@ -45,8 +51,9 @@ part 'order_units_widgets.dart';
 /// cọc) → Đã giao (Đã xác nhận, xuất kho). Mở
 /// lại đơn đã giao ở ⋯. Dòng chờ (đặt trước theo lô, chưa chọn cây) ở nhóm
 /// "Chờ hàng", vuốt "Gỡ" như dòng cây (treo C, 02/12/2026). Đơn chia đợt (Bản
-/// Chính đợt 3): mỗi đợt giao một nhóm. "…": Chia / sửa đợt giao (ghi đơn, đơn
-/// còn mở) · Chứng từ (mọi người xem đơn, mọi trạng thái) · Mở lại / Huỷ đơn ở
+/// Chính đợt 3): mỗi đợt giao một nhóm. Lịch thu nằm ngay trên sổ thu. Đơn huỷ
+/// đã thu: khối đầu đổi thành tiền phải trả khách, nút đáy Hoàn tiền khách.
+/// "…": Chia / sửa đợt giao (ghi đơn, đơn còn mở) · Lịch thu · Gộp đơn · Chứng từ (mọi người xem đơn, mọi trạng thái) · Mở lại / Huỷ đơn ở
 /// nhóm cuối.
 class OrderUnitsPage extends ConsumerWidget {
   const OrderUnitsPage({super.key, required this.orderId});
@@ -69,7 +76,8 @@ class OrderUnitsPage extends ConsumerWidget {
         ? null
         : _OrderActions(context, ref, orderId, data, canWrite: canWrite);
     // Header sạch (duyệt 09/12/2026): ⋮ cuối hàng trạng thái ngay dưới header.
-    final Widget? more = actions != null
+    // Đơn đã gộp chỉ để xem: mọi việc, cả in chứng từ, làm ở đơn mới.
+    final Widget? more = actions != null && data?.status != OrderStatus.merged
         ? Builder(
             builder: (btn) => IconButton(
               key: const ValueKey('order-more'),
@@ -296,6 +304,12 @@ class OrderUnitsPage extends ConsumerWidget {
       return l.kind == OrderLineKind.free ? extraRow(l) : _GoodsRow(line: l);
     }
 
+    final pendingMerges = d.status.open
+        ? ref.watch(pendingMergesProvider(orderId)).valueOrNull ??
+              const <MergeRequest>[]
+        : const <MergeRequest>[];
+    final canPlan = actions?.canPlan ?? false;
+
     return [
       if (more != null)
         OmniRowActions.trail(_StatusLine(data: d), [more])
@@ -317,10 +331,29 @@ class OrderUnitsPage extends ConsumerWidget {
           ].join(' · '),
           message: c.reason,
         ),
+      if (d.mergedInto case final into?)
+        OmniGroupSection(
+          children: [_orderRow(context, 'Gộp vào', into, 'order-merged-into')],
+        ),
+      if (pendingMerges.isNotEmpty) _PendingMerges(requests: pendingMerges),
       _ProgressBlock(
         data: d,
         onPay: canPay && d.remaining > 0 ? actions?.pay : null,
+        onRefund: actions != null && actions.canRefund ? actions.refund : null,
       ),
+      if (d.mergedSnapshot case final s? when s.lines.isNotEmpty)
+        OmniGroupSection(
+          key: const ValueKey('order-merged-lines'),
+          title: 'Hàng lúc gộp',
+          dividerIndent: 16,
+          children: [
+            for (final l in s.lines)
+              OmniGroupRow(
+                title: l.name,
+                value: l.quantity > 1 ? '× ${l.quantity}' : null,
+              ),
+          ],
+        ),
       for (final (bucket, units) in d.groups)
         if (units.where((u) => !placedIds.contains(u.id)).toList()
             case final rest when rest.isNotEmpty)
@@ -381,7 +414,7 @@ class OrderUnitsPage extends ConsumerWidget {
           ],
         ),
       // Dòng khác (Tạo đơn 9): tổng ở đầu nhóm, vuốt "Gỡ" như dòng cây.
-      if (extras.isNotEmpty || canExtra)
+      if (d.mergedSnapshot == null && (extras.isNotEmpty || canExtra))
         OmniGroupSection(
           key: const ValueKey('order-group-extras'),
           title: extras.isEmpty ? 'Dòng khác' : 'Dòng khác · ${extras.length}',
@@ -396,6 +429,30 @@ class OrderUnitsPage extends ConsumerWidget {
                 key: const ValueKey('order-extra-add'),
                 title: 'Thêm dòng khác',
                 onTap: addExtra,
+              ),
+          ],
+        ),
+      // Lịch thu (Bản Chính đợt 3): chạm một đợt để ghi thu.
+      if (!d.dead && (d.plan.isNotEmpty || canPlan))
+        OmniGroupSection(
+          key: const ValueKey('order-plan'),
+          title: 'Lịch thu',
+          dividerIndent: 16,
+          children: [
+            for (final p in d.plan)
+              _PlanRow(item: p, onPay: canPay ? actions?.pay : null),
+            if (d.plan.isNotEmpty && d.unplanned > 0)
+              OmniGroupRow(
+                key: const ValueKey('order-unplanned'),
+                title: 'Chưa xếp lịch',
+                value: OrderUi.vnd(d.unplanned),
+              ),
+            if (canPlan)
+              OmniGroupRow.add(
+                key: const ValueKey('order-plan-edit'),
+                icon: LucideIcons.calendarClock,
+                title: d.plan.isEmpty ? 'Lập lịch thu' : 'Sửa lịch thu',
+                onTap: actions!.editPlan,
               ),
           ],
         ),
@@ -501,6 +558,8 @@ class OrderUnitsPage extends ConsumerWidget {
               title: 'Bảng giá',
               value: mode,
             ),
+          for (final from in d.mergedFrom)
+            _orderRow(context, 'Gộp từ', from, 'order-merged-${from.id}'),
           // Khách · SĐT (artifact Bán hàng › App › Chi tiết đơn): chạm để gọi.
           if (d.customerPhone case final phone?)
             OmniGroupRow(
@@ -514,7 +573,7 @@ class OrderUnitsPage extends ConsumerWidget {
           // (API #179), sửa giá theo dòng làm trên web.
         ],
       ),
-      // Huỷ đơn: cuối màn, đỏ, mở hộp / sheet (artifact).
+      // Huỷ đơn: cuối màn, đỏ, mở tấm huỷ (artifact).
       if (actions != null && d.status.open)
         OmniGroupSection(
           children: [
@@ -529,6 +588,21 @@ class OrderUnitsPage extends ConsumerWidget {
     ];
   }
 }
+
+/// Dòng mở đơn ở đầu kia của một lần gộp.
+Widget _orderRow(
+  BuildContext context,
+  String title,
+  OrderRef order,
+  String key,
+) => OmniGroupRow(
+  key: ValueKey(key),
+  title: title,
+  value: order.code,
+  onTap: () => GoRouter.maybeOf(
+    context,
+  )?.pushNamed(OrdersRoutes.detail, pathParameters: {'orderId': order.id}),
+);
 
 /// Dòng "Giữ đến": ngày (quá hạn → nhãn đỏ) + chạm đổi khi ghi được đơn.
 Widget _holdRow(WidgetRef ref, OrderUnits d, _OrderActions? actions) {

@@ -9,16 +9,19 @@ import '../../../../design/tokens/tokens.dart';
 import '../../../inventory/inventory.dart';
 import '../../application/orders_providers.dart';
 import '../../domain/order_list.dart';
+import '../../domain/payment_plan.dart';
 import 'order_ui.dart';
 
 /// Tấm "Ghi thu" (bản mẫu NWUQNP): số tiền to (mặc định = còn phải thu, chạm
-/// để sửa bằng bàn phím số), "Thu đủ", hình thức, ngày, tài khoản nhận (Sổ
+/// để sửa bằng bàn phím số), số hay thu ([suggestions]: đợt thu, đợt giao, thu
+/// đủ; số đầu điền sẵn), hình thức, ngày, tài khoản nhận (Sổ
 /// quỹ), ghi chú → `POST /orders/{id}/payments`. Trả `true` khi đã ghi.
 Future<bool> openRecordPaymentSheet(
   BuildContext context, {
   required String orderId,
   required String orderCode,
   required double remaining,
+  List<PaySuggestion> suggestions = const [],
 }) async {
   final ok = await showOmniSheet<bool>(
     context: context,
@@ -27,6 +30,7 @@ Future<bool> openRecordPaymentSheet(
       orderId: orderId,
       orderCode: orderCode,
       remaining: remaining,
+      suggestions: suggestions,
     ),
   );
   return ok == true;
@@ -38,22 +42,27 @@ class RecordPaymentSheet extends ConsumerStatefulWidget {
     required this.orderId,
     required this.orderCode,
     required this.remaining,
+    this.suggestions = const [],
   });
 
   final String orderId;
   final String orderCode;
   final double remaining;
+  final List<PaySuggestion> suggestions;
 
   @override
   ConsumerState<RecordPaymentSheet> createState() => _RecordPaymentSheetState();
 }
 
 class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
-  late int _amount = widget.remaining.round();
+  late final List<PaySuggestion> _suggestions = widget.suggestions.isEmpty
+      ? paySuggestions(plan: const [], batch: null, remaining: _full)
+      : widget.suggestions;
+  late int _amount = _suggestions.firstOrNull?.amount ?? _full;
   PaymentMethod _method = PaymentMethod.transfer;
   late DateTime _paidAt = ref.read(inventoryTodayProvider);
   String? _account;
-  String _note = '';
+  late String _note = _suggestions.firstOrNull?.note ?? '';
   bool _saving = false;
 
   int get _full => widget.remaining.round();
@@ -109,6 +118,14 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
     );
     if (v != null && mounted) setState(() => _amount = v);
   }
+
+  /// Chọn một số hay thu; ghi chú người dùng tự gõ thì giữ nguyên.
+  void _suggest(PaySuggestion s) => setState(() {
+    if (_note.isEmpty || _suggestions.any((x) => x.note == _note)) {
+      _note = s.note;
+    }
+    _amount = s.amount;
+  });
 
   Future<void> _pickDate() async {
     final today = ref.read(inventoryTodayProvider);
@@ -249,14 +266,21 @@ class _RecordPaymentSheetState extends ConsumerState<RecordPaymentSheet> {
               ),
             ),
           ),
-          if (_full > 0 && _amount != _full)
-            Center(
-              child: OmniChoicePill(
-                key: const ValueKey('pay-full'),
-                label: 'Thu đủ',
-                selected: false,
-                onTap: () => setState(() => _amount = _full),
-              ),
+          if (_suggestions.length > 1 ||
+              _suggestions.any((s) => s.amount != _amount))
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final s in _suggestions)
+                  OmniChoicePill(
+                    key: ValueKey('pay-${s.key}'),
+                    label: s.label,
+                    selected: s.amount == _amount,
+                    onTap: () => _suggest(s),
+                  ),
+              ],
             ),
           // Bốn hình thức: "Chuyển khoản" không vừa một ô của thanh chia 4 —
           // hàng nút chọn tự xuống dòng, không cắt chữ.

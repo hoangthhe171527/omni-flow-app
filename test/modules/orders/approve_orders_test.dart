@@ -7,9 +7,12 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
+import 'package:omni_app/modules/inventory/inventory.dart' show InventoryFormat;
 import 'package:omni_app/modules/inventory/domain/sell_lines.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
+import 'package:omni_app/modules/orders/domain/cancel_settlement.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
+import 'package:omni_app/modules/orders/domain/order_units.dart';
 import 'package:omni_app/modules/orders/presentation/orders_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session_controller.dart';
@@ -68,8 +71,26 @@ class _Api extends OrdersApi {
   Future<void> reject(
     String orderId, {
     required String reason,
-    OrderSettlement? settlement,
-  }) async => rejected.add((orderId, reason, settlement?.toJson()));
+    CancelSplit? split,
+    DateTime? on,
+  }) async => rejected.add((
+    orderId,
+    reason,
+    split?.settlementBody(InventoryFormat.isoDay(on!)),
+  ));
+
+  @override
+  Future<OrderUnits> orderUnits(String orderId) async {
+    final o = rows.firstWhere((o) => o.id == orderId);
+    return OrderUnits(
+      code: o.code,
+      customerName: o.customerName,
+      status: o.status,
+      value: o.total,
+      paid: o.paid,
+      units: const [],
+    );
+  }
 }
 
 OrderRow _row(String id, {int paid = 0}) => OrderRow.fromJson({
@@ -166,10 +187,20 @@ void main() {
     expect(find.byKey(const ValueKey('orders-selectbar')), findsNothing);
   });
 
-  testWidgets('không có orders.approve: không nút Duyệt, không chọn nhiều', (
-    t,
-  ) async {
+  testWidgets('người bán: chọn nhiều để gộp, không có nút Duyệt', (t) async {
     await pump(t, [_row('DH-1')], perms: const {'orders.read', 'orders.write'});
+    await t.tap(find.text('Chờ duyệt').first);
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('orders-dock')), findsNothing);
+    await t.longPress(find.byKey(const ValueKey('order-row-DH-1')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('orders-selectbar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('orders-approve')), findsNothing);
+    expect(find.byKey(const ValueKey('orders-merge')), findsOneWidget);
+  });
+
+  testWidgets('chỉ xem đơn: không nút Duyệt, không chọn nhiều', (t) async {
+    await pump(t, [_row('DH-1')], perms: const {'orders.read'});
     expect(find.byKey(const ValueKey('orders-more')), findsNothing);
     await t.tap(find.text('Chờ duyệt').first);
     await t.pumpAndSettle();
@@ -196,10 +227,10 @@ void main() {
     await tap(t, 'reject-save');
     final (id, reason, settlement) = api.rejected.single;
     expect((id, reason, settlement), ('DH-1', 'Giá thấp quá', null));
-    expect(find.text('Đã từ chối DH-1'), findsOneWidget);
+    expect(find.text('Đã từ chối đơn DH-1.'), findsOneWidget);
   });
 
-  testWidgets('từ chối đơn đã cọc: phải chọn hoàn hay giữ tiền', (t) async {
+  testWidgets('từ chối đơn đã cọc: phải chia tiền cọc', (t) async {
     final api = await pump(t, [_row('DH-1', paid: 5000000)]);
     await t.tap(find.text('Chờ duyệt').first);
     await t.pumpAndSettle();
@@ -208,12 +239,14 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('reject-reason')), 'Sai khách');
     await tap(t, 'reject-save');
     expect(api.rejected, isEmpty);
-    await t.tap(find.text('Giữ lại cọc'));
-    await t.pumpAndSettle();
+    // Lý do đã hỏi ở bước trước; mặc định hoàn hết, hoàn 0 = nợ lại khách.
+    expect(find.byKey(const ValueKey('cancel-reason')), findsNothing);
+    expect(find.text('Từ chối đơn, hoàn 5.000.000 ₫'), findsOneWidget);
     await tap(t, 'cancel-save');
     final (id, reason, settlement) = api.rejected.single;
     expect((id, reason), ('DH-1', 'Sai khách'));
-    expect(settlement, {'action': 'keep', 'date': '2026-12-17'});
+    expect(settlement, {'refund': 5000000, 'keep': 0, 'date': '2026-12-17'});
+    expect(find.text('Đã từ chối đơn DH-1.'), findsOneWidget);
   });
 
   group('dòng hàng gửi máy chủ', () {

@@ -1,6 +1,7 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import 'order_approval.dart';
+import 'order_merge.dart';
 
 export 'order_approval.dart';
 
@@ -102,13 +103,6 @@ OrderUnitsProgress? _unitsProgress(Object? raw) {
   );
 }
 
-/// Số tiền giữ lại khi huỷ đơn đã thu (`cancel_settlement.kept`, câu 28/29).
-double _kept(Object? raw) {
-  if (raw is! Map) return 0;
-  final v = raw['kept'];
-  return v is num ? v.toDouble() : 0;
-}
-
 /// Hình thức thu (`ORDER_PAYMENT_METHODS` của web).
 enum PaymentMethod {
   cash('cash', 'Tiền mặt'),
@@ -154,11 +148,13 @@ class OrderRow {
     this.deliverOn,
     this.deliveredOn,
     this.units,
-    this.kept = 0,
+    this.customerId,
+    this.settlement,
     this.holdUntil,
     this.flags = const [],
     this.batches = 0,
     this.batchesDelivered = 0,
+    this.mergedSnapshot,
   });
 
   factory OrderRow.fromJson(Map<String, dynamic> j) => OrderRow(
@@ -175,7 +171,8 @@ class OrderRow {
     deliverOn: j.day('deliver_on'),
     deliveredOn: j.day('delivered_on'),
     units: _unitsProgress(j['units_progress']),
-    kept: _kept(j['cancel_settlement']),
+    customerId: j.str('customer_id'),
+    settlement: CancelSettlement.parse(j['cancel_settlement']),
     holdUntil: j.day('hold_until'),
     flags: OrderFlag.listOf(j),
     batches: j.mapList('batches').length,
@@ -183,6 +180,7 @@ class OrderRow {
         .mapList('batches')
         .where((b) => b.day('delivered_on') != null)
         .length,
+    mergedSnapshot: MergedSnapshot.parse(j['merged_snapshot']),
   );
 
   final String id;
@@ -208,8 +206,10 @@ class OrderRow {
   /// null = API không gửi (thiếu `with_units`).
   final OrderUnitsProgress? units;
 
-  /// Tiền giữ lại khi huỷ (cọc khách bỏ), 0 = không giữ.
-  final double kept;
+  final String? customerId;
+
+  /// Quyết toán của đơn huỷ đã thu tiền.
+  final CancelSettlement? settlement;
 
   /// Hạn giữ hàng (`hold_until`); chỉ có nghĩa khi đơn còn mở.
   final DateTime? holdUntil;
@@ -220,6 +220,9 @@ class OrderRow {
   /// Số đợt giao và số đợt đã giao; 0 = đơn giao một lần.
   final int batches;
   final int batchesDelivered;
+
+  /// Hàng và tiền của đơn lúc gộp (đơn Đã gộp).
+  final MergedSnapshot? mergedSnapshot;
 
   bool get waiting => status == OrderStatus.newOrder;
 
@@ -247,6 +250,7 @@ class OrderPayment {
     this.paidAt,
     this.method = PaymentMethod.other,
     this.note,
+    this.sourceId,
     this.sourceCode,
     this.fromKho = false,
   });
@@ -260,6 +264,7 @@ class OrderPayment {
       paidAt: DateUtilsX.parse(j['paid_at']),
       method: PaymentMethod.parse(j['method']),
       note: j.str('note'),
+      sourceId: source?.str('id'),
       sourceCode: source?.str('code'),
       fromKho: source != null,
     );
@@ -270,6 +275,9 @@ class OrderPayment {
   final DateTime? paidAt;
   final PaymentMethod method;
   final String? note;
+
+  /// Phiếu Kho sinh ra đợt thu (`source.id`), để trả đàn thu cũ khi huỷ đơn.
+  final String? sourceId;
 
   /// Mã chứng từ Kho sinh ra đợt thu (`source.code`): phiếu mua `PM-0028`
   /// (KH-25) hoặc phiếu khách trả `TH-0012` (đợt thu âm, Sổ quỹ API-3).
@@ -323,49 +331,34 @@ enum OrderWhen {
   }
 }
 
-/// Cách xử lý tiền đã thu khi huỷ đơn (câu 14, 28, 29): Hoàn (phiếu chi, hoàn
-/// được một phần — phần còn lại server tự ghi giữ lại) hoặc Giữ lại cọc.
-enum SettlementAction {
-  refund('refund', 'Hoàn tiền'),
-  keep('keep', 'Giữ lại cọc');
-
-  const SettlementAction(this.wire, this.label);
-  final String wire;
-  final String label;
-}
-
-/// Khối `settlement` của `PUT /orders/{id}` khi huỷ đơn đã thu (API #178).
-class OrderSettlement {
-  const OrderSettlement({
-    required this.action,
-    required this.date,
-    this.amount,
-    this.accountId,
-    this.note,
+/// Quyết toán của đơn huỷ đã thu tiền (`cancel_settlement`): đã thu = đã hoàn +
+/// giữ lại + còn nợ khách.
+class CancelSettlement {
+  const CancelSettlement({
+    this.paid = 0,
+    this.refunded = 0,
+    this.kept = 0,
+    this.owed = 0,
+    this.date,
   });
 
-  final SettlementAction action;
-  final DateTime date;
+  static CancelSettlement? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final j = raw.cast<String, dynamic>();
+    return CancelSettlement(
+      paid: j.intOr('paid'),
+      refunded: j.intOr('refunded'),
+      kept: j.intOr('kept'),
+      owed: j.intOr('owed'),
+      date: j.day('date'),
+    );
+  }
 
-  /// Số hoàn (chỉ khi Hoàn).
-  final int? amount;
+  final int paid;
+  final int refunded;
+  final int kept;
 
-  /// Tài khoản chi tiền hoàn (chỉ khi Hoàn).
-  final String? accountId;
-  final String? note;
-
-  Map<String, Object?> toJson() => {
-    'action': action.wire,
-    if (action == SettlementAction.refund) ...{
-      'amount': ?amount,
-      'money_account_id': ?accountId,
-    },
-    'date': _isoDay(date),
-    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
-  };
-
-  static String _isoDay(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-'
-      '${d.month.toString().padLeft(2, '0')}-'
-      '${d.day.toString().padLeft(2, '0')}';
+  /// Còn phải trả khách.
+  final int owed;
+  final DateTime? date;
 }

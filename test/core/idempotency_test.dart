@@ -176,6 +176,12 @@ void main() {
     for (final p in [
       '/orders',
       '/orders/merge',
+      '/orders/o1/cancel',
+      '/orders/o1/cancel-refunds',
+      '/order-merge-requests',
+      '/order-merge-requests/r1/approve',
+      '/order-merge-requests/r1/reject',
+      '/order-merge-requests/r1/withdraw',
       '/orders/o1/batches/2/deliver',
       '/orders/o1/batches/2/undeliver',
       '/finance/expenses/merge',

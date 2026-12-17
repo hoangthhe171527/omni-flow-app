@@ -6,11 +6,15 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../core/search/omni_fold.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../../security/session/session_controller.dart';
 import '../../inventory/inventory.dart';
 import '../application/orders_providers.dart';
 import '../domain/order_list.dart';
+import '../domain/order_merge.dart';
 import '../routes.dart';
 import 'widgets/approve_orders_sheet.dart';
+import 'widgets/merge_orders_sheet.dart';
+import 'widgets/merge_request_sheet.dart';
 import 'widgets/order_ui.dart';
 import 'widgets/orders_select_bar.dart';
 
@@ -18,7 +22,8 @@ import 'widgets/orders_select_bar.dart';
 /// tab theo trạng thái (server đếm), nút lọc (thanh toán, ngày), đơn gom theo
 /// ngày. Dòng: khách · tổng đơn, dưới là mã · hàng, cảnh báo của đơn chờ duyệt,
 /// còn thu, hết hạn giữ. Người có quyền duyệt: nút đáy "Duyệt N đơn" ở tab Chờ
-/// duyệt, ⋮ chọn nhiều đơn. Nút + tạo đơn (chọn đàn → tấm Bán).
+/// duyệt. ⋮: chọn nhiều đơn để duyệt hoặc gộp, yêu cầu gộp đang chờ. Nút + tạo
+/// đơn (chọn đàn → tấm Bán).
 class OrdersPage extends ConsumerStatefulWidget {
   const OrdersPage({super.key});
 
@@ -31,7 +36,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   OrderPayStatus? _pay;
   OrderWhen? _when;
 
-  /// Chọn nhiều đơn để duyệt: chỉ trong tab Chờ duyệt.
+  /// Chọn nhiều đơn còn mở để duyệt hoặc gộp.
   bool _selecting = false;
   final _picked = <String>{};
   bool _opening = false;
@@ -82,7 +87,6 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   }
 
   void _startSelect([String? id]) => setState(() {
-    _tab = OrderListFilter.wait;
     _selecting = true;
     if (id != null) _picked.add(id);
   });
@@ -98,6 +102,48 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
       orders: [for (final o in orders) o.approvable],
     );
     if (done && mounted) _exitSelect();
+  }
+
+  Future<void> _merge(List<OrderRow> orders) async {
+    final done = await openMergeOrdersSheet(
+      context,
+      orderIds: [for (final o in orders) o.id],
+      customerName: orders.first.customerName,
+    );
+    if (done && mounted) _exitSelect();
+  }
+
+  /// Gộp được khi cùng khách, chưa đơn nào giao; người lập và người bán do tấm
+  /// gộp kiểm (máy chủ trả lý do từng đơn).
+  static bool _mergeable(List<OrderRow> orders) =>
+      orders.length >= MergeRule.min &&
+      orders.length <= MergeRule.max &&
+      orders.first.customerId != null &&
+      orders.every(
+        (o) =>
+            o.status.open &&
+            o.batchesDelivered == 0 &&
+            o.customerId == orders.first.customerId,
+      );
+
+  Future<void> _mergeRequests(List<MergeRequest> requests) async {
+    var id = requests.first.id;
+    if (requests.length > 1) {
+      final r = await showInvOptions<String>(
+        context: context,
+        title: 'Yêu cầu gộp',
+        options: [
+          for (final q in requests)
+            (q.id, '${q.customerName} · ${q.orderCodes.join(', ')}'),
+        ],
+      );
+      if (r?.value case final picked?) {
+        id = picked;
+      } else {
+        return;
+      }
+    }
+    if (mounted) await openMergeRequestSheet(context, id);
   }
 
   /// Duyệt mọi đơn đang chờ: một lượt máy chủ nhận tối đa 50 đơn.
@@ -120,7 +166,11 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     }
   }
 
-  Future<void> _more(BuildContext btn, int waiting) async {
+  Future<void> _more(
+    BuildContext btn,
+    int waiting,
+    List<MergeRequest> merges,
+  ) async {
     final box = btn.findRenderObject() as RenderBox?;
     if (box == null) return;
     final pick = await showOmniAnchoredMenu<String>(
@@ -145,6 +195,13 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
               label: 'Duyệt $waiting đơn đang chờ',
               onTap: () => Navigator.of(menu).pop('approve'),
             ),
+          if (merges.isNotEmpty)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('orders-merge-requests'),
+              icon: LucideIcons.combine,
+              label: 'Yêu cầu gộp · ${merges.length}',
+              onTap: () => Navigator.of(menu).pop('merges'),
+            ),
         ],
       ),
     );
@@ -154,6 +211,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
         _startSelect();
       case 'approve':
         await _approveWaiting();
+      case 'merges':
+        await _mergeRequests(merges);
     }
   }
 
@@ -166,6 +225,12 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
         .valueOrNull;
     final perms = ref.watch(inventoryPermsProvider);
     final canApprove = ref.watch(canApproveOrdersProvider);
+    final canWrite = ref.watch(accessProvider).can('orders.write');
+    final canPick = canApprove || canWrite;
+    final merges = canPick
+        ? ref.watch(pendingMergesProvider(null)).valueOrNull ??
+              const <MergeRequest>[]
+        : const <MergeRequest>[];
     final today = ref.watch(inventoryTodayProvider);
     final listState = res.valueOrNull;
     final rows = listState?.rows;
@@ -254,7 +319,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
                   : OrderUi.dmy(day),
               dividerIndent: _selecting ? 54 : 16,
               itemCount: group.length,
-              itemBuilder: (context, i) => _row(group[i], today, canApprove),
+              itemBuilder: (context, i) => _row(group[i], today, canPick),
             ),
           if (listState!.hasMore)
             SliverToBoxAdapter(
@@ -290,18 +355,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
         if (_picked.contains(o.id)) o,
     ];
     final dock = _selecting
-        ? OmniBottomDock(
-            key: const ValueKey('orders-dock'),
-            title: '${picked.length} đơn',
-            subtitle: picked.isEmpty
-                ? null
-                : OrderUi.vnd(picked.fold<double>(0, (s, o) => s + o.total)),
-            action: FilledButton(
-              key: const ValueKey('orders-approve'),
-              onPressed: picked.isEmpty ? null : () => _approve(picked),
-              child: const Text('Duyệt đơn', maxLines: 1),
-            ),
-          )
+        ? _selectDock(picked, canApprove: canApprove, canWrite: canWrite)
         : canApprove && _tab == OrderListFilter.wait && loaded.isNotEmpty
         ? OmniBottomDock(
             key: const ValueKey('orders-dock'),
@@ -349,7 +403,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
           list,
           query,
           dock: dock,
-          more: canApprove && !_selecting
+          more: canPick && !_selecting
               ? Builder(
                   builder: (btn) => IconButton(
                     key: const ValueKey('orders-more'),
@@ -359,7 +413,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
                       width: 44,
                       height: 44,
                     ),
-                    onPressed: () => _more(btn, waiting),
+                    onPressed: () => _more(btn, waiting, merges),
                     icon: OmniMoreIcon(
                       vertical: true,
                       size: OmniIconSize.md,
@@ -392,13 +446,71 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     return [for (final k in keys) (k, days[k]!)];
   }
 
-  Widget _row(OrderRow o, DateTime today, bool canApprove) {
+  /// Đáy khi chọn nhiều: Duyệt các đơn chờ duyệt đang chọn, Gộp khi cùng khách.
+  OmniBottomDock _selectDock(
+    List<OrderRow> picked, {
+    required bool canApprove,
+    required bool canWrite,
+  }) {
+    final waiting = [
+      for (final o in picked)
+        if (o.waiting) o,
+    ];
+    final mergeable = _mergeable(picked);
+    final approve = canApprove && (waiting.isNotEmpty || !canWrite);
+    final merge = Text(
+      canApprove ? 'Gộp ${picked.length} đơn' : 'Yêu cầu gộp',
+      maxLines: 1,
+    );
+    void onMerge() => _merge(picked);
+    return OmniBottomDock(
+      key: const ValueKey('orders-dock'),
+      title: '${picked.length} đơn',
+      subtitle: picked.isEmpty
+          ? null
+          : canWrite && picked.length > 1 && !mergeable
+          ? 'Chỉ gộp đơn chưa giao của cùng khách'
+          : OrderUi.vnd(picked.fold<double>(0, (s, o) => s + o.total)),
+      extra: [
+        if (approve && mergeable && canWrite)
+          OutlinedButton(
+            key: const ValueKey('orders-merge'),
+            onPressed: onMerge,
+            child: merge,
+          ),
+      ],
+      action: approve
+          ? FilledButton(
+              key: const ValueKey('orders-approve'),
+              onPressed: waiting.isEmpty ? null : () => _approve(waiting),
+              child: Text(
+                waiting.length > 1
+                    ? 'Duyệt ${waiting.length} đơn'
+                    : 'Duyệt đơn',
+                maxLines: 1,
+              ),
+            )
+          : FilledButton(
+              key: const ValueKey('orders-merge'),
+              onPressed: mergeable ? onMerge : null,
+              child: picked.isEmpty
+                  ? const Text('Gộp đơn', maxLines: 1)
+                  : merge,
+            ),
+    );
+  }
+
+  Widget _row(OrderRow o, DateTime today, bool canPick) {
     final on = _picked.contains(o.id);
+    final locked = _selecting && !o.status.open;
     return OrderListTile(
       order: o,
       today: today,
       picked: _selecting ? on : null,
-      onTap: _selecting
+      locked: locked,
+      onTap: locked
+          ? null
+          : _selecting
           ? () => setState(() {
               if (!_picked.remove(o.id)) _picked.add(o.id);
             })
@@ -406,14 +518,17 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
               OrdersRoutes.detail,
               pathParameters: {'orderId': o.id},
             ),
-      onLongPress: canApprove && !_selecting && o.waiting
+      onLongPress: canPick && !_selecting && o.status.open
           ? () => _startSelect(o.id)
           : null,
     );
   }
 
   PreferredSizeWidget _selectBar() {
-    final loaded = _loaded;
+    final loaded = [
+      for (final o in _loaded)
+        if (o.status.open) o,
+    ];
     final all =
         loaded.isNotEmpty && loaded.every((o) => _picked.contains(o.id));
     return OrdersSelectBar(
@@ -528,6 +643,7 @@ class OrderListTile extends StatelessWidget {
     required this.order,
     required this.today,
     this.picked,
+    this.locked = false,
     this.onTap,
     this.onLongPress,
   });
@@ -537,6 +653,9 @@ class OrderListTile extends StatelessWidget {
 
   /// null = không ở chế độ chọn nhiều.
   final bool? picked;
+
+  /// Đang chọn nhiều nhưng đơn này không chọn được (đã giao, huỷ, gộp).
+  final bool locked;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -552,11 +671,14 @@ class OrderListTile extends StatelessWidget {
     return OmniMoneyRow(
       key: ValueKey('order-row-${o.id}'),
       leading: switch (picked) {
-        final on? => OmniCheckMark(checked: on),
+        final on? => Opacity(
+          opacity: locked ? .4 : 1,
+          child: OmniCheckMark(checked: on),
+        ),
         null => null,
       },
       title: o.customerName.isEmpty ? o.code : o.customerName,
-      amount: OrderUi.vnd(o.total),
+      amount: OrderUi.vnd(o.mergedSnapshot?.total ?? o.total),
       struck: o.dead,
       // Không cắt số tiền, ngày (Chuẩn Mobile UI): tên hàng dài xuống dòng.
       subtitleMaxLines: 5,
@@ -580,7 +702,13 @@ class OrderListTile extends StatelessWidget {
               TextSpan(
                 text: '\nĐã giao ${o.batchesDelivered}/${o.batches} đợt',
               ),
-            if (o.kept > 0) TextSpan(text: '\nGiữ cọc ${OrderUi.vnd(o.kept)}'),
+            if (o.settlement case final s? when s.owed > 0)
+              TextSpan(
+                text: '\nPhải trả lại khách ${OrderUi.vnd(s.owed)}',
+                style: TextStyle(color: OmniColors.dangerTextOf(context)),
+              )
+            else if (o.settlement case final s? when s.kept > 0)
+              TextSpan(text: '\nGiữ cọc ${OrderUi.vnd(s.kept)}'),
             if (lateHold)
               TextSpan(
                 text: '\nHết hạn giữ ${OrderUi.dm(hold)}',
@@ -591,6 +719,7 @@ class OrderListTile extends StatelessWidget {
       ),
       status: OrderUi.stageLabel(o.stage),
       semanticsLabel: switch (picked) {
+        _? when locked => '${o.code}, không chọn được',
         final on? => '${on ? 'Bỏ chọn' : 'Chọn'} ${o.code}',
         null => null,
       },
