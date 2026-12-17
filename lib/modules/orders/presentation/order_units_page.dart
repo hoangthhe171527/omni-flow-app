@@ -3,7 +3,6 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/nav/shell_bar_inset.dart';
@@ -16,7 +15,9 @@ import '../../plans/plans.dart';
 import '../../tasks/application/tasks_providers.dart';
 import '../../tasks/domain/progress_level.dart';
 import '../../tasks/routes.dart';
+import '../../customers/customers.dart';
 import '../../inventory/inventory.dart';
+import '../../warranty/warranty.dart';
 import '../application/orders_providers.dart';
 import '../domain/order_batches.dart';
 import '../domain/order_lines.dart';
@@ -37,6 +38,7 @@ import 'widgets/merge_orders_sheet.dart';
 import 'widgets/merge_request_sheet.dart';
 import 'widgets/order_batches_card.dart';
 import 'widgets/order_docs_sheet.dart';
+import 'widgets/order_notes_section.dart';
 import 'widgets/order_ui.dart';
 import 'widgets/payment_plan_sheet.dart';
 import 'widgets/record_payment_sheet.dart';
@@ -312,10 +314,16 @@ class OrderUnitsPage extends ConsumerWidget {
     final canPlan = actions?.canPlan ?? false;
 
     return [
-      if (more != null)
-        OmniRowActions.trail(_StatusLine(data: d), [more])
-      else
-        _StatusLine(data: d),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (more != null)
+            OmniRowActions.trail(_StatusLine(data: d), [more])
+          else
+            _StatusLine(data: d),
+          OrderClaimBanners(orderId: orderId),
+        ],
+      ),
       // Cảnh báo của đơn chờ duyệt (B2): không chặn duyệt.
       if (d.waiting && d.flags.isNotEmpty)
         OmniBanner(
@@ -442,6 +450,7 @@ class OrderUnitsPage extends ConsumerWidget {
               ),
           ],
         ),
+      if (d.costChanges.isNotEmpty) _CostChanges(d.costChanges),
       // Lịch thu (Bản Chính đợt 3): chạm một đợt để ghi thu.
       if (!d.dead && (d.plan.isNotEmpty || canPlan))
         OmniGroupSection(
@@ -577,11 +586,15 @@ class OrderUnitsPage extends ConsumerWidget {
               title: 'Khách',
               value: _phoneText(phone),
               semanticsLabel: 'Khách $phone, gọi',
-              onTap: () => _call(context, phone),
+              onTap: () => callPhone(context, phone),
             ),
           // Tổng đơn chỉ đọc trên app (khối đầu "Tổng đơn"): Tổng = Σ dòng
           // (API #179), sửa giá theo dòng làm trên web.
         ],
+      ),
+      OrderNotesSection(
+        orderId: orderId,
+        canWrite: d.status != OrderStatus.merged,
       ),
       // Huỷ đơn: cuối màn, đỏ, mở tấm huỷ (artifact).
       if (actions != null && d.status.open)
@@ -645,20 +658,6 @@ String _phoneText(String raw) {
   final d = raw.replaceAll(RegExp(r'\D'), '');
   if (d.length != 10 || !d.startsWith('0')) return raw;
   return '${d.substring(0, 4)} ${d.substring(4, 7)} ${d.substring(7)}';
-}
-
-/// Gọi khách bằng ứng dụng điện thoại; không mở được thì báo.
-Future<void> _call(BuildContext context, String phone) async {
-  final digits = phone.replaceAll(RegExp(r'[^0-9+]'), '');
-  var opened = false;
-  try {
-    opened = await launchUrl(Uri(scheme: 'tel', path: digits));
-  } catch (_) {
-    opened = false;
-  }
-  if (!opened && context.mounted) {
-    InvUi.toast(context, 'Không mở được cuộc gọi tới $phone.');
-  }
 }
 
 /// Gỡ một dòng chờ khỏi đơn (treo C, theo mẫu gỡ cây): hộp xác nhận nêu

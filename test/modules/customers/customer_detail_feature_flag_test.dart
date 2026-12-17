@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/core/module/customer_opportunities_section.dart';
+import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/opportunities/presentation/customer_opportunities_section.dart';
 import 'package:omni_app/modules/customers/application/customers_providers.dart';
@@ -68,9 +69,9 @@ void main() {
     await pump(tester, const {});
 
     // Nút hành động (thanh chọn cũng ghi 'Cơ hội', số đếm vẽ riêng).
-    expect(find.widgetWithText(InkWell, 'Cơ hội'), findsOneWidget);
-    expect(find.bySemanticsLabel('Cơ hội 0'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Cơ hội 0'));
+    expect(find.widgetWithText(OmniActButton, 'Cơ hội'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cơ hội, 0'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Cơ hội, 0'));
     await tester.pumpAndSettle();
     expect(find.text('Tạo cơ hội'), findsOneWidget);
     expect(opportunityCalls, 1);

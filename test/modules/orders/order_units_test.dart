@@ -5,6 +5,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/domain/order_units.dart';
 import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
+import 'empty_notes.dart';
 
 /// Phản hồi thật của `GET /orders/{id}/units` (API #111), server đã xếp thứ tự.
 Map<String, dynamic> _unit(
@@ -105,6 +106,7 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyOrderNotes,
           orderUnitsProvider('o1').overrideWith((ref) async => _order()),
         ],
         child: const MaterialApp(home: OrderUnitsPage(orderId: 'o1')),

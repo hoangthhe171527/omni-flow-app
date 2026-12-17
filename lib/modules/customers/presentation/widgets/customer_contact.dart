@@ -31,6 +31,13 @@ String zaloNumber(String raw) {
   return digits;
 }
 
+/// Gọi [phone] bằng ứng dụng điện thoại; không mở được thì báo.
+Future<void> callPhone(BuildContext context, String phone) => launchWithToast(
+  context,
+  Uri(scheme: 'tel', path: dialNumber(phone)),
+  'Không mở được ứng dụng gọi điện.',
+);
+
 Future<void> launchWithToast(
   BuildContext context,
   Uri url,

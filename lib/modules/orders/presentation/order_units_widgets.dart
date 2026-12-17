@@ -494,3 +494,36 @@ class _ProgressLabel extends StatelessWidget {
     );
   }
 }
+
+/// "Giá vốn đổi": lợi nhuận đơn sau mỗi lần giá vốn lô tính lại, số cũ gạch
+/// ngang.
+class _CostChanges extends StatelessWidget {
+  const _CostChanges(this.changes);
+
+  final List<OrderCostChange> changes;
+
+  @override
+  Widget build(BuildContext context) => OmniGroupSection(
+    key: const ValueKey('order-cost-changes'),
+    title: 'Giá vốn đổi',
+    dividerIndent: 14,
+    children: [
+      for (final c in changes)
+        OmniMoneyRow(
+          title: c.lotCode,
+          amount: OrderUi.vnd(c.profitAfter),
+          subtitle: Text(
+            'Tính lại ${c.at == null ? '—' : Formatters.date(c.at)}',
+          ),
+          status: Text(
+            OrderUi.vnd(c.profitBefore),
+            style: OmniType.caption.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              decoration: TextDecoration.lineThrough,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+        ),
+    ],
+  );
+}

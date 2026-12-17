@@ -95,14 +95,22 @@ class CursorPage {
 
 /// A page of already-mapped domain models.
 class Paged<T> {
-  const Paged({required this.items, required this.pagination});
+  const Paged({
+    required this.items,
+    required this.pagination,
+    this.counts = const {},
+  });
 
   const Paged.empty()
     : items = const [],
-      pagination = const ApiPagination.empty();
+      pagination = const ApiPagination.empty(),
+      counts = const {};
 
   final List<T> items;
   final ApiPagination pagination;
+
+  /// Số dòng của từng viên lọc, khi API trả kèm `counts`.
+  final Map<String, int> counts;
 
   bool get hasMore => pagination.hasMore;
 }

@@ -24,6 +24,7 @@ const tabIcons = <String, IconData>{
   'inventory.orders': OmniFillIcons.receipt,
   'quotes.list': OmniFillIcons.note,
   'orders.preorders': OmniFillIcons.calendarCheck,
+  'sales.warranty': OmniFillIcons.shield,
   'sales.process': OmniFillIcons.listNumbers,
   'sales.overview': OmniFillIcons.chartLineUp,
   // Kho (Kho mới `/kho/*`; Kho cũ gỡ 03/12/2026)
@@ -113,6 +114,7 @@ const tabIconsLine = <String, IconData>{
   'inventory.orders': OmniLineIcons.receipt,
   'quotes.list': OmniLineIcons.note,
   'orders.preorders': OmniLineIcons.calendarCheck,
+  'sales.warranty': OmniLineIcons.shield,
   'sales.process': OmniLineIcons.listNumbers,
   'sales.overview': OmniLineIcons.chartLineUp,
   // Kho
@@ -297,6 +299,7 @@ abstract final class OmniFillIcons {
   static const invoice = IconData(0xee42, fontFamily: _font);
   static const arrowUUpLeft = IconData(0xe08a, fontFamily: _font);
   static const shapes = IconData(0xec5e, fontFamily: _font);
+  static const shield = IconData(0xe40a, fontFamily: _font);
   static const shieldCheck = IconData(0xe40c, fontFamily: _font);
   static const slidersHorizontal = IconData(0xe434, fontFamily: _font);
   static const squaresFour = IconData(0xe464, fontFamily: _font);
@@ -400,6 +403,7 @@ abstract final class OmniLineIcons {
   static const invoice = IconData(0xee42, fontFamily: _font);
   static const arrowUUpLeft = IconData(0xe08a, fontFamily: _font);
   static const shapes = IconData(0xec5e, fontFamily: _font);
+  static const shield = IconData(0xe40a, fontFamily: _font);
   static const shieldCheck = IconData(0xe40c, fontFamily: _font);
   static const slidersHorizontal = IconData(0xe434, fontFamily: _font);
   static const sparkle = IconData(0xe6a2, fontFamily: _font);

@@ -11,6 +11,7 @@ import '../domain/order_batches.dart';
 import '../domain/order_lines.dart';
 import '../domain/order_list.dart';
 import '../domain/order_merge.dart';
+import '../domain/order_note.dart';
 import '../domain/order_prints.dart';
 import '../domain/order_units.dart';
 import '../domain/payment_plan.dart';
@@ -106,6 +107,7 @@ class OrdersApi {
       lines: o.mapList('lines').map(OrderLine.fromJson).toList(),
       batches: o.mapList('batches').map(OrderBatch.fromJson).toList(),
       prints: parseOrderPrints(o.child('prints')),
+      costChanges: OrderCostChange.listOf(o),
       note: meta.str('note'),
       orderedOn: DateUtilsX.parse(o['closed_at'] ?? o['created_at']),
     );
@@ -154,6 +156,42 @@ class OrdersApi {
   /// Đếm một lượt in chứng từ (`POST /orders/{id}/prints/{type}`).
   Future<void> countPrint(String orderId, OrderDocType type) =>
       _api.post('/orders/${_e(orderId)}/prints/${type.name}');
+
+  /// Một trang ghi chú nội bộ, mới nhất trước; [cursor] từ trang trước.
+  Future<OrderNotes> notes(String orderId, {String? cursor}) async {
+    final res = await _api.get(
+      '/orders/${_e(orderId)}/notes',
+      query: {'cursor': cursor},
+    );
+    return OrderNotes(
+      res.list.map(OrderNote.fromJson).toList(),
+      res.raw.str('next_cursor'),
+    );
+  }
+
+  /// Người xem được đơn này.
+  Future<List<NotePerson>> notePeople(String orderId) async => (await _api.get(
+    '/orders/${_e(orderId)}/note-people',
+  )).list.map(notePerson).toList();
+
+  /// Viết ghi chú, nhắc [mentions]. Trả về người được nhắc mà không xem được
+  /// đơn: họ không nhận thông báo.
+  Future<List<NotePerson>> addNote(
+    String orderId,
+    String body,
+    List<String> mentions,
+  ) async {
+    final path = '/orders/${_e(orderId)}/notes';
+    final payload = {'body': body, 'mentions': mentions};
+    final res = await _keys.run(
+      IdempotencyKeys.signature('POST', path, payload),
+      (headers) => _api.send('POST', path, body: payload, headers: headers),
+    );
+    return res.raw.mapList('skipped_mentions').map(notePerson).toList();
+  }
+
+  Future<void> removeNote(String orderId, String noteId) =>
+      _api.delete('/orders/${_e(orderId)}/notes/${_e(noteId)}');
 
   /// Đơn đặt trước (`GET /sales/preorders`, Đợt 5 câu 36): đơn còn hàng chưa
   /// về, gom theo lô + lô còn mở bán trước.

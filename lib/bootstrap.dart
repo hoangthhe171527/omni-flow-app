@@ -10,6 +10,7 @@ import 'app/apps/screen_menu_source.dart';
 import 'app/omni_app.dart';
 import 'core/module/customer_opportunities_section.dart';
 import 'core/module/customer_picker.dart';
+import 'core/module/customer_units_section.dart';
 import 'core/module/extra_segment.dart';
 import 'core/module/module_registry.dart';
 import 'core/module/omni_module.dart';
@@ -44,6 +45,8 @@ import 'modules/plans/plans.dart' show ApWorkshopPoints;
 import 'modules/plans/plans_module.dart';
 import 'modules/platform/platform_module.dart';
 import 'modules/quotes/quotes_module.dart';
+import 'modules/warranty/warranty.dart' show warrantyCustomerUnits;
+import 'modules/warranty/warranty_module.dart';
 import 'modules/sales/sales_module.dart';
 import 'modules/settings/settings_module.dart';
 import 'modules/tasks/tasks_module.dart';
@@ -68,6 +71,7 @@ const List<OmniModule> appModules = [
   InventoryModule(),
   OrdersModule(),
   QuotesModule(),
+  WarrantyModule(),
   SalesModule(),
   HrModule(),
   KpiModule(),
@@ -133,6 +137,8 @@ List<Override> appOverrides(SharedPreferences preferences) => [
   customerOpportunitiesSectionProvider.overrideWithValue(
     opportunitiesCustomerSection,
   ),
+  // Đàn đã mua của hồ sơ khách: bảo hành đã import khách hàng.
+  customerUnitsSectionProvider.overrideWithValue(warrantyCustomerUnits),
   // Ô chọn khách của Việc: tasks không import customers (customers → tasks).
   customerPickerProvider.overrideWithValue(pickCustomer),
   // Điểm cây Đàn cơ ở chi tiết việc: tasks không import plans.

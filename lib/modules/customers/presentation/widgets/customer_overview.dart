@@ -87,11 +87,7 @@ class CustomerOverview extends StatelessWidget {
                 valueColor: scheme.primary,
                 onTapValue: phone.isEmpty
                     ? null
-                    : () => launchWithToast(
-                        context,
-                        Uri(scheme: 'tel', path: dialNumber(phone)),
-                        'Không mở được ứng dụng gọi điện.',
-                      ),
+                    : () => callPhone(context, phone),
               ),
               _row(
                 CustomerField.email,

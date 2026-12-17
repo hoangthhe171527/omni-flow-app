@@ -6,6 +6,7 @@ import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../core/module/customer_opportunities_section.dart';
+import '../../../core/module/customer_units_section.dart';
 import '../../../security/permissions/access_scope.dart';
 import '../../../security/session/session_controller.dart';
 import '../../inventory/routes.dart';
@@ -23,10 +24,10 @@ import 'widgets/customer_tier_section.dart';
 import 'widgets/owner_picker_sheet.dart';
 import 'widgets/tag_picker_sheet.dart';
 
-enum _Tab { overview, activity, opportunities }
+enum _Tab { overview, units, activity, opportunities }
 
 /// Hồ sơ khách: khối đầu (avatar, tên, bốn nút), thẻ nợ và doanh số, thanh
-/// đoạn Tổng quan / Hoạt động / Cơ hội; "Báo giá" và "Tạo đơn" ghim đáy. Trường
+/// đoạn Tổng quan / Đàn đã mua / Hoạt động / Cơ hội; "Báo giá" và "Tạo đơn" ghim đáy. Trường
 /// liên hệ sửa tại chỗ, chỉ một dòng ở chế độ sửa tại một thời điểm.
 class CustomerDetailPage extends ConsumerStatefulWidget {
   const CustomerDetailPage({super.key, required this.customerId});
@@ -69,6 +70,9 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
     ref.invalidate(customerProvider(_id));
     ref.invalidate(customerSummaryProvider(_id));
     if (activity) ref.invalidate(customerActivityProvider(_id));
+    ref
+        .read(customerUnitsSectionProvider)
+        ?.invalidate(ProviderScope.containerOf(context), _id);
     if (opps) {
       ref
           .read(customerOpportunitiesSectionProvider)
@@ -243,8 +247,13 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
     final canCreateOpp = section != null && section.canCreate(ref);
     final oppStats = oppsOn ? section.stats(ref, _id) : null;
 
+    final units = ref.watch(customerUnitsSectionProvider);
+    final unitsOn = units != null && units.visible(ref);
+    final unitCount = unitsOn ? units.count(ref, _id) : null;
+
     final tabs = [
       _Tab.overview,
+      if (unitsOn) _Tab.units,
       if (activityOn) _Tab.activity,
       if (oppsOn) _Tab.opportunities,
     ];
@@ -312,6 +321,7 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                       ),
                     ],
                   ),
+                  _Tab.units => units!.body(_id),
                   _Tab.activity => _ActivityTab(customerId: _id),
                   _Tab.opportunities => section!.body(_id),
                 };
@@ -342,18 +352,27 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                       if (summary != null) CustomerMoneyCard(summary: summary),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                        child: OmniSegmented(
-                          labels: [
-                            'Tổng quan',
-                            if (activityOn) 'Hoạt động',
-                            if (oppsOn) 'Cơ hội',
-                          ],
-                          // Số đếm cạnh nhãn, không ghép vào chữ (spec
-                          // phong cách iOS §3.4).
-                          counts: [
-                            null,
-                            if (activityOn) null,
-                            if (oppsOn) oppCount,
+                        child: OmniPillFilter(
+                          key: const ValueKey('customer-tabs'),
+                          padding: EdgeInsets.zero,
+                          items: [
+                            for (final t in tabs)
+                              switch (t) {
+                                _Tab.overview => const OmniPillFilterItem(
+                                  'Tổng quan',
+                                ),
+                                _Tab.units => OmniPillFilterItem(
+                                  units!.label(),
+                                  tally: unitCount,
+                                ),
+                                _Tab.activity => const OmniPillFilterItem(
+                                  'Hoạt động',
+                                ),
+                                _Tab.opportunities => OmniPillFilterItem(
+                                  'Cơ hội',
+                                  tally: oppCount,
+                                ),
+                              },
                           ],
                           index: tabs.indexOf(tab),
                           onChanged: (i) => setState(() {

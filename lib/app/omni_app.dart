@@ -27,6 +27,7 @@ import '../modules/notifications/application/push_notifications.dart';
 import '../modules/notifications/presentation/notification_drop.dart';
 import '../modules/notifications/routes.dart';
 import '../modules/orders/orders.dart';
+import '../modules/warranty/routes.dart';
 import '../modules/opportunities/application/opportunities_providers.dart';
 import '../modules/plans/application/plans_providers.dart';
 import '../modules/settings/presentation/widgets/account_menu_button.dart';
@@ -276,6 +277,13 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
       }
       if (intent.target.isOrder) {
         _openOrderIntent(router, intent);
+        return;
+      }
+      if (intent.target == PushTarget.warranty) {
+        router.pushNamed(
+          WarrantyRoutes.claim,
+          pathParameters: {'claimId': intent.id},
+        );
         return;
       }
       if (intent.target == PushTarget.chatRoom) {
