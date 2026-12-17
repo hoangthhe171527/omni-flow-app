@@ -35,7 +35,7 @@ typedef KhoUnitPage = ({List<KhoUnit> items, int total, int page});
 
 /// Client `/kho/*` của app (capability `kho`, quyền `kho.*`) —
 /// cùng đường dẫn và tên khoá với web `src/modules/kho/application/kho-api.ts`.
-/// Bán / Đặt trước vẫn qua `POST /orders/from-units` (InventoryApi.sell), như
+/// Thêm hàng vào đơn qua `POST /orders/from-units` (`InventoryApi`), như
 /// web `sales-stock.ts`.
 class KhoApi extends _KhoApiBase
     with _KhoStockCalls, _KhoReportCalls, _KhoUnitCalls, _KhoDocCalls {

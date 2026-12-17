@@ -1,8 +1,20 @@
 import '../demo_backend.dart';
+import '../demo_seed.dart';
 
 /// Báo giá cho bản demo: đủ năm trạng thái, một báo giá có cây đã có người mua.
-void registerQuotesDemo(DemoRoutes r) {
+void registerQuotesDemo(DemoRoutes r, DemoLinks links) {
   final store = _QuoteStore();
+  Map<String, dynamic>? byId(String id) =>
+      store.rows.where((q) => q['id'] == id).firstOrNull;
+  links.quote = (id) => switch (byId(id)) {
+    final q? => store.out(q),
+    null => null,
+  };
+  links.quoteOrdered = (id, order) => byId(id)?.addAll({
+    'quote_status': 'accepted',
+    'order_id': order['id'],
+    'order_code': order['code'],
+  });
 
   r.get('/quotes', (req) => paged(req, store.list(req)));
   r.get('/quotes/{id}', (req) => store.one(req, (q) => q));
@@ -29,19 +41,6 @@ void registerQuotesDemo(DemoRoutes r) {
         ..['rejected_reason'] = req.json['reason'],
     ),
   );
-  r.post('/quotes/{id}/convert-to-order', (req) {
-    final q = store.find(req);
-    if (q == null) return notFound('Không tìm thấy báo giá.');
-    q
-      ..['quote_status'] = 'accepted'
-      ..['order_id'] = 'dh-148'
-      ..['order_code'] = 'DH-0148';
-    return ok({
-      'order_id': 'dh-148',
-      'order_created': true,
-      'order_ids': ['dh-148'],
-    });
-  });
   r.delete('/quotes/{id}', (req) {
     store.rows.remove(store.find(req));
     return ok(null);
@@ -86,6 +85,13 @@ class _QuoteStore {
   final rows = <Map<String, dynamic>>[];
   int _seq = 30;
 
+  /// Khách trùng tên ở `crm_demo`.
+  static const _customers = {
+    'Nguyễn Thị Lan': '01900000-0000-7000-8000-0000000c0001',
+    'Trần Văn Hùng': '01900000-0000-7000-8000-0000000c0002',
+    'Đại lý Phím Vàng': '01900000-0000-7000-8000-0000000c0016',
+  };
+
   static Map<String, dynamic> _unit(
     String id,
     String model,
@@ -117,6 +123,7 @@ class _QuoteStore {
     String? reason,
   }) => rows.add(
     add({
+      'customer_id': _customers[customer],
       'customer_name': customer,
       'line_items': lines,
       'price_mode': mode,

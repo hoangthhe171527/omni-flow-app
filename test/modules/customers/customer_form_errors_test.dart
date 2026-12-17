@@ -7,6 +7,7 @@ import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/customers/data/customers_api.dart';
 import 'package:omni_app/modules/customers/domain/customer.dart';
 import 'package:omni_app/modules/customers/presentation/customer_form_page.dart';
+import 'package:omni_app/modules/customers/presentation/widgets/customer_form_parts.dart';
 import 'package:dio/dio.dart';
 
 /// Form khách hiện MỌI lỗi 422 (CRM-X6, APP-I8).
@@ -29,6 +30,27 @@ void main() {
       expect(split.fields, {
         'name': 'Tên quá dài',
         'address': 'Địa chỉ tối đa 500 ký tự',
+      });
+      expect(split.banner, isNull);
+    });
+
+    test('nhóm Bán hàng có ô riêng', () {
+      final split = splitCustomerFormErrors(
+        const ValidationException(
+          'x',
+          errors: {
+            'short_name': ['Tối đa 24 ký tự'],
+            'discount_pct': ['Từ 0 đến 50'],
+            'credit_limit': ['Số không âm'],
+            'tax_code': ['Mã số thuế không hợp lệ'],
+          },
+        ),
+      );
+      expect(split.fields, {
+        'short': 'Tối đa 24 ký tự',
+        'discount': 'Từ 0 đến 50',
+        'credit': 'Số không âm',
+        'tax': 'Mã số thuế không hợp lệ',
       });
       expect(split.banner, isNull);
     });

@@ -18,12 +18,11 @@ import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
 import 'package:omni_app/modules/orders/presentation/orders_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
 import 'package:omni_app/security/session/session_controller.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/pick_order_units_sheet.dart';
 import 'package:omni_app/modules/orders/presentation/widgets/record_payment_sheet.dart';
 
 import '../inventory/fake_inventory_api.dart';
 
-/// Danh sách đơn, ghi thu, chọn đàn tạo đơn (bản mẫu NWUQNP).
+/// Danh sách đơn, ghi thu (bản mẫu NWUQNP).
 class _OrdersApi extends OrdersApi {
   _OrdersApi(this.rows) : super(ApiClient(Dio()));
   final List<OrderRow> rows;
@@ -192,27 +191,6 @@ void main() {
         PaymentMethod.other,
       );
     });
-  });
-
-  test('chọn đàn tạo đơn: chỉ cây trong kho, chưa vào đơn, chưa bán', () {
-    InventoryUnit u({
-      UnitPlace place = UnitPlace.inStock,
-      UnitSale sale = UnitSale.available,
-      String? orderId,
-    }) => InventoryUnit(
-      id: 'u',
-      lotId: 'l',
-      maker: 'YAMAHA',
-      model: 'U3H',
-      place: place,
-      sale: sale,
-      orderId: orderId,
-    );
-    expect(pickableForOrder(u()), isTrue);
-    expect(pickableForOrder(u(sale: UnitSale.reserved)), isTrue);
-    expect(pickableForOrder(u(sale: UnitSale.sold)), isFalse);
-    expect(pickableForOrder(u(orderId: 'o1')), isFalse);
-    expect(pickableForOrder(u(place: UnitPlace.incoming)), isFalse);
   });
 
   Future<_OrdersApi> pumpList(WidgetTester t) async {

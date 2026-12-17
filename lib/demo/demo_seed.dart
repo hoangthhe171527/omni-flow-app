@@ -124,6 +124,15 @@ class DemoLinks {
 
   /// Do `crm_demo` gắn vào; tên hiển thị của khách theo id (null = không có).
   String? Function(String id)? customerName;
+
+  /// Do `crm_demo` gắn vào; khách như `GET /customers/{id}` kèm nợ.
+  Map<String, dynamic>? Function(String id)? customer;
+
+  /// Do `quotes_demo` gắn vào; báo giá theo id.
+  Map<String, dynamic>? Function(String id)? quote;
+
+  /// Do `quotes_demo` gắn vào; báo giá [id] đã thành đơn.
+  void Function(String id, Map<String, dynamic> order)? quoteOrdered;
 }
 
 int _seq = 0;

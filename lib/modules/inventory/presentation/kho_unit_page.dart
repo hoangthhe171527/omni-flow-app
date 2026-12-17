@@ -15,9 +15,10 @@ import '../application/inventory_providers.dart';
 import '../application/kho_providers.dart';
 import '../application/kho_out_providers.dart';
 import '../domain/inventory_format.dart';
-import '../domain/kho_adapters.dart';
+import '../domain/kho_models.dart';
 import '../domain/kho_report_models.dart';
 import '../routes.dart';
+import 'create_order/open_create_order.dart';
 import 'kho_adjust_new_page.dart';
 import 'kho_unit_edit_page.dart';
 import 'kho_unit_photos_page.dart';
@@ -26,13 +27,12 @@ import 'widgets/kho_invoice_sheet.dart';
 import 'widgets/kho_ui.dart';
 import 'widgets/kho_note_sheet.dart';
 import 'widgets/kho_unit_sheets.dart';
-import 'widgets/sell_sheet.dart';
 
 /// Chi tiết cây Kho mới — màn đẩy `/kho/units/:unitId` (KHO-2, artifact
 /// `kho.src.html` kho-unit cột Đề xuất; web `unit-page.tsx`): giá lẻ là số
 /// chính, giá sỉ + giá vốn đủ (chạm mở sheet Giá vốn đủ, chỉ `kho.cost`);
 /// Giữ cho đơn; Thông tin; dòng Tân trang ›, Hóa đơn VAT, Lịch sử › (thẻ
-/// kho đủ). Khay đáy: cây còn bán → "Bán / Đặt trước"; cây đang giữ → "Gỡ
+/// kho đủ). Khay đáy: cây còn bán → "Thêm vào đơn"; cây đang giữ → "Gỡ
 /// khỏi đơn" + "Mở đơn". "⋯" (≤ 7 mục, theo quyền API): Sửa thông tin · Ảnh
 /// đàn · Chuyển kho · Dành bán lẻ · Lập phiếu điều chỉnh · Tạo việc (· Khách
 /// báo lỗi với cây đàn điện đã giao). Xoá cây ở cuối Sửa thông tin.
@@ -117,11 +117,8 @@ class KhoUnitPage extends ConsumerWidget {
         key: const ValueKey('kho-unit-dock'),
         action: FilledButton(
           key: const ValueKey('kho-unit-sell'),
-          onPressed: () => openSellSheet(
-            context,
-            units: [khoUnitAsInventory(u, kindName: meta.kindName(u.kindId))],
-          ),
-          child: const Text('Bán / Đặt trước', maxLines: 1),
+          onPressed: () => openCreateOrderWithUnits(context, ref, [u]),
+          child: const Text('Thêm vào đơn', maxLines: 1),
         ),
       );
     } else {

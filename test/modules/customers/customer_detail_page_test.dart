@@ -23,6 +23,7 @@ import 'package:omni_app/modules/settings/application/appearance_providers.dart'
 import 'package:omni_app/modules/team/application/team_providers.dart';
 import 'package:omni_app/modules/team/domain/team_member.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
+import 'package:omni_app/security/session/sales_policy.dart';
 import 'package:omni_app/security/session/session.dart';
 import 'package:omni_app/security/session/session_controller.dart';
 
@@ -75,6 +76,23 @@ class _FakeServer extends ApiClient {
     },
   ];
 
+  Map<String, dynamic> summary = {
+    'orders': {'count': 4, 'total_amount': 186000000},
+    'opportunities_count': 2,
+    'debt': 60000000,
+    'credit_limit': 300000000,
+    'sales_12m': 186000000,
+    'last_order_at': '2026-12-05T03:00:00Z',
+    'tier': {
+      'code': 'bac',
+      'name': 'Bạc',
+      'manual': false,
+      'auto_name': 'Bạc',
+      'next_name': 'Vàng',
+      'next_amount': 314000000,
+    },
+  };
+
   int count(String path) => gets.where((p) => p == path).length;
 
   @override
@@ -90,10 +108,7 @@ class _FakeServer extends ApiClient {
         data = customer;
       case '/customers/c1/summary':
         if (summaryError != null) throw summaryError!;
-        data = {
-          'orders': {'count': 4, 'total_amount': 186000000},
-          'opportunities_count': 2,
-        };
+        data = summary;
       case '/interaction-logs':
         if (activityError != null) throw activityError!;
         data = [
@@ -131,6 +146,13 @@ class _FakeServer extends ApiClient {
         case 'assigned_sales_rep_id':
           customer[e.key] = e.value;
           customer['assigned_sales_rep_name'] = names[e.value];
+        case 'tier_manual':
+          summary['tier'] = {
+            'code': e.value ?? 'bac',
+            'name': e.value == 'vang' ? 'Vàng' : 'Bạc',
+            'manual': e.value != null,
+            'auto_name': 'Bạc',
+          };
         case 'metadata':
           final meta = Map<String, dynamic>.of(
             (customer['metadata'] as Map).cast<String, dynamic>(),
@@ -224,6 +246,13 @@ void main() {
               ),
               policy: AccessPolicy(permissions),
               features: features,
+              salesPolicy: const SalesPolicy(
+                customerTiers: [
+                  CustomerTierDef('vang', 'Vàng', 500000000),
+                  CustomerTierDef('bac', 'Bạc', 100000000),
+                  CustomerTierDef('thuong', 'Thường', 0),
+                ],
+              ),
             ),
           ),
         ],
@@ -235,6 +264,28 @@ void main() {
     );
     await tester.pumpAndSettle();
     router.push('/customers/c1');
+    await tester.pumpAndSettle();
+  }
+
+  /// Chạm một dòng nằm dưới thẻ nợ và hạng: cuộn vào khung trước.
+  Future<void> tapRow(WidgetTester tester, String label) async {
+    await tester.scrollUntilVisible(
+      find.text(label),
+      160,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text(label));
+    await tester.pumpAndSettle();
+    // Tránh thanh trên và khay nút đáy.
+    final dy = tester.getCenter(find.text(label)).dy;
+    if (dy < 160 || dy > 700) {
+      await tester.drag(
+        find.byType(ListView).first,
+        Offset(0, dy < 160 ? 140 : -140),
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text(label));
     await tester.pumpAndSettle();
   }
 
@@ -267,34 +318,51 @@ void main() {
       expect(find.textContaining('Khách từ 03/2026'), findsOneWidget);
     });
 
-    testWidgets('dải số lấy từ summary máy chủ, ô Đang mở cộng cơ hội mở', (
-      tester,
-    ) async {
+    testWidgets('thẻ nợ: đang nợ, phần hạn mức, doanh số 12 tháng, mua gần '
+        'nhất, hạng', (tester) async {
       await open(tester);
-      expect(find.text('Đã mua'), findsOneWidget);
+      expect(find.text('Đang nợ'), findsOneWidget);
+      expect(find.text('60.000.000đ'), findsOneWidget);
+      expect(find.text('20% hạn mức'), findsOneWidget);
+      expect(find.text('Còn được nợ 240.000.000đ'), findsOneWidget);
       expect(find.text('186.000.000đ'), findsOneWidget);
-      expect(find.text('Đơn hàng'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      expect(find.text('Đang mở'), findsOneWidget);
-      // Chỉ cơ hội còn mở: 5.000.000đ, không cộng cơ hội đã thắng 9.000.000đ.
-      expect(find.text('5.000.000đ'), findsOneWidget);
+      expect(find.text('05/12/2026'), findsOneWidget);
+      expect(find.text('Mua gần nhất, 4 đơn'), findsOneWidget);
+      expect(find.text('Còn 314.000.000đ lên Vàng'), findsOneWidget);
       expect(find.bySemanticsLabel('Cơ hội 2'), findsOneWidget);
     });
 
-    testWidgets('summary ném 403 → không dải số, trang vẫn hiện', (
+    testWidgets('vượt hạn mức → ghi số tiền vượt', (tester) async {
+      server.summary['debt'] = 330000000;
+      await open(tester);
+      expect(find.text('110% hạn mức'), findsOneWidget);
+      expect(find.text('Vượt 30.000.000đ'), findsOneWidget);
+    });
+
+    testWidgets('khách trả dư → Phải trả lại khách, không thanh hạn mức', (
+      tester,
+    ) async {
+      server.summary
+        ..['debt'] = 0
+        ..['refund_due'] = 2000000;
+      await open(tester);
+      expect(find.text('Phải trả lại khách'), findsOneWidget);
+      expect(find.text('2.000.000đ'), findsOneWidget);
+      expect(find.textContaining('hạn mức'), findsNothing);
+    });
+
+    testWidgets('summary ném 403 → không thẻ nợ, không hạng, trang vẫn hiện', (
       tester,
     ) async {
       server.summaryError = const ForbiddenException('no');
       await open(tester);
-      expect(find.text('Đã mua'), findsNothing);
-      expect(find.text('Đơn hàng'), findsNothing);
+      expect(find.text('Đang nợ'), findsNothing);
+      expect(find.text('HẠNG'), findsNothing);
       expect(find.text('Chú Đức'), findsOneWidget);
       expect(find.text('0900000000'), findsOneWidget);
     });
 
-    testWidgets('cờ cơ hội tắt → không tab, không nút, không ô Đang mở', (
-      tester,
-    ) async {
+    testWidgets('cờ cơ hội tắt → không tab, không nút', (tester) async {
       await open(
         tester,
         permissions: {_read, _update, _logs, _oppRead, _oppCreate, _tasks},
@@ -352,20 +420,18 @@ void main() {
 
     testWidgets('chạm số điện thoại khi không sửa được → gọi', (tester) async {
       await open(tester, permissions: {_read});
-      await tester.tap(find.text('0900000000'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, '0900000000');
       expect(find.text('Không mở được ứng dụng gọi điện.'), findsOneWidget);
     });
 
     testWidgets('chạm email khi không sửa được → mailto', (tester) async {
       await open(tester, permissions: {_read});
-      await tester.tap(find.text('a@b.vn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'a@b.vn');
       expect(find.text('Không mở được ứng dụng email.'), findsOneWidget);
     });
   });
 
-  group('sửa đầy đủ và huy hiệu', () {
+  group('sửa đầy đủ và hạng', () {
     testWidgets('canUpdate: nút sửa mở form, về thì tải lại', (tester) async {
       await open(tester);
       final before = server.count('/customers/c1');
@@ -385,25 +451,13 @@ void main() {
       expect(find.byTooltip('Sửa đầy đủ thông tin'), findsNothing);
     });
 
-    testWidgets(
-      'huy hiệu trạng thái cạnh tên: VIP, Mới; Đang hoạt động không có',
-      (tester) async {
-        server.customer['customer_status'] = 'WARM';
-        await open(tester);
-        expect(find.text('VIP'), findsOneWidget);
-      },
-    );
-
-    testWidgets('khách mới → huy hiệu Mới', (tester) async {
+    testWidgets('cạnh tên: hạng; ngưng hoạt động ghi ở dòng phụ', (
+      tester,
+    ) async {
+      server.customer['customer_status'] = 'INACTIVE';
       await open(tester);
-      expect(find.text('Mới'), findsOneWidget);
-    });
-
-    testWidgets('khách đang hoạt động → không huy hiệu', (tester) async {
-      server.customer['customer_status'] = 'ACTIVE';
-      await open(tester);
-      expect(find.text('Mới'), findsNothing);
-      expect(find.text('VIP'), findsNothing);
+      expect(find.text('Bạc'), findsWidgets);
+      expect(find.textContaining('Ngưng'), findsOneWidget);
     });
   });
 
@@ -512,8 +566,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.text('0900000000'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, '0900000000');
       await tester.enterText(find.byType(TextField), '0901 000 001');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
@@ -528,8 +581,7 @@ void main() {
 
     testWidgets('Email → primary_contact_email', (tester) async {
       await open(tester);
-      await tester.tap(find.text('a@b.vn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'a@b.vn');
       await tester.enterText(find.byType(TextField), 'moi@b.vn');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
@@ -540,8 +592,7 @@ void main() {
 
     testWidgets('Địa chỉ → address', (tester) async {
       await open(tester);
-      await tester.tap(find.text('12 Lê Thánh Tôn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, '12 Lê Thánh Tôn');
       await tester.enterText(find.byType(TextField), '5 Nguyễn Huệ');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
@@ -554,8 +605,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.text('cũ'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'cũ');
       await tester.enterText(find.byType(TextField), 'mới');
       await tester.tap(find.byIcon(LucideIcons.check));
       await settle(tester);
@@ -570,8 +620,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.text('Hoàng Trần'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'Hoàng Trần');
       await tester.tap(find.text('Lan'));
       await settle(tester);
 
@@ -583,8 +632,7 @@ void main() {
       tester,
     ) async {
       await open(tester);
-      await tester.tap(find.text('Hoàng Trần'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'Hoàng Trần');
       await tester.tap(find.text('Bỏ gán'));
       await settle(tester);
 
@@ -606,8 +654,7 @@ void main() {
           'tags': ['Hợp đồng'],
         };
       await open(tester);
-      await tester.tap(find.text('Cũ'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'Cũ');
       await tester.tap(find.text('Bỏ gán'));
       await settle(tester);
 
@@ -620,8 +667,7 @@ void main() {
 
     testWidgets('Nhãn → metadata.tags đầy đủ', (tester) async {
       await open(tester);
-      await tester.tap(find.text('Hợp đồng'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'Hợp đồng');
       await tester.tap(find.text('Báo giá'));
       await tester.tap(find.text('Xong'));
       await settle(tester);
@@ -639,8 +685,7 @@ void main() {
     ) async {
       await open(tester);
       final before = server.count('/customers/c1/summary');
-      await tester.tap(find.text('a@b.vn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'a@b.vn');
       await tester.enterText(find.byType(TextField), 'moi@b.vn');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
@@ -650,12 +695,10 @@ void main() {
 
     testWidgets('chỉ một dòng sửa tại một thời điểm', (tester) async {
       await open(tester);
-      await tester.tap(find.text('0900000000'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, '0900000000');
       expect(find.byType(TextField), findsOneWidget);
 
-      await tester.tap(find.text('a@b.vn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'a@b.vn');
       expect(find.byType(TextField), findsOneWidget);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -671,8 +714,7 @@ void main() {
         },
       );
       await open(tester);
-      await tester.tap(find.text('a@b.vn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'a@b.vn');
       await tester.enterText(find.byType(TextField), 'sai');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
@@ -687,8 +729,7 @@ void main() {
     testWidgets('picker lỗi → SnackBar Không lưu được.', (tester) async {
       server.putError = const NetworkException('mất mạng');
       await open(tester);
-      await tester.tap(find.text('Hoàng Trần'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'Hoàng Trần');
       await tester.tap(find.text('Lan'));
       await tester.pumpAndSettle();
       expect(find.text('Không lưu được.'), findsOneWidget);
@@ -703,16 +744,13 @@ void main() {
       await open(tester, permissions: {_read, _logs, _oppRead});
       expect(find.byIcon(LucideIcons.pencil), findsNothing);
 
-      await tester.tap(find.text('12 Lê Thánh Tôn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, '12 Lê Thánh Tôn');
       expect(find.byType(TextField), findsNothing);
 
-      await tester.tap(find.text('Hoàng Trần'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'Hoàng Trần');
       expect(find.text('Tìm người'), findsNothing);
 
-      await tester.tap(find.text('Hợp đồng'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'Hợp đồng');
       expect(find.text('Xong'), findsNothing);
       expect(server.puts, isEmpty);
     });
@@ -722,9 +760,48 @@ void main() {
     ) async {
       await open(tester);
       expect(find.byIcon(LucideIcons.pencil), findsNothing);
-      await tester.tap(find.text('12 Lê Thánh Tôn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, '12 Lê Thánh Tôn');
       expect(find.byType(TextField), findsOneWidget);
+    });
+  });
+
+  group('đổi hạng', () {
+    testWidgets('người duyệt giữ khách ở một hạng, rồi trả về tự xếp', (
+      tester,
+    ) async {
+      await open(tester, permissions: {_read, _update, 'orders.approve'});
+      await tapRow(tester, 'Đổi hạng');
+      await tester.tap(find.text('Giữ Vàng'));
+      await tester.tap(find.byKey(const ValueKey('customer-tier-save')));
+      await settle(tester);
+      expect(server.puts.single.body, {'tier_manual': 'vang'});
+
+      // Hồ sơ tải lại theo máy chủ sau khi lưu, không cần kéo làm mới.
+      expect(find.text('Xếp tay, hạng tự xếp là Bạc'), findsOneWidget);
+      await tapRow(tester, 'Đổi hạng');
+      await tester.tap(find.text('Tự xếp'));
+      await tester.tap(find.byKey(const ValueKey('customer-tier-save')));
+      await settle(tester);
+      expect(server.puts.last.body, {'tier_manual': null});
+      expect(find.text('Tự xếp theo doanh số 12 tháng'), findsOneWidget);
+    });
+
+    testWidgets('máy chủ từ chối → báo câu của máy chủ, sheet còn mở', (
+      tester,
+    ) async {
+      server.putError = const ForbiddenException('Không được đổi hạng.');
+      await open(tester, permissions: {_read, _update, 'orders.approve'});
+      await tapRow(tester, 'Đổi hạng');
+      await tester.tap(find.text('Giữ Vàng'));
+      await tester.tap(find.byKey(const ValueKey('customer-tier-save')));
+      await settle(tester);
+      expect(find.text('Không được đổi hạng.'), findsOneWidget);
+      expect(find.text('Giữ Vàng'), findsOneWidget);
+    });
+
+    testWidgets('không duyệt đơn → không có Đổi hạng', (tester) async {
+      await open(tester);
+      expect(find.text('Đổi hạng'), findsNothing);
     });
   });
 
@@ -733,8 +810,7 @@ void main() {
       'giao khách cho người khác → trang đóng, SnackBar, về danh sách',
       (tester) async {
         await open(tester, permissions: {_readOwn, _update});
-        await tester.tap(find.text('Hoàng Trần'));
-        await tester.pumpAndSettle();
+        await tapRow(tester, 'Hoàng Trần');
         await tester.tap(find.text('Lan'));
         await settle(tester);
 
@@ -746,8 +822,7 @@ void main() {
 
     testWidgets('own nhưng vẫn là mình → ở lại trang', (tester) async {
       await open(tester, permissions: {_readOwn, _update});
-      await tester.tap(find.text('a@b.vn'));
-      await tester.pumpAndSettle();
+      await tapRow(tester, 'a@b.vn');
       await tester.enterText(find.byType(TextField), 'moi@b.vn');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
@@ -803,15 +878,10 @@ void main() {
       final text = tester.widget<RichText>(
         find.descendant(of: finder, matching: find.byType(RichText)).first,
       );
-      final span = text.text as TextSpan;
-      final colors = <Color>[
-        for (final s in span.children!.cast<TextSpan>())
-          s.style?.color ?? span.style!.color!,
-      ];
-      expect(colors, isNotEmpty);
-      for (final c in colors) {
-        expect(contrastRatio(c, bg), greaterThanOrEqualTo(4.5));
-      }
+      expect(
+        contrastRatio(text.text.style!.color!, bg),
+        greaterThanOrEqualTo(4.5),
+      );
     });
   });
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
+import '../../customers/customers.dart';
+import '../../inventory/inventory.dart';
 
 /// Bán hàng › Đơn đặt trước (rà soát Kho/NK/Bán hàng Đợt 5, câu 36–37, 39–40
 /// — duyệt 02/12/2026): `GET /sales/preorders` (API #188). Chỉ đơn còn mở có
@@ -20,20 +22,6 @@ enum PreorderHold {
     'overdue' => overdue,
     _ => none,
   };
-}
-
-/// Loại giá của khách (`price_tier`, câu 39): Đại lý → giá sỉ.
-enum PriceTierOfCustomer {
-  dealer('dealer', 'Đại lý'),
-  retail('retail', 'Lẻ'),
-  ctv('ctv', 'GV-CTV');
-
-  const PriceTierOfCustomer(this.wire, this.label);
-  final String wire;
-  final String label;
-
-  static PriceTierOfCustomer? parse(Object? raw) =>
-      values.where((t) => t.wire == raw).firstOrNull;
 }
 
 /// Một đơn dưới một lô.
@@ -125,66 +113,6 @@ class PreorderLot {
   final List<PreorderOrder> orders;
 }
 
-/// Một dòng còn mở bán trước của lô: cây gom theo model ([iids]) hoặc một
-/// dòng hàng mới chờ lô ([nid], `presale_items[]`, treo A1).
-@immutable
-class PresaleEntry {
-  const PresaleEntry({
-    required this.label,
-    this.iids = const [],
-    this.nid,
-    this.openQty = 0,
-    this.ws,
-    this.rt,
-  });
-
-  final String label;
-  final List<String> iids;
-  final String? nid;
-  final int openQty;
-  final double? ws;
-  final double? rt;
-
-  bool get isItem => nid != null;
-  int get open => isItem ? openQty : iids.length;
-}
-
-/// Lô còn mở bán trước — gom từ `presale[]` (mỗi phần tử một cây chưa có
-/// khách) và `presale_items[]` (hàng mới còn `open_qty`).
-@immutable
-class PresaleLot {
-  const PresaleLot({
-    required this.lotId,
-    this.lotCode = '',
-    this.eta,
-    this.entries = const [],
-  });
-
-  final String lotId;
-  final String lotCode;
-  final String? eta;
-
-  /// Cây theo model (thứ tự gặp), rồi hàng mới.
-  final List<PresaleEntry> entries;
-
-  /// Model → số cây (chỉ cây).
-  Map<String, int> get models => {
-    for (final e in entries)
-      if (!e.isItem) e.label: e.iids.length,
-  };
-
-  int get units => [
-    for (final e in entries)
-      if (!e.isItem) e.iids.length,
-  ].fold(0, (a, b) => a + b);
-
-  /// Số chiếc hàng mới còn đặt được.
-  int get items => [
-    for (final e in entries)
-      if (e.isItem) e.openQty,
-  ].fold(0, (a, b) => a + b);
-}
-
 /// `GET /sales/preorders`.
 @immutable
 class Preorders {
@@ -201,60 +129,6 @@ class Preorders {
 
   factory Preorders.fromJson(Map<String, dynamic> j) {
     final t = j.child('totals');
-    // lot_id → (mã, dự kiến, model → cây, hàng mới) theo thứ tự gặp.
-    final heads = <String, (String, String?)>{};
-    final byModel = <String, Map<String, List<Map<String, dynamic>>>>{};
-    final items = <String, List<PresaleEntry>>{};
-    void head(Map<String, dynamic> p) => heads.putIfAbsent(
-      p.strOr('lot_id', ''),
-      () => (p.strOr('lot_code', ''), p.str('eta')),
-    );
-    for (final p in j.mapList('presale')) {
-      head(p);
-      final model = p.strOr('model', p.strOr('brand', ''));
-      byModel
-          .putIfAbsent(p.strOr('lot_id', ''), () => {})
-          .putIfAbsent(model, () => [])
-          .add(p);
-    }
-    for (final p in j.mapList('presale_items')) {
-      final open = p.intOr('open_qty');
-      if (open < 1) continue;
-      head(p);
-      items
-          .putIfAbsent(p.strOr('lot_id', ''), () => [])
-          .add(
-            PresaleEntry(
-              label: [
-                p.str('brand'),
-                p.str('model'),
-              ].whereType<String>().where((x) => x.isNotEmpty).join(' '),
-              nid: p.strOr('nid', ''),
-              openQty: open,
-              ws: p.dbl('ws'),
-              rt: p.dbl('rt'),
-            ),
-          );
-    }
-    final presale = [
-      for (final MapEntry(key: id, value: (code, eta)) in heads.entries)
-        PresaleLot(
-          lotId: id,
-          lotCode: code,
-          eta: eta,
-          entries: [
-            for (final MapEntry(key: model, value: rows)
-                in (byModel[id] ?? const {}).entries)
-              PresaleEntry(
-                label: model,
-                iids: [for (final r in rows) r.strOr('iid', '')],
-                ws: rows.first.dbl('ws'),
-                rt: rows.first.dbl('rt'),
-              ),
-            ...?items[id],
-          ],
-        ),
-    ];
     return Preorders(
       orders: t.intOr('orders'),
       unitsWaiting: t.intOr('units_waiting'),
@@ -263,7 +137,7 @@ class Preorders {
       deposited: t.dbl('deposited') ?? 0,
       remaining: t.dbl('remaining') ?? 0,
       lots: j.mapList('lots').map(PreorderLot.fromJson).toList(),
-      presale: presale,
+      presale: PresaleLot.parse(j),
     );
   }
 

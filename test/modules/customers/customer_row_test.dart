@@ -2,167 +2,59 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/customers/domain/customer.dart';
+import 'package:omni_app/modules/customers/presentation/widgets/customer_contact.dart';
 import 'package:omni_app/modules/customers/presentation/widgets/customer_row.dart';
-import 'package:omni_app/security/permissions/access_policy.dart';
-import 'package:omni_app/security/session/session.dart';
-import 'package:omni_app/security/session/session_controller.dart';
-
-Customer c({
-  double? lifetimeValue,
-  List<String> tags = const [],
-  String phone = '0901234567',
-}) => Customer.fromJson({
-  'id': 'c1',
-  'display_name': 'Lan Anh',
-  'primary_contact_phone': phone,
-  'orders_total': ?lifetimeValue,
-  'metadata': {'source': 'zalo', 'tags': tags},
-});
 
 final _theme = OmniTheme.light(TargetPlatform.android);
 
-Widget host(Widget child, {bool reduce = false, bool canTask = true}) =>
-    ProviderScope(
-      overrides: [
-        sessionProvider.overrideWithValue(
-          Session(
-            status: SessionStatus.authenticated,
-            user: const SessionUser(id: 'u1', fullName: 'K', email: 'k@x.vn'),
-            tenant: const SessionTenant(id: 't1', name: 'X'),
-            policy: AccessPolicy(canTask ? const {'tasks.write'} : const {}),
-          ),
-        ),
-      ],
-      child: MaterialApp(
-        theme: _theme,
-        home: MediaQuery(
-          data: MediaQueryData(disableAnimations: reduce),
-          child: Scaffold(body: SingleChildScrollView(child: child)),
-        ),
-      ),
-    );
+Widget host(Widget child) => ProviderScope(
+  child: MaterialApp(
+    theme: _theme,
+    home: Scaffold(body: child),
+  ),
+);
 
+/// Dòng khách (Bản Chính đợt 4A) và việc mở ứng dụng gọi, Zalo.
 void main() {
-  setUpAll(() => initializeDateFormatting('vi_VN'));
-
-  testWidgets('dòng khách không hiện tiền dù có lifetimeValue', (t) async {
-    await t.pumpWidget(
-      host(
-        CustomerRow(
-          customer: c(lifetimeValue: 186000000),
-          expanded: false,
-          onTap: () {},
-        ),
+  Future<void> row(WidgetTester t, Map<String, dynamic> extra) => t.pumpWidget(
+    host(
+      CustomerRow(
+        customer: Customer.fromJson({
+          'id': 'c1',
+          'display_name': 'Công ty Phím Vàng',
+          ...extra,
+        }),
+        onTap: () {},
       ),
-    );
-    expect(find.textContaining('tr'), findsNothing);
-    expect(find.textContaining('₫'), findsNothing);
-    expect(find.textContaining('186'), findsNothing);
-  });
-
-  // Duyệt 26/11/2026 (rà soát mục 8): bỏ chấm nhãn xám đầu dòng; kênh là
-  // một nhãn xám, không tô màu theo kênh.
-  testWidgets('không còn chấm nhãn đầu dòng', (t) async {
-    await t.pumpWidget(
-      host(
-        CustomerRow(
-          customer: c(tags: ['Báo giá']),
-          expanded: false,
-          onTap: () {},
-        ),
-      ),
-    );
-    expect(find.bySemanticsLabel('Nhãn: Báo giá'), findsNothing);
-  });
-
-  testWidgets('dòng phụ: nhãn kênh xám + "—" khi chưa liên hệ', (t) async {
-    await t.pumpWidget(
-      host(CustomerRow(customer: c(), expanded: false, onTap: () {})),
-    );
-    expect(find.text('OA'), findsOneWidget);
-    expect(find.text('—'), findsOneWidget);
-    final scheme = _theme.colorScheme;
-    final tag = t.widget<Container>(
-      find
-          .ancestor(of: find.text('OA'), matching: find.byType(Container))
-          .first,
-    );
-    expect(
-      (tag.decoration! as BoxDecoration).color,
-      scheme.surfaceContainerHighest,
-    );
-    expect(
-      t.widget<Text>(find.text('OA')).style!.color,
-      scheme.onSurfaceVariant,
-    );
-  });
-
-  testWidgets('mở ra có Nhắn · Gọi · Tạo việc · Hồ sơ; không số → Gọi tắt', (
-    t,
-  ) async {
-    await t.pumpWidget(
-      host(
-        CustomerRow(
-          customer: c(phone: ''),
-          expanded: true,
-          onTap: () {},
-        ),
-      ),
-    );
-    await t.pumpAndSettle();
-    for (final l in ['Nhắn', 'Gọi', 'Tạo việc', 'Hồ sơ']) {
-      expect(find.text(l), findsOneWidget);
-    }
-    InkWell inkOf(String label) => t.widget<InkWell>(
-      find.ancestor(of: find.text(label), matching: find.byType(InkWell)).first,
-    );
-    expect(inkOf('Gọi').onTap, isNull);
-    expect(inkOf('Nhắn').onTap, isNull);
-    expect(inkOf('Hồ sơ').onTap, isNotNull);
-  });
-
-  testWidgets('không quyền tạo việc → ẩn Tạo việc', (t) async {
-    await t.pumpWidget(
-      host(
-        CustomerRow(customer: c(), expanded: true, onTap: () {}),
-        canTask: false,
-      ),
-    );
-    await t.pumpAndSettle();
-    expect(find.text('Tạo việc'), findsNothing);
-    expect(find.text('Hồ sơ'), findsOneWidget);
-  });
-
-  testWidgets('đóng thì không dựng hàng thao tác', (t) async {
-    await t.pumpWidget(
-      host(CustomerRow(customer: c(), expanded: false, onTap: () {})),
-    );
-    expect(find.text('Gọi'), findsNothing);
-  });
-
-  testWidgets(
-    'giảm chuyển động: mở hàng thao tác không còn hoạt ảnh sau 1 pump',
-    (t) async {
-      await t.pumpWidget(
-        host(
-          CustomerRow(customer: c(), expanded: false, onTap: () {}),
-          reduce: true,
-        ),
-      );
-      await t.pumpWidget(
-        host(
-          CustomerRow(customer: c(), expanded: true, onTap: () {}),
-          reduce: true,
-        ),
-      );
-      await t.pump();
-      expect(t.hasRunningAnimations, isFalse);
-      expect(find.text('Gọi'), findsOneWidget);
-    },
+    ),
   );
+
+  testWidgets('tên, tên viết tắt · loại, hạng, số nợ viết đủ', (t) async {
+    await row(t, {
+      'short_name': 'Phím Vàng',
+      'price_tier': 'dealer',
+      'debt': 82500000,
+      'credit_limit': 300000000,
+      'tier': {'code': 'vang', 'name': 'Vàng'},
+    });
+    expect(find.text('Công ty Phím Vàng'), findsOneWidget);
+    expect(find.text('Phím Vàng · Đại lý'), findsOneWidget);
+    expect(find.text('82.500.000đ'), findsOneWidget);
+    expect(find.text('Vàng'), findsOneWidget);
+    expect(find.textContaining('Vượt hạn mức'), findsNothing);
+  });
+
+  testWidgets('vượt hạn mức: thêm số tiền vượt', (t) async {
+    await row(t, {'debt': 60000000, 'credit_limit': 50000000});
+    expect(find.text('Khách lẻ\nVượt hạn mức 10.000.000đ'), findsOneWidget);
+  });
+
+  testWidgets('không nợ: không hiện số tiền', (t) async {
+    await row(t, {'orders_total': 186000000});
+    expect(find.textContaining('000đ'), findsNothing);
+  });
 
   test('chuẩn hoá số: tel giữ + đầu, zalo đổi 0 → 84', () {
     expect(dialNumber(' 0901 234.567 '), '0901234567');
@@ -212,38 +104,29 @@ void main() {
           .setMockMethodCallHandler(channel, null),
     );
 
-    testWidgets('Gọi thất bại → SnackBar; số được chuẩn hoá', (t) async {
+    Future<void> open(WidgetTester t, Uri uri, String error) async {
       await t.pumpWidget(
         host(
-          CustomerRow(
-            customer: c(phone: '0901 234 567'),
-            expanded: true,
-            onTap: () {},
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => launchWithToast(context, uri, error),
+              child: const Text('mở'),
+            ),
           ),
         ),
       );
+      await t.tap(find.text('mở'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Gọi'));
-      await t.pumpAndSettle();
-      expect(find.text('Không mở được ứng dụng gọi điện.'), findsOneWidget);
-      expect(calls.single.arguments['url'], 'tel:0901234567');
-    });
+    }
 
-    testWidgets('Nhắn thất bại → SnackBar; zalo.me dùng 84', (t) async {
-      await t.pumpWidget(
-        host(
-          CustomerRow(
-            customer: c(phone: '0901 234 567'),
-            expanded: true,
-            onTap: () {},
-          ),
-        ),
+    testWidgets('không mở được → báo câu dễ hiểu', (t) async {
+      await open(
+        t,
+        Uri.parse('tel:${dialNumber('0901 234 567')}'),
+        'Không mở được ứng dụng gọi điện.',
       );
-      await t.pumpAndSettle();
-      await t.tap(find.text('Nhắn'));
-      await t.pumpAndSettle();
-      expect(find.text('Không mở được Zalo.'), findsOneWidget);
-      expect(calls.single.arguments['url'], 'https://zalo.me/84901234567');
+      expect(find.text('Không mở được ứng dụng gọi điện.'), findsOneWidget);
+      expect((calls.single.arguments as Map)['url'], 'tel:0901234567');
     });
   });
 }

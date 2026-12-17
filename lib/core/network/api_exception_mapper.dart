@@ -66,6 +66,7 @@ AppException mapDioException(DioException error) {
       code: '$status',
       reason: _reason(map),
       data: map['data'],
+      body: map,
     ),
   };
 }

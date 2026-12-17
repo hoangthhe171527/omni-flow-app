@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -23,7 +24,7 @@ part 'quote_detail_actions.dart';
 
 /// Chi tiết báo giá (artifact Bản Chính app › Chi tiết báo giá, duyệt
 /// 16/12/2026): trạng thái + ⋮, băng món không còn bán, hàng, tổng cộng, thời
-/// hạn; nút đáy theo trạng thái (Gửi khách → Lên đơn → Mở đơn; hết hạn thì Gia
+/// hạn; nút đáy theo trạng thái (Gửi khách → Chuyển thành đơn → Mở đơn; hết hạn thì Gia
 /// hạn, từ chối thì Soạn lại). Đã có đơn thì chỉ xem, in, sao bản mới.
 class QuoteDetailPage extends ConsumerStatefulWidget {
   const QuoteDetailPage({super.key, required this.quoteId});
@@ -246,6 +247,7 @@ class _QuoteDetailPageState extends ConsumerState<QuoteDetailPage> {
   /// Nút đáy: một việc chính theo trạng thái; không có quyền thì không hiện.
   OmniBottomDock? _dock(Quote q) {
     final can = ref.watch(quoteAccessProvider);
+    final canSell = ref.watch(inventoryPermsProvider).sell;
     final (String label, String key, VoidCallback? onTap)? main = q.hasOrder
         ? (can.orders
               ? (
@@ -256,11 +258,9 @@ class _QuoteDetailPageState extends ConsumerState<QuoteDetailPage> {
               : null)
         : switch (q.status) {
             QuoteStatus.draft => ('Gửi khách', 'quote-send', () => _print(q)),
-            QuoteStatus.sent || QuoteStatus.accepted when can.answer => (
-              'Lên đơn',
-              'quote-convert',
-              q.gone.isEmpty ? () => _convert(q) : null,
-            ),
+            QuoteStatus.sent || QuoteStatus.accepted
+                when can.answer && canSell =>
+              ('Chuyển thành đơn', 'quote-convert', () => _convert(q)),
             QuoteStatus.expired when can.update => (
               'Gia hạn 7 ngày',
               'quote-renew',

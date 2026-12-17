@@ -59,9 +59,7 @@ void main() {
   testWidgets('bộ lọc đặt lại từ ngoài khi đang gõ → nút lọc về chưa lọc, '
       'chữ gõ không vào bộ lọc', (tester) async {
     final field = await pumpRow(tester);
-    container
-        .read(customerFilterProvider.notifier)
-        .setQuick(CustomerQuickFilter.vip);
+    container.read(customerFilterProvider.notifier).setTier('vang');
     await tester.pump();
     expect(find.byKey(const Key('customer-filter-count')), findsOneWidget);
 
@@ -75,7 +73,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     final filter = container.read(customerFilterProvider);
-    expect(filter.quick, CustomerQuickFilter.all);
+    expect(filter.tier, isNull);
     expect(filter.search, '');
     expect(find.byKey(const Key('customer-filter-count')), findsNothing);
   });

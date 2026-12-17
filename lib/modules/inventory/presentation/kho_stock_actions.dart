@@ -126,7 +126,7 @@ extension _KhoStockActions on _KhoStockPageState {
           _item(
             'sell',
             LucideIcons.shoppingCart,
-            'Bán / Đặt trước',
+            'Thêm vào đơn',
             note: KhoUi.units(sellable),
             enabled: sellable > 0,
           ),
@@ -155,15 +155,11 @@ extension _KhoStockActions on _KhoStockPageState {
           _exitSelect();
         }
       case 'sell':
-        final ok = await openSellSheet(
-          context,
-          units: [
-            for (final u in picked)
-              if (u.sale == KhoSale.available)
-                khoUnitAsInventory(u, kindName: meta.kindName(u.kindId)),
-          ],
-        );
-        if (ok && mounted) _exitSelect();
+        openCreateOrderWithUnits(context, ref, [
+          for (final u in picked)
+            if (u.sale == KhoSale.available) u,
+        ]);
+        _exitSelect();
       case 'edit':
         if (await showKhoQuickEditSheet(context, unit: picked.single) &&
             mounted) {

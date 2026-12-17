@@ -17,8 +17,7 @@ export 'application/inventory_providers.dart'
         inventoryTodayProvider,
         watchInventoryUnits;
 export 'domain/inventory_format.dart' show InventoryFormat;
-export 'domain/inventory_models.dart'
-    show MoneyAccount, UnitCondition, PresaleLine;
+export 'domain/inventory_models.dart' show MoneyAccount, UnitCondition;
 // Lô, NCC, tệp và quyền Kho mà Nhập khẩu dùng (lô nằm ở `/kho/lots`) — đi
 // qua đây thay vì import thẳng domain/ application/ của Kho.
 export 'application/kho_providers.dart' show khoMoneyAccounts;
@@ -45,10 +44,23 @@ export 'presentation/widgets/extra_line_sheet.dart'
 // Tệp kèm khoản lô của Nhập khẩu (NK-B): chọn, tải, mở, dòng tệp.
 export 'presentation/widgets/kho_files_ui.dart'
     show KhoFileRow, openKhoFile, pickAndUploadKhoFile, showKhoFileSource;
-export 'presentation/widgets/pick_order_units_sheet.dart' show pickOrderUnits;
 export 'presentation/widgets/remove_from_order.dart'
     show confirmRemoveFromOrder;
-export 'presentation/widgets/sell_sheet.dart' show openSellSheet;
+// Đơn đang soạn (Bản Chính đợt 4): giỏ, chọn hàng, đặt trước theo lô.
+export 'application/order_draft_sync.dart'
+    show
+        addToOpenOrder,
+        buyerOf,
+        draftBuyerProvider,
+        draftInUse,
+        orderDraftProvider;
+export 'domain/presale.dart' show PresaleEntry, PresaleLot;
+export 'domain/sell_item.dart' show quoteLineOf;
+export 'presentation/create_order/open_create_order.dart' show openCreateOrder;
+export 'presentation/create_order/pick_presale_sheet.dart'
+    show showPickPresaleSheet;
+export 'presentation/create_order/pick_stock_sheet.dart'
+    show showPickStockSheet;
 // Thu đàn cũ đổi mới ở trang đơn (KHO-4, web `TradeIn`): quyền + form.
 export 'application/kho_inbound_providers.dart'
     show khoInboundPermsProvider, KhoInboundPerms;

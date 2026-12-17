@@ -12,7 +12,7 @@ import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/application/kho_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
-import 'package:omni_app/modules/inventory/domain/kho_adapters.dart';
+import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/inventory_module.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_new_goods_page.dart';
 import 'package:omni_app/modules/inventory/presentation/kho_stock_page.dart';
@@ -106,18 +106,6 @@ void main() {
       final list = await api.counts();
       expect(server.lastQuery['type'], 'KK');
       expect(list.map((c) => c.code), ['KK-0004'], reason: 'bỏ phiếu huỷ');
-    });
-
-    test('bán từ Kho mới: cây và mã hàng mới sang mẫu của tấm bán', () {
-      final u = KhoUnit.fromJson(_units.first);
-      final inv = khoUnitAsInventory(u, kindName: 'Piano Upright cũ');
-      expect(inv.id, 'u1');
-      expect(inv.name, 'YAMAHA U1H');
-      expect(inv.listPrice, 38500000);
-      expect(inv.wholesalePrice, 32000000);
-      final p = khoItemAsProduct(KhoItem.fromJson(_items.first));
-      expect(p.id, 'i-ghe');
-      expect(p.available, 8);
     });
   });
 
@@ -293,7 +281,7 @@ void main() {
       );
     });
 
-    testWidgets('Chọn → khay "N cây · Thao tác" có Bán / Đặt trước', (t) async {
+    testWidgets('Chọn → khay "N cây · Thao tác" có Thêm vào đơn', (t) async {
       await pump(t);
       await t.tap(find.byKey(const ValueKey('kho-stock-multi')));
       await t.pumpAndSettle();
@@ -302,12 +290,10 @@ void main() {
       expect(find.text('1 đã chọn'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('kho-stock-actions')));
       await t.pumpAndSettle();
-      expect(find.text('Bán / Đặt trước'), findsOneWidget);
+      expect(find.text('Thêm vào đơn'), findsOneWidget);
     });
 
-    testWidgets('không quyền bán: Thao tác không có Bán / Đặt trước', (
-      t,
-    ) async {
+    testWidgets('không quyền bán: Thao tác không có Thêm vào đơn', (t) async {
       await pump(t, sell: false);
       await t.tap(find.byKey(const ValueKey('kho-stock-multi')));
       await t.pumpAndSettle();
@@ -315,7 +301,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const ValueKey('kho-stock-actions')));
       await t.pumpAndSettle();
-      expect(find.text('Bán / Đặt trước'), findsNothing);
+      expect(find.text('Thêm vào đơn'), findsNothing);
     });
 
     testWidgets('Hàng mới: tồn · giữ · về, "Còn bán n" hoặc "Hết"', (t) async {

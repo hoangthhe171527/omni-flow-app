@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../design/components/components.dart';
 import '../../../../security/permissions/access_scope.dart';
+import '../../../../security/session/sales_policy.dart';
+import '../../../../security/session/session_controller.dart';
 import '../../application/customers_providers.dart';
+import 'owner_picker_sheet.dart';
 
 /// Hàng tìm của danh sách khách: ô tìm, nút lọc (huy hiệu đếm) và các nút riêng
 /// của màn (Thêm khách) xếp sau. Mẫu của `InboxSearchRow`.
@@ -28,10 +31,7 @@ class CustomerSearchRow extends ConsumerWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scope = ref.watch(customerAccessProvider).readScope;
-    final count = ref.watch(
-      customerFilterProvider.select((f) => f.activeCountFor(scope)),
-    );
+    final count = ref.watch(customerFilterProvider.select((f) => f.menuCount));
 
     // Nút lọc nằm trong viên thuốc của ô (thanh tìm chung 01/12/2026).
     final filter = Builder(
@@ -69,7 +69,7 @@ class _SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OmniSearchField(
     key: const Key('customer-search-flat'),
-    hint: 'Tìm tên, số điện thoại',
+    hint: 'Tên, tên viết tắt, điện thoại',
     debounce: Duration.zero,
     filter: filter,
     onChanged: (_) {},
@@ -136,19 +136,19 @@ Future<void> showCustomerFilterMenu({
             },
           ),
         ),
-      const OmniFilterGroupLabel(
-        title: 'Hiển thị',
-        padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
-      ),
+      if (segment == 1)
+        const OmniFilterGroupLabel(
+          title: 'Hiển thị',
+          padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+        ),
       filterContent,
       const SizedBox(height: 8),
     ],
   ),
 );
 
-/// Đầu bảng: "Lọc" + "Đặt lại". Đoạn Khách: đặt lại về mặc định của phạm vi
-/// (`own` → "Của tôi", còn lại "Tất cả"); đoạn Cơ hội có bộ lọc riêng ở dải
-/// giai đoạn nên nút mờ.
+/// Đầu bảng: "Lọc" + "Đặt lại" (bỏ hạng và người phụ trách đang lọc). Đoạn Cơ
+/// hội có bộ lọc riêng ở dải giai đoạn nên nút mờ.
 class _FilterMenuHeader extends ConsumerWidget {
   const _FilterMenuHeader({required this.segment});
 
@@ -156,50 +156,131 @@ class _FilterMenuHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final scope = ref.watch(customerAccessProvider).readScope;
-    final count = ref.watch(
-      customerFilterProvider.select((f) => f.activeCountFor(scope)),
-    );
-    final canReset = segment == 0 && count > 0;
+    final count = ref.watch(customerFilterProvider.select((f) => f.menuCount));
     return OmniFilterHeader(
       resetKey: const Key('customer-filter-reset'),
-      onReset: canReset
-          ? () => ref
-                .read(customerFilterProvider.notifier)
-                .setQuick(
-                  scope == AccessScope.own
-                      ? CustomerQuickFilter.mine
-                      : CustomerQuickFilter.all,
-                )
+      onReset: segment == 0 && count > 0
+          ? ref.read(customerFilterProvider.notifier).clearMenu
           : null,
     );
   }
 }
 
-/// Nội dung lọc riêng của danh sách khách, đặt trong popover chung của tab:
-/// các chip viên mực đặc (chọn một).
+/// Viên lọc theo loại khách và công nợ, dưới ô tìm. Số là số khách của viên.
+class CustomerQuickPills extends ConsumerWidget implements PreferredSizeWidget {
+  const CustomerQuickPills({super.key});
+
+  @override
+  Size get preferredSize => const Size.fromHeight(OmniPillFilter.height);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final quick = ref.watch(customerFilterProvider.select((f) => f.quick));
+    final counts = ref.watch(customerCountsProvider).valueOrNull;
+    return OmniPillFilter(
+      key: const Key('customer-quick-pills'),
+      items: [
+        for (final q in CustomerQuickFilter.values)
+          OmniPillFilterItem(
+            q.label,
+            tally: counts?[q.wire],
+            key: ValueKey('customer-pill-${q.name}'),
+          ),
+      ],
+      index: quick.index,
+      onChanged: (i) => ref
+          .read(customerFilterProvider.notifier)
+          .setQuick(CustomerQuickFilter.values[i]),
+    );
+  }
+}
+
+/// Nội dung lọc riêng của danh sách khách trong popover chung của tab: Hạng,
+/// và Phụ trách khi người xem thấy khách của người khác.
 class CustomerFilterMenuContent extends ConsumerWidget {
   const CustomerFilterMenuContent({super.key});
+
+  Future<void> _pickOwner(BuildContext context, WidgetRef ref) async {
+    final owner = ref.read(customerFilterProvider).owner;
+    final picked = await showOwnerPicker(
+      context,
+      currentId: owner?.id,
+      clearLabel: 'Mọi người',
+    );
+    if (picked == null) return;
+    ref.read(customerFilterProvider.notifier).setOwner(switch (picked) {
+      (id: final id?, name: final name) => (id: id, name: name ?? ''),
+      _ => null,
+    });
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final filter = ref.watch(customerFilterProvider);
     final controller = ref.read(customerFilterProvider.notifier);
+    final tiers = ref.watch(salesPolicyProvider.select((p) => p.customerTiers));
+    final ownOnly =
+        ref.watch(customerAccessProvider).readScope == AccessScope.own;
+    final me = ref.watch(sessionProvider.select((s) => s.user?.id));
+    final owner = filter.owner;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Wrap(
-        spacing: 8,
-        children: [
-          for (final quick in CustomerQuickFilter.values)
+    Widget group(String title, List<Widget> pills) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        OmniFilterGroupLabel(
+          title: title,
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(spacing: 8, children: pills),
+        ),
+      ],
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (tiers.isNotEmpty)
+          group('Hạng', [
             OmniFilterPill(
-              key: ValueKey('customer-filter-quick-${quick.name}'),
-              label: quick.label,
-              selected: filter.quick == quick,
-              onTap: () => controller.setQuick(quick),
+              label: 'Mọi hạng',
+              selected: filter.tier == null,
+              onTap: () => controller.setTier(null),
             ),
-        ],
-      ),
+            for (final t in tiers)
+              OmniFilterPill(
+                key: ValueKey('customer-filter-tier-${t.code}'),
+                label: t.name,
+                selected: filter.tier == t.code,
+                onTap: () => controller.setTier(t.code),
+              ),
+          ]),
+        if (!ownOnly)
+          group('Phụ trách', [
+            OmniFilterPill(
+              label: 'Mọi người',
+              selected: owner == null,
+              onTap: () => controller.setOwner(null),
+            ),
+            if (me != null)
+              OmniFilterPill(
+                key: const ValueKey('customer-filter-mine'),
+                label: 'Của tôi',
+                selected: owner?.id == me,
+                onTap: () => controller.setOwner((id: me, name: 'Của tôi')),
+              ),
+            OmniFilterPill(
+              key: const ValueKey('customer-filter-owner'),
+              label: owner == null || owner.id == me
+                  ? 'Chọn người…'
+                  : owner.name,
+              selected: owner != null && owner.id != me,
+              onTap: () => _pickOwner(context, ref),
+            ),
+          ]),
+      ],
     );
   }
 }

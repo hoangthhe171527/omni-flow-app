@@ -1,5 +1,6 @@
 import '../demo_backend.dart';
 import '../demo_seed.dart';
+import 'crm_demo.dart';
 
 /// Quyền của vai quản trị (chép danh sách từ `/auth/context` của API).
 const _permissions = <String>[
@@ -12,7 +13,7 @@ const _permissions = <String>[
   'kho.settings',
   // Chốt giá vốn từ Chi phí nhập hàng (NK-5, `POST /kho/lots/{id}/close`).
   'kho.close',
-  // Tồn kho (KHO-1): Sửa nhanh (`PUT /kho/units/{id}`), Bán / Đặt trước từ
+  // Tồn kho (KHO-1): Sửa nhanh (`PUT /kho/units/{id}`), Thêm vào đơn từ
   // cây (`inventory.reserve` + `orders.write`).
   'kho.adjust',
   // Duyệt phiếu điều chỉnh (KHO-5, `kho.adjust.approve`).
@@ -145,7 +146,12 @@ bool get _demoShell => Uri.base.queryParameters['shell'] == '1';
 
 /// Giữ hàng đơn chưa cọc (08-GOP-Y §1.2) theo `?giu=`: `khong` = Không giới
 /// hạn, số = chặn N ngày, thiếu = công ty chưa đặt (7 ngày, không chặn).
-Map<String, Object?> get _demoSalesPolicy {
+Map<String, Object?> get _demoSalesPolicy => {
+  ..._demoHoldPolicy,
+  'customer_tiers': demoCustomerTiers,
+};
+
+Map<String, Object?> get _demoHoldPolicy {
   final v = Uri.base.queryParameters['giu'];
   if (v == 'khong') {
     return {'unpaid_hold_days': null, 'unpaid_hold_capped': false};

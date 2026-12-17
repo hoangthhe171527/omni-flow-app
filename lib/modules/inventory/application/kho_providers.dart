@@ -588,14 +588,21 @@ final khoMovesProvider = FutureProvider.autoDispose
       return ref.watch(khoApiProvider).moves(from: q.from, to: q.to, q: q.q);
     });
 
-/// Đọc cây còn bán của Kho mới cho tấm "Chọn đàn" của Đơn hàng (màn không gọi
-/// thẳng API).
+/// Đọc cây còn bán cho sheet chọn hàng (màn không gọi thẳng API).
 class KhoUnitsReader {
   const KhoUnitsReader(this._api);
   final KhoApi _api;
 
-  Future<List<KhoUnit>> available({String? q, int perPage = 50}) async =>
-      (await _api.units(tab: 'available', q: q, perPage: perPage)).items;
+  Future<List<KhoUnit>> available({
+    String? q,
+    String? kindId,
+    int perPage = 50,
+  }) async => (await _api.units(
+    tab: 'available',
+    q: q,
+    kindId: kindId,
+    perPage: perPage,
+  )).items;
 }
 
 final khoUnitsReaderProvider = Provider<KhoUnitsReader>(

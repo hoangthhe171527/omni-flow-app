@@ -1,6 +1,39 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'session_controller.dart';
+
+/// Một hạng khách của công ty (`customer_tiers[]`, từ cao xuống thấp).
+@immutable
+class CustomerTierDef {
+  const CustomerTierDef(this.code, this.name, this.minAmount);
+
+  final String code;
+  final String name;
+
+  /// Doanh số 12 tháng tối thiểu (đồng).
+  final int minAmount;
+
+  static CustomerTierDef? _maybe(Object? raw) => switch (raw) {
+    {
+      'code': final String code,
+      'name': final String name,
+      'min_amount': final num min,
+    } =>
+      CustomerTierDef(code, name, min.round()),
+    _ => null,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is CustomerTierDef &&
+      other.code == code &&
+      other.name == name &&
+      other.minAmount == minAmount;
+
+  @override
+  int get hashCode => Object.hash(code, name, minAmount);
+}
 
 /// Cài đặt giữ hàng của đơn chưa cọc (`/auth/context` → `data.sales_policy`,
 /// hợp đồng `omni-flow-docs/api/da-nganh/08-GOP-Y.md` §1.2). App không có màn
@@ -15,6 +48,7 @@ class SalesPolicy {
   const SalesPolicy({
     this.unpaidHoldDays = defaultHoldDays,
     this.unpaidHoldCapped = false,
+    this.customerTiers = const [],
   });
 
   /// `OrderHold::DEFAULT_HOLD_DAYS` của API.
@@ -29,6 +63,9 @@ class SalesPolicy {
   /// Máy chủ chặn `hold_until` sau hôm nay + [unpaidHoldDays].
   final bool unpaidHoldCapped;
 
+  /// Hạng khách từ cao xuống thấp; trống = API cũ.
+  final List<CustomerTierDef> customerTiers;
+
   /// Công ty chọn "Không giới hạn": đơn chưa cọc không cần hạn giữ.
   bool get unlimited => unpaidHoldDays == null;
 
@@ -38,10 +75,17 @@ class SalesPolicy {
     if (raw is! Map || !raw.containsKey('unpaid_hold_days')) {
       return const SalesPolicy();
     }
+    final tiers = [
+      if (raw['customer_tiers'] case final List<Object?> list)
+        for (final t in list) ?CustomerTierDef._maybe(t),
+    ];
     final days = raw['unpaid_hold_days'];
-    if (days == null) return const SalesPolicy(unpaidHoldDays: null);
-    if (days is! num || days < 1) return const SalesPolicy();
+    if (days == null) {
+      return SalesPolicy(unpaidHoldDays: null, customerTiers: tiers);
+    }
+    if (days is! num || days < 1) return SalesPolicy(customerTiers: tiers);
     return SalesPolicy(
+      customerTiers: tiers,
       unpaidHoldDays: days.toInt(),
       unpaidHoldCapped: raw['unpaid_hold_capped'] == true,
     );
@@ -85,10 +129,15 @@ class SalesPolicy {
   bool operator ==(Object other) =>
       other is SalesPolicy &&
       other.unpaidHoldDays == unpaidHoldDays &&
-      other.unpaidHoldCapped == unpaidHoldCapped;
+      other.unpaidHoldCapped == unpaidHoldCapped &&
+      listEquals(other.customerTiers, customerTiers);
 
   @override
-  int get hashCode => Object.hash(unpaidHoldDays, unpaidHoldCapped);
+  int get hashCode => Object.hash(
+    unpaidHoldDays,
+    unpaidHoldCapped,
+    Object.hashAll(customerTiers),
+  );
 }
 
 /// Cài đặt giữ hàng của công ty đang chọn. Dựng lại khi `/auth/context` tải lại.

@@ -28,6 +28,7 @@ import 'modules/work_demo.dart';
 import 'modules/work_documents_demo.dart';
 import 'modules/work_materials_demo.dart';
 import 'modules/order_batches_demo.dart';
+import 'modules/order_draft_demo.dart';
 import 'modules/order_merge_demo.dart';
 import 'modules/pay_items_demo.dart';
 import 'modules/quotes_demo.dart';
@@ -49,7 +50,8 @@ DemoRoutes buildDemoRoutes() {
   // KPI dùng chung (`/kpi/my`…) + KPI bảng (`/projects/{id}/kpi`).
   registerKpiDemo(routes);
   registerSalesDemo(routes);
-  registerQuotesDemo(routes);
+  registerQuotesDemo(routes, links);
+  registerOrderDraftDemo(routes, links);
   registerFeedbackDemo(routes);
   registerMcpDemo(routes);
   // Đàn điện (VIEC-3): `/tasks/ep*` trước `/tasks/{id}` của Công việc và

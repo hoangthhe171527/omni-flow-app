@@ -11,7 +11,9 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
+import '../../../security/session/session_controller.dart';
 import '../../customers/routes.dart';
+import '../../inventory/routes.dart';
 import '../../team/team.dart';
 import '../application/opportunities_providers.dart';
 import '../domain/opportunity.dart';
@@ -236,8 +238,32 @@ class OpportunityDetailPage extends ConsumerWidget {
     required bool canUpdate,
     required Opportunity? data,
   }) {
-    if (!canUpdate || (data?.isCancelled ?? false)) return null;
+    if (data?.isCancelled ?? false) return null;
     final closed = data?.isClosed ?? false;
+    final customerId = data?.customerId;
+    // Cơ hội đã Thua thì mở lại trước rồi mới bán.
+    final sell =
+        data != null &&
+        customerId != null &&
+        (!closed || data.isWon) &&
+        ref.watch(accessProvider).canAll(InventoryRoutes.createOrderNeeds);
+    if (!canUpdate && !sell) return null;
+
+    final move = sell
+        ? OutlinedButton(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+            onPressed: () => _moveStage(context, ref),
+            child: const Text('Đổi giai đoạn'),
+          )
+        : FilledButton(
+            onPressed: () => _moveStage(context, ref),
+            child: const Text('Đổi giai đoạn'),
+          );
+    final won = OutlinedButton(
+      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
+      onPressed: () => _markWon(context, ref),
+      child: const Text('Đánh dấu thắng'),
+    );
 
     // Khay nổi nền đặc (bớt kính mờ 26/11/2026).
     return Padding(
@@ -251,22 +277,34 @@ class OpportunityDetailPage extends ConsumerWidget {
         opaque: true,
         radius: 30,
         padding: const EdgeInsets.all(7),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (!closed) ...[
-              OutlinedButton(
-                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-                onPressed: () => _markWon(context, ref),
-                child: const Text('Đánh dấu thắng'),
+            if (canUpdate)
+              Row(
+                children: [
+                  if (!closed) ...[
+                    if (sell) Expanded(child: won) else won,
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(child: move),
+                ],
               ),
-              const SizedBox(width: 8),
+            if (sell) ...[
+              if (canUpdate) const SizedBox(height: 7),
+              FilledButton(
+                key: const ValueKey('opp-create-order'),
+                onPressed: () => context.pushNamed(
+                  InventoryRoutes.createOrder,
+                  queryParameters: {
+                    'customer': customerId,
+                    'opportunity': opportunityId,
+                  },
+                ),
+                child: const Text('Tạo đơn'),
+              ),
             ],
-            Expanded(
-              child: FilledButton(
-                onPressed: () => _moveStage(context, ref),
-                child: const Text('Đổi giai đoạn'),
-              ),
-            ),
           ],
         ),
       ),

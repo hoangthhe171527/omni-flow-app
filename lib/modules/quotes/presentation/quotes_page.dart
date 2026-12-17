@@ -14,7 +14,7 @@ import 'widgets/quote_ui.dart';
 
 /// Danh sách báo giá (artifact Bản Chính app › Báo giá, duyệt 16/12/2026): ô
 /// tìm, tab trạng thái có số đếm, khối "Đang chờ khách trả lời" ở tab Tất cả,
-/// nút + soạn báo giá (chọn đàn → tấm Bán ở chế độ báo giá).
+/// nút + soạn ở màn Tạo đơn rồi lưu thành báo giá.
 class QuotesPage extends ConsumerStatefulWidget {
   const QuotesPage({super.key});
 
@@ -26,17 +26,7 @@ class _QuotesPageState extends ConsumerState<QuotesPage> {
   /// null = Tất cả.
   QuoteStatus? _tab;
 
-  Future<void> _create() async {
-    final units = await pickOrderUnits(context);
-    if (units == null || units.isEmpty || !mounted) return;
-    final ok = await openSellSheet(
-      context,
-      units: units,
-      title: 'Soạn báo giá',
-      quote: true,
-    );
-    if (ok && mounted) bumpQuotes(ref);
-  }
+  void _create() => openCreateOrder(context, ref);
 
   void _open(String id) => GoRouter.maybeOf(
     context,
@@ -51,8 +41,8 @@ class _QuotesPageState extends ConsumerState<QuotesPage> {
     final stats = ref.watch(quoteStatsProvider).valueOrNull;
     final today = ref.watch(inventoryTodayProvider);
     final perms = ref.watch(inventoryPermsProvider);
-    // Soạn báo giá chọn từ tồn kho: cần đọc Kho, không cần quyền giữ hàng.
-    final canCreate = ref.watch(quoteAccessProvider).create && perms.read;
+    // Báo giá soạn ở màn Tạo đơn nên cần quyền bán.
+    final canCreate = ref.watch(quoteAccessProvider).create && perms.sell;
 
     final list = <Widget>[
       SliverToBoxAdapter(

@@ -133,6 +133,71 @@ void demoKhoEpReopened(String taskId) {
   }
 }
 
+/// Cây hoặc hàng mới của một dòng giỏ, dạng `DemoGoods` (`order_draft_demo`).
+Map<String, dynamic>? demoKhoGoods(
+  Map<String, dynamic> line, {
+  bool dealer = false,
+}) {
+  final unit = _units.where((u) => u['id'] == line['unit_id']).firstOrNull;
+  if (unit != null) {
+    return {
+      'kind': 'unit',
+      'state': switch (unit['sale']) {
+        'available' =>
+          dealer && unit['retail_only'] == true ? 'retail_only' : 'ok',
+        'reserved' => 'held',
+        _ => 'sold',
+      },
+      'name': '${unit['brand']} ${unit['model']}',
+      'serial': unit['serial'],
+      'ws': unit['ws'],
+      'rt': unit['rt'],
+      'cost': unit['cost'],
+      'floor': (((unit['ws'] as int?) ?? 0) * 95 / 100000).round() * 1000,
+      'category': unit['kind_id'] == 'k-ep' ? 'Đàn điện' : 'Upright',
+      'refurb_tpl': unit['refurb_tpl'],
+    };
+  }
+  final raw = _items.where((i) => i['id'] == line['item_id']).firstOrNull;
+  if (raw == null) return null;
+  final item = _itemOut(raw);
+  final free = item['available'] as int;
+  final kept = free - (item['retail_qty'] as int);
+  final room = dealer ? (kept < 0 ? 0 : kept) : free;
+  final want = line['qty'] as int? ?? 1;
+  return {
+    'kind': 'item',
+    'state': room >= want ? 'ok' : (free >= want ? 'retail_only' : 'short'),
+    'available': room,
+    'name': _itemName(raw),
+    'ws': item['ws'],
+    'rt': item['rt'],
+    'cost': item['avg_cost'],
+  };
+}
+
+/// Các dòng của [order] vừa tạo từ giỏ: cây và hàng mới sang đang giữ.
+void demoKhoHold(Map<String, dynamic> order, List<Map<String, dynamic>> lines) {
+  for (final l in lines) {
+    for (final u in _units.where((u) => u['id'] == l['unit_id'])) {
+      u['sale'] = 'reserved';
+      u['order_id'] = order['id'];
+    }
+    for (final i in _items.where((i) => i['id'] == l['item_id'])) {
+      final stock = (i['stock'] as List).cast<Map<String, dynamic>>();
+      var rest = l['qty'] as int? ?? 1;
+      for (final r in stock) {
+        final free = (r['qty'] as int) - (r['held'] as int);
+        final take = free < rest ? free : rest;
+        if (take <= 0) continue;
+        r['held'] = (r['held'] as int) + take;
+        rest -= take;
+      }
+      (i['held_orders'] as List).add(order['id']);
+    }
+  }
+}
+
 final _units = <Map<String, dynamic>>[
   _u(
     'ku-1',
@@ -652,8 +717,6 @@ final _unitExtra = <String, Map<String, dynamic>>{
   },
 };
 
-var _orderSeq = 150;
-
 /// Gỡ cây khỏi đơn: giá cây, giá trị trước / sau, đã thu, cọc (demo).
 Map<String, dynamic> _removal(Map<String, dynamic> u) {
   final price = (u['rt'] as int?) ?? 0;
@@ -672,7 +735,7 @@ Map<String, dynamic> _removal(Map<String, dynamic> u) {
 }
 
 /// Đường phải khớp TRƯỚC `/orders/{id}` của demo Nhập khẩu (gọi trước
-/// `registerImportDemo`): tài khoản nhận cọc của tấm Bán / Đặt trước.
+/// `registerImportDemo`): tài khoản nhận cọc của đơn.
 void registerKhoOrderDemo(DemoRoutes r) {
   r.get(
     '/orders/money-accounts',
@@ -887,16 +950,13 @@ void registerKhoDemo(DemoRoutes r) {
     });
   });
 
-  // Tạo đơn (`POST /orders`) và thêm hàng vào đơn đang mở (`POST
-  // /orders/from-units` kèm `order_id`): cây sang đang giữ.
-  DemoResponse place(DemoRequest req, List<String> ids) {
+  // Thêm hàng vào đơn đang mở (`POST /orders/from-units` kèm `order_id`): cây
+  // sang đang giữ. Tạo đơn mới đi qua giỏ (`order_draft_demo`).
+  r.post('/orders/from-units', (req) {
     final body = req.json;
-    if (body['customer_id'] is! String) {
-      return _fieldError('customer_id', 'Chọn khách.');
-    }
-    if (body['vat_mode'] == 'custom' && body['vat_amount'] is! num) {
-      return _fieldError('vat_amount', 'Nhập số tiền VAT.');
-    }
+    final ids = (body['unit_ids'] as List?)?.cast<String>() ?? const [];
+    final id = body['order_id'] as String?;
+    if (id == null) return _fieldError('order_id', 'Chọn đơn.');
     final picked = [
       for (final u in _units)
         if (ids.contains(u['id'])) u,
@@ -907,37 +967,16 @@ void registerKhoDemo(DemoRoutes r) {
         'message': 'Cây vừa được giữ cho đơn khác.',
       });
     }
-    _orderSeq++;
-    final id = body['order_id'] as String? ?? 'dh-$_orderSeq';
     for (final u in picked) {
       u['sale'] = 'reserved';
       u['order_id'] = id;
     }
-    final order = {
+    return created({
       'id': id,
-      'code': 'DH-0$_orderSeq',
       'status': 'processing',
       'price_warnings': const <Object>[],
-    };
-    return DemoResponse(201, {
-      'success': true,
-      'data': order,
-      'orders': [order],
     });
-  }
-
-  r.post(
-    '/orders',
-    (req) => place(req, [
-      for (final l in (req.json['lines'] as List? ?? const []))
-        if (l case {'unit_id': final String id}) id,
-    ]),
-  );
-  r.post(
-    '/orders/from-units',
-    (req) =>
-        place(req, (req.json['unit_ids'] as List?)?.cast<String>() ?? const []),
-  );
+  });
   r.get('/orders/{id}/units/{uid}/removal', (req) {
     final u = _units.where((x) => x['id'] == req.params['uid']).firstOrNull;
     if (u == null) return notFound();

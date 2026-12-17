@@ -23,8 +23,16 @@ class CustomerEditor {
     final saved = await _ref
         .read(customersApiProvider)
         .update(loaded.id, draft);
-    _ref.invalidate(customerListProvider);
+    refreshCustomers(_ref.invalidate);
     return saved;
+  }
+
+  /// Giữ khách ở hạng [code]; null = tự xếp theo doanh số.
+  Future<void> setTier(String id, String? code) async {
+    await _ref.read(customersApiProvider).setTier(id, code);
+    refreshCustomers(_ref.invalidate);
+    _ref.invalidate(customerProvider(id));
+    _ref.invalidate(customerSummaryProvider(id));
   }
 }
 

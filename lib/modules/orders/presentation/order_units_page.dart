@@ -27,6 +27,7 @@ import '../domain/order_units.dart';
 import '../domain/payment_plan.dart';
 import '../routes.dart';
 import 'print/order_print_page.dart';
+import 'widgets/add_order_goods.dart';
 import 'widgets/approve_orders_sheet.dart';
 import 'widgets/cancel_order_sheet.dart';
 import 'widgets/cancel_refund_sheet.dart';
@@ -400,17 +401,26 @@ class OrderUnitsPage extends ConsumerWidget {
                   canWrite: canWrite,
                 ).printBatch(b.no),
         ),
-      if (actions != null && actions.canBatch)
+      if ((canRemove && d.customerId != null) ||
+          (actions != null && actions.canBatch))
         OmniGroupSection(
           children: [
-            OmniGroupRow(
-              key: const ValueKey('order-batches-edit'),
-              icon: LucideIcons.calendarRange,
-              title: d.batches.isEmpty
-                  ? 'Chia nhiều đợt giao'
-                  : 'Sửa các đợt giao',
-              onTap: actions.editBatches,
-            ),
+            if (canRemove && d.customerId != null)
+              OmniGroupRow.add(
+                key: const ValueKey('order-add-goods'),
+                title: 'Thêm hàng',
+                onTap: () =>
+                    addOrderGoods(context, ref, orderId: orderId, order: d),
+              ),
+            if (actions != null && actions.canBatch)
+              OmniGroupRow(
+                key: const ValueKey('order-batches-edit'),
+                icon: LucideIcons.calendarRange,
+                title: d.batches.isEmpty
+                    ? 'Chia nhiều đợt giao'
+                    : 'Sửa các đợt giao',
+                onTap: actions.editBatches,
+              ),
           ],
         ),
       // Dòng khác (Tạo đơn 9): tổng ở đầu nhóm, vuốt "Gỡ" như dòng cây.

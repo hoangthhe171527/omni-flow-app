@@ -23,7 +23,7 @@ import 'widgets/orders_select_bar.dart';
 /// ngày. Dòng: khách · tổng đơn, dưới là mã · hàng, cảnh báo của đơn chờ duyệt,
 /// còn thu, hết hạn giữ. Người có quyền duyệt: nút đáy "Duyệt N đơn" ở tab Chờ
 /// duyệt. ⋮: chọn nhiều đơn để duyệt hoặc gộp, yêu cầu gộp đang chờ. Nút + tạo
-/// đơn (chọn đàn → tấm Bán).
+/// đơn.
 class OrdersPage extends ConsumerStatefulWidget {
   const OrdersPage({super.key});
 
@@ -46,12 +46,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   List<OrderRow> get _loaded =>
       ref.read(ordersListProvider(_query)).valueOrNull?.rows ?? const [];
 
-  Future<void> _create() async {
-    final units = await pickOrderUnits(context);
-    if (units == null || units.isEmpty || !mounted) return;
-    final ok = await openSellSheet(context, units: units, title: 'Tạo đơn');
-    if (ok) bumpOrders(ref);
-  }
+  void _create() => openCreateOrder(context, ref);
 
   Future<void> _filters() async {
     final r = await showOmniFilterSheet(

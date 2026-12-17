@@ -7,6 +7,7 @@ import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/inventory_permissions.dart';
 import 'application/kho_providers.dart';
+import 'presentation/create_order/create_order_page.dart';
 import 'presentation/kho_adjust_page.dart';
 import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_card_report_page.dart';
@@ -60,6 +61,16 @@ class InventoryModule extends OmniModule {
 
   @override
   List<ModuleRoute> routes() => [
+    ModuleRoute(
+      path: InventoryRoutes.createOrderPath,
+      name: InventoryRoutes.createOrder,
+      rootNavigator: true,
+      access: const AccessRequirement.all(InventoryRoutes.createOrderNeeds),
+      builder: (_, state) => CreateOrderPage(
+        customerId: state.uri.queryParameters['customer'],
+        opportunityId: state.uri.queryParameters['opportunity'],
+      ),
+    ),
     // Màn Kho mới tự ẩn nội dung khi capability `kho` thiếu.
     // `?lot=<id>`: Tồn kho lọc sẵn theo lô (KHO-1).
     ModuleRoute(

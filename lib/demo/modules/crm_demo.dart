@@ -1,6 +1,14 @@
 import '../demo_backend.dart';
 import '../demo_seed.dart';
 
+/// Hạng khách của công ty mẫu (`sales_policy.customer_tiers`), cao xuống thấp.
+const demoCustomerTiers = <Map<String, Object>>[
+  {'code': 'kim_cuong', 'name': 'Kim cương', 'min_amount': 2000000000},
+  {'code': 'vang', 'name': 'Vàng', 'min_amount': 500000000},
+  {'code': 'bac', 'name': 'Bạc', 'min_amount': 100000000},
+  {'code': 'thuong', 'name': 'Thường', 'min_amount': 0},
+];
+
 /// Dữ liệu mẫu: khách hàng, cơ hội, nhật ký tương tác, doanh thu Tổng quan.
 ///
 /// Mọi khách, số điện thoại, email, địa chỉ, mã số thuế đều là BỊA. Trạng thái
@@ -9,6 +17,10 @@ import '../demo_seed.dart';
 void registerCrmDemo(DemoRoutes r, [DemoLinks? links]) {
   final s = _CrmStore()..seed();
   links?.customerName = (id) => s.customers[id]?['display_name'] as String?;
+  links?.customer = (id) {
+    final c = s.customers[id];
+    return c == null ? null : {...s.customerJson(c), 'name': c['display_name']};
+  };
   links?.createCustomer = ({required name, phone, source}) {
     final res = s.createCustomer(
       DemoRequest(
@@ -50,6 +62,8 @@ void registerCrmDemo(DemoRoutes r, [DemoLinks? links]) {
   });
 
   r.get('/customers', (req) => paged(req, s.listCustomers(req)));
+  r.get('/customers/accounts', (req) => paged(req, s.accounts(req)));
+  r.get('/customers/accounts/facets', (req) => ok({'counts': s.facets(req)}));
   r.get('/customers/{id}', (req) {
     final c = s.customers[req.params['id']];
     return c == null
@@ -208,7 +222,88 @@ class _CrmStore {
       'assigned_sales_rep_name': owner?.name,
       'assigned_sales_rep_email': owner?.email,
       'orders_total': c['orders_total'] ?? 0,
+      'sales_12m': c['orders_total'] ?? 0,
+      'tier': _tierOf(c),
       'last_interaction_at': _lastInteraction(c['id'] as String),
+    };
+  }
+
+  /// Hạng như `CustomerTiers` của máy chủ: mức cao nhất doanh số 12 tháng đạt
+  /// tới, trừ khi người duyệt giữ ở một hạng.
+  static Map<String, dynamic> _tierOf(Map<String, dynamic> c) {
+    final sales = (c['orders_total'] as num?) ?? 0;
+    final auto = demoCustomerTiers.indexWhere(
+      (t) => sales >= (t['min_amount']! as int),
+    );
+    final held = demoCustomerTiers.indexWhere(
+      (t) => t['code'] == c['tier_manual'],
+    );
+    final at = held < 0 ? auto : held;
+    final next = auto > 0 ? demoCustomerTiers[auto - 1] : null;
+    return {
+      'code': demoCustomerTiers[at]['code'],
+      'name': demoCustomerTiers[at]['name'],
+      'manual': held >= 0,
+      'auto_name': demoCustomerTiers[auto]['name'],
+      'next_name': next?['name'],
+      'next_amount': next == null ? null : (next['min_amount']! as int) - sales,
+    };
+  }
+
+  static bool _inTab(Map<String, dynamic> c, String? tab) {
+    final debt = (c['debt'] as num?) ?? 0;
+    final limit = (c['credit_limit'] as num?) ?? 0;
+    return switch (tab) {
+      'dealer' || 'ctv' => c['price_tier'] == tab,
+      'retail' => c['price_tier'] == null || c['price_tier'] == 'retail',
+      'debt' => debt > 0,
+      'over_limit' => limit > 0 && debt > limit,
+      'new_month' => '${c['created_at']}'.compareTo(_vnMonthStartIso()) >= 0,
+      _ => true,
+    };
+  }
+
+  /// Khách trong phạm vi tìm + hạng + người phụ trách (chưa theo viên lọc).
+  List<Map<String, dynamic>> _scoped(DemoRequest req) {
+    final tier = req.q('tier');
+    final sale = req.q('sale');
+    return [
+      for (final c in listCustomers(req, tabbed: false))
+        if ((tier == null || (c['tier'] as Map)['code'] == tier) &&
+            (sale == null || c['assigned_sales_rep_id'] == sale))
+          c,
+    ];
+  }
+
+  List<Map<String, dynamic>> accounts(DemoRequest req) {
+    final tab = req.q('tab');
+    final sort = req.q('sort') ?? (tab == 'debt' ? 'debt' : null);
+    num of(Map<String, dynamic> c) => (c[sort] as num?) ?? 0;
+    final rows = [
+      for (final c in _scoped(req))
+        if (_inTab(c, tab)) c,
+    ];
+    if (sort == 'debt' || sort == 'sales_12m') {
+      rows.sort((a, b) => of(b).compareTo(of(a)));
+    } else if (sort == 'created') {
+      rows.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
+    }
+    return rows;
+  }
+
+  Map<String, int> facets(DemoRequest req) {
+    final rows = _scoped(req);
+    return {
+      for (final tab in const [
+        'all',
+        'dealer',
+        'retail',
+        'ctv',
+        'debt',
+        'over_limit',
+        'new_month',
+      ])
+        tab: rows.where((c) => _inTab(c, tab)).length,
     };
   }
 
@@ -232,6 +327,9 @@ class _CrmStore {
       'paid': total,
       'outstanding': 0,
       'debt': c['debt'] ?? 0,
+      'refund_due': 0,
+      'sales_12m': total,
+      'tier': _tierOf(c),
       'credit_limit': c['credit_limit'],
       'last_order_at': c['last_order_at'],
       'opportunities_count': opportunities.values
@@ -241,7 +339,10 @@ class _CrmStore {
     };
   }
 
-  List<Map<String, dynamic>> listCustomers(DemoRequest req) {
+  List<Map<String, dynamic>> listCustomers(
+    DemoRequest req, {
+    bool tabbed = true,
+  }) {
     final search = _fold(req.q('search') ?? '');
     final searchDigits = _digits(req.q('search') ?? '');
     final owner = req.q('assigned_sales_rep_id');
@@ -250,8 +351,7 @@ class _CrmStore {
         ?.split(',')
         .map((e) => e.trim())
         .toSet();
-    final tab = req.q('tab');
-    final monthStart = _vnMonthStartIso();
+    final tab = tabbed ? req.q('tab') : null;
 
     final rows =
         customers.values.where((c) {
@@ -261,15 +361,13 @@ class _CrmStore {
           if (statuses != null && !statuses.contains(c['customer_status'])) {
             return false;
           }
-          if (tab == 'new_month' &&
-              '${c['created_at']}'.compareTo(monthStart) < 0) {
-            return false;
-          }
+          if (!_inTab(c, tab)) return false;
           if (search.isNotEmpty) {
             final hay = _fold(
               [
                 c['display_name'],
                 c['legal_name'],
+                c['short_name'],
                 c['primary_contact_name'],
                 c['primary_contact_email'],
                 c['customer_code'],
@@ -320,6 +418,7 @@ class _CrmStore {
           : demoMeId,
       'customer_status': body['customer_status'] ?? 'ACTIVE',
       'metadata': _mergeMeta(const {}, body['metadata']),
+      for (final k in _salesFields) k: body[k],
       'orders_total': 0,
       'orders_count': 0,
       'last_order_at': null,
@@ -329,6 +428,13 @@ class _CrmStore {
     customers[id] = c;
     return created(customerJson(c));
   }
+
+  static const _salesFields = [
+    'short_name',
+    'price_tier',
+    'discount_pct',
+    'credit_limit',
+  ];
 
   DemoResponse updateCustomer(DemoRequest req) {
     final c = customers[req.params['id']];
@@ -345,6 +451,8 @@ class _CrmStore {
       'address',
       'assigned_sales_rep_id',
       'customer_status',
+      'tier_manual',
+      ..._salesFields,
     ];
     if (body.containsKey('display_name') &&
         '${body['display_name'] ?? ''}'.trim().isEmpty) {
@@ -792,6 +900,11 @@ class _CrmStore {
       String? notes,
       bool business = false,
       String? taxCode,
+      String? short,
+      String? tier,
+      int discount = 0,
+      int? limit,
+      int debt = 0,
       double ordersTotal = 0,
       int ordersCount = 0,
       required int createdDays,
@@ -809,6 +922,11 @@ class _CrmStore {
         'customer_type': 'DIRECT_CLIENT',
         'industry_category': null,
         'tax_code': taxCode,
+        'short_name': short,
+        'price_tier': tier,
+        'discount_pct': discount,
+        'credit_limit': limit,
+        'debt': debt,
         'primary_contact_name': contact ?? name,
         'primary_contact_phone': phone,
         'primary_contact_email': email,
@@ -859,6 +977,9 @@ class _CrmStore {
       owner: minhAnh,
       source: 'facebook',
       notes: 'Khách quen, hay mua đồ cho cả nhà người thân.',
+      tier: 'retail',
+      limit: 50000000,
+      debt: 12400000,
       ordersTotal: 186000000,
       ordersCount: 5,
       createdDays: 400,
@@ -879,6 +1000,11 @@ class _CrmStore {
       business: true,
       taxCode: '5800000001',
       notes: 'Đang cải tạo 20 phòng, giao theo từng tầng.',
+      short: 'Phố Núi',
+      tier: 'dealer',
+      discount: 3,
+      limit: 200000000,
+      debt: 214500000,
       ordersTotal: 640000000,
       ordersCount: 3,
       createdDays: 300,
@@ -994,6 +1120,7 @@ class _CrmStore {
       owner: minhAnh,
       source: 'zalo',
       notes: 'Vừa nhận nhà mới, quan tâm trọn gói nội thất.',
+      tier: 'ctv',
       ordersTotal: 212000000,
       ordersCount: 4,
       createdDays: 500,
@@ -1046,6 +1173,28 @@ class _CrmStore {
       source: 'zalo',
       createdDays: 0,
       updatedHours: 3,
+    );
+    cust(
+      n: 16,
+      name: 'Đại lý Phím Vàng',
+      legalName: 'Công ty TNHH Nhạc cụ Phím Vàng',
+      contact: 'Tô Minh Khoa',
+      phone: '0900100016',
+      address: '210 Lê Hồng Phong, Phường 4, Quận 5, TP Hồ Chí Minh',
+      status: 'ACTIVE',
+      owner: minhAnh,
+      source: 'zalo',
+      business: true,
+      taxCode: '0300000016',
+      short: 'Phím Vàng',
+      tier: 'dealer',
+      discount: 2,
+      limit: 300000000,
+      debt: 82500000,
+      ordersTotal: 2140000000,
+      ordersCount: 18,
+      createdDays: 620,
+      updatedDays: 5,
     );
 
     // ---- Cơ hội -----------------------------------------------------------

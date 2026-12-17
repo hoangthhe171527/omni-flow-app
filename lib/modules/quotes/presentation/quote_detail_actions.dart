@@ -1,5 +1,10 @@
 part of 'quote_detail_page.dart';
 
+/// Người dùng giữ đơn đang soạn, không thay bằng báo giá.
+class _KeepDraft implements Exception {
+  const _KeepDraft();
+}
+
 /// Các việc ghi của chi tiết báo giá.
 extension _QuoteActions on _QuoteDetailPageState {
   /// Ghi một lần rồi đọc lại; lỗi thì báo câu của máy chủ.
@@ -11,6 +16,8 @@ extension _QuoteActions on _QuoteDetailPageState {
       if (!mounted) return false;
       if (done != null) InvUi.toast(context, done);
       return true;
+    } on _KeepDraft {
+      return false;
     } catch (e) {
       if (mounted) InvUi.toast(context, InvUi.error(e));
       return false;
@@ -66,27 +73,21 @@ extension _QuoteActions on _QuoteDetailPageState {
     );
   }
 
-  /// Cây chọn từ tồn kho, giá theo bảng giá của báo giá (thiếu giá sỉ thì lấy
-  /// giá lẻ, như web). Cây đã có trong báo giá thì bỏ qua.
+  /// Hàng chọn từ kho, giá theo bảng giá của báo giá và chiết khấu của khách.
   Future<List<QuoteLine>> _pick(Quote q) async {
-    final units = await pickOrderUnits(context) ?? const [];
-    final have = {for (final l in q.lines) l.refId};
-    return [
-      for (final u in units)
-        if (!have.contains(u.id))
-          QuoteLine({
-            'item_ref': {'kind': 'unit', 'id': u.id},
-            'name': u.name,
-            'serial': ?u.serial,
-            'qty': 1,
-            'unit_price':
-                ((q.priceMode == 'wholesale'
-                            ? u.wholesalePrice ?? u.listPrice
-                            : u.listPrice) ??
-                        0)
-                    .round(),
-          }),
-    ];
+    final id = q.customerId;
+    final customer = id == null
+        ? null
+        : ref.read(customerProvider(id)).valueOrNull;
+    final picks = await showPickStockSheet(
+      context,
+      buyer: buyerOf(customer, q.priceMode),
+      taken: {
+        for (final l in q.lines)
+          if (l.refId case final ref?) '${l.kind == 'unit' ? 'u' : 'i'}:$ref',
+      },
+    );
+    return [for (final p in picks ?? const []) QuoteLine(quoteLineOf(p))];
   }
 
   Future<void> _setValid(Quote q, DateTime day) => _write(
@@ -139,33 +140,32 @@ extension _QuoteActions on _QuoteDetailPageState {
     );
   }
 
+  /// Đưa báo giá vào đơn đang soạn rồi mở Tạo đơn. Đang soạn dở đơn khác thì
+  /// hỏi trước khi thay.
   Future<void> _convert(Quote q) async {
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Lên đơn từ ${q.no}?',
-      message:
-          'Đơn giữ đúng ${q.lines.isEmpty ? 'giá' : '${q.lines.length} món'}, '
-          'tổng ${QuoteUi.vnd(q.total)}.',
-      confirmLabel: 'Lên đơn',
-    );
-    if (!ok || !mounted) return;
-    await _write(() async {
-      final r = await convertQuote(ref, q.id);
-      if (!mounted) return;
-      final n = r.orderIds.length;
-      InvUi.toast(
-        context,
-        !r.created
-            ? 'Báo giá này đã có đơn.'
-            : n > 1
-            ? 'Đã tạo $n đơn từ báo giá (mỗi lô một đơn).'
-            : 'Đã tạo đơn từ báo giá.',
-      );
-      final id = r.orderIds.first;
-      if (id.isNotEmpty && ref.read(quoteAccessProvider).orders) {
-        _openOrder(id);
+    final draft = ref.read(orderDraftProvider.notifier);
+    final ok = await _write(() async {
+      try {
+        await draft.takeQuote(q.id);
+      } catch (e) {
+        if (e is! RequestRejectedException ||
+            e.reason != draftInUse ||
+            !mounted) {
+          rethrow;
+        }
+        final replace = await showOmniConfirm(
+          context: context,
+          title: 'Thay đơn đang soạn?',
+          message: 'Các món đang soạn sẽ bị bỏ, thay bằng hàng của ${q.no}.',
+          confirmLabel: 'Thay bằng ${q.no}',
+          cancelLabel: 'Giữ lại',
+          destructive: true,
+        );
+        if (!replace) throw const _KeepDraft();
+        await draft.takeQuote(q.id, replace: true);
       }
     });
+    if (ok && mounted) openCreateOrder(context, ref);
   }
 
   Future<void> _copy(Quote q) async {
@@ -226,14 +226,14 @@ extension _QuoteActions on _QuoteDetailPageState {
           danger: false,
         ),
       ],
-      // Nháp / hết hạn: nút đáy là việc khác, lên đơn thẳng vẫn được.
+      // Nháp / hết hạn: nút đáy là việc khác, chuyển thành đơn vẫn được.
       if (answer &&
-          q.gone.isEmpty &&
+          ref.read(inventoryPermsProvider).sell &&
           (q.status == QuoteStatus.draft || q.status == QuoteStatus.expired))
         (
           id: 'convert',
           icon: LucideIcons.receiptText,
-          label: 'Lên đơn',
+          label: 'Chuyển thành đơn',
           danger: false,
         ),
       if (can.create)

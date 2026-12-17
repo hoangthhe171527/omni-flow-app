@@ -15,7 +15,11 @@ class _PagedFakeCustomersApi implements CustomersApi {
   Completer<Paged<Customer>>? pendingPage2;
 
   @override
-  Future<Paged<Customer>> list({
+  Future<Map<String, int>> accountCounts(Map<String, dynamic> query) async =>
+      const {};
+
+  @override
+  Future<Paged<Customer>> accounts({
     Map<String, dynamic> query = const {},
     int page = 1,
     int perPage = 20,

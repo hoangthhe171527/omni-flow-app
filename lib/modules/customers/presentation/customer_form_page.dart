@@ -12,6 +12,8 @@ import '../application/customers_providers.dart';
 import '../customers_module.dart';
 import '../data/customers_api.dart';
 import '../domain/customer.dart';
+import 'widgets/customer_form_parts.dart';
+import 'widgets/customer_sales_fields.dart';
 
 /// Route tạo/sửa khách vẫn tồn tại cho deep link và luồng chỉnh sửa. Nội dung
 /// form dùng chung [CustomerFormEditor] với modal trên danh sách để các trường,
@@ -107,6 +109,7 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
   late final TextEditingController _email;
   late final TextEditingController _address;
   late final TextEditingController _note;
+  late final CustomerSalesDraft _sales;
 
   late Channel _source;
   late CustomerStatus _status;
@@ -131,6 +134,7 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
     _email = TextEditingController(text: customer.email);
     _address = TextEditingController(text: customer.address);
     _note = TextEditingController(text: customer.note ?? '');
+    _sales = CustomerSalesDraft(customer);
     _source = customer.source;
     _status = customer.status;
   }
@@ -138,6 +142,7 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
   @override
   void dispose() {
     _duplicateTimer?.cancel();
+    _sales.dispose();
     for (final controller in [
       _name,
       _contact,
@@ -213,6 +218,11 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
       source: _source,
       status: _status,
       note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+      taxCode: _sales.taxCode.text.trim(),
+      shortName: _sales.shortName.text.trim(),
+      priceTier: _sales.kind,
+      discountPct: _sales.discountPct,
+      creditLimit: _sales.creditLimit,
     );
 
     try {
@@ -220,8 +230,11 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
       final saved = widget.isEdit
           ? await api.update(widget.customerId!, draft)
           : await api.create(draft);
-      ref.invalidate(customerListProvider);
-      if (widget.isEdit) ref.invalidate(customerProvider(widget.customerId!));
+      refreshCustomers(ref.invalidate);
+      if (widget.customerId case final id?) {
+        ref.invalidate(customerProvider(id));
+        ref.invalidate(customerSummaryProvider(id));
+      }
       if (!mounted) return;
       widget.onSaved(saved);
     } on ValidationException catch (error) {
@@ -337,7 +350,7 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
                     if (_duplicate != null)
                       Padding(
                         padding: const EdgeInsets.all(8),
-                        child: _DuplicateNotice(
+                        child: CustomerDuplicateNotice(
                           match: _duplicate!,
                           onOpen:
                               _duplicate!.inScope &&
@@ -385,6 +398,13 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: OmniGroupSection.gap),
+                CustomerSalesFields(
+                  draft: _sales,
+                  errors: _fieldErrors,
+                  onChanged: () => setState(() {}),
+                  onEdited: _clearFieldError,
                 ),
                 const SizedBox(height: OmniGroupSection.gap),
                 OmniGroupSection(
@@ -456,7 +476,7 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
             ),
           ),
         ),
-        _CustomerActionBar(
+        CustomerFormBar(
           embedded: widget.embedded,
           saving: _saving,
           enabled: _canSave,
@@ -467,144 +487,4 @@ class _CustomerFormEditorState extends ConsumerState<CustomerFormEditor> {
       ],
     );
   }
-}
-
-class _CustomerActionBar extends StatelessWidget {
-  const _CustomerActionBar({
-    required this.embedded,
-    required this.saving,
-    required this.enabled,
-    required this.isEdit,
-    required this.onCancel,
-    required this.onSave,
-  });
-
-  final bool embedded;
-  final bool saving;
-  final bool enabled;
-  final bool isEdit;
-  final VoidCallback onCancel;
-  final VoidCallback onSave;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    // Không vạch ngang phía trên, không nền: hai nút kính nổi trên nền xám.
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        OmniSpacing.lg,
-        OmniSpacing.sm,
-        OmniSpacing.lg,
-        OmniSpacing.md + (embedded ? 0 : MediaQuery.paddingOf(context).bottom),
-      ),
-      child: Row(
-        children: [
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-            onPressed: saving ? null : onCancel,
-            child: const Text('Huỷ'),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: FilledButton(
-              key: const Key('customer-form-save'),
-              onPressed: enabled ? onSave : null,
-              child: saving
-                  ? SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator.adaptive(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation(
-                          scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    )
-                  : Text(isEdit ? 'Lưu thay đổi' : 'Lưu khách hàng'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DuplicateNotice extends StatelessWidget {
-  const _DuplicateNotice({required this.match, this.onOpen});
-
-  final DuplicateMatch match;
-  final VoidCallback? onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final (foreground, background) = OmniTone.warning.of(context);
-    return Container(
-      key: const Key('customer-form-duplicate'),
-      padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'Số điện thoại này đã tồn tại — '),
-                  TextSpan(
-                    text: match.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-              style: OmniType.body.copyWith(color: foreground),
-            ),
-          ),
-          if (onOpen != null)
-            TextButton(
-              onPressed: onOpen,
-              style: TextButton.styleFrom(foregroundColor: foreground),
-              child: const Text('Xem'),
-            )
-          else
-            const SizedBox(width: 10, height: 40),
-        ],
-      ),
-    );
-  }
-}
-
-/// Khoá lỗi API → ô của form. Tên nhận cả `display_name` (sửa) lẫn
-/// `legal_name` (tạo mới).
-const customerFormFieldOfError = {
-  'display_name': 'name',
-  'legal_name': 'name',
-  'primary_contact_name': 'contact',
-  'primary_contact_phone': 'phone',
-  'primary_contact_email': 'email',
-  'address': 'address',
-  'metadata.notes': 'note',
-  'metadata.note': 'note',
-};
-
-/// Tách lỗi 422 thành lỗi từng ô và một câu chung cho snackbar.
-({Map<String, String> fields, String? banner}) splitCustomerFormErrors(
-  ValidationException error,
-) {
-  final fields = <String, String>{};
-  final rest = <String>[];
-  error.errors.forEach((key, messages) {
-    final message = messages.firstOrNull;
-    if (message == null) return;
-    final field = customerFormFieldOfError[key];
-    if (field != null) {
-      fields.putIfAbsent(field, () => message);
-    } else {
-      rest.add(message);
-    }
-  });
-  final banner = rest.isNotEmpty
-      ? rest.first
-      : (fields.isEmpty ? error.message : null);
-  return (fields: fields, banner: banner);
 }

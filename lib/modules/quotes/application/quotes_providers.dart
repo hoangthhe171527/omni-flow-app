@@ -101,17 +101,3 @@ Future<Quote> rejectQuote(WidgetRef ref, String id, String reason) =>
 
 Future<void> deleteQuote(WidgetRef ref, String id) =>
     ref.read(quotesApiProvider).delete(id);
-
-/// Lên đơn rồi báo Kho + Đơn hàng đọc lại (hàng vừa giữ cho đơn). Hỏng cũng
-/// đọc lại: món vừa bị đơn khác giữ.
-Future<({List<String> orderIds, bool created})> convertQuote(
-  WidgetRef ref,
-  String id,
-) async {
-  final stock = ref.read(inventoryRevisionProvider.notifier);
-  try {
-    return await ref.read(quotesApiProvider).convert(id);
-  } finally {
-    stock.state++;
-  }
-}
