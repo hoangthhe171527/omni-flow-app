@@ -99,9 +99,6 @@ class _Api implements SalesApi {
 
   @override
   Future<SalesProcess> process() async => const SalesProcess();
-
-  @override
-  Future<void> approve(String orderId) async {}
 }
 
 final _kpi = {

@@ -79,7 +79,11 @@ void main() {
   Future<_Api> pump(
     WidgetTester t,
     OrderUnits d, {
-    Set<String> perms = const {'orders.write', 'orders.read.all'},
+    Set<String> perms = const {
+      'orders.write',
+      'orders.read.all',
+      'orders.approve',
+    },
   }) async {
     t.view.physicalSize = const Size(390, 1800);
     t.view.devicePixelRatio = 1;

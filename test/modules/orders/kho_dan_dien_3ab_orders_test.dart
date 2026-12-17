@@ -2,21 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:omni_app/core/error/app_exception.dart';
-import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/orders/domain/order_units.dart';
 import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
 
 /// Đơn hàng theo Kho Đợt 3a (API #202) và Đàn điện Đợt 3b (API #204):
-/// đơn không cây sẵn sàng giao, đợt thu "Thu cũ đổi mới", 422 khách đại lý,
+/// đơn không cây sẵn sàng giao, đợt thu "Thu cũ đổi mới",
 /// "Yêu cầu với đàn điện" và cờ Lỗi / Không thấy đã xác nhận trên dòng cây.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
   group('3a KH-10: sẵn sàng giao khi đơn không có cây', () {
-    test('Đã chốt, không cây, không dòng chờ → Sẵn sàng giao', () {
+    test('Đã xác nhận, không cây, không dòng chờ → Sẵn sàng giao', () {
       const o = OrderUnits(
         code: 'DH-1',
         customerName: 'A',
@@ -44,7 +42,7 @@ void main() {
       expect(o.ready, isFalse);
     });
 
-    test('đơn Mới không cây → không phải Sẵn sàng giao', () {
+    test('đơn Chờ duyệt không cây → không phải Sẵn sàng giao', () {
       const o = OrderUnits(code: 'DH-1', customerName: 'A', units: []);
       expect(o.ready, isFalse);
       expect(o.stage, OrderStage.newOrder);
@@ -88,37 +86,6 @@ void main() {
       });
       expect(cash.fromKho, isFalse);
       expect(cash.sourceCode, isNull);
-    });
-  });
-
-  group('3a KH-11: 422 khách đại lý', () {
-    test('ghép mọi câu của unit_ids và items.N.qty', () {
-      const e = ValidationException(
-        'Cây A chỉ bán lẻ. (and 2 more errors)',
-        errors: {
-          'unit_ids': ['Cây A chỉ bán lẻ.', 'Cây B chỉ bán lẻ.'],
-          'items.0.qty': ['Mã X chỉ còn 1 chiếc cho đại lý.'],
-        },
-      );
-      expect(
-        sellErrorText(e),
-        'Cây A chỉ bán lẻ.\nCây B chỉ bán lẻ.\nMã X chỉ còn 1 chiếc cho đại lý.',
-      );
-    });
-
-    test('422 trường khác / 403 / lỗi lạ: câu của server hoặc câu chung', () {
-      const other = ValidationException(
-        'Khách không hợp lệ.',
-        errors: {
-          'customer_id': ['Khách không hợp lệ.'],
-        },
-      );
-      expect(sellErrorText(other), 'Khách không hợp lệ.');
-      expect(
-        sellErrorText(const ForbiddenException('Bạn không có quyền.')),
-        'Bạn không có quyền.',
-      );
-      expect(sellErrorText(StateError('x')), 'Không lưu được. Thử lại sau.');
     });
   });
 

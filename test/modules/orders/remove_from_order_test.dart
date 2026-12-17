@@ -80,6 +80,7 @@ void main() {
     _RemovalApi api, {
     bool reserve = true,
     OrderStatus status = OrderStatus.processing,
+    bool approve = true,
   }) async {
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -95,7 +96,11 @@ void main() {
             InventoryPerms(read: true, reserve: reserve, sell: reserve),
           ),
           accessProvider.overrideWithValue(
-            const AccessPolicy({'orders.write', 'orders.read.all'}),
+            AccessPolicy({
+              'orders.write',
+              'orders.read.all',
+              if (approve) 'orders.approve',
+            }),
           ),
         ],
         child: const MaterialApp(home: OrderUnitsPage(orderId: 'o1')),
@@ -208,4 +213,16 @@ void main() {
       expect(msg, isNot(contains('Cọc')));
     },
   );
+
+  testWidgets('đơn đã duyệt: người không duyệt được thì không gỡ hàng', (
+    t,
+  ) async {
+    await pump(t, _RemovalApi(), approve: false);
+    expect(find.byKey(const ValueKey('order-unit-swipe-U3H')), findsNothing);
+  });
+
+  testWidgets('đơn chờ duyệt: người bán vẫn gỡ được hàng', (t) async {
+    await pump(t, _RemovalApi(), approve: false, status: OrderStatus.newOrder);
+    expect(find.byKey(const ValueKey('order-unit-swipe-U3H')), findsOneWidget);
+  });
 }

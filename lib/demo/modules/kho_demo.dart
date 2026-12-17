@@ -887,41 +887,57 @@ void registerKhoDemo(DemoRoutes r) {
     });
   });
 
-  // Bán / Đặt trước từ cây (`POST /orders/from-units`).
-  r.post('/orders/from-units', (req) {
+  // Tạo đơn (`POST /orders`) và thêm hàng vào đơn đang mở (`POST
+  // /orders/from-units` kèm `order_id`): cây sang đang giữ.
+  DemoResponse place(DemoRequest req, List<String> ids) {
     final body = req.json;
     if (body['customer_id'] is! String) {
       return _fieldError('customer_id', 'Chọn khách.');
     }
-    final mode = body['vat_mode'];
-    if (mode == 'custom' && body['vat_amount'] is! num) {
+    if (body['vat_mode'] == 'custom' && body['vat_amount'] is! num) {
       return _fieldError('vat_amount', 'Nhập số tiền VAT.');
     }
-    final ids = (body['unit_ids'] as List?)?.cast<String>() ?? const [];
-    final taken = [
+    final picked = [
       for (final u in _units)
-        if (ids.contains(u['id']) && u['sale'] != 'available') u,
+        if (ids.contains(u['id'])) u,
     ];
-    if (taken.isNotEmpty) {
+    if (picked.any((u) => u['sale'] != 'available')) {
       return DemoResponse(409, {
         'success': false,
         'message': 'Cây vừa được giữ cho đơn khác.',
       });
     }
     _orderSeq++;
-    final id = 'dh-$_orderSeq';
-    for (final u in _units) {
-      if (ids.contains(u['id'])) {
-        u['sale'] = 'reserved';
-        u['order_id'] = id;
-      }
+    final id = body['order_id'] as String? ?? 'dh-$_orderSeq';
+    for (final u in picked) {
+      u['sale'] = 'reserved';
+      u['order_id'] = id;
     }
-    return created({
+    final order = {
       'id': id,
-      'code': 'DH-2026-0$_orderSeq',
+      'code': 'DH-0$_orderSeq',
+      'status': 'processing',
       'price_warnings': const <Object>[],
+    };
+    return DemoResponse(201, {
+      'success': true,
+      'data': order,
+      'orders': [order],
     });
-  });
+  }
+
+  r.post(
+    '/orders',
+    (req) => place(req, [
+      for (final l in (req.json['lines'] as List? ?? const []))
+        if (l case {'unit_id': final String id}) id,
+    ]),
+  );
+  r.post(
+    '/orders/from-units',
+    (req) =>
+        place(req, (req.json['unit_ids'] as List?)?.cast<String>() ?? const []),
+  );
   r.get('/orders/{id}/units/{uid}/removal', (req) {
     final u = _units.where((x) => x['id'] == req.params['uid']).firstOrNull;
     if (u == null) return notFound();

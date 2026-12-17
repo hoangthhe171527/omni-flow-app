@@ -24,6 +24,7 @@ import '../domain/order_slip.dart';
 import '../domain/order_units.dart';
 import '../routes.dart';
 import 'print/order_print_page.dart';
+import 'widgets/approve_orders_sheet.dart';
 import 'widgets/cancel_order_sheet.dart';
 import 'widgets/deliver_order_sheet.dart';
 import 'widgets/order_ui.dart';
@@ -37,7 +38,8 @@ part 'order_units_widgets.dart';
 /// App › Chi tiết đơn): dòng trạng thái (bước đơn một trục + chip thu + hẹn
 /// giao), khối Còn phải thu + vạch cây, cây gom theo trạng thái, sổ thu, nhóm
 /// Đơn (Hẹn giao, Giữ đến, Sale, Khách · SĐT), "Huỷ đơn" đỏ cuối màn; nút
-/// đáy theo bước: Chốt đơn (Mới) → Đã giao (Đã chốt, xác nhận xuất kho). Mở
+/// đáy theo bước: Duyệt đơn (Chờ duyệt, có `orders.approve`; không có thì Thu
+/// cọc) → Đã giao (Đã xác nhận, xuất kho). Mở
 /// lại đơn đã giao ở ⋯. Dòng chờ (đặt trước theo lô, chưa chọn cây) ở nhóm
 /// "Chờ hàng", vuốt "Gỡ" như dòng cây (treo C, 02/12/2026). "…" (treo D):
 /// Tách đơn (ghi đơn, đơn còn mở) · In / chia sẻ (mọi người xem đơn, mọi
@@ -90,7 +92,7 @@ class OrderUnitsPage extends ConsumerWidget {
       _ when data == null => [const InvSkeleton(count: 4, height: 64)],
       _ => _content(context, ref, data, canWrite: canWrite, more: more),
     };
-    final dock = canWrite ? actions?.dock() : null;
+    final dock = actions?.dock();
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -140,11 +142,15 @@ class OrderUnitsPage extends ConsumerWidget {
     final router = GoRouter.maybeOf(context);
     // Ghi thu: quyền ghi đơn (`orders.write`, như web); đơn đã huỷ / gộp thì không.
     final canPay = canWrite && !d.dead;
-    // Gỡ một cây khỏi đơn (omni-flow-docs/api/kho-moi/03): ghi đơn + giữ hàng, đơn còn mở
-    // (chưa giao, chưa huỷ — `OrderLifecycle::isOpen`); server chặn tiếp (thu
-    // vượt…) bằng câu của nó.
-    final canRemove =
-        canPay && d.status.open && ref.watch(inventoryPermsProvider).reserve;
+    // Đổi hàng / giá (Bản Chính đợt 2): đơn còn mở; đã duyệt rồi thì chỉ người
+    // có quyền duyệt đổi được (API 403), như web.
+    final canEditGoods =
+        canWrite &&
+        d.status.open &&
+        (d.waiting || ref.watch(canApproveOrdersProvider));
+    // Gỡ một cây khỏi đơn (omni-flow-docs/api/kho-moi/03): thêm quyền giữ
+    // hàng; server chặn tiếp (thu vượt…) bằng câu của nó.
+    final canRemove = canEditGoods && ref.watch(inventoryPermsProvider).reserve;
     final actions = canWrite
         ? _OrderActions(context, ref, orderId, d, canWrite: true)
         : null;
@@ -185,7 +191,7 @@ class OrderUnitsPage extends ConsumerWidget {
     // Dòng khác (Tạo đơn 9): ghi đơn + đơn còn mở; giá vốn chỉ khi xem được
     // giá đơn (`orders.cost`, như web).
     final extras = d.extras;
-    final canExtra = canWrite && d.status.open;
+    final canExtra = canEditGoods;
     final extrasTotal = extras.any((l) => l.amount == null)
         ? null
         : extras.fold<double>(0, (a, l) => a + (l.amount ?? 0));
@@ -244,22 +250,31 @@ class OrderUnitsPage extends ConsumerWidget {
       if (done) bumpOrders(ref);
     }
 
-    Future<void> pay() async {
-      final ok = await openRecordPaymentSheet(
-        context,
-        orderId: orderId,
-        orderCode: d.code,
-        remaining: d.remaining,
-      );
-      if (ok && context.mounted) InvUi.toast(context, 'Đã ghi thu.');
-    }
-
     return [
       if (more != null)
         OmniRowActions.trail(_StatusLine(data: d), [more])
       else
         _StatusLine(data: d),
-      _ProgressBlock(data: d, onPay: canPay && d.remaining > 0 ? pay : null),
+      // Cảnh báo của đơn chờ duyệt (B2): không chặn duyệt.
+      if (d.waiting && d.flags.isNotEmpty)
+        OmniBanner(
+          key: const ValueKey('order-flags'),
+          tone: OmniBannerTone.warning,
+          message: [for (final f in d.flags) f.text].join('\n'),
+        ),
+      if (d.cancellation case final c? when d.dead && c.reason.isNotEmpty)
+        OmniBanner(
+          key: const ValueKey('order-cancel-reason'),
+          title: [
+            c.rejected ? 'Từ chối duyệt' : 'Đã huỷ',
+            ?c.byName,
+          ].join(' · '),
+          message: c.reason,
+        ),
+      _ProgressBlock(
+        data: d,
+        onPay: canPay && d.remaining > 0 ? actions?.pay : null,
+      ),
       for (final (bucket, units) in d.groups)
         OmniGroupSection(
           key: ValueKey('order-group-${bucket.name}'),
@@ -342,7 +357,7 @@ class OrderUnitsPage extends ConsumerWidget {
               OmniGroupRow.add(
                 key: const ValueKey('order-pay-add'),
                 title: 'Ghi thu',
-                onTap: pay,
+                onTap: actions?.pay ?? () {},
               ),
             if (canTradeIn)
               OmniGroupRow.add(
@@ -409,6 +424,18 @@ class OrderUnitsPage extends ConsumerWidget {
             title: 'Sale',
             value: d.ownerName ?? '—',
           ),
+          if (d.approvedByName case final by?)
+            OmniGroupRow(
+              key: const ValueKey('order-approved-by'),
+              title: 'Người duyệt',
+              value: by,
+            ),
+          if (OrderUi.priceMode(d.priceMode) case final mode?)
+            OmniGroupRow(
+              key: const ValueKey('order-price-mode'),
+              title: 'Bảng giá',
+              value: mode,
+            ),
           // Khách · SĐT (artifact Bán hàng › App › Chi tiết đơn): chạm để gọi.
           if (d.customerPhone case final phone?)
             OmniGroupRow(

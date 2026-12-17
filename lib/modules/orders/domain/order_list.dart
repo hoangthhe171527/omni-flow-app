@@ -1,5 +1,8 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
+import 'order_approval.dart';
+
+export 'order_approval.dart';
 
 /// Trạng thái thu tiền của đơn (`pay_status`).
 enum OrderPayStatus {
@@ -18,15 +21,17 @@ enum OrderPayStatus {
 }
 
 /// Trạng thái đơn một trục (rà soát Bán hàng, chốt 01/12/2026 — câu 15; API
-/// `OrderLifecycle`): Mới → Đã chốt → Đã giao → Hoàn tất (server tự suy khi đã
-/// giao + thu đủ) | Đã huỷ | Đã gộp. `awaiting` / `partial` là dữ liệu cũ — API không
-/// còn nhận, app đọc như Đã chốt và không bao giờ gửi lên.
+/// `OrderLifecycle`): Chờ duyệt → Đã xác nhận → Đã giao → Hoàn tất (server tự
+/// suy khi đã giao + thu đủ) | Đã huỷ | Đã gộp. Chờ duyệt → Đã xác nhận chỉ qua
+/// lệnh duyệt (`POST /orders/approve`, Bản Chính đợt 2). `awaiting` / `partial`
+/// là dữ liệu cũ — API không còn nhận, app đọc như Đã xác nhận và không bao giờ
+/// gửi lên.
 ///
 /// [merged] (Bản Chính 16/12/2026): đơn đã gộp vào đơn mới, chỉ để xem; chỉ
 /// server đặt, app không gửi lên.
 enum OrderStatus {
-  newOrder('new', 'Mới'),
-  processing('processing', 'Đã chốt'),
+  newOrder('new', 'Chờ duyệt'),
+  processing('processing', 'Đã xác nhận'),
   delivered('delivered', 'Đã giao'),
   completed('completed', 'Hoàn tất'),
   cancelled('cancelled', 'Đã huỷ'),
@@ -44,7 +49,7 @@ enum OrderStatus {
     'completed' => completed,
     'cancelled' => cancelled,
     'merged' => merged,
-    // `pending` (Chờ xử lý, đơn cũ) đi như Mới.
+    // `pending` (Chờ xử lý, đơn cũ) đi như Chờ duyệt.
     _ => newOrder,
   };
 
@@ -60,11 +65,11 @@ enum OrderStatus {
 }
 
 /// Bước hiển thị của đơn trên app (artifact Bán hàng, Đợt 2): như
-/// [OrderStatus] + "Sẵn sàng giao" — trạng thái SUY (đơn Đã chốt có đủ cây
+/// [OrderStatus] + "Sẵn sàng giao" — trạng thái SUY (đơn Đã xác nhận có đủ cây
 /// xong, `units_progress.ready` của API), không lưu, không bao giờ gửi lên.
 enum OrderStage {
-  newOrder('Mới'),
-  confirmed('Đã chốt'),
+  newOrder('Chờ duyệt'),
+  confirmed('Đã xác nhận'),
   ready('Sẵn sàng giao'),
   delivered('Đã giao'),
   completed('Hoàn tất'),
@@ -152,6 +157,8 @@ class OrderRow {
     this.deliveredOn,
     this.units,
     this.kept = 0,
+    this.holdUntil,
+    this.flags = const [],
   });
 
   factory OrderRow.fromJson(Map<String, dynamic> j) => OrderRow(
@@ -168,6 +175,8 @@ class OrderRow {
     deliveredOn: _ymd(j['delivered_on']),
     units: _unitsProgress(j['units_progress']),
     kept: _kept(j['cancel_settlement']),
+    holdUntil: _ymd(j['hold_until']),
+    flags: OrderFlag.listOf(j),
   );
 
   final String id;
@@ -189,6 +198,23 @@ class OrderRow {
 
   /// Tiền giữ lại khi huỷ (cọc khách bỏ), 0 = không giữ.
   final double kept;
+
+  /// Hạn giữ hàng (`hold_until`); chỉ có nghĩa khi đơn còn mở.
+  final DateTime? holdUntil;
+
+  /// Cờ cảnh báo lưu trên đơn — chỉ hiện khi còn chờ duyệt.
+  final List<OrderFlag> flags;
+
+  bool get waiting => status == OrderStatus.newOrder;
+
+  ApprovableOrder get approvable => ApprovableOrder(
+    id: id,
+    code: code,
+    customerName: customerName,
+    total: value,
+    paid: paid,
+    flags: flags,
+  );
 
   /// Đã huỷ hoặc đã gộp ([OrderStatus.dead]).
   bool get dead => status.dead;
@@ -239,20 +265,47 @@ class OrderPayment {
   final bool fromKho;
 }
 
-/// Thanh chọn danh sách đơn (câu 30, chốt 01/12/2026): Cần thu (mặc định) ·
-/// Cần giao (Đã chốt + Sẵn sàng giao = `status=processing`) · Tất cả.
+/// Tab của danh sách đơn (Bản Chính đợt 2): mỗi tab là một `group` server lọc
+/// và đếm (`by_group`). "Tất cả" không gồm đơn đã huỷ / đã gộp; "Còn nợ" không
+/// tính đơn chờ duyệt.
 enum OrderListFilter {
-  due('Cần thu'),
-  deliver('Cần giao'),
-  all('Tất cả');
+  live('Tất cả'),
+  wait('Chờ duyệt'),
+  ship('Cần giao'),
+  owe('Còn nợ'),
+  done('Đã giao'),
+  off('Đã huỷ, đã gộp');
 
   const OrderListFilter(this.label);
   final String label;
 }
 
-/// Dòng tổng của danh sách: `GET /orders/summary` — còn phải thu, số đơn chờ
-/// thu, số đơn cần giao (`by_status.processing`).
-typedef OrdersDue = ({double outstanding, int awaiting, int toDeliver});
+/// Số đơn mỗi tab (`GET /orders/summary` `by_group`), cùng bộ lọc với danh
+/// sách. Thiếu khoá = 0.
+typedef OrderTabCounts = Map<OrderListFilter, int>;
+
+/// Khoảng ngày chốt của đơn trong tấm lọc.
+enum OrderWhen {
+  week('7 ngày'),
+  month('Tháng này'),
+  lastMonth('Tháng trước');
+
+  const OrderWhen(this.label);
+  final String label;
+
+  /// Khoảng `closed_from` / `closed_to` tính từ hôm nay.
+  (DateTime, DateTime) range(DateTime today) {
+    final day = DateTime(today.year, today.month, today.day);
+    return switch (this) {
+      week => (day.subtract(const Duration(days: 6)), day),
+      month => (DateTime(day.year, day.month), day),
+      lastMonth => (
+        DateTime(day.year, day.month - 1),
+        DateTime(day.year, day.month, 0),
+      ),
+    };
+  }
+}
 
 /// Cách xử lý tiền đã thu khi huỷ đơn (câu 14, 28, 29): Hoàn (phiếu chi, hoàn
 /// được một phần — phần còn lại server tự ghi giữ lại) hoặc Giữ lại cọc.

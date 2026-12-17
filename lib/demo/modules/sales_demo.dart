@@ -3,7 +3,7 @@ import '../demo_seed.dart';
 
 /// Bán hàng mới Đợt 3 cho bản demo: `GET /sales/todo` (bốn nhóm đơn, lọc
 /// `user_id`), `GET /sales/process` (bước mặc định — `steps: null`) và duyệt
-/// đơn `PATCH /orders/{id}/status` (đơn rời nhóm Chờ duyệt, sang Giao hàng).
+/// đơn `POST /orders/approve` (đơn rời nhóm Chờ duyệt, sang Giao hàng).
 void registerSalesDemo(DemoRoutes r) {
   final store = _SalesTodoStore();
 
@@ -13,18 +13,39 @@ void registerSalesDemo(DemoRoutes r) {
     '/sales/summary',
     (req) => ok(_summary(req.q('month') ?? '2026-12', req.q('user_id'))),
   );
-  r.patch('/orders/{id}/status', (req) {
-    final id = req.params['id'];
-    final o = store.wait.where((o) => o['id'] == id).firstOrNull;
-    if (o == null) {
-      return DemoResponse(422, {
-        'success': false,
-        'message': 'Đơn không còn chờ duyệt.',
-      });
-    }
-    store.wait.remove(o);
-    store.ship.insert(0, {...o, 'status': 'processing'});
-    return ok({'id': id, 'status': 'processing'});
+  r.get('/orders/{id}/approval', (req) {
+    final o = store.wait.where((o) => o['id'] == req.params['id']).firstOrNull;
+    return ok({
+      'id': req.params['id'],
+      'flags': [
+        if (o?['below_cost'] == true)
+          {
+            'code': 'below_floor',
+            'line_name': o!['product'],
+            'limit': 30000000,
+            'actual': o['total'],
+          },
+      ],
+    });
+  });
+  r.post('/orders/approve', (req) {
+    final ids = (req.json['ids'] as List? ?? const []).cast<String>();
+    return ok([
+      for (final id in ids)
+        if (store.wait.where((o) => o['id'] == id).firstOrNull case final o?)
+          () {
+            store.wait.remove(o);
+            store.ship.insert(0, {...o, 'status': 'processing'});
+            return {'id': id, 'code': o['code'], 'ok': true};
+          }()
+        else
+          {
+            'id': id,
+            'code': id,
+            'ok': false,
+            'message': 'Đơn không còn chờ duyệt.',
+          },
+    ]);
   });
 }
 

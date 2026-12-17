@@ -279,7 +279,7 @@ enum OrderPendingKind {
   /// Hàng mới chờ lô (có số lượng).
   lotItem,
 
-  /// Dòng "chưa chọn cây" của hộp Đã chốt — tạo đơn.
+  /// Dòng "chưa chọn cây" của hộp tạo đơn.
   pick;
 
   /// Nhãn — getter vì có từ vựng ngành (Vocab), không để trong đối số hằng.
@@ -356,10 +356,39 @@ class OrderUnits {
     this.inShopSummary,
     this.epSummary,
     this.epRequestDefault,
+    this.flags = const [],
+    this.cancellation,
+    this.approvedByName,
+    this.customerId,
+    this.priceMode,
   });
 
   final String code;
   final String customerName;
+
+  /// Cờ cảnh báo (Bản Chính đợt 2): hiện khi đơn còn chờ duyệt.
+  final List<OrderFlag> flags;
+
+  /// Lý do huỷ / từ chối và người làm.
+  final OrderCancellation? cancellation;
+
+  /// Người đã duyệt đơn.
+  final String? approvedByName;
+  final String? customerId;
+
+  /// Bảng giá của đơn: `wholesale` | `retail` | `custom`.
+  final String? priceMode;
+
+  bool get waiting => status == OrderStatus.newOrder;
+
+  ApprovableOrder approvable(String id) => ApprovableOrder(
+    id: id,
+    code: code,
+    customerName: customerName,
+    total: value,
+    paid: paid,
+    flags: flags,
+  );
   final double value;
   final double paid;
   final List<OrderUnit> units;
@@ -385,7 +414,8 @@ class OrderUnits {
   /// Sổ thu, mới nhất cuối (như API). Người không có quyền tiền đơn: rỗng.
   final List<OrderPayment> payments;
 
-  /// Trạng thái đơn một trục (Mới → Đã chốt → Đã giao → Hoàn tất | Đã huỷ).
+  /// Trạng thái đơn một trục (Chờ duyệt → Đã xác nhận → Đã giao → Hoàn tất
+  /// | Đã huỷ).
   final OrderStatus status;
 
   /// Trục thu riêng (`pay_status`): Chưa thu / Thu một phần / Đã thu đủ.
@@ -434,7 +464,7 @@ class OrderUnits {
   /// Đã huỷ hoặc đã gộp ([OrderStatus.dead]): chỉ để xem.
   bool get dead => status.dead;
 
-  /// Sẵn sàng giao (suy, như web): Đã chốt + mọi cây đã xong. Đơn không có
+  /// Sẵn sàng giao (suy, như web): Đã xác nhận + mọi cây đã xong. Đơn không có
   /// cây (chỉ hàng mới / dịch vụ) cũng sẵn sàng (Kho Đợt 3a KH-10, thiết kế
   /// D:644/648 `r===n`). Còn dòng chờ (đặt trước theo lô, chưa chọn cây) thì
   /// chưa sẵn sàng (câu 38 — API chặn bước Đã giao).

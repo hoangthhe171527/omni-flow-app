@@ -108,7 +108,11 @@ void main() {
             inventoryTodayProvider.overrideWithValue(_today),
             salesPolicyProvider.overrideWithValue(policy),
             accessProvider.overrideWithValue(
-              AccessPolicy(const {'orders.write', 'orders.read.all'}),
+              AccessPolicy(const {
+                'orders.write',
+                'orders.read.all',
+                'orders.approve',
+              }),
             ),
           ],
           child: const MaterialApp(home: OrderUnitsPage(orderId: 'o1')),
@@ -183,11 +187,11 @@ void main() {
       expect(find.text('CHỜ HÀNG'), findsOneWidget);
       expect(find.text('YAMAHA U3H'), findsOneWidget);
       expect(find.text('Đặt trước theo lô'), findsOneWidget);
-      // Còn dòng chờ: bước đơn vẫn Đã chốt, không "Sẵn sàng giao".
+      // Còn dòng chờ: bước đơn vẫn Đã xác nhận, không "Sẵn sàng giao".
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('order-stage')),
-          matching: find.text('Đã chốt'),
+          matching: find.text('Đã xác nhận'),
         ),
         findsOneWidget,
       );
@@ -356,8 +360,7 @@ void main() {
 
       final sent = inv.sells.single;
       expect(sent['customer_id'], 'c1');
-      expect(sent['unit_ids'], isEmpty);
-      expect(sent['lot_lines'], [
+      expect(sent['lines'], [
         {'lot_id': 'l64', 'iid': 'a', 'unit_price': 38500000},
         {'lot_id': 'l64', 'iid': 'b', 'unit_price': 38500000},
         {'lot_id': 'l64', 'nid': 'n1', 'qty': 1, 'unit_price': 1250000},

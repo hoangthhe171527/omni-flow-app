@@ -65,7 +65,7 @@ class OrdersModule extends OmniModule {
     ModuleNavEntry(
       moduleId: moduleId,
       label: 'Đơn hàng',
-      subtitle: 'Cần thu, tạo đơn, ghi thu',
+      subtitle: 'Duyệt, tạo đơn, ghi thu',
       icon: LucideIcons.receiptText,
       selectedIcon: LucideIcons.receiptText,
       routeName: OrdersRoutes.list,

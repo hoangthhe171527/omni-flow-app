@@ -21,7 +21,7 @@ import 'package:omni_app/security/session/session_controller.dart';
 import '../inventory/fake_inventory_api.dart';
 
 /// Bán hàng trên app (rà soát Kho/NK/Bán Đợt 4c; artifact Bán hàng Đợt 2 ›
-/// App): danh sách theo bước đơn một trục, chi tiết có Chốt / Đã giao / Mở
+/// App): danh sách theo bước đơn một trục, chi tiết có Đã giao / Mở
 /// lại / Huỷ (Hoàn · Giữ lại), tấm Bán Kho mới có cọc đủ + hẹn giao.
 class _Api extends OrdersApi {
   _Api({this.rows = const []}) : super(ApiClient(Dio()));
@@ -31,7 +31,10 @@ class _Api extends OrdersApi {
   @override
   Future<Paged<OrderRow>> listOrders({
     String? search,
-    String? status,
+    String? group,
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
     int page = 1,
     int perPage = 50,
   }) async => Paged(
@@ -45,8 +48,16 @@ class _Api extends OrdersApi {
   );
 
   @override
-  Future<OrdersDue> ordersDue() async =>
-      (outstanding: 28500000.0, awaiting: 1, toDeliver: 2);
+  Future<OrderTabCounts> tabCounts({
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
+  }) async => const {
+    OrderListFilter.live: 3,
+    OrderListFilter.ship: 2,
+    OrderListFilter.owe: 1,
+    OrderListFilter.off: 1,
+  };
 
   @override
   Future<void> update(
@@ -129,20 +140,14 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      // Hàng viên thuốc cuộn ngang: viên cuối có thể nằm ngoài 390.
-      await t.ensureVisible(find.text('Tất cả'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Tất cả'));
-      await t.pumpAndSettle();
     }
 
-    testWidgets('bước đơn một trục, cây x/y, hẹn / giao, huỷ gạch không cộng', (
-      t,
-    ) async {
+    testWidgets('bước đơn một trục, còn thu, huỷ giữ cọc', (t) async {
       final api = _Api(
         rows: [
           _row('2412', {
             'customer_name': 'Nguyễn Hà',
+            'product': 'YAMAHA U1H',
             'value': 38500000,
             'paid': 10000000,
             'pay_status': 'partial',
@@ -176,21 +181,21 @@ void main() {
       );
       await pumpList(t, api);
 
-      expect(find.bySemanticsLabel('Cần thu, 1'), findsOneWidget);
       expect(find.bySemanticsLabel('Cần giao, 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Còn nợ, 1'), findsOneWidget);
       expect(find.text('Sẵn sàng giao'), findsOneWidget);
-      expect(find.text('Đã chốt'), findsOneWidget);
-      expect(find.text('DH-2412 · 1 cây · hẹn 05/12'), findsOneWidget);
-      expect(find.text('DH-2411 · 1/3 cây'), findsOneWidget);
-      // Hoàn tất: tổng + "Đã thu đủ", không nhãn bước.
-      expect(find.text('DH-2410 · 2 cây · giao 28/11'), findsOneWidget);
-      expect(find.text('Đã thu đủ'), findsOneWidget);
-      expect(find.text('Hoàn tất'), findsNothing);
-      // Huỷ giữ cọc: dòng phụ ghi số giữ lại; tổng nhóm không cộng đơn huỷ.
-      expect(find.text('DH-2407 · giữ cọc 5.000.000 ₫'), findsOneWidget);
+      expect(find.text('Đã xác nhận'), findsOneWidget);
+      // Dòng: mã · hàng, còn thu; đơn đã thu đủ không có dòng "Còn thu".
+      expect(
+        find.text('DH-2412 · YAMAHA U1H\nCòn thu 28.500.000 ₫'),
+        findsOneWidget,
+      );
+      expect(find.text('DH-2411\nCòn thu 46.000.000 ₫'), findsOneWidget);
+      expect(find.text('DH-2410'), findsOneWidget);
+      expect(find.text('Hoàn tất'), findsOneWidget);
+      // Huỷ giữ cọc: gạch ngang, ghi số giữ lại.
+      expect(find.text('DH-2407\nGiữ cọc 5.000.000 ₫'), findsOneWidget);
       expect(find.text('Đã huỷ'), findsOneWidget);
-      // 28.500.000 + 46.000.000 + 64.500.000 (đơn huỷ 28.900.000 không cộng).
-      expect(find.text('139.000.000 ₫'), findsOneWidget);
     });
   });
 
@@ -258,19 +263,21 @@ void main() {
       });
     });
 
-    testWidgets('Mới: nút Chốt đơn → processing', (t) async {
+    testWidgets('Chờ duyệt: người không duyệt được chỉ thấy Thu cọc', (
+      t,
+    ) async {
       final api = await pumpDetail(
         t,
         _order(status: OrderStatus.newOrder, bucket: 'not_in_shop'),
       );
-      expect(inStage('Mới'), findsOneWidget);
+      expect(inStage('Chờ duyệt'), findsOneWidget);
       expect(find.byKey(const ValueKey('order-deliver')), findsNothing);
-      await t.tap(find.byKey(const ValueKey('order-confirm')));
-      await t.pumpAndSettle();
-      expect(api.updates.single, {'status': 'processing'});
+      expect(find.byKey(const ValueKey('order-approve')), findsNothing);
+      expect(find.text('Thu cọc'), findsOneWidget);
+      expect(api.updates, isEmpty);
     });
 
-    testWidgets('Đã giao: không nút đáy, không huỷ; ⋯ Mở lại → Đã chốt', (
+    testWidgets('Đã giao: không nút đáy, không huỷ; ⋯ Mở lại → Đã xác nhận', (
       t,
     ) async {
       final api = await pumpDetail(
@@ -396,11 +403,14 @@ void main() {
     },
   );
 
-  test('Cần giao gửi status=processing; app không có awaiting/partial', () {
-    expect(OrderListFilter.values.map((f) => f.label), [
-      'Cần thu',
-      'Cần giao',
-      'Tất cả',
+  test('tab là group của API; app không có awaiting/partial', () {
+    expect(OrderListFilter.values.map((f) => (f.name, f.label)), [
+      ('live', 'Tất cả'),
+      ('wait', 'Chờ duyệt'),
+      ('ship', 'Cần giao'),
+      ('owe', 'Còn nợ'),
+      ('done', 'Đã giao'),
+      ('off', 'Đã huỷ, đã gộp'),
     ]);
     expect(
       OrderStage.of(OrderStatus.processing, ready: true),
@@ -485,11 +495,11 @@ void main() {
       await t.tap(find.byKey(const ValueKey('inv-sell-save')));
       await t.pumpAndSettle();
       final sent = api.sells.single;
-      expect(sent['deposit'], 10000000);
-      expect(sent['deposit_paid_at'], '2026-12-01');
-      expect(sent['deposit_method'], 'cash');
-      expect(sent['deposit_account_id'], 'vcb');
-      expect(sent['order_id'], isNull);
+      expect(sent['paid'], 10000000);
+      expect(sent['paid_at'], '2026-12-01');
+      expect(sent['method'], 'cash');
+      expect(sent['account_id'], 'vcb');
+      expect(api.appends, isEmpty);
     });
   });
 }

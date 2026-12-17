@@ -73,10 +73,19 @@ class _OrderActions {
     }
   }
 
-  Future<void> confirm() => _run(
-    () => updateOrder(ref, orderId, status: OrderStatus.processing),
-    'Đã chốt đơn.',
-  );
+  /// Duyệt đơn (`POST /orders/approve`): tấm nêu cảnh báo, có nút Từ chối.
+  Future<void> approve() =>
+      openApproveOrdersSheet(context, orders: [d.approvable(orderId)]);
+
+  Future<void> pay() async {
+    final ok = await openRecordPaymentSheet(
+      context,
+      orderId: orderId,
+      orderCode: d.code,
+      remaining: d.remaining,
+    );
+    if (ok && context.mounted) InvUi.toast(context, 'Đã ghi thu.');
+  }
 
   /// Sheet Giao hàng (KH-17): ngày giao + cảnh báo cây còn ở xưởng; lỗi
   /// hiện trong sheet.
@@ -91,13 +100,13 @@ class _OrderActions {
       title: 'Mở lại đơn ${d.code}?',
       message:
           'Huỷ phiếu xuất: ${Vocab.unit} về Đã giữ cho đơn, hàng mới về kho. '
-          'Đơn về Đã chốt.',
+          'Đơn về Đã xác nhận.',
       confirmLabel: 'Mở lại · trả hàng về kho',
     );
     if (!ok || !context.mounted) return;
     await _run(
       () => updateOrder(ref, orderId, status: OrderStatus.processing),
-      'Đơn đã về Đã chốt.',
+      'Đơn đã về Đã xác nhận.',
     );
   }
 
@@ -123,8 +132,13 @@ class _OrderActions {
     }
     final done = await openCancelOrderSheet(
       context,
-      orderId: orderId,
-      order: d,
+      order: CancelTarget(
+        id: orderId,
+        code: d.code,
+        customerName: d.customerName,
+        paid: d.paid,
+        units: [for (final u in d.units) u.label].join(', '),
+      ),
     );
     if (done && context.mounted) {
       InvUi.toast(context, 'Đã huỷ đơn ${d.code}.');
@@ -204,14 +218,24 @@ class _OrderActions {
     }
   }
 
-  /// Nút chính ghim đáy theo bước: Mới → Chốt đơn; Đã chốt → Đã giao. Còn
-  /// dòng chờ hàng (câu 38: chưa có cây thì chưa sẵn sàng giao) thì không có
-  /// "Đã giao" — dòng trạng thái ghi "còn N dòng chờ hàng".
+  /// Nút chính ghim đáy theo bước: Chờ duyệt → Duyệt đơn (có quyền duyệt) hoặc
+  /// Thu cọc; Đã xác nhận → Đã giao. Còn dòng chờ hàng (câu 38: chưa có cây thì
+  /// chưa sẵn sàng giao) thì không có "Đã giao" — dòng trạng thái ghi "còn N
+  /// dòng chờ hàng".
   OmniBottomDock? dock() {
     final (String label, Future<void> Function() onTap, String key)? a =
         switch (d.status) {
-          OrderStatus.newOrder => ('Chốt đơn', confirm, 'order-confirm'),
-          OrderStatus.processing when d.pending.isEmpty => (
+          OrderStatus.newOrder when ref.read(canApproveOrdersProvider) => (
+            'Duyệt đơn',
+            approve,
+            'order-approve',
+          ),
+          OrderStatus.newOrder when canWrite && d.remaining > 0 => (
+            d.paid > 0 ? 'Thu thêm cọc' : 'Thu cọc',
+            pay,
+            'order-deposit',
+          ),
+          OrderStatus.processing when canWrite && d.pending.isEmpty => (
             'Đã giao',
             deliver,
             'order-deliver',

@@ -92,24 +92,6 @@ class InvProduct {
   double? priceOf(PriceTierKey k) => prices[k];
 }
 
-/// Một dòng Hàng mới gửi kèm `POST /orders/from-units` (`items[]`).
-@immutable
-class SellItem {
-  const SellItem({required this.productId, required this.qty, this.price});
-
-  final String productId;
-  final int qty;
-
-  /// null = API lấy giá lẻ của mã hàng.
-  final num? price;
-
-  Map<String, Object?> toPayload() => {
-    'product_id': productId,
-    'qty': qty,
-    'price': ?price,
-  };
-}
-
 /// Một dòng "Còn mở bán trước" chọn được trong tấm Bán / Đặt trước (treo C,
 /// như web #190): cây của một lô chưa về gom theo model ([iids] — mỗi cây
 /// một `lot_lines[]` `{lot_id, iid}`), hoặc hàng mới chờ lô ([nid] — một
@@ -150,17 +132,6 @@ class PresaleLine {
 
   /// Giá theo loại khách: Đại lý → sỉ (thiếu sỉ thì lẻ), còn lại → lẻ.
   double? priceFor({required bool dealer}) => dealer ? (ws ?? rt) : rt;
-
-  /// `lot_lines[]` cho [qty] cây / chiếc với đơn giá [price] (null = API lấy
-  /// theo loại khách).
-  List<Map<String, Object?>> toPayload(int qty, {num? price}) => isItem
-      ? [
-          {'lot_id': lotId, 'nid': nid, 'qty': qty, 'unit_price': ?price},
-        ]
-      : [
-          for (final iid in iids.take(qty))
-            {'lot_id': lotId, 'iid': iid, 'unit_price': ?price},
-        ];
 }
 
 /// Cảnh báo giá sau khi tạo đơn từ cây (`price_warnings[]`, câu 39 + 41):

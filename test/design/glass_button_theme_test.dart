@@ -42,10 +42,15 @@ void main() {
     );
   });
 
-  testWidgets('nút phụ dùng viền trung tính, không dùng viền primary', (t) async {
+  testWidgets('nút phụ dùng viền trung tính, không dùng viền primary', (
+    t,
+  ) async {
     final theme = OmniTheme.light(TargetPlatform.android);
     final side = theme.outlinedButtonTheme.style!.side!.resolve({})!;
     expect(side.color, isNot(theme.colorScheme.primary));
-    expect(theme.outlinedButtonTheme.style!.shape!.resolve({}), isA<StadiumBorder>());
+    expect(
+      theme.outlinedButtonTheme.style!.shape!.resolve({}),
+      isA<StadiumBorder>(),
+    );
   });
 }

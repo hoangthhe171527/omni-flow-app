@@ -146,9 +146,6 @@ class _Sales implements SalesApi {
   @override
   Future<SalesSummary> summary(String month, {String? userId}) =>
       throw UnimplementedError();
-
-  @override
-  Future<void> approve(String orderId) async {}
 }
 
 class _Tasks implements TasksApi {

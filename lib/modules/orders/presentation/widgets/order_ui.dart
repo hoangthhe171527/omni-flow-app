@@ -17,18 +17,27 @@ abstract final class OrderUi {
   static String dmy(DateTime d) => '${dm(d)}/${d.year}';
 
   /// Giọng nhãn bước đơn (một trục): Sẵn sàng giao xanh lá (xong / sẵn sàng —
-  /// quy tắc màu 26/11), Đã chốt xanh thông tin, còn lại xám.
+  /// quy tắc màu 26/11), Chờ duyệt vàng (cần người xử lý), Đã xác nhận xanh
+  /// thông tin, còn lại xám.
   static OmniTone stageTone(OrderStage s) => switch (s) {
-    OrderStage.ready || OrderStage.completed => OmniTone.success,
-    OrderStage.confirmed => OmniTone.info,
-    OrderStage.newOrder ||
+    OrderStage.ready ||
     OrderStage.delivered ||
-    OrderStage.cancelled ||
-    OrderStage.merged => OmniTone.neutral,
+    OrderStage.completed => OmniTone.success,
+    OrderStage.confirmed => OmniTone.info,
+    OrderStage.newOrder => OmniTone.warning,
+    OrderStage.cancelled || OrderStage.merged => OmniTone.neutral,
   };
 
   static Widget stageLabel(OrderStage s, {Key? key}) =>
       OmniStatusLabel(key: key, label: s.label, tone: stageTone(s));
+
+  /// Bảng giá của đơn / báo giá (`price_mode`); null = không ghi.
+  static String? priceMode(String? raw) => switch (raw) {
+    'wholesale' => 'Giá sỉ',
+    'retail' => 'Giá lẻ',
+    'custom' => 'Tự nhập',
+    _ => null,
+  };
 
   /// Chip trục thu: còn tiền phải thu vàng, đủ xanh lá.
   static Widget payLabel(OrderPayStatus p, {Key? key}) => OmniStatusLabel(
