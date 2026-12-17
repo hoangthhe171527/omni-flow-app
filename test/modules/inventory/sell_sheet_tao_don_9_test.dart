@@ -9,6 +9,8 @@ import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/domain/kho_models.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
+import 'package:omni_app/security/permissions/access_policy.dart';
+import 'package:omni_app/security/session/session_controller.dart';
 
 import 'fake_inventory_api.dart';
 
@@ -51,6 +53,9 @@ void main() {
         overrides: [
           inventoryApiProvider.overrideWithValue(api),
           inventoryPermsProvider.overrideWithValue(perms),
+          accessProvider.overrideWithValue(
+            const AccessPolicy({'orders.approve'}),
+          ),
           khoPermsProvider.overrideWithValue(kho),
           sellQuoteAllowedProvider.overrideWithValue(quote),
           khoMetaProvider.overrideWith((ref) async => const KhoMeta()),
@@ -132,7 +137,7 @@ void main() {
       expect(find.text('2.629.630đ'), findsOneWidget);
       await tapKey(t, 'inv-sell-save');
       final sent = api.sells.single;
-      expect(sent['prices'], {'u-1': 32870370});
+      expect(sentUnits(sent), {'u-1': 32870370});
       expect(sent['vat_mode'], 'custom');
       expect(sent['vat_amount'], 2629630);
     },
@@ -161,10 +166,11 @@ void main() {
     expect(find.text('Tạo đơn · 36.000.000đ'), findsOneWidget);
     await tapKey(t, 'inv-sell-save');
     final sent = api.sells.single;
-    expect(sent['free_lines'], [
+    expect(sent['lines'], [
+      {'unit_id': 'u-1', 'intact': true, 'unit_price': 35500000},
       {'name': 'Phí vận chuyển', 'qty': 1, 'unit_price': 500000},
     ]);
-    expect(sent['intact_units'], ['u-1']);
+    expect(sent['price_mode'], 'retail');
   });
 
   testWidgets('thiếu kho.write: không có công tắc Nguyên kiện', (t) async {
@@ -195,7 +201,7 @@ void main() {
     await tapKey(t, 'inv-sell-save');
     await t.tap(find.text('Vẫn tạo đơn'));
     await t.pumpAndSettle();
-    expect(api.sells.single['prices'], {'u-1': 28000000});
+    expect(sentUnits(api.sells.single), {'u-1': 28000000});
   });
 
   testWidgets('vượt hạn mức nợ: hỏi lại; trong hạn mức gửi luôn', (t) async {
@@ -225,15 +231,18 @@ void main() {
     expect(api.sells, isEmpty);
     final q = api.quotes.single;
     expect(q['customer_id'], 'c1');
-    expect(q['total_amount'], 35500000);
+    // Tổng tiền và số báo giá do máy chủ tính, app không gửi.
+    expect(q.containsKey('total_amount'), isFalse);
     expect(q['line_items'], [
       {
-        'description': 'KAWAI KS-2F · KS2F-7231',
+        'item_ref': {'kind': 'unit', 'id': 'u-1'},
+        'name': 'KAWAI KS-2F',
         'qty': 1,
         'unit_price': 35500000,
+        'serial': 'KS2F-7231',
       },
     ]);
-    expect(find.text('Đã lưu báo giá BG-2026-0001.'), findsOneWidget);
+    expect(find.text('Đã lưu báo giá BG-0001.'), findsOneWidget);
   });
 
   testWidgets('không quyền báo giá: không có nút Lưu thành báo giá', (t) async {
@@ -276,7 +285,7 @@ void main() {
       expect(find.text('YAMAHA U3H'), findsOneWidget);
       expect(find.text('Tạo đơn · 76.500.000đ'), findsOneWidget);
       await tapKey(t, 'inv-sell-save');
-      expect(api.sells.single['unit_ids'], ['u-1', 'u-2']);
+      expect(sentUnits(api.sells.single).keys, ['u-1', 'u-2']);
     },
   );
 }

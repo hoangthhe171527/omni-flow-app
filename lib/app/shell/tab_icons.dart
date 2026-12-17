@@ -22,6 +22,7 @@ const tabIcons = <String, IconData>{
   'customers.list': OmniFillIcons.userCircle,
   'opportunities.pipeline': OmniFillIcons.trendUp,
   'inventory.orders': OmniFillIcons.receipt,
+  'quotes.list': OmniFillIcons.note,
   'orders.preorders': OmniFillIcons.calendarCheck,
   'sales.process': OmniFillIcons.listNumbers,
   'sales.overview': OmniFillIcons.chartLineUp,
@@ -110,6 +111,7 @@ const tabIconsLine = <String, IconData>{
   'customers.list': OmniLineIcons.userCircle,
   'opportunities.pipeline': OmniLineIcons.trendUp,
   'inventory.orders': OmniLineIcons.receipt,
+  'quotes.list': OmniLineIcons.note,
   'orders.preorders': OmniLineIcons.calendarCheck,
   'sales.process': OmniLineIcons.listNumbers,
   'sales.overview': OmniLineIcons.chartLineUp,
@@ -275,6 +277,7 @@ abstract final class OmniFillIcons {
   static const dotsThreeCircle = IconData(0xe200, fontFamily: _font);
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);
+  static const note = IconData(0xe348, fontFamily: _font);
   static const hourglass = IconData(0xe2b2, fontFamily: _font);
   // Phosphor Warehouse · Table · Notebook · FlowArrow (KHO-7).
   static const warehouse = IconData(0xecd4, fontFamily: _font);
@@ -378,6 +381,7 @@ abstract final class OmniLineIcons {
   static const dotsThreeCircle = IconData(0xe200, fontFamily: _font);
   static const factory = IconData(0xe760, fontFamily: _font);
   static const fileText = IconData(0xe23a, fontFamily: _font);
+  static const note = IconData(0xe348, fontFamily: _font);
   static const hourglass = IconData(0xe2b2, fontFamily: _font);
   // Phosphor Warehouse · Table · Notebook · FlowArrow (KHO-7).
   static const warehouse = IconData(0xecd4, fontFamily: _font);

@@ -304,6 +304,7 @@ GET /orders
 GET /orders/money-accounts
 GET /orders/summary
 GET /orders/{id}
+GET /orders/{id}/approval
 GET /orders/{id}/units
 GET /orders/{id}/units/{unitId}/removal
 GET /org-units
@@ -587,6 +588,7 @@ POST /nk/lots/{id}/deposits/{dep}/return
 POST /notifications/mark-all-read
 POST /notifications/{id}/mark-read
 POST /orders
+POST /orders/approve
 POST /orders/from-units
 POST /orders/merge
 POST /orders/{id}/extra-lines

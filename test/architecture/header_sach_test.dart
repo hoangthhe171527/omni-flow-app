@@ -18,6 +18,7 @@ void main() {
     // Chế độ chọn nhiều: "Chọn tất cả" / "Bỏ chọn".
     'lib/modules/inventory/presentation/kho_stock_slivers.dart',
     'lib/modules/inventory/presentation/kho_vat_page.dart',
+    'lib/modules/orders/presentation/widgets/orders_select_bar.dart',
     // Thanh dùng chung: chuyển `actions` của màn xuống OmniTopBar.
     'lib/design/components/omni_app_bar.dart',
   };

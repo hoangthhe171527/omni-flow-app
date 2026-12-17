@@ -111,7 +111,7 @@ String _allocationLabel() => 'Phân bổ chi phí ${Vocab.refurb}';
 String _boardLabel() => Vocab.boardName;
 String _checklistLabel() => Vocab.checklistName;
 
-/// Khoá bản khai báo → màn của app. Khoá không có ở đây (Báo giá, Tài liệu,
+/// Khoá bản khai báo → màn của app. Khoá không có ở đây (Tài liệu,
 /// Lịch nhắc…) là màn app chưa có: bỏ qua, không vẽ. Tên route chép chuỗi để
 /// tầng app không phải import route của từng module.
 const appItemSpecs = <String, AppItemSpec>{
@@ -127,6 +127,8 @@ const appItemSpecs = <String, AppItemSpec>{
   'opportunities': AppItemSpec('opportunities.pipeline'),
   // Đơn hàng theo cây (TNP_DON_HANG_THEO_CAY §6): danh sách, tạo đơn, ghi thu.
   'orders': AppItemSpec('inventory.orders'),
+  // Báo giá (Bản Chính đợt 2, web `/crm/quotes`).
+  'quotes': AppItemSpec('quotes.list'),
   // Đơn đặt trước (rà soát Kho/NK/Bán hàng Đợt 5, câu 36 + 40): đơn còn hàng
   // chưa về, gom theo lô — Bán hàng › Thêm.
   'sales_preorders': AppItemSpec(

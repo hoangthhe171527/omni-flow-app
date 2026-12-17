@@ -38,11 +38,21 @@ class _OrdersApi extends OrdersApi {
   @override
   Future<Paged<OrderRow>> listOrders({
     String? search,
-    String? status,
+    String? group,
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
     int page = 1,
     int perPage = 50,
   }) async {
-    orderCalls.add({'search': search, 'status': status, 'page': '$page'});
+    orderCalls.add({
+      'search': search,
+      'group': group,
+      'pay_status': payStatus,
+      'closed_from': closedFrom?.toIso8601String().substring(0, 10),
+      'closed_to': closedTo?.toIso8601String().substring(0, 10),
+      'page': '$page',
+    });
     final start = (page - 1) * perPage;
     final slice = rows.skip(start).take(perPage).toList();
     final last = rows.isEmpty ? 1 : (rows.length + perPage - 1) ~/ perPage;
@@ -58,8 +68,18 @@ class _OrdersApi extends OrdersApi {
   }
 
   @override
-  Future<OrdersDue> ordersDue() async =>
-      (outstanding: 261500000.0, awaiting: 2, toDeliver: 3);
+  Future<OrderTabCounts> tabCounts({
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
+  }) async => {
+    ...const {
+      OrderListFilter.live: 8,
+      OrderListFilter.ship: 3,
+      OrderListFilter.owe: 2,
+    },
+    OrderListFilter.wait: rows.where((o) => o.waiting).length,
+  };
 
   @override
   Future<void> update(
@@ -118,45 +138,48 @@ void main() {
       expect(_row('4', {'pay_status': 'lạ'}).payStatus, OrderPayStatus.unpaid);
     });
 
-    test('trạng thái một trục (API #184): cũ awaiting/partial → Đã chốt', () {
-      OrderStatus st(Object? raw) => _row('s', {'status': raw}).status;
-      expect(st('new'), OrderStatus.newOrder);
-      expect(st('pending'), OrderStatus.newOrder);
-      expect(st(null), OrderStatus.newOrder);
-      expect(st('processing'), OrderStatus.processing);
-      expect(st('awaiting'), OrderStatus.processing);
-      expect(st('partial'), OrderStatus.processing);
-      expect(st('delivered').label, 'Đã giao');
-      expect(st('completed').label, 'Hoàn tất');
-      expect(st('cancelled').label, 'Đã huỷ');
-      expect(st('awaiting').label, 'Đã chốt');
-      // Không bao giờ ghi awaiting/partial (API trả 422).
-      expect(
-        OrderStatus.values.map((s) => s.wire),
-        everyElement(
-          isIn([
-            'new',
-            'processing',
-            'delivered',
-            'completed',
-            'cancelled',
-            'merged',
-          ]),
-        ),
-      );
-      expect(OrderStatus.processing.open, isTrue);
-      expect(OrderStatus.delivered.open, isFalse);
-      expect(OrderStatus.delivered.shipped, isTrue);
-      expect(OrderStatus.cancelled.open, isFalse);
-      // Đã gộp (Bản Chính 16/12): đơn chết, không rơi về "Mới".
-      expect(st('merged').label, 'Đã gộp');
-      expect(OrderStatus.merged.open, isFalse);
-      expect(OrderStatus.merged.dead, isTrue);
-      expect(
-        _row('m', {'value': 100, 'paid': 0, 'status': 'merged'}).remaining,
-        0,
-      );
-    });
+    test(
+      'trạng thái một trục (API #184): cũ awaiting/partial → Đã xác nhận',
+      () {
+        OrderStatus st(Object? raw) => _row('s', {'status': raw}).status;
+        expect(st('new'), OrderStatus.newOrder);
+        expect(st('pending'), OrderStatus.newOrder);
+        expect(st(null), OrderStatus.newOrder);
+        expect(st('processing'), OrderStatus.processing);
+        expect(st('awaiting'), OrderStatus.processing);
+        expect(st('partial'), OrderStatus.processing);
+        expect(st('delivered').label, 'Đã giao');
+        expect(st('completed').label, 'Hoàn tất');
+        expect(st('cancelled').label, 'Đã huỷ');
+        expect(st('awaiting').label, 'Đã xác nhận');
+        // Không bao giờ ghi awaiting/partial (API trả 422).
+        expect(
+          OrderStatus.values.map((s) => s.wire),
+          everyElement(
+            isIn([
+              'new',
+              'processing',
+              'delivered',
+              'completed',
+              'cancelled',
+              'merged',
+            ]),
+          ),
+        );
+        expect(OrderStatus.processing.open, isTrue);
+        expect(OrderStatus.delivered.open, isFalse);
+        expect(OrderStatus.delivered.shipped, isTrue);
+        expect(OrderStatus.cancelled.open, isFalse);
+        // Đã gộp (Bản Chính 16/12): đơn chết, không rơi về "Chờ duyệt".
+        expect(st('merged').label, 'Đã gộp');
+        expect(OrderStatus.merged.open, isFalse);
+        expect(OrderStatus.merged.dead, isTrue);
+        expect(
+          _row('m', {'value': 100, 'paid': 0, 'status': 'merged'}).remaining,
+          0,
+        );
+      },
+    );
 
     test('sổ thu đọc hình thức; hình thức lạ → Khác', () {
       final p = OrderPayment.fromJson(const {
@@ -202,17 +225,19 @@ void main() {
       _row('A', {
         'customer_name': 'Phạm Minh Đức',
         'product': '5 cây',
+        'status': 'processing',
         'value': 303500000,
         'paid': 100000000,
         'pay_status': 'partial',
-        'created_at': '2026-11-11T03:00:00Z',
+        'created_at': '2026-11-12T03:00:00Z',
       }),
       _row('B', {
         'customer_name': 'Lê Thu Hà',
+        'status': 'processing',
         'value': 58000000,
         'paid': 58000000,
         'pay_status': 'paid',
-        'created_at': '2026-11-11T03:00:00Z',
+        'created_at': '2026-11-12T02:00:00Z',
       }),
       _row('C', {
         'customer_name': 'Nguyễn Hoàng Long',
@@ -220,6 +245,9 @@ void main() {
         'paid': 0,
         'pay_status': 'unpaid',
         'created_at': '2026-10-20T03:00:00Z',
+        'flags': [
+          {'code': 'below_floor', 'line_name': 'KAWAI BL-71'},
+        ],
       }),
     ]);
     await t.pumpWidget(
@@ -239,35 +267,50 @@ void main() {
     return api;
   }
 
-  testWidgets('danh sách: mặc định Cần thu, dòng tổng, nhóm theo thời gian', (
+  testWidgets('danh sách: tab do máy chủ lọc và đếm, gom theo ngày', (t) async {
+    final api = await pumpList(t);
+    expect(api.orderCalls.single['group'], 'live');
+    // Số đếm vẽ riêng cạnh nhãn; trình đọc màn hình nghe "Tất cả, 8".
+    expect(find.bySemanticsLabel('Tất cả, 8'), findsOneWidget);
+    expect(find.bySemanticsLabel('Chờ duyệt, 1'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cần giao, 3'), findsOneWidget);
+    expect(find.text('HÔM NAY'), findsOneWidget);
+    expect(find.text('20/10/2026'), findsOneWidget);
+
+    expect(find.text('DH-A · 5 cây\nCòn thu 203.500.000 ₫'), findsOneWidget);
+    expect(find.text('DH-B'), findsOneWidget);
+    // Đơn chờ duyệt: cảnh báo thay cho "Còn thu".
+    expect(find.text('DH-C\nDưới giá sàn'), findsOneWidget);
+
+    await t.tap(find.text('Chờ duyệt').first);
+    await t.pumpAndSettle();
+    expect(api.orderCalls.last['group'], 'wait');
+  });
+
+  testWidgets('tấm lọc: thanh toán + ngày chốt gửi lên máy chủ, bỏ được', (
     t,
   ) async {
     final api = await pumpList(t);
-    // Số đếm vẽ riêng cạnh nhãn; trình đọc màn hình nghe "Cần thu 2".
-    expect(find.bySemanticsLabel('Cần thu, 2'), findsOneWidget);
-    expect(find.text('Còn phải thu'), findsOneWidget);
-    expect(find.text('2 đơn'), findsOneWidget);
-    expect(find.text('261.500.000 ₫'), findsOneWidget);
-    expect(find.bySemanticsLabel('Cần giao, 3'), findsOneWidget);
-    // Đơn đã thu đủ không nằm trong "Cần thu".
-    expect(find.text('Lê Thu Hà'), findsNothing);
-
-    expect(find.text('Phạm Minh Đức'), findsOneWidget);
-    // Dòng duy nhất của nhóm: tiền ở dòng = tổng đầu nhóm (lớp premium).
-    expect(find.text('203.500.000 ₫'), findsNWidgets(2));
-    // Nhãn là bước đơn một trục (không còn chip thu ở dòng).
-    expect(find.text('Mới'), findsNWidgets(2));
-    expect(find.text('TUẦN NÀY'), findsOneWidget);
-    expect(find.text('TRƯỚC ĐÓ'), findsOneWidget);
-    expect(api.orderCalls.last['status'], isNull);
-
-    await t.tap(find.text('Cần giao'));
+    await t.tap(find.byKey(const ValueKey('orders-filter-open')));
     await t.pumpAndSettle();
-    expect(api.orderCalls.last['status'], 'processing');
-
-    await t.tap(find.text('Tất cả'));
+    await t.tap(find.text('Thu một phần'));
+    await t.tap(find.text('Tháng trước'));
     await t.pumpAndSettle();
-    expect(find.text('Lê Thu Hà'), findsOneWidget);
+    await t.tap(find.text('Áp dụng'));
+    await t.pumpAndSettle();
+    expect(api.orderCalls.last, {
+      'search': null,
+      'group': 'live',
+      'pay_status': 'partial',
+      'closed_from': '2026-10-01',
+      'closed_to': '2026-10-31',
+      'page': '1',
+    });
+
+    await t.tap(find.byKey(const ValueKey('orders-active-when')));
+    await t.pumpAndSettle();
+    expect(api.orderCalls.last['closed_from'], isNull);
+    expect(api.orderCalls.last['pay_status'], 'partial');
   });
 
   testWidgets('không có quyền bán: không có nút tạo đơn', (t) async {
@@ -556,13 +599,13 @@ void main() {
   });
 
   group('phân trang (sửa 27/11/2026: trước chỉ có 100 đơn mới nhất)', () {
-    // 120 đơn mới nhất trước; chỉ đơn số 80–90 còn nợ.
+    // 120 đơn mới nhất trước.
     final many = [
       for (var i = 1; i <= 120; i++)
         _row('$i', {
           'customer_name': 'Khách $i',
           'value': 1000,
-          'paid': i >= 80 && i <= 90 ? 0 : 1000,
+          'paid': 1000,
           'created_at': '2026-11-11T03:00:00Z',
         }),
     ];
@@ -585,7 +628,7 @@ void main() {
     test('Tất cả: trang 50 đơn, tải thêm tới hết', () async {
       final api = _OrdersApi(many);
       final c = containerFor(api);
-      const q = (filter: OrderListFilter.all, q: '');
+      const q = (filter: OrderListFilter.live, q: '', pay: null, when: null);
       final sub = c.listen(ordersListProvider(q), (_, _) {});
       addTearDown(sub.close);
 
@@ -605,24 +648,10 @@ void main() {
       expect(api.orderCalls.map((e) => e['page']), ['1', '2', '3']);
     });
 
-    test('Cần thu: trang không có đơn nợ thì lấy tiếp, tới khi hết', () async {
-      final api = _OrdersApi(many);
-      final c = containerFor(api);
-      const q = (filter: OrderListFilter.due, q: '');
-      final sub = c.listen(ordersListProvider(q), (_, _) {});
-      addTearDown(sub.close);
-
-      final s = await c.read(ordersListProvider(q).future);
-      // Trang 1 không có đơn nợ; trang 2 có 11 (< 20) nên lấy tiếp trang 3.
-      expect(s.rows.map((o) => o.id), [for (var i = 80; i <= 90; i++) '$i']);
-      expect(s.hasMore, isFalse);
-      expect(api.orderCalls.map((e) => e['page']), ['1', '2', '3']);
-    });
-
     test('tải thêm hỏng: giữ đơn cũ, đánh dấu để không tự gọi lại', () async {
       final api = _FlakyOrdersApi(many);
       final c = containerFor(api);
-      const q = (filter: OrderListFilter.all, q: '');
+      const q = (filter: OrderListFilter.live, q: '', pay: null, when: null);
       final sub = c.listen(ordersListProvider(q), (_, _) {});
       addTearDown(sub.close);
 
@@ -643,14 +672,17 @@ class _FlakyOrdersApi extends _OrdersApi {
   @override
   Future<Paged<OrderRow>> listOrders({
     String? search,
-    String? status,
+    String? group,
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
     int page = 1,
     int perPage = 50,
   }) {
     if (page > 1) throw Exception('mất mạng');
     return super.listOrders(
       search: search,
-      status: status,
+      group: group,
       page: page,
       perPage: perPage,
     );

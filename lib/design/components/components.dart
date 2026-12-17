@@ -59,3 +59,4 @@ export 'omni_top_bar.dart';
 export '../platform/omni_dialogs.dart';
 export '../platform/omni_performance.dart';
 export 'omni_sliver_group.dart';
+export 'omni_load_more.dart';

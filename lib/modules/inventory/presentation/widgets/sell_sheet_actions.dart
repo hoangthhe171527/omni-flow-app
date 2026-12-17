@@ -308,50 +308,53 @@ extension _SellSheetActions on _SellSheetState {
     });
   }
 
-  /// "Lưu thành báo giá" (mục 5): cùng dòng và giá của tấm (giá chưa VAT khi
-  /// "Đã gồm VAT"), không giữ hàng, không tạo đơn.
+  /// "Lưu thành báo giá" (mục 5) / soạn báo giá: cùng dòng và giá của tấm, giữ
+  /// đúng món để chuyển thành đơn sau này; không giữ hàng, không tạo đơn.
   Future<void> _saveQuote() async {
     final customer = _customer;
     if (customer == null) return;
-    final seeCost = ref.read(khoPermsProvider).cost;
-    final money = _totals(full: true, seeCost: seeCost);
-    final items = _itemsNow;
-    var i = 0;
-    ({String description, int qty, int unitPrice}) line(
-      String description,
-      int qty,
-      int typed,
-    ) => (description: description, qty: qty, unitPrice: money.net(i++, typed));
-    final lines = [
-      for (final u in _units)
-        line([u.name, ?u.serial].join(' · '), 1, _prices[u.id] ?? 0),
-      for (final it in items) line(it.product.name, it.qty, it.price ?? 0),
-      for (var n = 0; n < widget.presale.length; n++)
-        line(widget.presale[n].label, _lotQty[n] ?? 0, _lotPrice[n] ?? 0),
-      for (final x in _extras) line(x.name, x.qty, x.unitPrice),
-    ].where((l) => l.qty > 0).toList();
-    _setState(() => _saving = true);
+    final money = _totals(full: true, seeCost: false);
+    final lines = _lines(money);
+    _setState(() {
+      _saving = true;
+      _errors = const {};
+    });
     try {
-      final no = await _api.createQuote(
-        customerId: customer.id,
-        title: _summary(),
-        total: money.grand,
-        lines: lines,
-        metadata: {
-          'source': 'sell_sheet',
-          if (_vatMode != null) ...{
-            'vat_mode': money.split != null ? 'custom' : _vatMode,
-            'vat_amount': money.vat,
-          },
-        },
+      final quote = await _api.createQuote(
+        QuoteDraft(
+          customerId: customer.id,
+          title: _summary(),
+          lines: lines,
+          terms: _terms(money),
+        ),
       );
       if (mounted) {
-        Navigator.of(context).pop(SellDone('Đã lưu báo giá $no.'));
+        Navigator.of(
+          context,
+        ).pop(SellDone('Đã lưu báo giá ${quote.no}.', quoteId: quote.id));
       }
     } catch (e) {
-      if (!mounted) return;
-      _setState(() => _saving = false);
-      InvUi.toast(context, sellErrorText(e));
+      _failed(e, (errors) => sellFieldErrors(errors, {'line_items': lines}));
+    }
+  }
+
+  /// Lượt gửi hỏng: lỗi 422 về đúng dòng của tấm, lỗi khác báo toast.
+  void _failed(
+    Object e,
+    Map<String, String> Function(ValidationException errors) byField,
+  ) {
+    if (!mounted) return;
+    final mapped = e is ValidationException
+        ? byField(e)
+        : const <String, String>{};
+    _setState(() {
+      _saving = false;
+      _errors = mapped;
+    });
+    // Lỗi chung của cây mà tấm không có dòng cây nào để gắn: vẫn phải báo.
+    final loose = _units.isEmpty ? mapped['units'] : null;
+    if (mapped.isEmpty || loose != null) {
+      InvUi.toast(context, loose ?? InvUi.error(e));
     }
   }
 
@@ -451,104 +454,59 @@ extension _SellSheetActions on _SellSheetState {
         !mounted) {
       return;
     }
-    final units = _chosen;
-    final ids = [for (final u in units) u.id];
-    final nU = units.length;
-    // "Đã gồm VAT": mỗi đơn giá gửi đi là giá chưa VAT (cùng chỉ số dòng).
-    final prices = {
-      for (final (i, u) in units.indexed)
-        u.id: money.net(i, _prices[u.id] ?? 0),
-    };
-    final n = units.length;
-    final itemsNow = _itemsNow;
-    final items = [
-      for (final (i, it) in itemsNow.indexed)
-        if (it.qty > 0)
-          SellItem(
-            productId: it.product.id,
-            qty: it.qty,
-            price: it.price == null ? null : money.net(nU + i, it.price!),
-          ),
-    ];
-    final nI = itemsNow.length;
-    // `lotIndex[N]` = dòng hộp của `lot_lines.N` (gắn lỗi 422 về đúng dòng).
-    final lotIndex = <int>[];
-    final lotLines = <Map<String, Object?>>[];
-    for (final e in _lotQty.entries) {
-      if (e.value <= 0) continue;
-      final typed = _lotPrice[e.key];
-      final rows = widget.presale[e.key].toPayload(
-        e.value,
-        price: typed == null ? null : money.net(nU + nI + e.key, typed),
-      );
-      lotLines.addAll(rows);
-      lotIndex.addAll(List.filled(rows.length, e.key));
-    }
+    final lines = _lines(money);
+    final customer = _customer!;
+    final appendTo = kind == SellKind.append ? open.first : null;
     _setState(() {
       _saving = true;
       _errors = const {};
     });
     try {
-      final appendTo = kind == SellKind.append ? open.first : null;
-      // Đơn mới: cọc thành đợt thu "Cọc" (ngày, hình thức, tài khoản) + hẹn
-      // giao + ghi chú, như web `SellUnitsDialog`.
-      final paid = full && _deposit > 0;
-      final order = await _api.sell(
-        customerId: _customer!.id,
-        unitIds: ids,
-        prices: prices,
-        orderId: appendTo?.id,
-        items: items,
-        // Cọc đi kèm đơn mới (Đặt trước = đơn có cọc, như web).
-        deposit: full ? _deposit : null,
-        depositPaidAt: paid ? InventoryFormat.isoDay(_paidAt ?? _today) : null,
-        depositMethod: paid ? _method : null,
-        depositAccountId: paid ? _account : null,
-        deliverOn: full && _deliverOn != null
-            ? InventoryFormat.isoDay(_deliverOn!)
-            : null,
-        note: full ? _note : null,
-        holdUntil: needHold && _holdUntil != null
-            ? InventoryFormat.isoDay(_holdUntil!)
-            : null,
-        lotLines: lotLines,
-        // "Đã gồm VAT" gửi như "Tự nhập": số VAT máy đã tách.
-        vatMode: !full
-            ? null
-            : money.split != null
-            ? 'custom'
-            : _vatMode,
-        vatAmount: !full
-            ? null
-            : money.split != null
-            ? money.vat
-            : _vatMode == 'custom'
-            ? _vatAmount
-            : null,
-        freeLines: [
-          for (final (i, x) in _extras.indexed)
-            x.withPrice(
-              money.net(nU + nI + widget.presale.length + i, x.unitPrice),
-            ),
-        ],
-        intactUnits: kho.write
-            ? [
-                for (final u in units)
-                  if (_intact.contains(u.id)) u.id,
-              ]
-            : const [],
-      );
-      final warning = priceWarningText(order.warnings, _vnd);
-      final what = n > 0
-          ? '$n ${Vocab.unit}'
-          : lotLines.isNotEmpty
-          ? '$_lotCount ${_lotCount == 1 ? 'dòng' : 'món'} đặt trước'
-          : '${items.length} dòng';
-      final msg = appendTo != null
-          ? 'Đã thêm $what vào đơn ${appendTo.code}.'
-          : 'Đã tạo đơn ${order.code} cho ${_customer!.name}.';
+      final SellDone done;
+      if (appendTo != null) {
+        final warnings = await _api.addToOrder(
+          AppendOrderDraft(
+            customerId: customer.id,
+            orderId: appendTo.id,
+            lines: lines,
+          ),
+        );
+        done = SellDone(
+          'Đã thêm hàng vào đơn ${appendTo.code}.',
+          warning: priceWarningText(warnings, _vnd),
+        );
+      } else {
+        // Đơn mới: cọc thành đợt thu đầu (ngày, hình thức, tài khoản).
+        final paid = _deposit > 0;
+        final made = await _api.placeOrder(
+          PlaceOrderDraft(
+            customerId: customer.id,
+            lines: lines,
+            terms: _terms(money),
+            paid: _deposit,
+            paidAt: paid ? InventoryFormat.isoDay(_paidAt ?? _today) : null,
+            method: paid ? _method : null,
+            accountId: paid ? _account : null,
+            deliverOn: _deliverOn == null
+                ? null
+                : InventoryFormat.isoDay(_deliverOn!),
+            holdUntil: needHold && _holdUntil != null
+                ? InventoryFormat.isoDay(_holdUntil!)
+                : null,
+          ),
+        );
+        final orders = made.orders;
+        final codes = [for (final o in orders) o.code].join(', ');
+        final verb = orders.any((o) => o.waiting) ? 'Đã gửi duyệt' : 'Đã tạo';
+        done = SellDone(
+          orders.length > 1
+              ? '$verb ${orders.length} đơn: $codes.'
+              : '$verb đơn $codes.',
+          warning: priceWarningText(made.warnings, _vnd),
+        );
+      }
       bumpInventory(ref);
-      if (mounted) Navigator.of(context).pop(SellDone(msg, warning: warning));
+      if (mounted) Navigator.of(context).pop(done);
     } catch (e) {
       if (!mounted) return;
       // Cây vừa bị người khác giữ (API 409): báo rõ, đóng sheet, Kho đọc lại.
@@ -562,14 +520,19 @@ extension _SellSheetActions on _SellSheetState {
         );
         return;
       }
-      final mapped = e is ValidationException
-          ? sellFieldErrors(e, items: _items.length, lotIndex: lotIndex)
-          : const <String, String>{};
-      _setState(() {
-        _saving = false;
-        _errors = mapped;
-      });
-      if (mapped.isEmpty) InvUi.toast(context, sellErrorText(e));
+      _failed(
+        e,
+        (errors) => sellFieldErrors(
+          errors,
+          appendTo == null
+              ? {'lines': lines}
+              : AppendOrderDraft(
+                  customerId: customer.id,
+                  orderId: appendTo.id,
+                  lines: lines,
+                ).groups,
+        ),
+      );
     }
   }
 }

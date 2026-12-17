@@ -183,7 +183,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('inv-sell-save')));
       await t.pumpAndSettle();
       expect(api.sells.single['hold_until'], '2026-12-09');
-      expect(api.sells.single['prices'], {'s1': 38500000});
+      expect(sentUnits(api.sells.single), {'s1': 38500000});
     });
 
     testWidgets('chế độ 14 ngày: điền hôm nay + 14, nhắc giữ tối đa', (
@@ -251,7 +251,8 @@ void main() {
       await t.tap(find.byKey(const ValueKey('inv-sell-save')));
       await t.pumpAndSettle();
       final sent = api.sells.single;
-      expect(sent['prices'], {'s1': 32000000});
+      expect(sentUnits(sent), {'s1': 32000000});
+      expect(sent['price_mode'], 'wholesale');
       expect(sent.containsKey('hold_until'), isFalse);
     });
   });

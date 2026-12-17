@@ -6,35 +6,50 @@ import '../../../../design/tokens/tokens.dart';
 import '../../../inventory/inventory.dart';
 import '../../application/orders_providers.dart';
 import '../../domain/order_list.dart';
-import '../../domain/order_units.dart';
 import 'order_ui.dart';
+
+/// Đơn cần huỷ, đủ cho tấm Huỷ đơn đã thu (mở từ chi tiết đơn, danh sách,
+/// Việc cần làm).
+class CancelTarget {
+  const CancelTarget({
+    required this.id,
+    required this.code,
+    this.customerName = '',
+    this.paid = 0,
+    this.units = '',
+  });
+
+  final String id;
+  final String code;
+  final String customerName;
+  final double paid;
+
+  /// Tên các cây của đơn (dòng "… về Còn bán"); rỗng = không hiện dòng.
+  final String units;
+}
 
 /// Sheet "Huỷ đơn đã thu" (artifact Bán hàng Đợt 2 › App › Huỷ đơn; câu 14,
 /// 28, 29): Hoàn tiền (phiếu chi trong Sổ chi phí, hoàn được một phần — phần
 /// còn lại server tự ghi giữ lại) hoặc Giữ lại cọc; tóm tắt hệ quả ngay trên
-/// nút đỏ ghi số tiền. Gửi `PUT /orders/{id}` `{status: cancelled,
-/// settlement}` — đợt thu giữ nguyên. Trả `true` khi đã huỷ.
+/// nút đỏ ghi số tiền. Đợt thu giữ nguyên. [rejectReason] = đang từ chối duyệt
+/// (lý do đã hỏi ở bước trước). Trả `true` khi đã huỷ.
 Future<bool> openCancelOrderSheet(
   BuildContext context, {
-  required String orderId,
-  required OrderUnits order,
+  required CancelTarget order,
+  String? rejectReason,
 }) async {
   final ok = await showOmniSheet<bool>(
     context: context,
-    builder: (_) => CancelOrderSheet(orderId: orderId, order: order),
+    builder: (_) => CancelOrderSheet(order: order, rejectReason: rejectReason),
   );
   return ok == true;
 }
 
 class CancelOrderSheet extends ConsumerStatefulWidget {
-  const CancelOrderSheet({
-    super.key,
-    required this.orderId,
-    required this.order,
-  });
+  const CancelOrderSheet({super.key, required this.order, this.rejectReason});
 
-  final String orderId;
-  final OrderUnits order;
+  final CancelTarget order;
+  final String? rejectReason;
 
   @override
   ConsumerState<CancelOrderSheet> createState() => _CancelOrderSheetState();
@@ -98,18 +113,24 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await updateOrder(
-        ref,
-        widget.orderId,
-        status: OrderStatus.cancelled,
-        settlement: OrderSettlement(
-          action: _action,
-          date: _date,
-          amount: _refund ? _refunded : null,
-          accountId: _refund ? _account : null,
-          note: _note,
-        ),
+      final settlement = OrderSettlement(
+        action: _action,
+        date: _date,
+        amount: _refund ? _refunded : null,
+        accountId: _refund ? _account : null,
+        note: _note,
       );
+      final id = widget.order.id;
+      if (widget.rejectReason case final reason?) {
+        await rejectOrder(ref, id, reason: reason, settlement: settlement);
+      } else {
+        await updateOrder(
+          ref,
+          id,
+          status: OrderStatus.cancelled,
+          settlement: settlement,
+        );
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
@@ -137,7 +158,8 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
     final badAmount = _refund && (_amount <= 0 || _amount > _paid);
     final ready = !_saving && !badAmount && (!_refund || accountName != null);
     final danger = OmniColors.dangerTextOf(context);
-    final units = [for (final u in o.units) u.label].join(', ');
+    final units = o.units;
+    final verb = widget.rejectReason == null ? 'Huỷ đơn' : 'Từ chối';
 
     TextStyle rv({bool strong = false}) => OmniType.bodySm.copyWith(
       color: strong ? scheme.onSurface : scheme.onSurfaceVariant,
@@ -159,7 +181,7 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
 
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: 'Huỷ đơn ${o.code}',
+        title: '$verb ${o.code}',
         subtitle: [
           if (o.customerName.isNotEmpty) o.customerName,
           'đã thu ${OrderUi.vnd(_paid)}',
@@ -176,8 +198,8 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
         // Nút ghi số tiền ("<Việc> · <số tiền>").
         child: Text(
           _refund
-              ? 'Huỷ đơn · hoàn ${OrderUi.vnd(_refunded)}'
-              : 'Huỷ đơn · giữ ${OrderUi.vnd(_kept)}',
+              ? '$verb · hoàn ${OrderUi.vnd(_refunded)}'
+              : '$verb · giữ ${OrderUi.vnd(_kept)}',
         ),
       ),
       children: [

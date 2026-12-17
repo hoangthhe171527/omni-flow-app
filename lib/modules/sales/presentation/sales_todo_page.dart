@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -15,7 +14,7 @@ import '../domain/sales_todo.dart';
 
 /// "Đơn cần xử lý" (artifact Bán hàng Đợt 3 `can`, web `/crm/sales-actions`):
 /// đơn còn việc do API chia nhóm (`GET /sales/todo`) — Chờ duyệt (nút Duyệt
-/// khi có `orders.write`), Giữ hàng quá hạn chưa cọc (chỉ khi xem cả đội),
+/// khi có `orders.approve`), Giữ hàng quá hạn chưa cọc (chỉ khi xem cả đội),
 /// Giao hàng, Thu tiền. Người xem được nhiều sale chọn "Cả đội" hoặc từng
 /// người. Chạm dòng mở chi tiết đơn.
 class SalesTodoPage extends ConsumerWidget {
@@ -243,34 +242,26 @@ class SalesTodoPage extends ConsumerWidget {
     );
   }
 
-  /// Duyệt (web `ApproveDialog`): hỏi lại kèm mã đơn, khách, số tiền — việc có
-  /// tiền nên hỏi theo hệ quả mức vừa; xong thì nạp lại mọi nhóm.
+  /// Cùng tấm Duyệt với danh sách đơn: cảnh báo đọc lại lúc mở, có nút Từ
+  /// chối; xong thì nạp lại mọi nhóm.
   Future<void> _approve(
     BuildContext context,
     WidgetRef ref,
     SalesTodoOrder o,
   ) async {
-    final code = o.code ?? '';
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Duyệt đơn $code?',
-      message:
-          '${o.customerName ?? 'Khách lẻ'} · ${Formatters.money(o.total)}. '
-          'Đơn chuyển sang Đã chốt.',
-      confirmLabel: 'Duyệt',
+    final done = await openApproveOrdersSheet(
+      context,
+      orders: [
+        ApprovableOrder(
+          id: o.id,
+          code: o.code ?? '',
+          customerName: o.customerName ?? 'Khách lẻ',
+          total: o.total.toDouble(),
+          paid: o.paid.toDouble(),
+        ),
+      ],
     );
-    if (!ok || !context.mounted) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      await ref.read(salesActionsProvider).approve(o.id);
-      showOmniToast(null, 'Đã duyệt đơn $code', messenger: messenger);
-    } on AppException catch (e) {
-      showOmniToast(
-        null,
-        e.message.isEmpty ? 'Không duyệt được đơn.' : e.message,
-        messenger: messenger,
-      );
-    }
+    if (done && context.mounted) ref.invalidate(salesTodoProvider);
   }
 }
 

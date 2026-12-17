@@ -22,7 +22,7 @@ class SalesAccess {
   /// (như route API). Thợ không có quyền này nên thẻ không hiện ở tab Việc.
   final bool todo;
 
-  /// Nút Duyệt: `orders.write`.
+  /// Nút Duyệt: `orders.approve`.
   final bool approve;
 
   /// Quy trình bán hàng: một trong ba quyền của `GET /sales/process`.
@@ -50,7 +50,7 @@ final salesAccessProvider = Provider<SalesAccess>((ref) {
   return SalesAccess(
     todo:
         s.featureEnabled(salesTodoFeature) && p.can(SalesPermissions.todoRead),
-    approve: p.can(SalesPermissions.ordersWrite),
+    approve: p.can(SalesPermissions.ordersApprove),
     process: p.canAny(SalesPermissions.processRead),
     overview:
         s.featureEnabled(salesOverviewFeature) &&
@@ -154,19 +154,3 @@ final salesProcessProvider = FutureProvider.autoDispose<SalesProcess>((ref) {
   ref.watch(sessionProvider.select((s) => s.tenant?.id));
   return ref.watch(salesApiProvider).process();
 });
-
-/// Lệnh ghi của Bán hàng — màn không gọi thẳng API (`core_layer_test`).
-class SalesActions {
-  SalesActions(this._ref);
-
-  final Ref _ref;
-
-  /// Duyệt đơn (chốt đơn) rồi nạp lại mọi nhóm của Đơn cần xử lý (cả thẻ ở
-  /// tab Việc). Lỗi ([AppException]) để nơi gọi báo.
-  Future<void> approve(String orderId) async {
-    await _ref.read(salesApiProvider).approve(orderId);
-    _ref.invalidate(salesTodoProvider);
-  }
-}
-
-final salesActionsProvider = Provider<SalesActions>(SalesActions.new);

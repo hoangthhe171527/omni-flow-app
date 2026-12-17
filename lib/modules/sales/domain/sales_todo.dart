@@ -7,8 +7,8 @@ abstract final class SalesPermissions {
   /// `GET /sales/todo` — cùng quyền màn Việc cần làm cũ.
   static const todoRead = 'analytics.sales_action.read';
 
-  /// Duyệt đơn (`PATCH /orders/{id}/status`).
-  static const ordersWrite = 'orders.write';
+  /// Duyệt đơn (`POST /orders/approve`).
+  static const ordersApprove = 'orders.approve';
 
   /// `GET /sales/summary` (Tổng quan bán hàng): `.read.all` → cả công ty,
   /// `.read` → phần của mình / nhóm mình quản lý.
@@ -118,9 +118,8 @@ class SalesTodoOrder {
 
   /// Trạng thái đọc được (chép `crm.json` `orderStatus` của web).
   String get statusLabel => switch (status) {
-    'new' => 'Mới',
-    'pending' => 'Chờ xử lý',
-    'processing' || 'awaiting' || 'partial' => 'Đã chốt',
+    'new' || 'pending' => 'Chờ duyệt',
+    'processing' || 'awaiting' || 'partial' => 'Đã xác nhận',
     'ready' => 'Sẵn sàng giao',
     'delivered' => 'Đã giao',
     'completed' => 'Hoàn tất',

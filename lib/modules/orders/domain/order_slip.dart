@@ -110,7 +110,7 @@ class OrderSlip {
   final String code;
   final DateTime date;
 
-  /// Bước đơn ("Đã chốt").
+  /// Bước đơn ("Đã xác nhận").
   final String stage;
   final String customerName;
   final String? customerPhone;

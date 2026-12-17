@@ -1,10 +1,14 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:omni_app/core/error/app_exception.dart';
+import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
+import 'package:omni_app/modules/orders/application/orders_providers.dart';
+import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/sales/data/sales_api.dart';
 import 'package:omni_app/modules/sales/domain/sales_process.dart';
 import 'package:omni_app/modules/sales/domain/sales_summary.dart';
@@ -29,8 +33,6 @@ Map<String, dynamic> _o(String id, String rep, String name, {int paid = 0}) => {
 };
 
 class _Api implements SalesApi {
-  final approved = <String>[];
-  Object? failApprove;
   var wait = [_o('031', 'u2', 'Minh')];
 
   @override
@@ -57,19 +59,45 @@ class _Api implements SalesApi {
   @override
   Future<SalesSummary> summary(String month, {String? userId}) =>
       throw UnimplementedError();
+}
+
+/// Cửa duyệt đơn dùng chung với Đơn hàng.
+class _Orders extends OrdersApi {
+  _Orders(this.sales) : super(ApiClient(Dio()));
+  final _Api sales;
+  final approved = <String>[];
+  Object? failApprove;
+
+  /// Câu từ chối của riêng một đơn (máy chủ trả theo từng đơn).
+  String? refuse;
 
   @override
-  Future<void> approve(String orderId) async {
-    if (failApprove != null) throw failApprove!;
-    approved.add(orderId);
-    wait = [];
+  Future<List<OrderFlag>> approvalFlags(String orderId) async => const [
+    OrderFlag(
+      kind: OrderFlagKind.overCredit,
+      limit: 50000000,
+      actual: 76000000,
+    ),
+  ];
+
+  @override
+  Future<List<OrderApproveResult>> approve(List<String> ids) async {
+    if (failApprove case final e?) throw e;
+    if (refuse == null) {
+      approved.addAll(ids);
+      sales.wait = [];
+    }
+    return [
+      for (final id in ids)
+        (id: id, code: 'DH-$id', ok: refuse == null, message: refuse),
+    ];
   }
 }
 
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
-  Future<_Api> pump(WidgetTester t, {Set<String> perms = const {}}) async {
+  Future<_Orders> pump(WidgetTester t, {Set<String> perms = const {}}) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -78,10 +106,12 @@ void main() {
       (call) async => null,
     );
     final api = _Api();
+    final orders = _Orders(api);
     await t.pumpWidget(
       ProviderScope(
         overrides: [
           salesApiProvider.overrideWithValue(api),
+          ordersApiProvider.overrideWithValue(orders),
           sessionProvider.overrideWithValue(
             Session(
               status: SessionStatus.authenticated,
@@ -101,7 +131,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    return api;
+    return orders;
   }
 
   testWidgets('cả đội: bốn nhóm có hàng (giữ hàng quá hạn hiện), tiền đủ số', (
@@ -117,7 +147,7 @@ void main() {
       find.textContaining('Tổng 58.000.000đ · đã thu 40.000.000đ'),
       findsOneWidget,
     );
-    // Không có orders.write → không có nút Duyệt.
+    // Không có orders.approve → không có nút Duyệt.
     expect(find.text('Duyệt'), findsNothing);
   });
 
@@ -131,33 +161,57 @@ void main() {
     expect(find.text('GIỮ HÀNG QUÁ HẠN CHƯA CỌC · 1'), findsNothing);
   });
 
-  testWidgets('Duyệt: hỏi lại kèm mã, khách, số tiền → gọi API, đơn rời nhóm', (
+  testWidgets('sửa đơn được mà không duyệt được: không có nút Duyệt', (
     t,
   ) async {
-    final api = await pump(t, perms: {'orders.write'});
+    await pump(t, perms: {'orders.write'});
+    expect(find.byKey(const ValueKey('sales-todo-approve-031')), findsNothing);
+  });
+
+  Future<void> openApprove(WidgetTester t) async {
     await t.tap(find.byKey(const ValueKey('sales-todo-approve-031')));
     await t.pumpAndSettle();
-    expect(find.text('Duyệt đơn DH-031?'), findsOneWidget);
+  }
+
+  testWidgets('Duyệt: tấm chung nêu khách, tiền, cảnh báo → đơn rời nhóm', (
+    t,
+  ) async {
+    final api = await pump(t, perms: {'orders.approve'});
+    await openApprove(t);
+    expect(find.text('Duyệt DH-031'), findsOneWidget);
     expect(
-      find.text('Khách 031 · 58.000.000đ. Đơn chuyển sang Đã chốt.'),
+      find.text(
+        'DH-031 · chưa cọc\n'
+        'Vượt hạn mức nợ · nợ 76.000.000, hạn mức 50.000.000',
+      ),
       findsOneWidget,
     );
-    await t.tap(find.text('Duyệt').last);
+    await t.tap(find.byKey(const ValueKey('approve-save')));
     await t.pumpAndSettle();
     expect(api.approved, ['031']);
-    expect(find.text('Đã duyệt đơn DH-031'), findsOneWidget);
+    expect(find.text('Đã duyệt DH-031'), findsOneWidget);
     expect(find.textContaining('CHỜ DUYỆT'), findsNothing);
   });
 
-  testWidgets('Duyệt lỗi (422) → báo câu của máy chủ, đơn còn đó', (t) async {
-    final api = await pump(t, perms: {'orders.write'});
+  testWidgets('Duyệt lỗi → báo câu của máy chủ, đơn còn đó', (t) async {
+    final api = await pump(t, perms: {'orders.approve'});
     api.failApprove = const ValidationException('Cây chưa về kho.');
-    await t.tap(find.byKey(const ValueKey('sales-todo-approve-031')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Duyệt').last);
+    await openApprove(t);
+    await t.tap(find.byKey(const ValueKey('approve-save')));
     await t.pumpAndSettle();
     expect(api.approved, isEmpty);
     expect(find.text('Cây chưa về kho.'), findsOneWidget);
+    // Tấm ở lại để thử lại hoặc từ chối.
+    expect(find.byKey(const ValueKey('approve-save')), findsOneWidget);
     expect(find.text('CHỜ DUYỆT · 1'), findsOneWidget);
+  });
+
+  testWidgets('người khác vừa duyệt: nói rõ từng đơn', (t) async {
+    final api = await pump(t, perms: {'orders.approve'});
+    api.refuse = 'Đơn không còn chờ duyệt.';
+    await openApprove(t);
+    await t.tap(find.byKey(const ValueKey('approve-save')));
+    await t.pumpAndSettle();
+    expect(find.text('DH-031: Đơn không còn chờ duyệt.'), findsOneWidget);
   });
 }

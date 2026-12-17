@@ -66,11 +66,7 @@ void main() {
         sessionProvider.overrideWithValue(
           Session(
             status: SessionStatus.authenticated,
-            user: const SessionUser(
-              id: 'u1',
-              fullName: 'Tester',
-              email: '',
-            ),
+            user: const SessionUser(id: 'u1', fullName: 'Tester', email: ''),
             policy: AccessPolicy(const {'customers.read'}),
           ),
         ),

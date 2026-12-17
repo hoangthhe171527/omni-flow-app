@@ -63,6 +63,78 @@ extension _SellSheetMoney on _SellSheetState {
     );
   }
 
+  /// Dòng gửi máy chủ theo đúng thứ tự của [_totals]; "Đã gồm VAT" thì mỗi đơn
+  /// giá là giá chưa VAT. Dòng số lượng 0 bị bỏ.
+  List<SellLine> _lines(_SellTotals money) {
+    final write = ref.read(khoPermsProvider).write;
+    final items = _itemsNow;
+    var at = 0;
+    int? price(int? typed) {
+      final i = at++;
+      return typed == null ? null : money.net(i, typed);
+    }
+
+    return [
+      for (final u in _units)
+        SellUnitLine(
+          key: _unitKey(u),
+          name: u.name,
+          unitPrice: price(_prices[u.id]),
+          unitId: u.id,
+          serial: u.serial,
+          intact: write && _intact.contains(u.id),
+        ),
+      for (final (n, i) in items.indexed)
+        if (price(i.price) case final p)
+          if (i.qty > 0)
+            SellItemLine(
+              key: 'item.$n',
+              name: i.product.name,
+              unitPrice: p,
+              qty: i.qty,
+              itemId: i.product.id,
+            ),
+      for (final (n, l) in widget.presale.indexed)
+        if (price(_lotPrice[n]) case final p)
+          if (_lotQty[n] case final qty? when qty > 0)
+            if (l.nid case final nid?)
+              SellLotItemLine(
+                key: 'lot.$n',
+                name: l.label,
+                unitPrice: p,
+                qty: qty,
+                lotId: l.lotId,
+                nid: nid,
+              )
+            else
+              for (final iid in l.iids.take(qty))
+                SellLotUnitLine(
+                  key: 'lot.$n',
+                  name: l.label,
+                  unitPrice: p,
+                  lotId: l.lotId,
+                  iid: iid,
+                ),
+      for (final (n, x) in _extras.indexed)
+        SellFreeLine(
+          key: 'extra.$n',
+          name: x.name.trim(),
+          unitPrice: price(x.unitPrice),
+          qty: x.qty,
+          unitCost: x.unitCost,
+        ),
+    ];
+  }
+
+  /// Bảng giá, VAT, ghi chú: "Đã gồm VAT" gửi như "Tự nhập" — số VAT máy đã
+  /// tách.
+  SellTerms _terms(_SellTotals money) => SellTerms(
+    wholesale: _tier == PriceTierKey.wholesale,
+    vatMode: money.split != null ? 'custom' : _vatMode,
+    vatAmount: money.split != null ? money.vat : _vatAmount,
+    note: _note,
+  );
+
   /// Cảnh báo giá từng cây: dưới vốn chỉ với người xem được vốn; dưới sàn
   /// với mọi người.
   PriceFlag? _flagOf(InventoryUnit u, {required bool seeCost}) =>

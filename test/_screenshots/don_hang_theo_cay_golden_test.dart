@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/network/paged_list.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
@@ -394,9 +395,12 @@ void main() {
             const InventoryPerms(read: true, sell: true, reserve: true),
           ),
           inventoryTodayProvider.overrideWithValue(DateTime(2026, 11, 12)),
-          ordersDueProvider.overrideWith(
-            (ref) async =>
-                (outstanding: 512000000.0, awaiting: 4, toDeliver: 0),
+          orderTabCountsProvider((pay: null, when: null)).overrideWith(
+            (ref) async => const {
+              OrderListFilter.live: 12,
+              OrderListFilter.ship: 3,
+              OrderListFilter.owe: 4,
+            },
           ),
           ordersListProvider.overrideWith(_FixedOrders.new),
         ],
@@ -474,9 +478,10 @@ const _orders = [
 /// Danh sách đơn cố định cho ảnh chụp (một trang, không còn trang sau).
 class _FixedOrders extends OrdersListController {
   @override
-  Future<OrdersListState> build(OrderListQuery arg) async => OrdersListState(
-    rows: [for (final j in _orders) OrderRow.fromJson(j)],
-    page: 1,
-    hasMore: false,
-  );
+  Future<PagedListState<OrderRow>> build(OrderListQuery arg) async =>
+      PagedListState(
+        rows: [for (final j in _orders) OrderRow.fromJson(j)],
+        page: 1,
+        hasMore: false,
+      );
 }

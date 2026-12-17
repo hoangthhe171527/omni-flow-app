@@ -6,7 +6,10 @@ import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/modules/inventory/application/inventory_providers.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
+import 'package:omni_app/modules/inventory/domain/sell_lines.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
+import 'package:omni_app/security/permissions/access_policy.dart';
+import 'package:omni_app/security/session/session_controller.dart';
 
 import 'fake_inventory_api.dart';
 
@@ -43,6 +46,7 @@ void main() {
     WidgetTester t, {
     required List<InventoryUnit> units,
     InventoryPerms perms = all,
+    bool approve = true,
     List<OpenOrder> open = const [],
     List<InventoryCustomer> customers = const [long],
   }) async {
@@ -55,6 +59,9 @@ void main() {
         overrides: [
           inventoryApiProvider.overrideWithValue(api),
           inventoryPermsProvider.overrideWithValue(perms),
+          accessProvider.overrideWithValue(
+            AccessPolicy({if (approve) 'orders.approve'}),
+          ),
         ],
         child: MaterialApp(
           home: Scaffold(
@@ -170,7 +177,7 @@ void main() {
       expect(saveButton(t).onPressed, isNotNull);
       await t.tap(find.byKey(const ValueKey('inv-sell-save')));
       await t.pumpAndSettle();
-      expect(api.sells.single['unit_ids'], ['s1']);
+      expect(sentUnits(api.sells.single).keys, ['s1']);
     });
 
     testWidgets('khách đại lý, không có cây Dành bán lẻ: lưu được', (t) async {
@@ -194,9 +201,10 @@ void main() {
     await t.tap(find.byKey(const ValueKey('inv-sell-save')));
     await t.pumpAndSettle();
 
-    expect(api.sells.single['order_id'], 'o9');
-    expect(api.sells.single['prices'], {'s1': 35500000});
-    expect(find.text('Đã thêm 1 cây vào đơn DH-1042.'), findsOneWidget);
+    expect(api.sells, isEmpty);
+    expect(api.appends.single['order_id'], 'o9');
+    expect(api.appends.single['prices'], {'s1': 35500000});
+    expect(find.text('Đã thêm hàng vào đơn DH-1042.'), findsOneWidget);
   });
 
   testWidgets('hàng chưa về: không tạo đơn được', (t) async {
@@ -364,29 +372,87 @@ void main() {
   });
 
   test('lỗi 422 gắn về đúng dòng của sheet', () {
-    final m = sellFieldErrors(
-      const ValidationException(
-        'x',
-        errors: {
-          'unit_ids.0': ['Cây dành bán lẻ.'],
-          'items.1.qty': ['Chỉ còn 2 chiếc còn bán.'],
-          'lot_lines.2.qty': ['Vượt số còn mở bán.'],
-          'vat_mode': ['VAT không hợp lệ.'],
-          'deposit_account_id': ['Chọn tài khoản.'],
-          'hold_until': ['Ngày giữ không hợp lệ.'],
-          'customer_id': ['Khách không tồn tại.'],
-        },
+    const lines = <SellLine>[
+      SellUnitLine(key: 'unit.s1', name: 'U3H', unitPrice: 1, unitId: 's1'),
+      SellItemLine(
+        key: 'item.1',
+        name: 'Ghế',
+        unitPrice: 1,
+        qty: 3,
+        itemId: 'p1',
       ),
-      items: 2,
-      lotIndex: const [0, 0, 1],
+      SellFreeLine(key: 'free.0', name: 'Phí', unitPrice: 1, qty: 1),
+    ];
+    const errors = ValidationException(
+      'x',
+      errors: {
+        'lines': ['Đơn cần ít nhất một dòng.'],
+        'lines.0.unit_id': ['Cây dành bán lẻ.'],
+        'lines.1.qty': ['Chỉ còn 2 chiếc còn bán.'],
+        'lines.9.qty': ['Dòng lạ.'],
+        'vat_mode': ['VAT không hợp lệ.'],
+        'account_id': ['Chọn tài khoản.'],
+        'hold_until': ['Ngày giữ không hợp lệ.'],
+        'deliver_on': ['Ngày giao không hợp lệ.'],
+        'customer_id': ['Khách không tồn tại.'],
+      },
     );
-    expect(m, {
-      'units': 'Cây dành bán lẻ.',
+    expect(sellFieldErrors(errors, const {'lines': lines}), {
+      'units': 'Đơn cần ít nhất một dòng.\nDòng lạ.',
+      'unit.s1': 'Cây dành bán lẻ.',
       'item.1': 'Chỉ còn 2 chiếc còn bán.',
-      'lot.1': 'Vượt số còn mở bán.',
       'vat': 'VAT không hợp lệ.',
       'deposit': 'Chọn tài khoản.',
       'hold': 'Ngày giữ không hợp lệ.',
+      'deliver': 'Ngày giao không hợp lệ.',
     });
+  });
+
+  test('lỗi của lượt thêm vào đơn gắn theo từng mảng gửi đi', () {
+    const draft = AppendOrderDraft(
+      customerId: 'c1',
+      orderId: 'o9',
+      lines: [
+        SellFreeLine(key: 'free.0', name: 'Phí', unitPrice: 1, qty: 1),
+        SellUnitLine(key: 'unit.s1', name: 'U3H', unitPrice: 1, unitId: 's1'),
+        SellLotItemLine(
+          key: 'lot.0',
+          name: 'Ghế',
+          unitPrice: 1,
+          qty: 2,
+          lotId: 'l1',
+          nid: 'n1',
+        ),
+      ],
+    );
+    const errors = ValidationException(
+      'x',
+      errors: {
+        'unit_ids.0': ['Cây vừa được giữ.'],
+        'lot_lines.0.qty': ['Vượt số còn mở bán.'],
+        'free_lines.0.name': ['Thiếu tên.'],
+      },
+    );
+    expect(sellFieldErrors(errors, draft.groups), {
+      'unit.s1': 'Cây vừa được giữ.',
+      'lot.0': 'Vượt số còn mở bán.',
+      'free.0': 'Thiếu tên.',
+    });
+  });
+
+  testWidgets('người không duyệt được: nút Gửi duyệt, báo đã gửi duyệt', (
+    t,
+  ) async {
+    final api = await pump(t, units: [both], approve: false);
+    api.sellWaiting = true;
+    await pickLong(t);
+    expect(find.text('Gửi duyệt · 35.500.000đ'), findsOneWidget);
+    expect(
+      find.textContaining('Đơn chờ quản lý duyệt. Hàng được giữ ngay.'),
+      findsOneWidget,
+    );
+    await saveWithHold(t);
+    expect(api.sells, hasLength(1));
+    expect(find.text('Đã gửi duyệt đơn DH-1043.'), findsOneWidget);
   });
 }

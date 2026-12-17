@@ -82,6 +82,11 @@ class OrdersApi {
         _ => null,
       },
       holdUntil: _ymd(o['hold_until']),
+      flags: OrderFlag.listOf(o),
+      cancellation: OrderCancellation.parse(o['cancellation']),
+      approvedByName: o.str('approved_by_name'),
+      customerId: o.str('customer_id'),
+      priceMode: o.str('price_mode'),
       // Như API `OrderHold::hasDeposit`: đã thu hoặc cọc ghi trên đơn.
       hasDeposit: (o.dbl('paid') ?? 0) > 0 || (meta.dbl('deposit') ?? 0) > 0,
       holdsStock:
@@ -137,25 +142,46 @@ class OrdersApi {
   static DateTime? _ymd(Object? raw) =>
       raw is String && raw.isNotEmpty ? DateTime.tryParse(raw) : null;
 
-  /// Danh sách đơn (`GET /orders`), mới nhất trước. API lọc mỗi khoá một giá
-  /// trị nên "Cần thu" (chưa thu + thu một phần) lọc ở app trên trang này.
+  /// Khoá lọc chung của danh sách và số đếm tab.
+  static Map<String, Object?> _filters({
+    String? search,
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
+  }) => {
+    'search': search,
+    'pay_status': payStatus,
+    'closed_from': closedFrom == null
+        ? null
+        : InventoryFormat.isoDay(closedFrom),
+    'closed_to': closedTo == null ? null : InventoryFormat.isoDay(closedTo),
+  };
+
   /// Một TRANG đơn (`GET /orders`, mới nhất trước; server cắt `per_page`
-  /// ở 100). Trước 27/11/2026 app chỉ gọi trang đầu 100 đơn và không tải
-  /// thêm: đơn thứ 101 trở đi không bao giờ hiện ở "Tất cả".
+  /// ở 100). [group] = tab (`OrderListFilter.name`), server lọc — kể cả "Còn
+  /// nợ" (trước 17/12/2026 app tự lọc trên từng trang).
   ///
   /// `with_units=1` (câu 15): mỗi đơn kèm `units_progress` — số cây x/y và
   /// "Sẵn sàng giao" (suy) cho dòng danh sách.
   Future<Paged<OrderRow>> listOrders({
     String? search,
-    String? status,
+    String? group,
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
     int page = 1,
     int perPage = 50,
   }) async {
     final res = await _api.get(
       '/orders',
       query: {
-        'search': search,
-        'status': status,
+        ..._filters(
+          search: search,
+          payStatus: payStatus,
+          closedFrom: closedFrom,
+          closedTo: closedTo,
+        ),
+        'group': group,
         'page': page,
         'per_page': perPage,
         'with_units': 1,
@@ -176,24 +202,70 @@ class OrdersApi {
     );
   }
 
-  /// Tổng còn phải thu và số đơn chờ thu (`GET /orders/summary`).
-  Future<OrdersDue> ordersDue() async {
-    final s = (await _api.get('/orders/summary')).object;
-    return (
-      outstanding:
-          s.dbl('outstanding') ??
-          ((s.dbl('total_value') ?? 0) - (s.dbl('total_paid') ?? 0)),
-      awaiting: s.intOr('awaiting_payment'),
-      // Cần giao = Đã chốt (gồm Sẵn sàng giao — không gửi `split_ready`).
-      toDeliver: switch (s['by_status']) {
-        {'processing': final num n} => n.toInt(),
-        _ => s.intOr('processing'),
-      },
+  /// Số đơn mỗi tab (`GET /orders/summary` `by_group`), cùng bộ lọc với danh
+  /// sách, bỏ riêng tab.
+  Future<OrderTabCounts> tabCounts({
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
+  }) async {
+    final res = await _api.get(
+      '/orders/summary',
+      query: _filters(
+        payStatus: payStatus,
+        closedFrom: closedFrom,
+        closedTo: closedTo,
+      ),
     );
+    final groups = res.object.child('by_group');
+    return {for (final f in OrderListFilter.values) f: groups.intOr(f.name)};
   }
 
-  /// Sửa đơn: `PUT /orders/{id}` — đổi trạng thái (Chốt, Đã giao, Mở lại,
-  /// Huỷ + [settlement]) hoặc hẹn giao. App chỉ gửi trạng thái trong
+  /// Cảnh báo tính lại ngay lúc duyệt (`GET /orders/{id}/approval`).
+  Future<List<OrderFlag>> approvalFlags(String orderId) async =>
+      OrderFlag.listOf(
+        (await _api.get('/orders/${_e(orderId)}/approval')).object,
+      );
+
+  /// Duyệt một hoặc nhiều đơn (`POST /orders/approve`, tối đa 50, quyền
+  /// `orders.approve`). Đơn lỗi (người khác vừa duyệt, vừa huỷ) không chặn đơn
+  /// khác: kết quả trả theo từng đơn.
+  Future<List<OrderApproveResult>> approve(List<String> ids) async {
+    const path = '/orders/approve';
+    final body = {'ids': ids};
+    final res = await _keys.run(
+      IdempotencyKeys.signature('POST', path, body),
+      (headers) => _api.send('POST', path, body: body, headers: headers),
+    );
+    return [
+      for (final r in res.list)
+        (
+          id: r.strOr('id', ''),
+          code: r.strOr('code', ''),
+          ok: r['ok'] == true,
+          message: r.str('message'),
+        ),
+    ];
+  }
+
+  /// Từ chối duyệt: `PATCH /orders/{id}/status` `{status: cancelled,
+  /// cancellation: {kind: rejected, reason}}`; đơn đã thu cọc kèm
+  /// [settlement] (API 422 khi thiếu).
+  Future<void> reject(
+    String orderId, {
+    required String reason,
+    OrderSettlement? settlement,
+  }) => _api.patch(
+    '/orders/${_e(orderId)}/status',
+    body: {
+      'status': OrderStatus.cancelled.wire,
+      'cancellation': {'kind': 'rejected', 'reason': reason.trim()},
+      'settlement': ?settlement?.toJson(),
+    },
+  );
+
+  /// Sửa đơn: `PUT /orders/{id}` — đổi trạng thái (Mở lại, Huỷ +
+  /// [settlement]) hoặc hẹn giao. App chỉ gửi trạng thái trong
   /// `OrderStatus.wire` (không bao giờ `awaiting` / `partial`); sai thứ tự,
   /// cây chưa giữ / chưa về → 422 mang câu của server.
   Future<void> update(

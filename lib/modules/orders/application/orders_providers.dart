@@ -1,7 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_envelope.dart';
+import '../../../core/network/paged_list.dart';
+import '../../../security/session/session_controller.dart';
 import '../../inventory/inventory.dart';
 import '../data/orders_api.dart';
 import '../domain/order_list.dart';
@@ -28,142 +29,115 @@ final orderRevisionProvider = StateProvider<int>((ref) => 0);
 void bumpOrders(WidgetRef ref) =>
     ref.read(orderRevisionProvider.notifier).state++;
 
-typedef OrderListQuery = ({OrderListFilter filter, String q});
+/// Một danh sách đơn: tab + ô tìm + tấm lọc (trạng thái thu, ngày chốt).
+typedef OrderListQuery = ({
+  OrderListFilter filter,
+  String q,
+  OrderPayStatus? pay,
+  OrderWhen? when,
+});
 
-/// Các đơn đã tải của một tab, theo trang server.
-@immutable
-class OrdersListState {
-  const OrdersListState({
-    required this.rows,
-    required this.page,
-    required this.hasMore,
-    this.loadingMore = false,
-    this.loadFailed = false,
-  });
-
-  /// Đơn đã lọc theo tab ("Cần thu" chỉ giữ đơn còn phải thu).
-  final List<OrderRow> rows;
-
-  /// Trang server cuối cùng đã tải.
-  final int page;
-
-  /// Server còn trang sau.
-  final bool hasMore;
-  final bool loadingMore;
-
-  /// Lượt tải thêm vừa hỏng: dừng tự tải, chờ người dùng bấm thử lại (không
-  /// thì ô "đang tải" cuối danh sách tự gọi lại mãi khi mạng hỏng).
-  final bool loadFailed;
-}
-
-/// Danh sách đơn (bản mẫu NWUQNP), phân trang 50 đơn, tải thêm khi cuộn tới
-/// cuối (sửa 27/11/2026 — trước chỉ có 100 đơn mới nhất).
-///
-/// "Cần thu" = còn phải thu > 0, chưa huỷ. API chỉ lọc MỘT trạng thái thu mỗi
-/// lần nên lọc ở app; một trang có thể không có đơn nào còn nợ, nên mỗi lượt
-/// lấy tiếp trang tới khi có thêm [_dueFill] đơn hoặc hết (tối đa
-/// [_maxPagesPerStep] trang một lượt).
+/// Danh sách đơn theo tab (`group`), trạng thái thu và ngày: server lọc, tải thêm
+/// khi cuộn tới cuối.
 class OrdersListController
-    extends AutoDisposeFamilyAsyncNotifier<OrdersListState, OrderListQuery> {
-  static const pageSize = 50;
-  static const _dueFill = 20;
-  static const _maxPagesPerStep = 6;
-  int _generation = 0;
+    extends PagedListController<OrderRow, OrderListQuery> {
+  @override
+  void watchChanges() {
+    ref.watch(orderRevisionProvider);
+    ref.watch(inventoryRevisionProvider);
+  }
 
-  bool get _due => arg.filter == OrderListFilter.due;
-
-  Future<Paged<OrderRow>> _fetch(int page) {
+  @override
+  Future<Paged<OrderRow>> fetch(int page) {
     final q = arg.q.trim();
+    final range = arg.when?.range(ref.read(inventoryTodayProvider));
     return ref
         .read(ordersApiProvider)
         .listOrders(
           search: q.isEmpty ? null : q,
-          // Cần giao = mọi đơn Đã chốt (gồm Sẵn sàng giao): không gửi
-          // `split_ready` (API `withReadiness`).
-          status: arg.filter == OrderListFilter.deliver ? 'processing' : null,
+          group: arg.filter.name,
+          payStatus: arg.pay?.name,
+          closedFrom: range?.$1,
+          closedTo: range?.$2,
           page: page,
-          perPage: pageSize,
+          perPage: PagedListController.pageSize,
         );
   }
 
-  /// Tải từ trang [from]; [seen] chặn đơn lặp khi đơn mới chen vào làm dịch
-  /// trang giữa hai lượt.
-  Future<({List<OrderRow> rows, int page, bool hasMore})> _step(
-    int from,
-    Set<String> seen,
-  ) async {
-    final rows = <OrderRow>[];
-    var page = from;
-    var more = true;
-    for (var i = 0; i < _maxPagesPerStep; i++) {
-      page = from + i;
-      final res = await _fetch(page);
-      for (final o in res.items) {
-        if (_due && o.remaining <= 0) continue;
-        if (seen.add(o.id)) rows.add(o);
-      }
-      more = res.hasMore && res.items.isNotEmpty;
-      if (!more || !_due || rows.length >= _dueFill) break;
-    }
-    return (rows: rows, page: page, hasMore: more);
-  }
-
   @override
-  Future<OrdersListState> build(OrderListQuery arg) async {
-    ref.watch(orderRevisionProvider);
-    ref.watch(inventoryRevisionProvider);
-    // Lượt tải thêm đang bay của bản trước bị bỏ (xem loadMore).
-    _generation++;
-    final r = await _step(1, <String>{});
-    return OrdersListState(rows: r.rows, page: r.page, hasMore: r.hasMore);
-  }
-
-  Future<void> loadMore() async {
-    final cur = state.valueOrNull;
-    if (cur == null || cur.loadingMore || !cur.hasMore) return;
-    final gen = _generation;
-    state = AsyncData(
-      OrdersListState(
-        rows: cur.rows,
-        page: cur.page,
-        hasMore: cur.hasMore,
-        loadingMore: true,
-      ),
-    );
-    try {
-      final r = await _step(cur.page + 1, {for (final o in cur.rows) o.id});
-      if (gen != _generation) return;
-      state = AsyncData(
-        OrdersListState(
-          rows: [...cur.rows, ...r.rows],
-          page: r.page,
-          hasMore: r.hasMore,
-        ),
-      );
-    } catch (_) {
-      if (gen != _generation) return;
-      state = AsyncData(
-        OrdersListState(
-          rows: cur.rows,
-          page: cur.page,
-          hasMore: cur.hasMore,
-          loadFailed: true,
-        ),
-      );
-    }
-  }
+  String idOf(OrderRow row) => row.id;
 }
 
 final ordersListProvider = AsyncNotifierProvider.autoDispose
-    .family<OrdersListController, OrdersListState, OrderListQuery>(
+    .family<OrdersListController, PagedListState<OrderRow>, OrderListQuery>(
       OrdersListController.new,
     );
 
-final ordersDueProvider = FutureProvider.autoDispose<OrdersDue>((ref) async {
-  ref.watch(orderRevisionProvider);
-  ref.watch(inventoryRevisionProvider);
-  return ref.watch(ordersApiProvider).ordersDue();
-});
+typedef OrderCountsQuery = ({OrderPayStatus? pay, OrderWhen? when});
+
+/// Số đơn mỗi tab theo tấm lọc đang áp.
+final orderTabCountsProvider = FutureProvider.autoDispose
+    .family<OrderTabCounts, OrderCountsQuery>((ref, q) async {
+      ref.watch(orderRevisionProvider);
+      ref.watch(inventoryRevisionProvider);
+      final range = q.when?.range(ref.watch(inventoryTodayProvider));
+      return ref
+          .watch(ordersApiProvider)
+          .tabCounts(
+            payStatus: q.pay?.name,
+            closedFrom: range?.$1,
+            closedTo: range?.$2,
+          );
+    });
+
+// --------------------------------------------------------------------- duyệt
+
+/// Duyệt / từ chối đơn (`orders.approve`, vai Quản lý trở lên).
+final canApproveOrdersProvider = Provider<bool>(
+  (ref) => ref.watch(accessProvider).can('orders.approve'),
+);
+
+/// Cảnh báo đọc lại lúc mở tấm Duyệt (nợ của khách đổi theo ngày).
+final orderApprovalFlagsProvider = FutureProvider.autoDispose
+    .family<List<OrderFlag>, String>(
+      (ref, id) => ref.watch(ordersApiProvider).approvalFlags(id),
+    );
+
+/// Đơn đang chờ duyệt, mới nhất trước: một lượt duyệt tối đa 50 đơn.
+Future<List<OrderRow>> waitingOrders(WidgetRef ref) async =>
+    (await ref
+            .read(ordersApiProvider)
+            .listOrders(group: OrderListFilter.wait.name))
+        .items;
+
+/// Tìm đơn trên máy chủ ở mọi trạng thái (đơn cũ, đã huỷ, đã gộp cũng ra).
+Future<List<OrderRow>> searchOrders(WidgetRef ref, String text) async =>
+    (await ref.read(ordersApiProvider).listOrders(search: text.trim())).items;
+
+/// Duyệt đơn rồi báo danh sách / chi tiết / Kho đọc lại.
+Future<List<OrderApproveResult>> approveOrders(
+  WidgetRef ref,
+  List<String> ids,
+) async {
+  final results = await ref.read(ordersApiProvider).approve(ids);
+  bumpOrders(ref);
+  ref.read(inventoryRevisionProvider.notifier).state++;
+  return results;
+}
+
+/// Từ chối duyệt: đơn huỷ, hàng mở bán lại.
+Future<void> rejectOrder(
+  WidgetRef ref,
+  String orderId, {
+  required String reason,
+  OrderSettlement? settlement,
+}) async {
+  await ref
+      .read(ordersApiProvider)
+      .reject(orderId, reason: reason, settlement: settlement);
+  bumpOrders(ref);
+  ref.read(inventoryRevisionProvider.notifier).state++;
+}
 
 /// Đơn đặt trước (Bán hàng › Thêm, Đợt 5 câu 36): đọc lại khi đơn hoặc Kho
 /// đổi (ghi cọc, huỷ đơn, nhận lô).
