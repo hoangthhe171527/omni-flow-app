@@ -3,10 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_envelope.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/inventory.dart';
+import '../domain/order_batches.dart';
 import '../domain/order_lines.dart';
 import '../domain/order_list.dart';
+import '../domain/order_prints.dart';
 import '../domain/order_units.dart';
 import '../domain/preorders.dart';
 
@@ -59,6 +62,7 @@ class OrdersApi {
       code: o.str('code') ?? orderId,
       customerName: o.str('customer_name') ?? '',
       value: o.dbl('value') ?? 0,
+      vat: o.dbl('vat_amount') ?? 0,
       paid: o.dbl('paid') ?? 0,
       status: OrderStatus.parse(o['status']),
       payStatus: OrderPayStatus.parse(o['pay_status']),
@@ -70,8 +74,8 @@ class OrdersApi {
       },
       epSummary: OrderEpSummary.fromSummary(summary),
       epRequestDefault: readOrderWorkRequestDefault(o),
-      deliverOn: _ymd(o['deliver_on']),
-      deliveredOn: _ymd(o['delivered_on']),
+      deliverOn: o.day('deliver_on'),
+      deliveredOn: o.day('delivered_on'),
       ownerName: o.str('owner_name'),
       kept: switch (o['cancel_settlement']) {
         {'kept': final num k} => k.toDouble(),
@@ -81,7 +85,7 @@ class OrdersApi {
         final p? when p.trim().isNotEmpty => p.trim(),
         _ => null,
       },
-      holdUntil: _ymd(o['hold_until']),
+      holdUntil: o.day('hold_until'),
       flags: OrderFlag.listOf(o),
       cancellation: OrderCancellation.parse(o['cancellation']),
       approvedByName: o.str('approved_by_name'),
@@ -95,6 +99,10 @@ class OrdersApi {
           lines.any((l) => holdKinds.contains(l.child('item_ref').str('kind'))),
       pending: pending,
       lines: o.mapList('lines').map(OrderLine.fromJson).toList(),
+      batches: o.mapList('batches').map(OrderBatch.fromJson).toList(),
+      prints: parseOrderPrints(o.child('prints')),
+      note: meta.str('note'),
+      orderedOn: DateUtilsX.parse(o['closed_at'] ?? o['created_at']),
     );
   }
 
@@ -115,32 +123,37 @@ class OrdersApi {
     'work_request': request == null ? null : {'value': request},
   };
 
-  /// Tách đơn (`POST /orders/{id}/split`, treo D #44–#45): [lines] từ
-  /// [OrderSplitPlan.body]; [holdUntil] = hạn giữ của đơn mới (chưa cọc mà
-  /// giữ hàng). Trả id đơn mới (`data.created.id`). 422 mang câu của server
-  /// (đơn đã giao / huỷ, số lượng sai, đơn gốc còn ít hơn số đã thu).
-  Future<String> split(
-    String orderId, {
-    required List<Map<String, Object>> lines,
-    DateTime? holdUntil,
-  }) async {
-    final res = await _api.post(
-      '/orders/${_e(orderId)}/split',
-      body: {
-        'lines': lines,
-        if (holdUntil != null) 'hold_until': InventoryFormat.isoDay(holdUntil),
-      },
-    );
-    return res.object.child('created').strOr('id', '');
-  }
+  /// Chia / sửa các đợt giao (`PUT /orders/{id}/batches`, Bản Chính đợt 3);
+  /// [batches] từ `OrderBatchPlan.body`, rỗng = đơn giao một lần. 422 mang câu
+  /// của server (khoá `batches`), 409 khi người khác vừa sửa đơn.
+  Future<void> saveBatches(
+    String orderId,
+    List<Map<String, Object?>> batches,
+  ) => _api.put('/orders/${_e(orderId)}/batches', body: {'batches': batches});
+
+  /// Giao một đợt: xuất kho hàng của đợt, [deliveredAt] là ngày phiếu. Lỗi ngày
+  /// như [deliver].
+  Future<void> deliverBatch(
+    String orderId,
+    int no, {
+    required DateTime deliveredAt,
+  }) => _api.post(
+    '/orders/${_e(orderId)}/batches/$no/deliver',
+    body: {'delivered_at': InventoryFormat.isoDay(deliveredAt)},
+  );
+
+  /// Bỏ giao đợt giao gần nhất: hàng về kho, vẫn giữ cho đơn, phiếu xuất huỷ.
+  Future<void> undeliverBatch(String orderId, int no) =>
+      _api.post('/orders/${_e(orderId)}/batches/$no/undeliver');
+
+  /// Đếm một lượt in chứng từ (`POST /orders/{id}/prints/{type}`).
+  Future<void> countPrint(String orderId, OrderDocType type) =>
+      _api.post('/orders/${_e(orderId)}/prints/${type.name}');
 
   /// Đơn đặt trước (`GET /sales/preorders`, Đợt 5 câu 36): đơn còn hàng chưa
   /// về, gom theo lô + lô còn mở bán trước.
   Future<Preorders> preorders() async =>
       Preorders.fromJson((await _api.get('/sales/preorders')).object);
-
-  static DateTime? _ymd(Object? raw) =>
-      raw is String && raw.isNotEmpty ? DateTime.tryParse(raw) : null;
 
   /// Khoá lọc chung của danh sách và số đếm tab.
   static Map<String, Object?> _filters({

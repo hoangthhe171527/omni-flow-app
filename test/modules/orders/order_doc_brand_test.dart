@@ -9,8 +9,11 @@ import 'package:image/image.dart' as img;
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/print/company_brand.dart';
 import 'package:omni_app/design/print/print_paper.dart';
-import 'package:omni_app/modules/orders/domain/order_slip.dart';
-import 'package:omni_app/modules/orders/presentation/print/order_slip_pdf.dart';
+import 'package:omni_app/modules/orders/domain/order_doc.dart';
+import 'package:omni_app/modules/orders/domain/order_lines.dart';
+import 'package:omni_app/modules/orders/domain/order_prints.dart';
+import 'package:omni_app/modules/orders/domain/order_units.dart';
+import 'package:omni_app/modules/orders/presentation/print/order_doc_pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 /// Treo D #49 (app): phiếu in có logo + địa chỉ · SĐT · MST công ty; API cũ
@@ -32,15 +35,23 @@ void main() {
     );
   }
 
-  final slip = OrderSlip(
+  final slip = OrderDoc.of(
+    const OrderUnits(
+      code: 'DH-0241',
+      customerName: 'Anh Minh',
+      units: [],
+      value: 1000,
+      lines: [
+        OrderLine(
+          id: 'l1',
+          name: 'Yamaha U1',
+          kind: OrderLineKind.unit,
+          unitPrice: 1000,
+        ),
+      ],
+    ),
+    OrderDocType.invoice,
     company: 'Viomni Demo',
-    code: 'DH-0241',
-    date: DateTime(2026, 12, 3),
-    stage: 'Đã chốt',
-    customerName: 'Anh Minh',
-    lines: const [OrderSlipLine(name: 'Yamaha U1', amount: 1000)],
-    total: 1000,
-    paid: 0,
   );
 
   const profile = CompanyProfile(
@@ -51,9 +62,8 @@ void main() {
     logoUrl: 'https://cdn.test/logo.png',
   );
 
-  Future<String> pdf(OrderSlip s) async => latin1.decode(
-    await buildOrderSlipPdf(s, fonts: fonts(), compress: false),
-  );
+  Future<String> pdf(OrderDoc s) async =>
+      latin1.decode(await buildOrderDocPdf(s, fonts: fonts(), compress: false));
 
   group('Đầu phiếu', () {
     test('dòng phụ: địa chỉ · SĐT · MST, bỏ phần trống', () {
@@ -79,7 +89,7 @@ void main() {
       expect(b.company, 'Công ty TNHH Đàn Việt');
       expect(b.companyLine, contains('MST 0312345678'));
       expect(b.logo, png);
-      expect(b.lines.single.name, 'Yamaha U1');
+      expect(b.rows.single.first, 'Yamaha U1');
 
       final none = slip.branded(CompanyBrand.none);
       expect(none.company, 'Viomni Demo');

@@ -89,8 +89,10 @@ void main() {
             ),
             GoRoute(
               path: PlanRoutes.deliveryTripPath,
-              builder: (_, s) =>
-                  DeliveryTripPage(orderId: s.pathParameters['orderId']!),
+              builder: (_, s) => DeliveryTripPage(
+                orderId: s.pathParameters['orderId']!,
+                batchNo: int.tryParse(s.uri.queryParameters['dot'] ?? ''),
+              ),
             ),
           ],
         ),
@@ -358,6 +360,34 @@ void main() {
         ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('đơn chia đợt: mỗi đợt một dòng, lưu đúng đợt', (tester) async {
+      api.batchRows = [
+        for (final no in [1, 2])
+          DeliveryRow(
+            orderId: 'o-200',
+            code: 'DH-2026-0200',
+            customerName: 'Vũ An',
+            items: ['Món $no'],
+            deliverOn: '2026-12-2$no',
+            batchNo: no,
+            batchCount: 3,
+          ),
+      ];
+      await pump(tester, '/work/deliveries');
+      expect(find.byKey(const ValueKey('dlv-o-200-1')), findsOneWidget);
+      expect(
+        find.textContaining('DH-2026-0200 · đợt 2/3', findRichText: true),
+        findsOneWidget,
+      );
+      await pump(tester, '/work/deliveries/o-200?dot=2');
+      expect(find.text('Món 2'), findsOneWidget);
+      expect(find.text('Món 1'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('dlv-save')));
+      await tester.pumpAndSettle();
+      expect(api.savedOrder, 'o-200');
+      expect(api.lastBody?['batch_no'], 2);
     });
 
     testWidgets('chuyến: chọn nhà xe mới bằng chữ gõ, gửi PUT đúng ô', (
@@ -663,6 +693,9 @@ class _FakeApi extends WorkServicesApi {
     WorkMoneyAccount(id: 'ma-cash', name: 'Tiền mặt cửa hàng'),
   ];
 
+  /// Dòng của đơn chia đợt, thêm vào đầu tab Chờ giao.
+  List<DeliveryRow> batchRows = const [];
+
   @override
   Future<DeliveryPage> deliveries({
     required DeliveryTab tab,
@@ -670,8 +703,9 @@ class _FakeApi extends WorkServicesApi {
   }) async => DeliveryPage(
     rows: tab == DeliveryTab.done
         ? const []
-        : const [
-            DeliveryRow(
+        : [
+            ...batchRows,
+            const DeliveryRow(
               orderId: 'o-156',
               code: 'DH-2026-0156',
               customerName: 'Lê Thu Hà',
@@ -683,7 +717,7 @@ class _FakeApi extends WorkServicesApi {
               status: DeliveryStatus.scheduled,
               expenseRecorded: true,
             ),
-            DeliveryRow(
+            const DeliveryRow(
               orderId: 'o-139',
               code: 'DH-2026-0139',
               customerName: 'Phạm Minh Đức',

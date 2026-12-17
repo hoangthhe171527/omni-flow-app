@@ -166,8 +166,10 @@ class PlansModule extends OmniModule {
           path: PlanRoutes.deliveryTripPath,
           name: PlanRoutes.deliveryTrip,
           access: const AccessRequirement.all(['work.deliveries']),
-          builder: (_, state) =>
-              DeliveryTripPage(orderId: state.pathParameters['orderId']!),
+          builder: (_, state) => DeliveryTripPage(
+            orderId: state.pathParameters['orderId']!,
+            batchNo: int.tryParse(state.uri.queryParameters['dot'] ?? ''),
+          ),
         ),
       ],
     ),

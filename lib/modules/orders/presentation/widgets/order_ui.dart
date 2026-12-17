@@ -9,6 +9,11 @@ abstract final class OrderUi {
   /// Tiền đủ số, ký hiệu "₫" sau số (câu 20): `38.500.000 ₫`.
   static String vnd(num? n) => Formatters.money(n, suffix: ' ₫');
 
+  /// Số lượng: số nguyên không phần lẻ; lẻ thì dấu phẩy.
+  static String qty(double q) => q == q.roundToDouble()
+      ? '${q.round()}'
+      : q.toString().replaceAll('.', ',');
+
   /// `05/12`.
   static String dm(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';

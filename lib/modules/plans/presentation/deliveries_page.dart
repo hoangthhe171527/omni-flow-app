@@ -229,9 +229,9 @@ class _DeliveriesPageState extends ConsumerState<DeliveriesPage> {
 
   Widget _row(BuildContext context, DeliveryRow r, String today) {
     final sub = deliveryRowSubtitle(r, today, Formatters.vnd);
-    final title = [?r.customerName, ?r.code].join(' · ');
+    final title = [?r.customerName, ?r.codeText].join(' · ');
     return OmniGroupRow(
-      key: ValueKey('dlv-${r.orderId}'),
+      key: ValueKey('dlv-${r.rowKey}'),
       icon: LucideIcons.truck,
       title: title.isEmpty ? 'Đơn hàng' : title,
       // Trễ hẹn: dòng phụ đỏ (web tô đỏ ô ngày).
@@ -249,7 +249,11 @@ class _DeliveriesPageState extends ConsumerState<DeliveriesPage> {
           DeliveryStatus.issue => OmniTone.danger,
         },
       ),
-      onTap: () => epPushSub(context, r.orderId),
+      onTap: () => epPushSub(
+        context,
+        r.orderId,
+        query: {if (r.batchNo case final no?) 'dot': '$no'},
+      ),
     );
   }
 }

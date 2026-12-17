@@ -176,7 +176,8 @@ void main() {
     for (final p in [
       '/orders',
       '/orders/merge',
-      '/orders/o1/split',
+      '/orders/o1/batches/2/deliver',
+      '/orders/o1/batches/2/undeliver',
       '/finance/expenses/merge',
       '/finance/expense-imports/i1/undo',
       '/hr/cont-loads',
@@ -188,7 +189,12 @@ void main() {
     ]) {
       expect(needsIdempotencyKey(p), isTrue, reason: p);
     }
-    for (final p in ['/orders/o1', '/orders/o1/status', '/finance/reports']) {
+    for (final p in [
+      '/orders/o1',
+      '/orders/o1/batches',
+      '/orders/o1/status',
+      '/finance/reports',
+    ]) {
       expect(needsIdempotencyKey(p), isFalse, reason: p);
     }
   });

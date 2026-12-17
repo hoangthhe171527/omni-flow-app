@@ -37,6 +37,7 @@ class OmniPrintPage extends StatefulWidget {
     this.extraIcon,
     this.onExtra,
     this.onShared,
+    this.onPrinted,
   });
 
   /// Tiêu đề thanh trên ("Phiếu đơn hàng").
@@ -66,6 +67,9 @@ class OmniPrintPage extends StatefulWidget {
   /// Người dùng vừa chia sẻ xong (đóng bảng chia sẻ mà không gửi thì không
   /// gọi) — vd báo giá nháp chuyển sang Đã gửi.
   final VoidCallback? onShared;
+
+  /// Đã gửi lệnh in (đóng hộp in mà không in thì không gọi).
+  final VoidCallback? onPrinted;
 
   @override
   State<OmniPrintPage> createState() => _OmniPrintPageState();
@@ -100,13 +104,14 @@ class _OmniPrintPageState extends State<OmniPrintPage> {
     if (sent && mounted) widget.onShared?.call();
   });
 
-  Future<void> _print() => _run(
-    (bytes) => Printing.layoutPdf(
+  Future<void> _print() => _run((bytes) async {
+    final sent = await Printing.layoutPdf(
       name: widget.jobName,
       format: widget.format,
       onLayout: (_) async => bytes,
-    ),
-  );
+    );
+    if (sent && mounted) widget.onPrinted?.call();
+  });
 
   Future<void> _extra() async {
     if (_busy) return;

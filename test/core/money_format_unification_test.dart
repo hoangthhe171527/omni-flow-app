@@ -12,7 +12,7 @@ import 'package:omni_app/modules/inventory/domain/kho_adjust_slip.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/inventory_ui.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/kho_ui.dart';
 import 'package:omni_app/modules/kpi/domain/kpi_format.dart';
-import 'package:omni_app/modules/orders/domain/order_slip.dart';
+import 'package:omni_app/modules/orders/domain/order_doc.dart';
 import 'package:omni_app/modules/orders/presentation/widgets/order_ui.dart';
 
 // ---- Bản cũ, chép nguyên văn ----
@@ -28,7 +28,7 @@ String _invNumber(num? n) {
 /// NkFormat.vnd, KpiFormat.money.
 String oldNkVnd(num n) => '${_decimal.format(n.round())}đ';
 
-/// KhoAdjustSlip.vnd, OrderSlip.vnd.
+/// KhoAdjustSlip.vnd, OrderDoc.vnd.
 String oldSlipVnd(num n) => '${_invNumber(n.round())} ₫';
 
 /// HrFormat.money.
@@ -108,7 +108,7 @@ void main() {
         expect(NkFormat.vnd(v), oldNkVnd(v));
         expect(KpiFormat.money(v), oldNkVnd(v));
         expect(KhoAdjustSlip.vnd(v), oldSlipVnd(v));
-        expect(OrderSlip.vnd(v), oldSlipVnd(v));
+        expect(OrderDoc.vnd(v), oldSlipVnd(v));
         // Lệch có chủ ý (dọn cuối 08/12): bản cũ in "−0 đ" khi số làm tròn về 0 từ phía âm; nay "0 đ".
         if (v < 0 && v.round() == 0) {
           expect(HrFormat.money(v), '0 đ');

@@ -124,14 +124,14 @@ class WorkServicesApi {
   // ---------------- Giao hàng và lắp đặt ----------------
 
   /// `GET /kho/deliveries?tab&page` — đơn chờ giao / đã giao 14 ngày + ô số +
-  /// nhà xe + quyền.
+  /// nhà xe + quyền. `by_batch`: đơn chia đợt ra mỗi đợt một dòng.
   Future<DeliveryPage> deliveries({
     required DeliveryTab tab,
     int page = 1,
   }) async {
     final res = await _client.get(
       '/kho/deliveries',
-      query: {'tab': tab.wire, 'page': page, 'per_page': 50},
+      query: {'tab': tab.wire, 'page': page, 'per_page': 50, 'by_batch': 1},
     );
     return DeliveryPage.fromRaw(res.raw);
   }

@@ -158,7 +158,7 @@ void main() {
     await t.tap(find.text('Gỡ'));
     await t.pumpAndSettle();
     expect(find.text('Gỡ Ghế đàn khỏi đơn?'), findsOneWidget);
-    expect(find.text('Giá trị đơn còn 36.000.000 ₫.'), findsOneWidget);
+    expect(find.text('Tổng đơn còn 36.000.000 ₫.'), findsOneWidget);
     await t.tap(find.text('Gỡ khỏi đơn'));
     await t.pumpAndSettle();
     expect(api.removed, ['ln-3']);

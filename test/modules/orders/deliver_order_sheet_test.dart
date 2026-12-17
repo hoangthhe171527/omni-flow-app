@@ -12,6 +12,9 @@ import 'package:omni_app/modules/inventory/application/inventory_providers.dart'
 import 'package:omni_app/modules/inventory/domain/inventory_format.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
+import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
+import 'package:omni_app/modules/orders/domain/order_batches.dart';
+import 'package:omni_app/modules/orders/domain/order_lines.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/orders/domain/order_units.dart';
 import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
@@ -25,39 +28,79 @@ import '../inventory/fake_inventory_api.dart';
 /// `delivered_at`; còn cây ở xưởng (`summary.in_shop`) thì cảnh báo + nút
 /// "Vẫn giao hàng"; 422 `delivered_at` hiện câu của máy chủ dưới ô ngày, đơn
 /// giữ trạng thái.
+///
+/// Bản Chính đợt 3: giao một đợt, và "Thu … khi giao" ghi một đợt thu riêng
+/// ngay sau khi giao xong.
 class _Api extends OrdersApi {
-  _Api({this.fail}) : super(ApiClient(Dio()));
+  _Api({this.fail, this.payFail}) : super(ApiClient(Dio()));
 
   /// Lỗi ném ra khi giao; null = giao được.
   final Object? fail;
+  final Object? payFail;
   final delivers = <(String, String)>[];
+  final batches = <(int, String)>[];
+  final payments = <Map<String, Object?>>[];
 
   @override
   Future<void> deliver(String orderId, {required DateTime deliveredAt}) async {
     delivers.add((orderId, InventoryFormat.isoDay(deliveredAt)));
     if (fail case final e?) throw e;
   }
+
+  @override
+  Future<void> deliverBatch(
+    String orderId,
+    int no, {
+    required DateTime deliveredAt,
+  }) async {
+    batches.add((no, InventoryFormat.isoDay(deliveredAt)));
+    if (fail case final e?) throw e;
+  }
+
+  @override
+  Future<void> recordPayment(
+    String orderId, {
+    required int amount,
+    required DateTime paidAt,
+    required PaymentMethod method,
+    String? accountId,
+    String? note,
+  }) async {
+    payments.add({
+      'amount': amount,
+      'paid_at': InventoryFormat.isoDay(paidAt),
+      'method': method.wire,
+      'account': accountId,
+      'note': note,
+    });
+    if (payFail case final e?) throw e;
+  }
 }
 
-OrderUnits _order({int? inShop, List<String> buckets = const ['ready']}) =>
-    OrderUnits(
-      code: 'DH-2412',
-      customerName: 'Nguyễn Hà',
-      status: OrderStatus.processing,
-      value: 38500000,
-      paid: 10000000,
-      payStatus: OrderPayStatus.partial,
-      inShopSummary: inShop,
-      units: [
-        for (final (i, b) in buckets.indexed)
-          OrderUnit.fromJson({
-            'id': 'U$i',
-            'label': i == 0 ? 'YAMAHA U1H' : 'KAWAI KU-5',
-            'serial': i == 0 ? '5193284' : '1022378',
-            'bucket': b,
-          }),
-      ],
-    );
+OrderUnits _order({
+  int? inShop,
+  List<String> buckets = const ['ready'],
+  double paid = 38500000,
+  double vat = 0,
+}) => OrderUnits(
+  code: 'DH-2412',
+  customerName: 'Nguyễn Hà',
+  status: OrderStatus.processing,
+  value: 38500000,
+  vat: vat,
+  paid: paid,
+  payStatus: OrderPayStatus.partial,
+  inShopSummary: inShop,
+  units: [
+    for (final (i, b) in buckets.indexed)
+      OrderUnit.fromJson({
+        'id': 'U$i',
+        'label': i == 0 ? 'YAMAHA U1H' : 'KAWAI KU-5',
+        'serial': i == 0 ? '5193284' : '1022378',
+        'bucket': b,
+      }),
+  ],
+);
 
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
@@ -67,6 +110,7 @@ void main() {
     OrderUnits d, {
     _Api? api,
     DateTime? today,
+    List<MoneyAccount> accounts = const [],
   }) async {
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -78,6 +122,7 @@ void main() {
           orderUnitsProvider('o1').overrideWith((ref) async => d),
           ordersApiProvider.overrideWithValue(a),
           inventoryApiProvider.overrideWithValue(FakeInventoryApi()),
+          orderMoneyAccountsProvider.overrideWith((ref) async => accounts),
           inventoryPermsProvider.overrideWithValue(
             const InventoryPerms(read: true),
           ),
@@ -118,7 +163,9 @@ void main() {
     await t.pumpAndSettle();
     expect(api.delivers.single, ('o1', '2026-12-15'));
     expect(find.byKey(const ValueKey('deliver-save')), findsNothing);
-    expect(find.text('Đã giao — đã xuất kho.'), findsOneWidget);
+    expect(find.text('Đã giao, đã xuất kho.'), findsOneWidget);
+    // Đơn đã thu đủ: không có công tắc thu, không ghi đợt thu nào.
+    expect(api.payments, isEmpty);
   });
 
   testWidgets('còn cây ở xưởng: cảnh báo N cây + nút "Vẫn giao hàng"', (
@@ -206,7 +253,7 @@ void main() {
     );
     // Sheet vẫn mở, nút bấm lại được; không báo "Đã giao".
     expect(saveLabel(t), 'Giao hàng');
-    expect(find.text('Đã giao — đã xuất kho.'), findsNothing);
+    expect(find.text('Đã giao, đã xuất kho.'), findsNothing);
   });
 
   testWidgets('422 trường khác: toast câu máy chủ, sheet ở lại', (t) async {
@@ -228,6 +275,172 @@ void main() {
     expect(find.byKey(const ValueKey('deliver-date-error')), findsNothing);
     expect(find.text(msg), findsOneWidget);
     expect(find.byKey(const ValueKey('deliver-save')), findsOneWidget);
+  });
+
+  group('Thu khi giao', () {
+    const bank = MoneyAccount(id: 'tk1', name: 'VCB công ty');
+    const cash = MoneyAccount(id: 'tk2', name: 'Tiền mặt', cash: true);
+
+    testWidgets('mặc định thu phần còn lại gồm VAT, vào tài khoản duy nhất', (
+      t,
+    ) async {
+      final api = await pump(
+        t,
+        _order(inShop: 0, paid: 10000000, vat: 3080000),
+        accounts: const [cash],
+      );
+      expect(find.text('Thu 31.580.000 ₫ khi giao'), findsOneWidget);
+      expect(saveLabel(t), 'Giao hàng và thu 31.580.000 ₫');
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
+      await t.pumpAndSettle();
+      expect(api.delivers, hasLength(1));
+      expect(api.payments.single, {
+        'amount': 31580000,
+        'paid_at': '2026-12-15',
+        'method': 'cash',
+        'account': 'tk2',
+        'note': 'Thu khi giao',
+      });
+      expect(
+        find.text('Đã giao, thu 31.580.000 ₫, đã xuất kho.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('tắt thu: chỉ giao, công nợ giữ nguyên', (t) async {
+      final api = await pump(
+        t,
+        _order(inShop: 0, paid: 10000000),
+        accounts: const [bank],
+      );
+      await t.tap(find.byKey(const ValueKey('deliver-collect')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('deliver-account')), findsNothing);
+      expect(saveLabel(t), 'Giao hàng');
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
+      await t.pumpAndSettle();
+      expect(api.delivers, hasLength(1));
+      expect(api.payments, isEmpty);
+    });
+
+    testWidgets('nhiều tài khoản mà chưa chọn: báo ở dòng, chưa giao', (
+      t,
+    ) async {
+      final api = await pump(
+        t,
+        _order(inShop: 0, paid: 10000000),
+        accounts: const [bank, cash],
+      );
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
+      await t.pumpAndSettle();
+      expect(find.text('Chọn tài khoản nhận tiền'), findsOneWidget);
+      expect(api.delivers, isEmpty);
+
+      await t.tap(find.byKey(const ValueKey('deliver-account')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('VCB công ty'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
+      await t.pumpAndSettle();
+      expect(api.payments.single['account'], 'tk1');
+      expect(api.payments.single['method'], 'transfer');
+    });
+
+    testWidgets('giao hỏng: không ghi thu', (t) async {
+      final api = await pump(
+        t,
+        _order(inShop: 0, paid: 10000000),
+        api: _Api(fail: const ServerException('Máy chủ bận')),
+        accounts: const [bank],
+      );
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
+      await t.pumpAndSettle();
+      expect(api.payments, isEmpty);
+      expect(find.byKey(const ValueKey('deliver-save')), findsOneWidget);
+    });
+
+    testWidgets('thu hỏng: báo hàng đã giao, tiền chưa ghi, có nút Ghi thu', (
+      t,
+    ) async {
+      final api = await pump(
+        t,
+        _order(inShop: 0, paid: 10000000),
+        api: _Api(
+          payFail: const ValidationException('Tháng 12/2026 đã khoá sổ.'),
+        ),
+        accounts: const [bank],
+      );
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
+      await t.pumpAndSettle();
+      // Chỉ giao một lần: sheet đóng, không bắt bấm giao lại.
+      expect(api.delivers, hasLength(1));
+      expect(find.byKey(const ValueKey('deliver-save')), findsNothing);
+      expect(
+        find.textContaining(
+          'Đã giao hàng nhưng chưa ghi được tiền thu: Tháng 12/2026 đã khoá sổ.',
+        ),
+        findsOneWidget,
+      );
+      // Một ở nhóm Thu tiền của đơn, một trên lời báo.
+      expect(find.text('Ghi thu'), findsNWidgets(2));
+    });
+
+    testWidgets('giao một đợt: chỉ hàng và tiền của đợt đó', (t) async {
+      final api = await pump(
+        t,
+        OrderUnits(
+          code: 'DH-2412',
+          customerName: 'Nguyễn Hà',
+          status: OrderStatus.processing,
+          value: 40000000,
+          paid: 5000000,
+          lines: const [
+            OrderLine(
+              id: 'l1',
+              name: 'YAMAHA U1H',
+              kind: OrderLineKind.unit,
+              unitId: 'U0',
+              batchNo: 1,
+            ),
+            OrderLine(
+              id: 'l2',
+              name: 'KAWAI KU-5',
+              kind: OrderLineKind.unit,
+              unitId: 'U1',
+              batchNo: 2,
+            ),
+          ],
+          batches: const [
+            OrderBatch(no: 1, total: 20000000, due: 15000000, canDeliver: true),
+            OrderBatch(no: 2, total: 20000000, due: 20000000, canDeliver: true),
+          ],
+          units: [
+            for (final (i, b) in const ['ready', 'in_shop'].indexed)
+              OrderUnit.fromJson({'id': 'U$i', 'label': 'C$i', 'bucket': b}),
+          ],
+        ),
+        accounts: const [bank],
+      );
+      expect(find.text('Giao đợt 1'), findsWidgets);
+      final lines = find.byKey(const ValueKey('deliver-lines'));
+      Finder inLines(String s) =>
+          find.descendant(of: lines, matching: find.text(s));
+      expect(inLines('YAMAHA U1H'), findsOneWidget);
+      expect(inLines('KAWAI KU-5'), findsNothing);
+      // Cây ở xưởng thuộc đợt 2: giao đợt 1 không cảnh báo.
+      expect(find.byKey(const ValueKey('deliver-in-shop')), findsNothing);
+      expect(saveLabel(t), 'Giao đợt 1 và thu 15.000.000 ₫');
+      await t.tap(find.byKey(const ValueKey('deliver-save')));
+      await t.pumpAndSettle();
+      expect(api.delivers, isEmpty);
+      expect(api.batches.single, (1, '2026-12-15'));
+      expect(api.payments.single['amount'], 15000000);
+      expect(api.payments.single['note'], 'Thu khi giao đợt 1');
+      expect(
+        find.text('Đã giao đợt 1, thu 15.000.000 ₫, đã xuất kho.'),
+        findsOneWidget,
+      );
+    });
   });
 
   group('OrdersApi (hợp đồng API #199)', () {

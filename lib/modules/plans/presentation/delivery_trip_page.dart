@@ -39,9 +39,12 @@ const _formKeys = {
 /// Ngày (cả trước khi gửi lẫn `errors.date` của API); cước về 0 sau khi đã
 /// ghi → lỗi dưới ô Cước. Nút → mở đơn hàng.
 class DeliveryTripPage extends ConsumerStatefulWidget {
-  const DeliveryTripPage({super.key, required this.orderId});
+  const DeliveryTripPage({super.key, required this.orderId, this.batchNo});
 
   final String orderId;
+
+  /// Đợt giao của đơn chia đợt (`?dot=`); null = dòng đầu tiên của đơn.
+  final int? batchNo;
 
   @override
   ConsumerState<DeliveryTripPage> createState() => _DeliveryTripPageState();
@@ -93,7 +96,10 @@ class _DeliveryTripPageState extends ConsumerState<DeliveryTripPage> {
         final data = (page == 1 ? ref.watch(p) : ref.read(p)).valueOrNull;
         if (data == null) break;
         for (final r in data.rows) {
-          if (r.orderId == widget.orderId) return r;
+          if (r.orderId == widget.orderId &&
+              (widget.batchNo == null || r.batchNo == widget.batchNo)) {
+            return r;
+          }
         }
         if (!data.hasMore) break;
       }
@@ -189,6 +195,7 @@ class _DeliveryTripPageState extends ConsumerState<DeliveryTripPage> {
           .saveDelivery(
             row.orderId,
             deliveryBody(
+              batchNo: row.batchNo,
               date: _date,
               time: _time,
               carrier: _carrier,
@@ -310,7 +317,7 @@ class _DeliveryTripPageState extends ConsumerState<DeliveryTripPage> {
                   icon: const Icon(LucideIcons.arrowUpRight),
                 )
               : null,
-          title: row.customerName ?? row.code ?? 'Đơn hàng',
+          title: row.customerName ?? row.codeText ?? 'Đơn hàng',
           subtitle: row.itemsText,
         ),
         const WorkHeader('Tình trạng chuyến'),
@@ -392,7 +399,10 @@ class _DeliveryTripPageState extends ConsumerState<DeliveryTripPage> {
     );
 
     return Scaffold(
-      appBar: OmniAppBar(title: row.code ?? 'Chuyến xe', showAccount: false),
+      appBar: OmniAppBar(
+        title: row.codeText ?? 'Chuyến xe',
+        showAccount: false,
+      ),
       body: OmniDockLayer(
         body: body,
         dock: readOnly

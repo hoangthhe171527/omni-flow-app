@@ -275,7 +275,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
       id: o.id,
       title: o.customerName.isEmpty ? o.code : o.customerName,
       subtitle: [o.code, o.product].where((s) => s.isNotEmpty).join(' · '),
-      trailing: OrderUi.vnd(o.value),
+      trailing: OrderUi.vnd(o.total),
       icon: LucideIcons.receipt,
       value: o,
       wordStart: true,
@@ -295,7 +295,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
             title: '${picked.length} đơn',
             subtitle: picked.isEmpty
                 ? null
-                : OrderUi.vnd(picked.fold<double>(0, (s, o) => s + o.value)),
+                : OrderUi.vnd(picked.fold<double>(0, (s, o) => s + o.total)),
             action: FilledButton(
               key: const ValueKey('orders-approve'),
               onPressed: picked.isEmpty ? null : () => _approve(picked),
@@ -556,7 +556,7 @@ class OrderListTile extends StatelessWidget {
         null => null,
       },
       title: o.customerName.isEmpty ? o.code : o.customerName,
-      amount: OrderUi.vnd(o.value),
+      amount: OrderUi.vnd(o.total),
       struck: o.dead,
       // Không cắt số tiền, ngày (Chuẩn Mobile UI): tên hàng dài xuống dòng.
       subtitleMaxLines: 5,
@@ -575,6 +575,10 @@ class OrderListTile extends StatelessWidget {
               TextSpan(
                 text: '\nCòn thu ${OrderUi.vnd(o.remaining)}',
                 style: warn,
+              ),
+            if (!o.dead && o.batches > 0)
+              TextSpan(
+                text: '\nĐã giao ${o.batchesDelivered}/${o.batches} đợt',
               ),
             if (o.kept > 0) TextSpan(text: '\nGiữ cọc ${OrderUi.vnd(o.kept)}'),
             if (lateHold)

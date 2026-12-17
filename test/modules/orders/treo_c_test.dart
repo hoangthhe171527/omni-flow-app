@@ -204,7 +204,7 @@ void main() {
       await t.tap(find.text('Gỡ'));
       await t.pumpAndSettle();
       expect(find.text('Gỡ YAMAHA U3H khỏi đơn?'), findsOneWidget);
-      expect(find.textContaining('Giá trị đơn còn 38.500.000 ₫'), findsOne);
+      expect(find.textContaining('Tổng đơn còn 38.500.000 ₫'), findsOne);
       await t.tap(find.text('Gỡ khỏi đơn'));
       await t.pumpAndSettle();
       expect(api.removed, ['l64:a']);
