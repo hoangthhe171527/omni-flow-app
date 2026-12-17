@@ -271,23 +271,19 @@ class NkStepDraft {
 
 /// Bản nháp cả quy trình (nk-process-edit).
 class NkProcessDraft {
-  const NkProcessDraft({required this.vat, required this.steps});
+  const NkProcessDraft({required this.steps});
 
-  factory NkProcessDraft.of(List<NkStep> steps, {required bool vat}) =>
-      NkProcessDraft(
-        vat: vat,
-        steps: [for (final s in steps) NkStepDraft.of(s)],
-      );
+  factory NkProcessDraft.of(List<NkStep> steps) =>
+      NkProcessDraft(steps: [for (final s in steps) NkStepDraft.of(s)]);
 
-  final bool vat;
   final List<NkStepDraft> steps;
 
   int get days => steps.fold(0, (a, s) => a + s.days);
 
   bool get canAdd => steps.length < NkProcessLimits.steps;
 
-  NkProcessDraft copyWith({bool? vat, List<NkStepDraft>? steps}) =>
-      NkProcessDraft(vat: vat ?? this.vat, steps: steps ?? this.steps);
+  NkProcessDraft copyWith({List<NkStepDraft>? steps}) =>
+      NkProcessDraft(steps: steps ?? this.steps);
 
   NkProcessDraft replaced(int i, NkStepDraft s) =>
       copyWith(steps: [...steps]..[i] = s);
@@ -330,15 +326,14 @@ class NkProcessDraft {
     },
   };
 
-  /// Thân `PUT /nk/settings`: đúng hai khoá web gửi (`vat_into_cost`,
-  /// `process`) — các cài đặt khác của công ty máy chủ giữ nguyên.
+  /// Thân `PUT /nk/settings`: chỉ `process` như web (Bản Chính đợt 5: VAT
+  /// nhập khẩu luôn vào giá vốn, không còn công tắc).
   Map<String, Object?> body() => {
-    'vat_into_cost': vat,
     'process': [for (final s in steps) s.toJson()],
   };
 
   /// "Về quy trình mẫu": `process: null` (API bỏ quy trình riêng).
-  Map<String, Object?> resetBody() => {'vat_into_cost': vat, 'process': null};
+  Map<String, Object?> resetBody() => {'process': null};
 }
 
 /// Lỗi (422 hoặc kiểm tại chỗ) của bước [i]: khoá `process.i.*` → ô (`name`,

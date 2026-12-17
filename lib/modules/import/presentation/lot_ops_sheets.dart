@@ -206,23 +206,27 @@ class _ReceivedAtSheetState extends ConsumerState<_ReceivedAtSheet> {
 
 // ===================================================================== mở chốt
 
-/// Mở chốt giá vốn (web `ReopenDialog`, `POST …/reopen`): lý do không bắt
-/// buộc (≤ 300); lô về "cần chốt lại giá vốn". [note] điền sẵn lý do (Tờ khai
-/// hải quan: "Sửa tờ khai hải quan" như web `customs.reopenNote`).
+/// Mở chốt giá vốn (`POST …/reopen`): lô về "cần chốt lại giá vốn".
+/// [reason] / [note] chọn sẵn (Tờ khai hải quan: `cost` + "Sửa tờ khai hải
+/// quan" như web).
 Future<bool?> showNkReopenSheet(
   BuildContext context, {
   required KhoLot lot,
   String? note,
+  String? reason,
 }) => showOmniSheet<bool>(
   context: context,
   guardInput: true,
-  builder: (_) => _ReopenSheet(lot: lot, note: note),
+  builder: (_) => _ReopenSheet(lot: lot, note: note, reason: reason),
 );
 
+/// Mở chốt giá vốn (Bản Chính đợt 5, artifact A5-3 `a5-mo-chot`; web
+/// `ReopenDialog`): chọn một lý do (bắt buộc); "Lý do khác" phải ghi rõ.
 class _ReopenSheet extends ConsumerStatefulWidget {
-  const _ReopenSheet({required this.lot, this.note});
+  const _ReopenSheet({required this.lot, this.note, this.reason});
   final KhoLot lot;
   final String? note;
+  final String? reason;
 
   @override
   ConsumerState<_ReopenSheet> createState() => _ReopenSheetState();
@@ -230,6 +234,7 @@ class _ReopenSheet extends ConsumerStatefulWidget {
 
 class _ReopenSheetState extends ConsumerState<_ReopenSheet> {
   late final _note = TextEditingController(text: widget.note ?? '');
+  late String? _reason = widget.reason;
   bool _busy = false;
   String? _error;
   String? _banner;
@@ -250,16 +255,16 @@ class _ReopenSheetState extends ConsumerState<_ReopenSheet> {
       final t = _note.text.trim();
       await ref
           .read(nkActionsProvider)
-          .reopen(widget.lot.id, t.isEmpty ? null : t);
+          .reopen(widget.lot.id, _reason!, t.isEmpty ? null : t);
       if (mounted) {
-        _doneWith(context, 'Đã mở chốt. Chốt lại khi chi phí đã đủ.');
+        _doneWith(context, 'Đã mở chốt ${widget.lot.code}, chờ chốt lại.');
       }
     } on Object catch (e) {
       if (!mounted) return;
-      final (errs, banner) = _split(e, const {'note'});
+      final (errs, banner) = _split(e, const {'note', 'reason'});
       setState(() {
         _busy = false;
-        _error = errs['note'];
+        _error = errs['note'] ?? errs['reason'];
         _banner = banner;
       });
     }
@@ -268,39 +273,58 @@ class _ReopenSheetState extends ConsumerState<_ReopenSheet> {
   @override
   Widget build(BuildContext context) {
     final l = widget.lot;
+    final manual = _reason == 'manual';
+    final ready =
+        !_busy && _reason != null && (!manual || _note.text.trim().isNotEmpty);
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Mở chốt giá vốn',
         subtitle: [
           l.code,
           if (l.closedRate case final r?)
-            'đã chốt ${NkFormat.rate(r)} ${NkFormat.perFx(l.fxCurrency)}',
+            'đang chốt ${NkFormat.rate(r)} ${NkFormat.perFx(l.fxCurrency)}',
         ].join(' · '),
       ),
       footer: FilledButton(
         key: const ValueKey('nk-reopen-save'),
-        onPressed: _busy ? null : _save,
-        child: Text(_busy ? 'Đang mở chốt…' : 'Mở chốt giá vốn'),
+        onPressed: ready ? _save : null,
+        child: Text(_busy ? 'Đang mở chốt…' : 'Mở chốt ${l.code}'),
       ),
       children: [
         ?_errorBanner(_banner),
         OmniGroupSection(
+          key: const ValueKey('nk-reopen-reasons'),
+          title: 'Lý do',
           children: [
-            _area(
-              key: const ValueKey('nk-reopen-note'),
-              label: 'Lý do mở chốt · không bắt buộc',
-              hint: 'Ví dụ: sửa tờ khai, thêm phí lưu bãi…',
-              controller: _note,
-              maxLength: 300,
-              error: _error,
-              enabled: !_busy,
-            ),
+            for (final e in nkReopenReasons.entries)
+              OmniGroupRow(
+                key: ValueKey('nk-reopen-${e.key}'),
+                leading: OmniCheckMark(checked: _reason == e.key),
+                title: e.value,
+                chevron: false,
+                selected: _reason == e.key,
+                onTap: _busy ? null : () => setState(() => _reason = e.key),
+              ),
           ],
         ),
-        _hint(
-          context,
-          '${Vocab.unitCap} giữ giá vốn đang có tới lần chốt sau.',
-        ),
+        if (manual) ...[
+          const SizedBox(height: OmniGroupSection.sheetGap),
+          OmniGroupSection(
+            children: [
+              _area(
+                key: const ValueKey('nk-reopen-note'),
+                label: 'Ghi rõ lý do',
+                controller: _note,
+                maxLength: 300,
+                required: true,
+                error: _error,
+                enabled: !_busy,
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+        ] else if (_error case final e?)
+          _hint(context, e),
       ],
     );
   }

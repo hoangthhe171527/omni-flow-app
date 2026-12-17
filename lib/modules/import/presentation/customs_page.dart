@@ -161,7 +161,6 @@ class _NkCustomsPageState extends ConsumerState<NkCustomsPage> {
     final filtered = nkCustomsFiltered(rows, _f, notDeclaredOnly: _notDeclared);
     final shown = nkCustomsSearch(filtered, _q);
     final sum = NkCustomsSummary.of(rows);
-    final vatInto = ref.watch(nkSettingsProvider).valueOrNull?.vatIntoCost;
     final narrowed = _q.trim().isNotEmpty || _activeFilters > 0 || _notDeclared;
     final groups = [
       for (final st in nkCustomsStatuses.keys)
@@ -196,11 +195,8 @@ class _NkCustomsPageState extends ConsumerState<NkCustomsPage> {
                 OmniTotalStat(
                   key: const ValueKey('nk-cus-vat'),
                   value: NkFormat.vnd(sum.vat),
-                  label: switch (vatInto) {
-                    true => 'VAT NK · tính vào giá vốn lô',
-                    false => 'VAT NK · không tính vào giá vốn',
-                    null => 'VAT nhập khẩu',
-                  },
+                  // Bản Chính đợt 5: VAT nhập khẩu luôn vào giá vốn lô.
+                  label: 'VAT NK · tính vào giá vốn lô',
                 ),
                 OmniTotalStat(
                   key: const ValueKey('nk-cus-fee'),

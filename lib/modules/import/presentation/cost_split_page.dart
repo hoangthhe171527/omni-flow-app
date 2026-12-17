@@ -13,9 +13,11 @@ import '../application/nk_providers.dart';
 import '../domain/nk_costs.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_pay.dart' show nkMonthOf;
+import '../domain/nk_pay_sources.dart';
 import '../routes.dart';
 import 'widgets/nk_fields.dart';
 import 'widgets/nk_nav.dart';
+import 'widgets/nk_pay_sources.dart';
 
 /// Khoản chia nhiều lô (artifact nk-splits, web bảng `costSplit.list` của
 /// `costs-page.tsx`): tên · ngày, số tiền, cách chia + các lô, Đã trả / Dự
@@ -162,7 +164,10 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
   String _date = '';
   bool _paid = true;
   String? _accountId;
-  MoneyAccount? _account;
+  List<MoneyAccount> _accounts = const [];
+
+  /// Bản Chính đợt 5: trả từ nhiều tài khoản; `null` = một tài khoản.
+  List<NkPaySrc>? _multi;
   NkSplitBy _by = NkSplitBy.yen;
   Set<String>? _picked;
   Map<String, int> _manual = const {};
@@ -185,19 +190,19 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
       _date = g.date ?? today;
       _paid = g.paid;
       _accountId = g.accountId;
+      if (g.pays.length > 1) _multi = [...g.pays];
       _by = g.by;
       _picked = {for (final x in g.lots) x.lotId};
       _manual = {for (final x in g.lots) x.lotId: x.amount};
     }
-    if (_accountId != null) {
-      khoMoneyAccounts(ref).then((all) {
-        if (!mounted) return;
-        setState(
-          () => _account = all.where((a) => a.id == _accountId).firstOrNull,
-        );
-      });
-    }
+    khoMoneyAccounts(ref).then((all) {
+      if (mounted) setState(() => _accounts = all);
+    });
   }
+
+  List<NkPaySrc> get _payRows =>
+      _multi ??
+      [NkPaySrc(id: _group?.pays.firstOrNull?.id, accountId: _accountId)];
 
   void _edit(VoidCallback f) => setState(() {
     f();
@@ -296,6 +301,7 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
           'Khoản ghi Đã trả nhưng ngày trả chưa tới. Đổi sang Dự kiến, hoặc '
           'sửa ngày trả.',
     if (_paid && nkMonthLocked(_date, locked)) 'date': _lockedText(locked!),
+    if (_paid && _multi != null) 'pays': ?nkPaySourcesProblem(_multi!, _amount),
   };
 
   static String _lockedText(String locked) =>
@@ -320,12 +326,16 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
     });
     final closed = plan.on.where((l) => l.closed).isNotEmpty;
     try {
-      await ref
-          .read(nkActionsProvider)
-          .saveCostSplit(
-            _group?.id,
-            plan.body(date: _date, paid: _paid, accountId: _accountId),
-          );
+      await ref.read(nkActionsProvider).saveCostSplit(_group?.id, {
+        ...plan.body(date: _date, paid: _paid, accountId: _accountId),
+        if (_paid)
+          ...nkPaySourcesFields(
+            rows: _payRows,
+            total: plan.amount,
+            paidOn: _date,
+            prevCount: _group?.pays.length ?? 0,
+          ),
+      });
       if (!mounted) return;
       setState(() => _saved = true);
       showOmniToast(
@@ -568,15 +578,21 @@ class _NkCostSplitPageState extends ConsumerState<NkCostSplitPage> {
                 error: _errors['name'],
                 onTap: ro ? null : _pickName,
               ),
-              NkAccountRow(
-                keyName: 'nk-split-account',
+              ...nkPaySourceRows(
+                context,
+                keyPrefix: 'nk-split-pay',
+                singleKey: 'nk-split-account',
                 title: 'Trả từ tài khoản',
-                account: _account,
+                rows: _payRows,
+                total: _paid ? _amount : 0,
+                accounts: _accounts,
                 enabled: !ro,
-                error: _errors['account_id'],
-                onPicked: (a) => _edit(() {
-                  _account = a;
-                  _accountId = a?.id;
+                error: _multi == null
+                    ? _errors['account_id']
+                    : _errors['pays'] ?? nkPaySourcesProblem(_multi!, _amount),
+                onChanged: (v) => _edit(() {
+                  _multi = v.length > 1 ? v : null;
+                  _accountId = v.first.accountId;
                 }),
               ),
               NkDateRow(

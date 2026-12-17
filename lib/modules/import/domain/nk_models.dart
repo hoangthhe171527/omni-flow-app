@@ -3,6 +3,7 @@ import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/inventory_domain.dart';
 import 'nk_customs.dart';
+import 'nk_pay_sources.dart';
 
 export 'nk_forwarders.dart' show NkForwarder, NkServiceFee;
 
@@ -564,6 +565,7 @@ class NkCost {
     this.remindDays,
     this.alloc = 'yen',
     this.fxExponent = 0,
+    this.pays = const [],
   });
 
   /// [fxExponent] = exponent ngoại tệ của lô chứa khoản (JPY 0).
@@ -596,6 +598,7 @@ class NkCost {
             : null,
         alloc: j.str('alloc') == 'per_unit' ? 'per_unit' : 'yen',
         fxExponent: fxExponent,
+        pays: j.mapList('pays').map(NkPaySrc.fromJson).toList(),
       );
 
   final String cid;
@@ -636,6 +639,9 @@ class NkCost {
 
   /// Cách chia vào giá vốn cây: `yen` (theo giá ¥) | `per_unit` (đều theo cây).
   final String alloc;
+
+  /// Các lần trả (Bản Chính đợt 5): > 1 = trả từ nhiều tài khoản.
+  final List<NkPaySrc> pays;
 
   bool get yen => jpy > 0 || cat == 'goods';
   bool get paid => status == NkCostStatus.paid;

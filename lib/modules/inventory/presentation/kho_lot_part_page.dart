@@ -92,13 +92,9 @@ class KhoLotPartPage extends ConsumerWidget {
           'Container · Seal',
           [l.container, l.seal].whereType<String>().join(' · '),
         ),
-        if (l.vatIntoCost != null || l.totals.vatIntoCost)
-          _kv(
-            'VAT NK',
-            (l.vatIntoCost ?? l.totals.vatIntoCost)
-                ? 'Không được khấu trừ — vào giá vốn'
-                : 'Khấu trừ',
-          ),
+        // Bản Chính đợt 5: VAT nhập khẩu luôn vào giá vốn; chỉ lô cũ đã ghim
+        // "khấu trừ" mới nêu.
+        if (l.vatIntoCost == false) _kv('VAT NK', 'Khấu trừ'),
         if (l.closeOverride case final r?) _kv('Chốt khi còn nợ', r),
       ],
     ),

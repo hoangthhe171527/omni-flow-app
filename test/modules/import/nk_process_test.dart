@@ -35,7 +35,7 @@ void main() {
       docs: ['Ngày xuất cảng (ETD)'],
     ),
   ];
-  const settings = NkSettings(steps: steps, vatIntoCost: true);
+  const settings = NkSettings(steps: steps);
 
   // `nk.settings` (sửa quy trình) = cùng quyền xoá đại lý.
   const editPerms = NkPerms(
@@ -94,11 +94,11 @@ void main() {
   });
 
   group('bản nháp quy trình', () {
-    final d = NkProcessDraft.of(steps, vat: true);
+    final d = NkProcessDraft.of(steps);
 
-    test('thân PUT /nk/settings đúng hai khoá web gửi', () {
+    test('thân PUT /nk/settings chỉ quy trình (không còn cờ VAT)', () {
       final body = d.body();
-      expect(body.keys, ['vat_into_cost', 'process']);
+      expect(body.keys, ['process']);
       final p = body['process']! as List;
       expect(p.first, {
         'id': 's1',
@@ -109,7 +109,7 @@ void main() {
         'desc': 'Chốt danh sách hàng.',
         'docs': ['Tạo lô trên phần mềm', 'Sale Contract'],
       });
-      expect(d.resetBody(), {'vat_into_cost': true, 'process': null});
+      expect(d.resetBody(), {'process': null});
       // Bỏ khoảng trắng, bỏ việc trống như web.
       final s = d.steps[1].copyWith(name: '  Xuất  ', docs: [' A ', '', ' ']);
       expect(s.toJson()['name'], 'Xuất');
@@ -262,13 +262,10 @@ void main() {
       return api;
     }
 
-    testWidgets('sửa bước, thêm việc, đổi chỗ, VAT → PUT đủ quy trình', (
-      t,
-    ) async {
+    testWidgets('sửa bước, thêm việc, đổi chỗ → PUT đủ quy trình', (t) async {
       final api = await open(t);
       expect(filled(t, 'nk-pe-save').onPressed, isNull);
-      await tapKey(t, 'nk-pe-vat');
-      expect(filled(t, 'nk-pe-save').onPressed, isNotNull);
+      expect(find.byKey(const ValueKey('nk-pe-vat')), findsNothing);
 
       await tapKey(t, 'nk-pe-step-0');
       expect(find.text('Bước 1'), findsOneWidget);
@@ -295,7 +292,7 @@ void main() {
 
       await tapKey(t, 'nk-pe-save');
       final body = api.settingsSaves.single;
-      expect(body['vat_into_cost'], isFalse);
+      expect(body.containsKey('vat_into_cost'), isFalse);
       final p = (body['process']! as List).cast<Map<String, Object?>>();
       expect(p.map((s) => s['id']), ['s3', 's1']);
       expect(p[1]['name'], 'Đặt hàng, ký hợp đồng');
@@ -366,10 +363,7 @@ void main() {
       await tapKey(t, 'nk-pe-reset');
       await t.tap(find.text('Về mẫu'));
       await t.pumpAndSettle();
-      expect(api.settingsSaves.single, {
-        'vat_into_cost': true,
-        'process': null,
-      });
+      expect(api.settingsSaves.single, {'process': null});
       expect(lastRouter.state.matchedLocation, ImportRoutes.processPath);
     });
 

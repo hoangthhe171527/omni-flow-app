@@ -50,6 +50,15 @@ abstract final class NkFormat {
   static String rateUnit(String? currency) => FxMoney.rateUnit(currency);
 
   /// Chữ đọc của đơn vị lớn (trợ năng): `yên` · `USD`.
+  /// Số một chữ số thập phân kiểu Việt: 10.5 → "10,5", 4.0 → "4".
+  static String number1(num n) {
+    final r = (n * 10).round() / 10;
+    final s = r == r.roundToDouble()
+        ? r.round().toString()
+        : r.toStringAsFixed(1).replaceAll('.', ',');
+    return s;
+  }
+
   static String fxSpoken(String? currency) =>
       FxMoney.isLegacy(currency) ? 'yên' : currency!;
 

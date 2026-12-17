@@ -100,9 +100,6 @@ List<Map<String, Object>> _copySteps(List<Map<String, Object>> steps) => [
 /// Quy trình đang dùng của công ty demo — `PUT /nk/settings` đổi (NK-8).
 var _steps = _copySteps(_defaultSteps);
 
-/// VAT nhập khẩu tính vào giá vốn lô (cài đặt công ty demo).
-var _vatIntoCost = true;
-
 const _stages = [
   'ordered',
   'departed',
@@ -196,7 +193,6 @@ Map<String, dynamic> _proc(Map<String, dynamic> lot) {
 /// `PUT /nk/settings` như API (`KhoSetup::saveImportSettings`, rút gọn):
 /// `process: null` = về mẫu; bước cần tên; ≤ 30 bước, ≤ 20 việc mỗi bước.
 DemoResponse _saveSettings(Map<String, dynamic> body) {
-  if (body['vat_into_cost'] case final bool v) _vatIntoCost = v;
   if (body.containsKey('process')) {
     final raw = body['process'];
     if (raw == null) {
@@ -243,7 +239,7 @@ DemoResponse _saveSettings(Map<String, dynamic> body) {
 }
 
 Map<String, dynamic> _settings() => {
-  'vat_into_cost': _vatIntoCost,
+  'vat_into_cost': true,
   'process': _steps,
   'pay_template': _payTemplate,
 };
@@ -1266,7 +1262,6 @@ const _headerKeys = [
   'inco_place',
   'container',
   'seal',
-  'vat_into_cost',
   'presale_mode',
 ];
 
@@ -2327,47 +2322,39 @@ void registerImportDemo(DemoRoutes r) {
         'Lô chưa tới chặng Đang thông quan, chưa nhập kho được.',
       );
     }
-    final extras = [
-      for (final x in (body['extras'] as List? ?? const [])) Map.of(x as Map),
-    ];
-    for (var n = 0; n < extras.length; n++) {
-      if ('${extras[n]['model'] ?? ''}'.trim().isEmpty) {
-        return _fieldError('extras.$n.model', 'Nhập model cây thừa');
-      }
-      final yen = extras[n]['yen'];
-      if (yen is! num || yen < 1) {
-        return _fieldError(
-          'extras.$n.fx',
-          'Nhập giá yên thoả thuận cho cây thừa',
-        );
-      }
-    }
+    // Bản Chính đợt 5 (API #346): nhập đủ cả lô — gửi `items` thì phải đủ
+    // mọi cây còn mở; không gửi = nhận tất cả.
     final supplementary = lot['status'] == 'received';
+    final items = (lot['items'] as List).cast<Map<String, dynamic>>();
+    final news = (lot['news'] as List).cast<Map<String, dynamic>>();
+    bool isOpen(Map<String, dynamic> i) =>
+        i['status'] == 'pending' || i['status'] == 'missing';
+    final open = items.where(isOpen).toList();
+    final sent = body['items'] is List;
     final ticked = {
       for (final t in (body['items'] as List? ?? const []))
         (t as Map)['iid']: t,
     };
-    final items = (lot['items'] as List).cast<Map<String, dynamic>>();
-    final news = (lot['news'] as List).cast<Map<String, dynamic>>();
-    final picked = items.where(
-      (i) =>
-          (i['status'] == 'pending' || i['status'] == 'missing') &&
-          ticked.containsKey(i['iid']),
-    );
-    final newsLeft = !supplementary && news.any((n) => n['received_qty'] == 0);
-    if (picked.isEmpty && extras.isEmpty && !newsLeft) {
-      return _fieldError(
-        'items',
-        'Chưa chọn cây hay hàng mới nào để nhập kho.',
-      );
-    }
-    for (final i in items) {
-      if (i['status'] != 'pending' && i['status'] != 'missing') continue;
-      final t = ticked[i['iid']];
-      if (t == null) {
-        if (!supplementary) i['status'] = 'missing';
-        continue;
+    if (sent) {
+      final left = [
+        for (final i in open)
+          if (!ticked.containsKey(i['iid'])) i,
+      ];
+      if (left.isNotEmpty) {
+        return _fieldError(
+          'items',
+          'Nhập kho phải đủ cả lô. Còn ${left.length} cây: '
+              '${left.map((i) => i['model']).join(', ')}. Cây không về thì bỏ '
+              'khỏi lô trước.',
+        );
       }
+    }
+    final newsLeft = !supplementary && news.any((n) => n['received_qty'] == 0);
+    if (open.isEmpty && !newsLeft) {
+      return _fieldError('items', 'Lô không còn gì để nhập kho.');
+    }
+    for (final i in open) {
+      final t = ticked[i['iid']] ?? const <String, Object?>{};
       final model = '${t['model'] ?? ''}'.trim();
       final serial = t.containsKey('serial') ? '${t['serial'] ?? ''}' : null;
       if ((model.isNotEmpty && model != i['model']) ||
@@ -2380,22 +2367,6 @@ void registerImportDemo(DemoRoutes r) {
       i
         ..['status'] = 'received'
         ..['unit_id'] = 'u-${_seq++}';
-    }
-    for (final x in extras) {
-      items.add({
-        ..._item(
-          'i-${_seq++}',
-          '${x['model']}',
-          '${x['serial'] ?? ''}',
-          brand: '${x['brand'] ?? ''}',
-          kind: '${x['kind_id'] ?? 'k-up'}',
-          yen: (x['yen'] as num).toInt(),
-        ),
-        'status': 'received',
-        'extra': true,
-        'note': x['note'],
-        'unit_id': 'u-${_seq++}',
-      });
     }
     if (!supplementary) {
       for (final n in news) {
@@ -2453,14 +2424,72 @@ void registerImportDemo(DemoRoutes r) {
     _recount(lot);
     return ok(_present(lot));
   });
+  r.post('/kho/lots/{id}/drop', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    final ids = {...(req.json['items'] as List? ?? const [])};
+    (lot['items'] as List).removeWhere(
+      (i) => ids.contains((i as Map)['iid']) && i['status'] != 'received',
+    );
+    _recount(lot);
+    return ok(_present(lot));
+  });
+  r.post('/kho/lots/{id}/report-missing', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    return ok({'ok': true});
+  });
+  r.get('/kho/lots/{id}/close-preview', (req) {
+    final lot = _find(req);
+    if (lot == null) return notFound();
+    if (lot['status'] != 'received') {
+      return _fieldError('rate', 'Lô chưa về kho.');
+    }
+    final totals = lot['totals'] as Map<String, dynamic>;
+    final base =
+        ((lot['closed_rate'] ?? lot['applied_rate'] ?? lot['rate']) as num?)
+            ?.toDouble() ??
+        0;
+    final sug = (totals['suggested_rate'] as num?)?.toDouble() ?? base;
+    final rate = double.tryParse(req.q('rate') ?? '') ?? sug;
+    final yen = (totals['received_yen'] as num?)?.toDouble() ?? 0;
+    final due = (totals['due_yen'] as num?) ?? 0;
+    final planned = (lot['costs'] as List)
+        .where((c) => (c as Map)['status'] != 'paid')
+        .length;
+    final pct = base > 0 ? ((rate - base) / base * 1000).round() / 10 : null;
+    return ok({
+      'rate': rate,
+      'suggested_rate': sug,
+      'base_rate': base > 0 ? base : null,
+      'rate_change_pct': pct,
+      'needs_confirm': pct != null && pct.abs() >= 5,
+      'conditions': [
+        {'key': 'due', 'ok': due == 0, 'n': due, 'text': 'còn nợ NCC'},
+        {
+          'key': 'planned',
+          'ok': planned == 0,
+          'n': planned,
+          'text': 'còn $planned khoản chưa trả',
+        },
+      ],
+      'total_before': (yen * base).round(),
+      'total_after': (yen * rate).round(),
+      'orders': const <Object>[],
+    });
+  });
   r.post('/kho/lots/{id}/reopen', (req) {
     final lot = _find(req);
     if (lot == null) return notFound();
     if (lot['closed'] != true) return unprocessable('Lô chưa chốt giá vốn.');
+    final reason = '${req.json['reason'] ?? 'manual'}';
+    if (reason == 'manual' && '${req.json['note'] ?? ''}'.trim().isEmpty) {
+      return _fieldError('note', 'Ghi rõ lý do mở chốt.');
+    }
     lot
       ..['closed'] = false
       ..['reclose'] = {
-        'reason': 'manual',
+        'reason': reason,
         'note': req.json['note'],
         'at': _today(),
         'closed_rate': lot['closed_rate'],
@@ -2483,6 +2512,18 @@ void registerImportDemo(DemoRoutes r) {
       (c) => (c as Map)['status'] != 'paid',
     );
     final reason = '${req.json['override_reason'] ?? ''}'.trim();
+    final base =
+        ((lot['closed_rate'] ?? lot['applied_rate'] ?? lot['rate']) as num?)
+            ?.toDouble() ??
+        0;
+    if (base > 0 &&
+        ((rate - base) / base).abs() >= 0.05 &&
+        req.json['confirm_rate_change'] != true) {
+      return _fieldError(
+        'rate',
+        'Tỉ lệ lệch từ 5% so với tỉ lệ đang dùng. Xác nhận đã kiểm lại.',
+      );
+    }
     if ((due > 0 || planned.isNotEmpty) && reason.isEmpty) {
       return _fieldError(
         'override_reason',

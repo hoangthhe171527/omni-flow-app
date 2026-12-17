@@ -7,7 +7,9 @@ import '../../inventory/inventory.dart';
 import '../application/nk_actions.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
+import '../domain/nk_pay_sources.dart';
 import 'widgets/nk_fields.dart';
+import 'widgets/nk_pay_sources.dart';
 
 /// Ghi tiền cược (artifact nk-deposit-add, web `DepositDialog`): tiền cược là
 /// số chính, ngày, tài khoản nộp (bắt buộc khi công ty có tài khoản; chỉ một
@@ -100,6 +102,28 @@ class _DepositAddSheetState extends ConsumerState<_DepositAddSheet>
   Map<String, String> _errors = const {};
   String? _error;
 
+  /// Bản Chính đợt 5: cược trả từ nhiều tài khoản; `null` = một tài khoản
+  /// ([account]).
+  List<NkPaySrc>? _multi;
+
+  List<NkPaySrc> get _rows => _multi ?? [NkPaySrc(accountId: account?.id)];
+
+  void _setRows(List<NkPaySrc> v) => setState(() {
+    _errors = {..._errors}..remove('pays');
+    if (v.length > 1) {
+      _multi = v;
+      return;
+    }
+    _multi = null;
+    final id = v.single.accountId;
+    account = id == null
+        ? null
+        : (accounts ?? const <MoneyAccount>[])
+                  .where((a) => a.id == id)
+                  .firstOrNull ??
+              account;
+  });
+
   Future<void> _pickAmount() async {
     final v = await showMoneyKeypad(
       context: context,
@@ -123,8 +147,9 @@ class _DepositAddSheetState extends ConsumerState<_DepositAddSheet>
             amount: _amount,
             date: _date,
             holder: _holder,
-            accountId: account?.id,
+            accountId: _multi?.first.accountId ?? account?.id,
             note: _note,
+            pays: _multi == null ? null : nkPaySourcesList(_multi!, _date),
           );
       if (mounted) Navigator.of(context).pop(lot);
     } on Object catch (e) {
@@ -135,6 +160,7 @@ class _DepositAddSheetState extends ConsumerState<_DepositAddSheet>
         'account_id',
         'holder',
         'note',
+        'pays',
       });
       setState(() {
         _busy = false;
@@ -146,7 +172,13 @@ class _DepositAddSheetState extends ConsumerState<_DepositAddSheet>
 
   @override
   Widget build(BuildContext context) {
-    final ok = _amount > 0 && !accountMissing && !_busy;
+    final payErr =
+        _errors['pays'] ??
+        (_multi == null ? null : nkPaySourcesProblem(_multi!, _amount));
+    final ok =
+        _amount > 0 &&
+        (_multi == null ? !accountMissing : payErr == null) &&
+        !_busy;
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Ghi tiền cược',
@@ -186,13 +218,17 @@ class _DepositAddSheetState extends ConsumerState<_DepositAddSheet>
               enabled: !_busy,
               onPicked: (v) => setState(() => _date = v),
             ),
-            NkAccountRow(
-              keyName: 'nk-deposit-account',
+            ...nkPaySourceRows(
+              context,
+              keyPrefix: 'nk-deposit-pay',
+              singleKey: 'nk-deposit-account',
               title: 'Tài khoản nộp',
-              account: account,
+              rows: _rows,
+              total: _amount,
+              accounts: accounts ?? const [],
               enabled: !_busy,
-              error: _errors['account_id'],
-              onPicked: (a) => setState(() => account = a),
+              error: _multi == null ? _errors['account_id'] : payErr,
+              onChanged: _setRows,
             ),
             NkTextRow(
               keyName: 'nk-deposit-holder',

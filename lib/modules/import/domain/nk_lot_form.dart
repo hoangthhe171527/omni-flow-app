@@ -55,8 +55,6 @@ class NkLotDraft {
     this.incoPlace = '',
     this.container = '',
     this.seal = '',
-    this.vatOn = false,
-    this.vatDirty = false,
     this.presaleMode = 'none',
     this.items = const [],
     this.news = const [],
@@ -79,7 +77,6 @@ class NkLotDraft {
     incoPlace: l.incoPlace ?? '',
     container: l.container ?? '',
     seal: l.seal ?? '',
-    vatOn: l.vatIntoCost == true,
     presaleMode: nkPresaleModes.containsKey(l.presaleMode)
         ? l.presaleMode!
         : 'none',
@@ -101,10 +98,6 @@ class NkLotDraft {
   final String container;
   final String seal;
 
-  /// VAT NK không được khấu trừ. Chỉ gửi khi người dùng bật / tắt
-  /// ([vatDirty]): null = theo công ty, không xoá lặng cài đặt riêng.
-  final bool vatOn;
-  final bool vatDirty;
   final String presaleMode;
   final List<NkItemRow> items;
   final List<NkNewsRow> news;
@@ -132,8 +125,6 @@ class NkLotDraft {
     String? incoPlace,
     String? container,
     String? seal,
-    bool? vatOn,
-    bool? vatDirty,
     String? presaleMode,
     List<NkItemRow>? items,
     List<NkNewsRow>? news,
@@ -151,8 +142,6 @@ class NkLotDraft {
     incoPlace: incoPlace ?? this.incoPlace,
     container: container ?? this.container,
     seal: seal ?? this.seal,
-    vatOn: vatOn ?? this.vatOn,
-    vatDirty: vatDirty ?? this.vatDirty,
     presaleMode: presaleMode ?? this.presaleMode,
     items: items ?? this.items,
     news: news ?? this.news,
@@ -188,8 +177,6 @@ class NkLotDraft {
       incoPlace: s.iplace0 ?? incoPlace,
       container: container,
       seal: seal,
-      vatOn: vatOn,
-      vatDirty: vatDirty,
       presaleMode: presaleMode,
       items: items,
       news: news,
@@ -258,7 +245,7 @@ String? nkValidateLot(NkLotDraft d, {required bool withItems}) {
 String? _blankNull(String s) => s.trim().isEmpty ? null : s.trim();
 
 /// Thân `POST /kho/lots` / `PUT /kho/lots/{id}` như web: đầu lô đủ ô;
-/// `presale_mode` chỉ khi đổi; `vat_into_cost` chỉ khi bật / tắt;
+/// `presale_mode` chỉ khi đổi;
 /// `invoice_yen` chỉ khi [withInvoiceYen] (`nk.dot4` + `kho.cost`); `items` +
 /// `news` chỉ khi [withItems] (lô chưa về kho, có quyền giá vốn — API ghi lại
 /// `yen` của mọi cây). Đa ngành Đợt 4: `fx_currency` khi tạo lô hoặc khi đổi
@@ -284,7 +271,6 @@ Map<String, Object?> nkLotBody(
   'container': _blankNull(d.container),
   'seal': _blankNull(d.seal),
   if (d.presaleMode != (origPresale ?? 'none')) 'presale_mode': d.presaleMode,
-  if (d.vatDirty) 'vat_into_cost': d.vatOn ? true : null,
   if (origCurrency == null || d.fxCurrency != origCurrency)
     'fx_currency': d.fxCurrency,
   if (withInvoiceYen) 'invoice_fx': d.invoiceYen,

@@ -291,8 +291,6 @@ void main() {
       expect(j.containsKey('invoice_yen'), isFalse);
       final n = const NkNewsRow(model: 'Ghế', qty: 2, yen: 2550).toJson('k');
       expect((n['fx'], n.containsKey('yen')), (2550, false));
-      final x = const NkReceiveExtra(model: 'UX3', yen: 135000).toJson('k');
-      expect((x['fx'], x.containsKey('yen')), (135000, false));
     });
 
     test('lô mới gửi fx_currency; sửa lô chỉ gửi khi đổi mã', () {
