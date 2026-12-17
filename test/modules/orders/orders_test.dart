@@ -85,7 +85,6 @@ class _OrdersApi extends OrdersApi {
   Future<void> update(
     String orderId, {
     OrderStatus? status,
-    OrderSettlement? settlement,
     DateTime? deliverOn,
     bool clearDeliverOn = false,
     DateTime? holdUntil,
@@ -93,7 +92,6 @@ class _OrdersApi extends OrdersApi {
     updates.add({
       'order': orderId,
       'status': ?status?.wire,
-      'settlement': ?settlement?.toJson(),
       'deliver_on': ?deliverOn,
     });
   }

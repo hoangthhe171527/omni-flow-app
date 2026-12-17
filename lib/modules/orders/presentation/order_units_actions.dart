@@ -67,6 +67,7 @@ class _OrderActions {
       orderId: orderId,
       orderCode: d.code,
       remaining: d.remaining,
+      suggestions: d.suggestions,
     );
     if (ok && context.mounted) InvUi.toast(context, 'Đã ghi thu.');
   }
@@ -139,38 +140,50 @@ class _OrderActions {
     );
   }
 
-  /// Đơn chưa thu: hộp xác nhận một bước. Đã thu: sheet Hoàn / Giữ lại cọc.
+  /// Huỷ đơn (Bản Chính đợt 3): luôn hỏi lý do, đơn đã thu thì chia tiền.
   Future<void> cancel() async {
-    if (d.paid <= 0) {
-      final ok = await showOmniConfirm(
-        context: context,
-        title: 'Huỷ đơn ${d.code}?',
-        message: d.total > 0
-            ? '${d.total} ${Vocab.unit} về Còn bán. Đơn huỷ không sửa được nữa.'
-            : 'Đơn huỷ không sửa được nữa.',
-        confirmLabel: 'Huỷ đơn',
-        cancelLabel: 'Không',
-        destructive: true,
-      );
-      if (!ok || !context.mounted) return;
-      await _run(
-        () => updateOrder(ref, orderId, status: OrderStatus.cancelled),
-        'Đã huỷ đơn ${d.code}.',
-      );
-      return;
-    }
-    final done = await openCancelOrderSheet(
+    final done = await openCancelOrderSheet(context, orderId: orderId);
+    if (done != null && context.mounted) InvUi.toast(context, done);
+  }
+
+  /// Lịch thu: lập được cả khi đơn đã giao mà còn nợ.
+  bool get canPlan =>
+      canWrite && !d.dead && (d.remaining > 0 || d.plan.isNotEmpty);
+
+  Future<void> editPlan() async {
+    final done = await openPaymentPlanSheet(
       context,
-      order: CancelTarget(
-        id: orderId,
-        code: d.code,
-        customerName: d.customerName,
-        paid: d.paid,
-        units: [for (final u in d.units) u.label].join(', '),
-      ),
+      orderId: orderId,
+      order: d,
     );
-    if (done && context.mounted) {
-      InvUi.toast(context, 'Đã huỷ đơn ${d.code}.');
+    if (done != null && context.mounted) InvUi.toast(context, done);
+  }
+
+  /// Gộp: đơn còn mở, chưa giao đợt nào, có khách.
+  bool get canMerge =>
+      canWrite &&
+      d.status.open &&
+      d.customerId != null &&
+      !d.batches.any((b) => b.delivered);
+
+  Future<void> merge() => openMergeOrdersSheet(
+    context,
+    orderIds: [orderId],
+    customerName: d.customerName,
+    replace: true,
+  );
+
+  /// Đơn huỷ còn nợ khách.
+  bool get canRefund => canWrite && (d.settlement?.owed ?? 0) > 0;
+
+  Future<void> refund() async {
+    final amount = await openCancelRefundSheet(
+      context,
+      orderId: orderId,
+      order: d,
+    );
+    if (amount != null && context.mounted) {
+      InvUi.toast(context, 'Đã hoàn khách ${OrderUi.vnd(amount)}.');
     }
   }
 
@@ -279,6 +292,7 @@ class _OrderActions {
             deliver,
             'order-deliver',
           ),
+          _ when canRefund => ('Hoàn tiền khách', refund, 'order-refund'),
           _ => null,
         };
     if (a == null) return null;
@@ -314,6 +328,20 @@ class _OrderActions {
               label: d.batches.isEmpty ? 'Chia đợt giao' : 'Sửa các đợt giao',
               onTap: () => Navigator.of(menu).pop('batches'),
             ),
+          if (canPlan)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('order-plan-menu'),
+              icon: LucideIcons.calendarClock,
+              label: 'Lịch thu tiền',
+              onTap: () => Navigator.of(menu).pop('plan'),
+            ),
+          if (canMerge)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('order-merge'),
+              icon: LucideIcons.combine,
+              label: 'Gộp với đơn khác',
+              onTap: () => Navigator.of(menu).pop('merge'),
+            ),
           OmniAnchoredMenuItem(
             key: const ValueKey('order-print'),
             icon: LucideIcons.printer,
@@ -346,6 +374,10 @@ class _OrderActions {
     switch (pick) {
       case 'batches':
         await editBatches();
+      case 'plan':
+        await editPlan();
+      case 'merge':
+        await merge();
       case 'print':
         await docs();
       case 'reopen':

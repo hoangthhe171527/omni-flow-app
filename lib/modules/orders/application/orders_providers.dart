@@ -5,7 +5,9 @@ import '../../../core/network/paged_list.dart';
 import '../../../security/session/session_controller.dart';
 import '../../inventory/inventory.dart';
 import '../data/orders_api.dart';
+import '../domain/cancel_settlement.dart';
 import '../domain/order_list.dart';
+import '../domain/order_merge.dart';
 import '../domain/order_prints.dart';
 import '../domain/order_units.dart';
 import '../domain/preorders.dart';
@@ -126,18 +128,114 @@ Future<List<OrderApproveResult>> approveOrders(
   return results;
 }
 
+/// Đơn và Kho đọc lại sau khi đơn đổi hàng hoặc đổi tiền.
+void _bumpAll(WidgetRef ref) {
+  bumpOrders(ref);
+  ref.read(inventoryRevisionProvider.notifier).state++;
+}
+
 /// Từ chối duyệt: đơn huỷ, hàng mở bán lại.
 Future<void> rejectOrder(
   WidgetRef ref,
   String orderId, {
   required String reason,
-  OrderSettlement? settlement,
+  CancelSplit? split,
 }) async {
   await ref
       .read(ordersApiProvider)
-      .reject(orderId, reason: reason, settlement: settlement);
+      .reject(
+        orderId,
+        reason: reason,
+        split: split,
+        on: ref.read(inventoryTodayProvider),
+      );
+  _bumpAll(ref);
+}
+
+// ----------------------------------------------------- huỷ, hoàn, lịch thu
+
+/// Huỷ đơn; đã thu tiền thì kèm cách chia [split].
+Future<void> cancelOrder(
+  WidgetRef ref,
+  String orderId, {
+  required String reason,
+  CancelSplit? split,
+}) async {
+  await ref
+      .read(ordersApiProvider)
+      .cancel(orderId, reason: reason, split: split);
+  _bumpAll(ref);
+}
+
+/// Hoàn nốt tiền còn nợ khách của đơn đã huỷ.
+Future<void> refundCancelledOrder(
+  WidgetRef ref,
+  String orderId, {
+  required int amount,
+  required DateTime on,
+  String? accountId,
+}) async {
+  await ref
+      .read(ordersApiProvider)
+      .refundCancelled(orderId, amount: amount, on: on, accountId: accountId);
   bumpOrders(ref);
-  ref.read(inventoryRevisionProvider.notifier).state++;
+}
+
+/// Ghi lịch thu; rỗng = bỏ lịch.
+Future<void> saveOrderPaymentPlan(
+  WidgetRef ref,
+  String orderId,
+  List<Map<String, Object?>> plan,
+) async {
+  await ref.read(ordersApiProvider).savePaymentPlan(orderId, plan);
+  bumpOrders(ref);
+}
+
+// ------------------------------------------------------------------ gộp đơn
+
+final mergeCandidatesProvider = FutureProvider.autoDispose
+    .family<List<MergeCandidate>, String>((ref, orderId) {
+      ref.watch(orderRevisionProvider);
+      return ref.watch(ordersApiProvider).mergeCandidates(orderId);
+    });
+
+/// [ids] nối bằng dấu phẩy để làm khoá.
+typedef MergeQuery = ({String ids, MergeVat? vat});
+
+final mergePreviewProvider = FutureProvider.autoDispose
+    .family<MergePreview, MergeQuery>((ref, q) {
+      ref.watch(orderRevisionProvider);
+      return ref.watch(ordersApiProvider).mergePreview(q.ids.split(','), q.vat);
+    });
+
+/// Yêu cầu gộp đang chờ của một đơn (null = mọi đơn người này thấy).
+final pendingMergesProvider = FutureProvider.autoDispose
+    .family<List<MergeRequest>, String?>((ref, orderId) {
+      ref.watch(orderRevisionProvider);
+      return ref.watch(ordersApiProvider).mergeRequests(orderId: orderId);
+    });
+
+final mergeRequestProvider = FutureProvider.autoDispose
+    .family<MergeRequest, String>((ref, id) {
+      ref.watch(orderRevisionProvider);
+      return ref.watch(ordersApiProvider).mergeRequest(id);
+    });
+
+/// Chạy một lệnh gộp rồi báo đơn và Kho đọc lại. Lỗi cũng đọc lại: thường là
+/// đơn hoặc yêu cầu vừa đổi ở nơi khác.
+Future<T> runMerge<T>(
+  WidgetRef ref,
+  Future<T> Function(OrdersApi api) write,
+) async {
+  // Tấm có thể đã đóng khi máy chủ trả lời.
+  final orders = ref.read(orderRevisionProvider.notifier);
+  final stock = ref.read(inventoryRevisionProvider.notifier);
+  try {
+    return await write(ref.read(ordersApiProvider));
+  } finally {
+    orders.state++;
+    stock.state++;
+  }
 }
 
 /// Đơn đặt trước (Bán hàng › Thêm, Đợt 5 câu 36): đọc lại khi đơn hoặc Kho
@@ -148,13 +246,12 @@ final preordersProvider = FutureProvider.autoDispose<Preorders>((ref) async {
   return ref.watch(ordersApiProvider).preorders();
 });
 
-/// Sửa đơn (`PUT /orders/{id}`: trạng thái, huỷ + tiền đã thu, hẹn giao) rồi
-/// báo danh sách / chi tiết đơn / Kho đọc lại (Đã giao xuất kho, huỷ trả cây).
+/// Sửa đơn (`PUT /orders/{id}`: trạng thái, hẹn giao, hạn giữ) rồi báo danh
+/// sách / chi tiết đơn / Kho đọc lại.
 Future<void> updateOrder(
   WidgetRef ref,
   String orderId, {
   OrderStatus? status,
-  OrderSettlement? settlement,
   DateTime? deliverOn,
   bool clearDeliverOn = false,
   DateTime? holdUntil,
@@ -164,7 +261,6 @@ Future<void> updateOrder(
       .update(
         orderId,
         status: status,
-        settlement: settlement,
         deliverOn: deliverOn,
         clearDeliverOn: clearDeliverOn,
         holdUntil: holdUntil,

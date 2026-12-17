@@ -26,6 +26,7 @@ import '../modules/notifications/application/notifications_providers.dart';
 import '../modules/notifications/application/push_notifications.dart';
 import '../modules/notifications/presentation/notification_drop.dart';
 import '../modules/notifications/routes.dart';
+import '../modules/orders/orders.dart';
 import '../modules/opportunities/application/opportunities_providers.dart';
 import '../modules/plans/application/plans_providers.dart';
 import '../modules/settings/presentation/widgets/account_menu_button.dart';
@@ -273,6 +274,10 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
         _openMcpIntent(router, intent);
         return;
       }
+      if (intent.target.isOrder) {
+        _openOrderIntent(router, intent);
+        return;
+      }
       if (intent.target == PushTarget.chatRoom) {
         router.pushNamed(
           ChatRoutes.room,
@@ -293,6 +298,24 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
       };
       router.pushNamed(route, pathParameters: {'id': intent.id});
     });
+  }
+
+  /// Đơn hàng: mở chi tiết đơn. Yêu cầu gộp: tấm xử lý đặt lên màn đang mở;
+  /// chưa có màn (khởi động lạnh) thì mở danh sách đơn, yêu cầu nằm ở ⋮.
+  void _openOrderIntent(GoRouter router, PushIntent intent) {
+    if (intent.target == PushTarget.order) {
+      router.pushNamed(
+        OrdersRoutes.detail,
+        pathParameters: {'orderId': intent.id},
+      );
+      return;
+    }
+    final nav = router.routerDelegate.navigatorKey.currentContext;
+    if (nav != null && nav.mounted) {
+      unawaited(openMergeRequestSheet(nav, intent.id));
+      return;
+    }
+    router.goNamed(OrdersRoutes.list);
   }
 
   /// Kết nối Claude: đề xuất → sheet duyệt đặt lên màn đang mở (artifact

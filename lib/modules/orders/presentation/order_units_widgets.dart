@@ -1,7 +1,6 @@
 part of 'order_units_page.dart';
 
-/// Dòng trạng thái đầu thân (artifact): bước đơn · chip thu · hẹn / ngày giao;
-/// đơn huỷ có giữ cọc ghi số tiền giữ lại.
+/// Dòng trạng thái đầu thân (artifact): bước đơn · chip thu · hẹn / ngày giao.
 class _StatusLine extends StatelessWidget {
   const _StatusLine({required this.data});
   final OrderUnits data;
@@ -11,7 +10,7 @@ class _StatusLine extends StatelessWidget {
     final d = data;
     final scheme = Theme.of(context).colorScheme;
     final String? note = d.dead
-        ? (d.kept > 0 ? 'giữ cọc ${OrderUi.vnd(d.kept)}' : null)
+        ? null
         : d.status.shipped
         ? (d.deliveredOn == null ? null : 'giao ${OrderUi.dmy(d.deliveredOn!)}')
         : (d.deliverOn == null ? null : 'hẹn ${OrderUi.dmy(d.deliverOn!)}');
@@ -76,8 +75,11 @@ class _Sum extends StatelessWidget {
 /// ở xưởng, chưa vào — theo số cây), Tổng đơn · Đã thu ngay dưới. Chạm khối
 /// mở Ghi thu (tiền chạm để sửa).
 class _ProgressBlock extends StatelessWidget {
-  const _ProgressBlock({required this.data, this.onPay});
+  const _ProgressBlock({required this.data, this.onPay, this.onRefund});
   final OrderUnits data;
+
+  /// Đơn huỷ còn nợ khách: chạm khối để hoàn.
+  final VoidCallback? onRefund;
 
   /// null = không ghi thu được (thiếu quyền, đơn huỷ, đã thu đủ).
   final VoidCallback? onPay;
@@ -110,6 +112,36 @@ class _ProgressBlock extends StatelessWidget {
         : data.status.shipped
         ? '${data.total} ${Vocab.unit} đã giao'
         : '${data.done}/${data.total} ${Vocab.unit} sẵn sàng';
+    // Đơn huỷ đã thu tiền: hoàn, giữ và phần còn nợ khách thay cho còn phải thu.
+    if (data.settlement case final s?) {
+      final owed = s.owed > 0;
+      final label = owed ? 'Phải trả lại khách' : 'Đã thu trước khi huỷ';
+      final amount = OrderUi.vnd(owed ? s.owed : s.paid);
+      return OmniTotalCard(
+        key: const ValueKey('order-settled'),
+        label: label,
+        amount: amount,
+        onTap: onRefund,
+        semanticsLabel: onRefund == null ? null : '$label $amount, hoàn tiền',
+        stats: [
+          if (owed)
+            OmniTotalStat(value: OrderUi.vnd(s.paid), label: 'Khách đã trả'),
+          OmniTotalStat(value: OrderUi.vnd(s.refunded), label: 'Đã hoàn'),
+          OmniTotalStat(value: OrderUi.vnd(s.kept), label: 'Giữ lại'),
+        ],
+      );
+    }
+    if (data.mergedSnapshot case final s?) {
+      return OmniTotalCard(
+        key: const ValueKey('order-merged-total'),
+        label: 'Giá trị lúc gộp',
+        amount: OrderUi.vnd(s.total),
+        stats: [
+          if (s.paid > 0)
+            OmniTotalStat(value: OrderUi.vnd(s.paid), label: 'Đã thu lúc gộp'),
+        ],
+      );
+    }
     final hasMoney = data.grandTotal > 0;
     final due = data.remaining > 0 && !data.dead;
     final label = !hasMoney
@@ -126,15 +158,16 @@ class _ProgressBlock extends StatelessWidget {
     return OmniTotalCard(
       key: ValueKey(onPay == null ? 'order-progress' : 'order-due'),
       label: label,
-      trailingLabel: hasMoney ? progress : null,
+      // Đơn đã huỷ / đã gộp: cây không còn ở đơn, tổng đã là số chính.
+      trailingLabel: hasMoney && !data.dead ? progress : null,
       amount: amount,
       onTap: onPay,
       semanticsLabel: onPay == null ? null : '$label $amount, ghi thu',
       stats: [
-        if (hasMoney) ...[
+        if (hasMoney && !data.dead)
           OmniTotalStat(value: OrderUi.vnd(data.grandTotal), label: 'Tổng đơn'),
+        if (hasMoney && (!data.dead || data.paid > 0))
           OmniTotalStat(value: OrderUi.vnd(data.paid), label: 'Đã thu'),
-        ],
       ],
       child: data.total == 0
           ? null
@@ -169,6 +202,61 @@ class _ProgressBlock extends StatelessWidget {
         ],
       ],
     ),
+  );
+}
+
+/// Một đợt của lịch thu: tên, số tiền, hạn, phần đã thu khi mới thu một phần.
+class _PlanRow extends StatelessWidget {
+  const _PlanRow({required this.item, this.onPay});
+  final PlanItem item;
+  final VoidCallback? onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = item;
+    return OmniMoneyRow(
+      key: ValueKey('order-plan-${p.id}'),
+      title: p.name,
+      amount: OrderUi.vnd(p.amount),
+      subtitle: Text(
+        [
+          if (p.dueOn case final d?) 'Hạn ${OrderUi.dmy(d)}',
+          if (p.paid > 0 && p.due > 0) 'Còn ${OrderUi.vnd(p.due)}',
+        ].join('\n'),
+      ),
+      subtitleMaxLines: 3,
+      status: OmniStatusLabel(
+        label: p.state.label,
+        tone: switch (p.state) {
+          PlanState.paid => OmniTone.success,
+          PlanState.overdue => OmniTone.danger,
+          PlanState.dueToday => OmniTone.warning,
+          PlanState.upcoming => OmniTone.neutral,
+        },
+      ),
+      onTap: p.due > 0 ? onPay : null,
+    );
+  }
+}
+
+/// Yêu cầu gộp đang chờ có đơn này; chạm để xử lý hoặc rút. Không có thì ẩn.
+class _PendingMerges extends StatelessWidget {
+  const _PendingMerges({required this.requests});
+  final List<MergeRequest> requests;
+
+  @override
+  Widget build(BuildContext context) => OmniGroupSection(
+    key: const ValueKey('order-merge-requests'),
+    children: [
+      for (final r in requests)
+        OmniGroupRow(
+          key: ValueKey('order-merge-request-${r.id}'),
+          icon: LucideIcons.combine,
+          title: 'Yêu cầu gộp ${r.orderCodes.join(', ')}',
+          subtitle: r.canWithdraw ? 'Chờ quản trị xử lý' : r.requestedByName,
+          onTap: () => openMergeRequestSheet(context, r.id, replace: true),
+        ),
+    ],
   );
 }
 

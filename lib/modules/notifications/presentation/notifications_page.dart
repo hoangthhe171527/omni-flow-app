@@ -252,6 +252,16 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       ref.read(pushIntentProvider.notifier).state = feedback;
       return;
     }
+    // Đơn hàng (chờ duyệt, tới hạn thu…) và yêu cầu gộp đơn.
+    final order = PushIntent.orderFromInApp(
+      entityType: notification.entityType,
+      entityId: notification.entityId,
+      metadata: notification.metadata,
+    );
+    if (order != null) {
+      ref.read(pushIntentProvider.notifier).state = order;
+      return;
+    }
     // Nhắn tin (chuông "nhắc bạn"): mở cuộc trò chuyện, cuộn tới tin.
     final chat = PushIntent.chatFromInApp(
       wireType: notification.wireType,

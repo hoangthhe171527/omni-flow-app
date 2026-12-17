@@ -11,6 +11,8 @@ import 'package:omni_app/modules/inventory/domain/inventory_models.dart';
 import 'package:omni_app/modules/inventory/domain/inventory_permissions.dart';
 import 'package:omni_app/modules/inventory/presentation/widgets/sell_sheet.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
+import 'package:omni_app/modules/orders/domain/cancel_settlement.dart';
+import 'package:omni_app/modules/orders/domain/order_batches.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/orders/domain/order_units.dart';
 import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
@@ -63,18 +65,25 @@ class _Api extends OrdersApi {
   Future<void> update(
     String orderId, {
     OrderStatus? status,
-    OrderSettlement? settlement,
     DateTime? deliverOn,
     bool clearDeliverOn = false,
     DateTime? holdUntil,
   }) async {
     updates.add({
       'status': ?status?.wire,
-      'settlement': ?settlement?.toJson(),
       'deliver_on': ?deliverOn,
       'hold_until': ?holdUntil,
     });
   }
+
+  final cancels = <(String, Map<String, Object?>?)>[];
+
+  @override
+  Future<void> cancel(
+    String orderId, {
+    required String reason,
+    CancelSplit? split,
+  }) async => cancels.add((reason, split?.cancelBody));
 
   @override
   Future<void> deliver(String orderId, {required DateTime deliveredAt}) async {
@@ -98,7 +107,9 @@ OrderUnits _order({
   OrderStatus status = OrderStatus.processing,
   double paid = 0,
   String bucket = 'ready',
+  List<OrderBatch> batches = const [],
 }) => OrderUnits(
+  batches: batches,
   code: 'DH-2412',
   customerName: 'Nguyễn Hà',
   status: status,
@@ -309,99 +320,65 @@ void main() {
       expect(find.byKey(const ValueKey('order-more-cancel')), findsNothing);
     });
 
-    testWidgets('huỷ đơn chưa thu: hỏi một bước, không gửi settlement', (
-      t,
-    ) async {
+    testWidgets('huỷ đơn chưa thu: bắt buộc lý do, không hỏi tiền', (t) async {
       final api = await pumpDetail(t, _order());
       await t.tap(find.byKey(const ValueKey('order-cancel')));
       await t.pumpAndSettle();
-      expect(find.text('Huỷ đơn DH-2412?'), findsOneWidget);
-      await t.tap(find.text('Huỷ đơn').last);
-      await t.pumpAndSettle();
-      expect(api.updates.single, {'status': 'cancelled'});
-    });
-
-    testWidgets('huỷ đơn đã thu: Hoàn cần tài khoản, gửi phiếu chi', (t) async {
-      final api = await pumpDetail(t, _order(paid: 10000000));
-      await t.tap(find.byKey(const ValueKey('order-cancel')));
-      await t.pumpAndSettle();
       expect(find.text('Huỷ đơn DH-2412'), findsOneWidget);
-      expect(find.text('Huỷ đơn · hoàn 10.000.000 ₫'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('cancel-review')),
-          matching: find.text('về Còn bán'),
-        ),
-        findsOneWidget,
-      );
-      FilledButton save() =>
-          t.widget<FilledButton>(find.byKey(const ValueKey('cancel-save')));
-      expect(save().onPressed, isNull);
-
-      await t.tap(find.byKey(const ValueKey('cancel-account')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Vietcombank'));
-      await t.pumpAndSettle();
-      expect(save().onPressed, isNotNull);
+      expect(find.byKey(const ValueKey('cancel-money')), findsNothing);
       await t.tap(find.byKey(const ValueKey('cancel-save')));
       await t.pumpAndSettle();
-      expect(api.updates.single, {
-        'status': 'cancelled',
-        'settlement': {
-          'action': 'refund',
-          'amount': 10000000,
-          'money_account_id': 'vcb',
-          'date': '2026-12-01',
-        },
-      });
+      expect(find.text('Nhập lý do huỷ.'), findsOneWidget);
+      expect(api.cancels, isEmpty);
+
+      await t.enterText(
+        find.byKey(const ValueKey('cancel-reason')),
+        ' Khách đổi ý ',
+      );
+      await t.tap(find.byKey(const ValueKey('cancel-save')));
+      await t.pumpAndSettle();
+      expect(api.cancels.single, ('Khách đổi ý', null));
+      expect(find.text('Đã huỷ đơn DH-2412.'), findsOneWidget);
     });
 
-    testWidgets('huỷ đơn đã thu: Giữ lại cọc, không tài khoản', (t) async {
+    testWidgets('huỷ đơn đã thu: mặc định hoàn hết, một tài khoản chọn sẵn', (
+      t,
+    ) async {
       final api = await pumpDetail(t, _order(paid: 10000000));
       await t.tap(find.byKey(const ValueKey('order-cancel')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Giữ lại cọc'));
+      expect(find.text('Huỷ đơn, hoàn 10.000.000 ₫'), findsOneWidget);
+      expect(find.text('Vietcombank'), findsOneWidget);
+      await t.enterText(find.byKey(const ValueKey('cancel-reason')), 'Đổi ý');
+      await t.tap(find.byKey(const ValueKey('cancel-save')));
       await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('cancel-account')), findsNothing);
-      expect(find.byKey(const ValueKey('cancel-rv-kept')), findsOneWidget);
-      await t.tap(find.text('Huỷ đơn · giữ 10.000.000 ₫'));
+      final (reason, split) = api.cancels.single;
+      expect(reason, 'Đổi ý');
+      expect(split, {'refund': 10000000, 'keep': 0, 'account_id': 'vcb'});
+    });
+
+    testWidgets('huỷ đơn đã giao một đợt: chỉ hướng dẫn, không có nút huỷ', (
+      t,
+    ) async {
+      await pumpDetail(
+        t,
+        _order(
+          batches: [
+            OrderBatch(no: 1, deliveredOn: _today),
+            const OrderBatch(no: 2),
+          ],
+        ),
+      );
+      await t.ensureVisible(find.byKey(const ValueKey('order-cancel')));
+      await t.tap(find.byKey(const ValueKey('order-cancel')));
       await t.pumpAndSettle();
-      expect(api.updates.single, {
-        'status': 'cancelled',
-        'settlement': {'action': 'keep', 'date': '2026-12-01'},
-      });
+      expect(
+        find.byKey(const ValueKey('cancel-partly-delivered')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('cancel-save')), findsNothing);
     });
   });
-
-  test(
-    'settlement hoàn một phần: chỉ khoá của Hoàn, ghi chú bỏ khoảng trắng',
-    () {
-      final s = OrderSettlement(
-        action: SettlementAction.refund,
-        date: DateTime(2026, 12, 1),
-        amount: 6000000,
-        accountId: 'vcb',
-        note: '  khách đổi ý ',
-      );
-      expect(s.toJson(), {
-        'action': 'refund',
-        'amount': 6000000,
-        'money_account_id': 'vcb',
-        'date': '2026-12-01',
-        'note': 'khách đổi ý',
-      });
-      // Giữ lại: không gửi số hoàn / tài khoản dù có.
-      expect(
-        OrderSettlement(
-          action: SettlementAction.keep,
-          date: DateTime(2026, 12, 1),
-          amount: 1,
-          accountId: 'vcb',
-        ).toJson(),
-        {'action': 'keep', 'date': '2026-12-01'},
-      );
-    },
-  );
 
   test('tab là group của API; app không có awaiting/partial', () {
     expect(OrderListFilter.values.map((f) => (f.name, f.label)), [

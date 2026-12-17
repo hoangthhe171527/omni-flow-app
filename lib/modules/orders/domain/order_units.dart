@@ -4,7 +4,9 @@ import '../../../core/utils/json.dart';
 import 'order_batches.dart';
 import 'order_list.dart';
 import 'order_lines.dart';
+import 'order_merge.dart';
 import 'order_prints.dart';
+import 'payment_plan.dart';
 
 /// Trạng thái một cây trong đơn — server tính (`GET /orders/{id}/units`,
 /// TNP_DON_HANG_THEO_CAY §3), app chỉ gom và hiện. Thứ tự = thứ tự nhóm.
@@ -354,7 +356,12 @@ class OrderUnits {
     this.deliverOn,
     this.deliveredOn,
     this.ownerName,
-    this.kept = 0,
+    this.settlement,
+    this.plan = const [],
+    this.unplanned = 0,
+    this.mergedInto,
+    this.mergedSnapshot,
+    this.mergedFrom = const [],
     this.customerPhone,
     this.holdUntil,
     this.hasDeposit = false,
@@ -451,8 +458,23 @@ class OrderUnits {
   /// Sale phụ trách (`owner_name`).
   final String? ownerName;
 
-  /// Tiền giữ lại khi huỷ (`cancel_settlement.kept`).
-  final double kept;
+  /// Quyết toán khi huỷ đơn đã thu (`cancel_settlement`).
+  final CancelSettlement? settlement;
+
+  /// Lịch thu (`payment_plan`), xếp theo hạn; rỗng = chưa lập.
+  final List<PlanItem> plan;
+
+  /// Phần tổng đơn chưa xếp vào đợt nào (0 khi chưa có lịch).
+  final int unplanned;
+
+  /// Đơn mới chứa hàng và tiền của đơn này (trạng thái Đã gộp).
+  final OrderRef? mergedInto;
+
+  /// Hàng và tiền của đơn này lúc gộp.
+  final MergedSnapshot? mergedSnapshot;
+
+  /// Các đơn cũ đã gộp thành đơn này.
+  final List<OrderRef> mergedFrom;
 
   /// SĐT chính của khách (`customer_phone`, treo A1): null khi người xem
   /// không đọc được khách đó.
@@ -539,6 +561,16 @@ class OrderUnits {
       .length;
 
   double get remaining => grandTotal <= paid ? 0 : grandTotal - paid;
+
+  /// Số tiền hay thu, số đầu điền sẵn khi mở Ghi thu.
+  List<PaySuggestion> get suggestions => paySuggestions(
+    plan: plan,
+    batch: switch (batches.where((b) => b.due > 0).firstOrNull) {
+      final b? => (no: b.no, due: b.due.round()),
+      null => null,
+    },
+    remaining: remaining.round(),
+  );
 
   int count(OrderUnitBucket b) => units.where((u) => u.bucket == b).length;
 

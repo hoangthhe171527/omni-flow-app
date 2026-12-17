@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
+import '../../../../design/tokens/tokens.dart';
 import '../../domain/order_list.dart';
 
 /// Mẩu chữ + nhãn dùng chung của Đơn hàng (artifact Bán hàng Đợt 2 › App).
@@ -13,6 +14,12 @@ abstract final class OrderUi {
   static String qty(double q) => q == q.roundToDouble()
       ? '${q.round()}'
       : q.toString().replaceAll('.', ',');
+
+  /// Chữ của câu nhắc nằm ngoài nhóm.
+  static TextStyle note(BuildContext context) => OmniType.bodySm.copyWith(
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+    fontFeatures: OmniType.tabular,
+  );
 
   /// `05/12`.
   static String dm(DateTime d) =>

@@ -32,7 +32,6 @@ class _Api extends OrdersApi {
   Future<void> update(
     String orderId, {
     OrderStatus? status,
-    OrderSettlement? settlement,
     DateTime? deliverOn,
     bool clearDeliverOn = false,
     DateTime? holdUntil,

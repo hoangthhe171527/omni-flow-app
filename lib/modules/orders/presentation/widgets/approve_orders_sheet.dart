@@ -189,20 +189,17 @@ Future<bool> openRejectOrderFlow(
     builder: (_) => RejectOrderSheet(order: order),
   );
   if (r == null || !context.mounted) return false;
+  var message = 'Đã từ chối đơn ${order.code}.';
   if (r.settle) {
-    final ok = await openCancelOrderSheet(
+    final done = await openCancelOrderSheet(
       context,
-      order: CancelTarget(
-        id: order.id,
-        code: order.code,
-        customerName: order.customerName,
-        paid: order.paid,
-      ),
+      orderId: order.id,
       rejectReason: r.reason,
     );
-    if (!ok || !context.mounted) return false;
+    if (done == null) return false;
+    message = done;
   }
-  InvUi.toast(context, 'Đã từ chối ${order.code}');
+  if (context.mounted) InvUi.toast(context, message);
   return true;
 }
 

@@ -17,6 +17,12 @@ enum PushTarget {
   // Khoá kết nối sắp hết hạn — `{type: mcp_khoa, khoa_id}`: mở màn Kết nối
   // Claude (gia hạn / tạo khoá ở web). [PushIntent.id] là khoá (không bắt buộc).
   mcpKey,
+  // Đơn hàng (Bản Chính đợt 3): chờ duyệt, đã duyệt / từ chối, tới hạn thu, hết
+  // hạn giữ, hẹn giao, lô về — `{type: order, order_id}`.
+  order,
+  // Yêu cầu gộp đơn: `{type: order_merge_request, merge_request_id}`, mở tấm xử
+  // lý.
+  mergeRequest,
   // Nhân sự (nhan-su-kpi/00 §9). [PushIntent.id] là ngày (`hrDay`), mã đơn
   // (`hrRequest`), kỳ lương (`hrPayslip`); các loại khác không cần id.
   hrClock,
@@ -36,9 +42,18 @@ enum PushTarget {
   /// Đích thuộc Nhân sự: không bắt buộc id, đi kênh "Công việc".
   bool get isHr => index >= PushTarget.hrClock.index;
 
-  /// Đi kênh "Công việc" và làm mới chuông trong app (việc, góp ý, Nhân sự).
+  /// Đi kênh "Công việc" và làm mới chuông trong app (việc, góp ý, đơn hàng,
+  /// Nhân sự).
   bool get worksChannel =>
-      this == PushTarget.task || this == PushTarget.feedback || isMcp || isHr;
+      this == PushTarget.task ||
+      this == PushTarget.feedback ||
+      isOrder ||
+      isMcp ||
+      isHr;
+
+  /// Đơn hàng và yêu cầu gộp đơn.
+  bool get isOrder =>
+      this == PushTarget.order || this == PushTarget.mergeRequest;
 
   /// Kết nối Claude (đề xuất, khoá).
   bool get isMcp => this == PushTarget.mcpProposal || this == PushTarget.mcpKey;
@@ -125,6 +140,8 @@ class PushIntent {
       // Kết nối Claude: đề xuất mở sheet duyệt, khoá mở màn trạng thái.
       'mcp_de_xuat' => PushTarget.mcpProposal,
       'mcp_khoa' => PushTarget.mcpKey,
+      'order' => PushTarget.order,
+      'order_merge_request' => PushTarget.mergeRequest,
       _ => null,
     };
     if (target == null) return null;
@@ -136,6 +153,8 @@ class PushIntent {
       PushTarget.feedback => 'ticket_id',
       PushTarget.mcpProposal => 'de_xuat_id',
       PushTarget.mcpKey => 'khoa_id',
+      PushTarget.order => 'order_id',
+      PushTarget.mergeRequest => 'merge_request_id',
       PushTarget.hrDay => 'date',
       PushTarget.hrRequest => 'request_id',
       PushTarget.hrPayslip => 'period',
@@ -242,6 +261,24 @@ class PushIntent {
     return id == null
         ? null
         : PushIntent(target: PushTarget.mcpProposal, id: id);
+  }
+
+  /// Dòng chuông Đơn hàng: `metadata = {type: order, order_id}` hoặc
+  /// `{type: order_merge_request, merge_request_id}`; thiếu thì lấy
+  /// `related_entity_*`. Không phải đơn hàng hoặc thiếu id → null.
+  static PushIntent? orderFromInApp({
+    String? entityType,
+    String? entityId,
+    Map<String, dynamic> metadata = const {},
+  }) {
+    final (target, key) = switch (_str(metadata['type']) ?? entityType) {
+      'order' => (PushTarget.order, 'order_id'),
+      'order_merge_request' => (PushTarget.mergeRequest, 'merge_request_id'),
+      _ => (null, ''),
+    };
+    if (target == null) return null;
+    final id = _str(metadata[key]) ?? _str(entityId);
+    return id == null ? null : PushIntent(target: target, id: id);
   }
 
   static String? _str(Object? v) {
