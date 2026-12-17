@@ -13,13 +13,12 @@ import '../domain/nk_format.dart';
 import '../domain/nk_lot_ops.dart';
 import 'widgets/nk_fields.dart';
 
-/// Nhập kho (artifact nk-receive, duyệt 07/12/2026; web `ReceiveDialog`,
-/// `lot-page.tsx:1804-2209`): ngày nhận (không sau hôm nay, không tháng khoá
-/// sổ; trước ETD thì hỏi lại), kho nhận (công ty nhiều kho), tích cây — bỏ
-/// tích = báo thiếu, chạm cây sửa model / serial thực tế; tìm, "Chỉ hiện cây
-/// chưa xác nhận"; cây thừa ngoài list (model + giá ¥ thoả thuận ≥ 1, ghi
-/// chú). Lô đã về mà còn cây báo thiếu: "Nhập kho bổ sung". Hàng mới đi chung
-/// lô tự vào Hàng mới. Gửi `POST /kho/lots/{id}/receive` (Idempotency-Key).
+/// Nhập kho (Bản Chính đợt 5, artifact A5-5 `nk/nhap-kho` · `a5-xn-cay` ·
+/// `a5-quet` · `a5-xn-nhap`, duyệt 16/12/2026; web `LotReceivePage`): nhập
+/// đủ cả lô. Mỗi cây phải được xác nhận (đủ model, có serial, không trùng);
+/// quét serial để điền / xác nhận. Cây không có trong container: người có
+/// giá vốn xoá khỏi lô (`/drop`), người kho báo thiếu cho kế toán
+/// (`/report-missing`). Xác nhận đủ → sheet Xem lại → `POST …/receive`.
 class NkReceivePage extends ConsumerStatefulWidget {
   const NkReceivePage({super.key, required this.lotId});
 
@@ -32,12 +31,10 @@ class NkReceivePage extends ConsumerStatefulWidget {
 class _NkReceivePageState extends ConsumerState<NkReceivePage> {
   KhoLot? _lot;
   Map<String, NkReceivePick> _picked = const {};
-  List<NkReceiveExtra> _extras = const [];
   late String _date = ref.read(nkTodayProvider);
   String? _warehouseId;
   String _q = '';
-  bool _onlyOpen = false;
-  bool _tried = false;
+  bool _onlyOpen = true;
   bool _busy = false;
   bool _done = false;
   Map<String, String> _errors = const {};
@@ -48,76 +45,175 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
     _picked = nkReceiveDefaults(lot);
   }
 
-  bool get _dirty =>
-      _extras.isNotEmpty ||
-      _picked.entries.any((e) {
-        final i = _lot?.items.where((x) => x.iid == e.key).firstOrNull;
-        return !e.value.on ||
-            (i != null &&
-                (e.value.model != i.model || e.value.serial != i.serial));
-      });
+  bool get _dirty => _picked.entries.any((e) {
+    final i = _lot?.items.where((x) => x.iid == e.key).firstOrNull;
+    return e.value.on ||
+        (i != null && (e.value.model != i.model || e.value.serial != i.serial));
+  });
 
   void _set(String iid, NkReceivePick p) =>
       setState(() => _picked = {..._picked, iid: p});
 
-  void _setAll(bool on) => setState(
-    () => _picked = {
-      for (final e in _picked.entries) e.key: e.value.copyWith(on: on),
-    },
-  );
-
-  Future<void> _editItem(KhoLotItem i) async {
-    final cur = _picked[i.iid]!;
-    final next = await showOmniSheet<NkReceivePick>(
-      context: context,
-      builder: (_) => _ActualSheet(item: i, pick: cur),
+  /// Chọn tất cả cây đã đủ (có serial, không trùng, có model).
+  void _confirmAll() {
+    final dups = nkReceiveDups(_picked);
+    setState(
+      () => _picked = {
+        for (final e in _picked.entries)
+          e.key: nkReceiveProblem(e.value, dups) == null
+              ? e.value.copyWith(on: true)
+              : e.value,
+      },
     );
-    if (next != null && mounted) _set(i.iid, next);
   }
 
-  Future<void> _editExtra(int? n, NkKinds kinds) async {
-    final res = await showOmniSheet<({NkReceiveExtra row, bool delete})>(
+  Future<void> _openItem(KhoLotItem i) async {
+    final lot = _lot!;
+    final res = await showOmniSheet<_ItemResult>(
       context: context,
-      expand: true,
-      builder: (_) => _ExtraSheet(
-        row: n == null ? NkReceiveExtra(kindId: kinds.unitDefault) : _extras[n],
-        isNew: n == null,
-        kinds: kinds,
-        tried: _tried,
-        currency: _lot?.fxCurrency ?? 'JPY',
-        errors: n == null
-            ? const {}
-            : {
-                'model': ?_errors['extras.$n.model'],
-                // Đa ngành Đợt 4: giá gửi bằng khoá chung `fx`.
-                'yen': ?_errors['extras.$n.fx'],
-              },
+      builder: (_) => _ItemSheet(
+        lot: lot,
+        item: i,
+        pick: _picked[i.iid]!,
+        others: {
+          for (final e in _picked.entries)
+            if (e.key != i.iid) e.key: e.value,
+        },
+        canDrop: ref.read(nkPermsProvider).cost,
       ),
     );
     if (res == null || !mounted) return;
-    setState(() {
-      final list = [..._extras];
-      if (n == null) {
-        if (!res.delete) list.add(res.row);
-      } else if (res.delete) {
-        list.removeAt(n);
-      } else {
-        list[n] = res.row;
-      }
-      _extras = list;
-      // Lỗi theo chỉ số dòng cũ không còn đúng sau khi sửa danh sách.
-      _errors = {
-        for (final e in _errors.entries)
-          if (!e.key.startsWith('extras.')) e.key: e.value,
-      };
-    });
+    switch (res) {
+      case _Confirmed(:final pick):
+        // Dòng đổi sang đã tích là đủ phản hồi; không toast che nút đáy.
+        _set(i.iid, pick);
+      case _Drop():
+        await _drop(i);
+      case _Report():
+        await _report(i);
+    }
   }
 
-  Future<void> _submit(KhoLot lot, NkKinds kinds) async {
-    if (_extras.any((x) => x.bad)) {
-      setState(() => _tried = true);
-      return;
+  Future<void> _drop(KhoLotItem i) async {
+    final lot = _lot!;
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Bỏ ${i.name} khỏi ${lot.code}?',
+      message: i.hasPre
+          ? 'Khách đã đặt ${Vocab.unit} này. Đơn mất dòng giữ, sale của đơn '
+                'nhận thông báo.'
+          : '${Vocab.unitCap} không có trong container. Giá vốn tạm của lô '
+                'chia lại cho các ${Vocab.unit} còn lại.',
+      confirmLabel: 'Bỏ khỏi lô',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final next = await ref.read(nkActionsProvider).dropRows(lot.id, [i.iid]);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _lot = next;
+        _picked = {
+          for (final e in _picked.entries)
+            if (e.key != i.iid) e.key: e.value,
+        };
+      });
+      showOmniToast(context, 'Đã bỏ ${i.name} khỏi ${lot.code}.');
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showOmniToast(context, nkErrorText(e));
     }
+  }
+
+  Future<void> _report(KhoLotItem i) async {
+    final lot = _lot!;
+    final note = await showOmniPrompt(
+      context: context,
+      title: 'Báo ${i.name} không về?',
+      message: 'Người phụ trách lô nhận thông báo để bỏ khỏi lô.',
+      confirmLabel: 'Báo thiếu',
+      maxLength: 300,
+      optional: true,
+      hintText: 'Ghi chú',
+      fieldKey: const ValueKey('nk-recv-report-note'),
+    );
+    if (note == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(nkActionsProvider).reportMissing(lot.id, [
+        i.iid,
+      ], note.trim().isEmpty ? null : note);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showOmniToast(context, 'Đã báo ${i.name} không về.');
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showOmniToast(context, nkErrorText(e));
+    }
+  }
+
+  /// Quét một serial: khớp cây còn mở thì xác nhận cây đó; không khớp mà
+  /// còn cây thiếu serial thì chọn cây để điền.
+  Future<void> _scan() async {
+    final code = (await showOmniBarcodeScanner(
+      context,
+      title: 'Quét serial',
+      manualTitle: 'Nhập serial',
+    ))?.trim();
+    if (!mounted || code == null || code.isEmpty) return;
+    final lot = _lot!;
+    final open = nkReceiveOpen(lot);
+    final key = code.toUpperCase();
+    final hit = open
+        .where((i) => _picked[i.iid]!.serial.trim().toUpperCase() == key)
+        .firstOrNull;
+    if (hit != null) {
+      _set(hit.iid, _picked[hit.iid]!.copyWith(on: true));
+    } else {
+      final free = [
+        for (final i in open)
+          if (_picked[i.iid]!.serial.trim().isEmpty) i,
+      ];
+      if (free.isEmpty) {
+        showOmniToast(context, '$code không có trong lô.');
+        return;
+      }
+      final pick = await showInvOptions<String>(
+        context: context,
+        title: 'Điền $code cho ${Vocab.unit}',
+        options: [for (final i in free) (i.iid, i.name)],
+      );
+      final iid = pick?.value;
+      if (iid == null || !mounted) return;
+      _set(iid, _picked[iid]!.copyWith(serial: code, on: true));
+    }
+    if (!mounted) return;
+    final left = _picked.values.where((p) => !p.on).length;
+    final name = (hit ?? open.firstWhere((i) => _picked[i.iid]!.on)).name;
+    showOmniToast(
+      context,
+      '$name · $code. ${left > 0 ? 'Còn $left ${Vocab.unit}.' : 'Đủ cả lô.'}',
+    );
+  }
+
+  Future<void> _review(KhoLot lot, KhoMeta meta, String? whName) async {
+    final go = await showOmniSheet<bool>(
+      context: context,
+      builder: (_) => _ReviewSheet(
+        lot: lot,
+        date: _date,
+        warehouse: whName,
+        showCost: ref.read(nkPermsProvider).cost,
+      ),
+    );
+    if (go == true && mounted) await _submit(lot);
+  }
+
+  Future<void> _submit(KhoLot lot) async {
     if (nkReceiveBeforeEtd(lot, _date)) {
       final ok = await showOmniConfirm(
         context: context,
@@ -144,8 +240,6 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
               picked: _picked,
               date: _date,
               warehouseId: _warehouseId,
-              extras: _extras,
-              fallbackKind: kinds.unitDefault,
             ),
           );
       if (!mounted) return;
@@ -154,25 +248,19 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
       Navigator.of(context).pop(true);
       showOmniToast(
         null,
-        res.skipped.isEmpty
-            ? 'Đã nhập ${res.docCode ?? lot.code}'
-            : 'Đã nhập ${res.docCode ?? lot.code}. Bỏ qua serial đã có trong '
-                  'kho: ${res.skipped.join(', ')}',
+        'Đã nhập kho ${lot.code}'
+        '${res.docCode == null ? '' : ', phiếu ${res.docCode}'}.',
         messenger: messenger,
       );
     } on Object catch (e) {
       if (!mounted) return;
       final errs = nkFieldErrors(e);
-      final shown = errs.keys.where(
-        (k) => k == 'date' || RegExp(r'^extras\.\d+\.(yen|model)$').hasMatch(k),
-      );
-      final other = errs.entries.where((x) => !shown.contains(x.key));
       setState(() {
         _busy = false;
         _errors = errs;
         _banner = errs.isEmpty
             ? nkErrorText(e)
-            : (other.isEmpty ? null : other.first.value);
+            : errs.entries.where((x) => x.key != 'date').firstOrNull?.value;
       });
     }
   }
@@ -197,7 +285,6 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
     }
     final lot = _lot!;
     final meta = ref.watch(nkKhoMetaProvider).valueOrNull ?? const KhoMeta();
-    final kinds = nkKindsOf(meta);
     return PopScope(
       canPop: _done || _busy || !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
@@ -205,8 +292,7 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
         final leave = await showOmniConfirm(
           context: context,
           title: 'Bỏ lượt nhập kho này?',
-          message:
-              'Các ${Vocab.unit} đã tích, ${Vocab.unit} thừa vừa thêm chưa được lưu.',
+          message: 'Các ${Vocab.unit} đã xác nhận chưa được lưu.',
           confirmLabel: 'Bỏ',
           destructive: true,
         );
@@ -216,48 +302,42 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
         }
       },
       child: Scaffold(
-        appBar: OmniAppBar(
-          title: 'Nhập kho',
-          subtitle:
-              '${lot.code} · ${NkFormat.number(lot.items.length)} ${Vocab.unit}',
-          close: true,
-        ),
-        body: _body(context, lot, meta, kinds),
+        appBar: OmniAppBar(title: 'Nhập kho ${lot.code}', close: true),
+        body: _body(context, lot, meta),
       ),
     );
   }
 
-  Widget _body(BuildContext context, KhoLot lot, KhoMeta meta, NkKinds kinds) {
+  Widget _body(BuildContext context, KhoLot lot, KhoMeta meta) {
     final today = ref.watch(nkTodayProvider);
     final locked = ref.watch(nkLockedThroughProvider);
-    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final open = nkReceiveOpen(lot);
+    final dups = nkReceiveDups(_picked);
     final shown = nkReceiveShown(open, _picked, q: _q, onlyOpen: _onlyOpen);
-    final chosen = open.where((i) => _picked[i.iid]?.on ?? false).length;
-    final missing = open.length - chosen;
-    final supplementary = lot.arrived;
+    final left = open.where((i) => !(_picked[i.iid]?.on ?? false)).length;
+    final noSerial = open
+        .where((i) => _picked[i.iid]!.serial.trim().isEmpty)
+        .length;
+    final canAll = open.any(
+      (i) =>
+          !_picked[i.iid]!.on &&
+          nkReceiveProblem(_picked[i.iid]!, dups) == null,
+    );
+    final news = lot.news
+        .where((n) => !lot.arrived && n.receivedQty < n.qty)
+        .toList();
     final lockedDate = nkInLockedMonth(_date, locked);
-    final future = _date.compareTo(today) > 0;
     final dateErr =
         _errors['date'] ??
-        (future
+        (_date.compareTo(today) > 0
             ? 'Ngày nhận hàng không được sau hôm nay.'
             : lockedDate
             ? nkLockedText(locked!)
             : null);
     final ready =
         !_busy &&
-        !lockedDate &&
-        nkReceiveReady(
-          lot: lot,
-          date: _date,
-          today: today,
-          chosen: chosen,
-          extras: _extras.length,
-        );
-    final newsLeft = supplementary
-        ? 0
-        : lot.news.where((n) => n.receivedQty < n.qty).length;
+        dateErr == null &&
+        nkReceiveReady(lot: lot, picked: _picked, date: _date, today: today);
     final wh = meta.multiWarehouse
         ? (meta.warehouses.where((w) => w.id == _warehouseId).firstOrNull ??
               meta.warehouses.where((w) => w.isDefault).firstOrNull ??
@@ -267,15 +347,11 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
       key: const ValueKey('nk-recv-dock'),
       action: FilledButton(
         key: const ValueKey('nk-recv-save'),
-        onPressed: ready ? () => _submit(lot, kinds) : null,
+        onPressed: ready ? () => _review(lot, meta, wh?.name) : null,
         child: Text(
           _busy
               ? 'Đang nhập kho…'
-              : nkReceiveLabel(
-                  count: chosen + _extras.length,
-                  missing: missing,
-                  supplementary: supplementary,
-                ),
+              : nkReceiveLabel(left: left, count: open.length),
         ),
       ),
     );
@@ -304,7 +380,7 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
             children: [
               NkDateRow(
                 keyName: 'nk-recv-date',
-                title: 'Ngày nhận hàng',
+                title: 'Ngày nhận',
                 value: _date,
                 today: today,
                 notAfterToday: true,
@@ -318,14 +394,14 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
               if (wh != null)
                 OmniGroupRow(
                   key: const ValueKey('nk-recv-wh'),
-                  title: 'Nhập vào kho',
+                  title: 'Nhập vào',
                   value: wh.name,
                   onTap: _busy
                       ? null
                       : () async {
                           final v = await showInvOptions<String>(
                             context: context,
-                            title: 'Nhập vào kho',
+                            title: 'Nhập vào',
                             selected: wh.id,
                             options: [
                               for (final w in meta.warehouses) (w.id, w.name),
@@ -336,27 +412,22 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                 ),
             ],
           ),
-          if (nkReceiveBeforeEtd(lot, _date))
-            Padding(
-              padding: const EdgeInsets.only(top: OmniSpacing.sm),
-              child: Text(
-                'Ngày nhận hàng trước ngày xuất cảng '
-                '(${NkFormat.date(lot.etd!.substring(0, 10))})?',
-                key: const ValueKey('nk-recv-before-etd'),
-                style: OmniType.caption.copyWith(
-                  color: OmniColors.warningTextOf(context),
-                ),
-              ),
-            ),
           if (open.isNotEmpty) ...[
             const SizedBox(height: OmniSpacing.md),
+            OmniSegmented(
+              key: const ValueKey('nk-recv-seg'),
+              labels: const ['Chưa xác nhận', 'Tất cả'],
+              counts: [left, open.length],
+              index: _onlyOpen ? 0 : 1,
+              onChanged: (i) => setState(() => _onlyOpen = i == 0),
+            ),
+            const SizedBox(height: OmniSpacing.sm),
             OmniSearchField(
               key: const ValueKey('nk-recv-search'),
-              hint: 'Tìm model, serial…',
+              hint: 'Model, serial',
               debounce: Duration.zero,
               value: _q,
               onChanged: (v) => setState(() => _q = v),
-              // Quét serial trên cây bằng camera → lọc đúng cây đó.
               trailing: IconButton(
                 key: const ValueKey('nk-recv-scan'),
                 tooltip: 'Quét serial',
@@ -365,212 +436,197 @@ class _NkReceivePageState extends ConsumerState<NkReceivePage> {
                   width: 44,
                   height: 44,
                 ),
-                onPressed: () async {
-                  final code = await showOmniBarcodeScanner(
-                    context,
-                    title: 'Quét serial',
-                    manualTitle: 'Nhập serial',
-                  );
-                  if (!mounted || code == null) return;
-                  setState(() => _q = code.trim());
-                },
+                onPressed: _busy ? null : _scan,
                 icon: const Icon(
                   LucideIcons.scanBarcode,
                   size: OmniIconSize.md,
                 ),
               ),
             ),
+            if (noSerial > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: OmniSpacing.sm),
+                child: Text(
+                  '$noSerial ${Vocab.unit} thiếu serial.',
+                  key: const ValueKey('nk-recv-no-serial'),
+                  style: OmniType.caption.copyWith(
+                    color: OmniColors.dangerTextOf(context),
+                  ),
+                ),
+              ),
             const SizedBox(height: OmniGroupSection.gap),
             OmniGroupSection(
               key: const ValueKey('nk-recv-items'),
               title:
-                  'Đã xác nhận $chosen / ${open.length} ${Vocab.unit}'
-                  '${missing > 0 ? ' · báo thiếu $missing' : ''}',
-              trailingTitle: TextButton(
-                key: const ValueKey('nk-recv-all'),
-                onPressed: _busy ? null : () => _setAll(missing > 0),
-                child: Text(missing > 0 ? 'Chọn tất cả' : 'Bỏ chọn tất cả'),
-              ),
+                  'Đã xác nhận ${open.length - left}/${open.length} '
+                  '${Vocab.unit}',
+              trailingTitle: canAll
+                  ? TextButton(
+                      key: const ValueKey('nk-recv-all'),
+                      onPressed: _busy ? null : _confirmAll,
+                      child: const Text('Chọn tất cả'),
+                    )
+                  : null,
               children: [
-                OmniGroupRow(
-                  key: const ValueKey('nk-recv-only-open'),
-                  title: 'Chỉ hiện ${Vocab.unit} chưa xác nhận',
-                  chevron: false,
-                  trailing: Switch.adaptive(
-                    value: _onlyOpen,
-                    onChanged: (v) => setState(() => _onlyOpen = v),
-                  ),
-                ),
                 for (final i in shown)
-                  _TickRow(
+                  _ItemRow(
                     key: ValueKey('nk-recv-item-${i.iid}'),
                     item: i,
                     pick: _picked[i.iid]!,
+                    problem: nkReceiveProblem(_picked[i.iid]!, dups),
                     onToggle: _busy
                         ? null
-                        : () => _set(
-                            i.iid,
-                            _picked[i.iid]!.copyWith(on: !_picked[i.iid]!.on),
-                          ),
-                    onTap: _busy ? null : () => _editItem(i),
+                        : () {
+                            final p = _picked[i.iid]!;
+                            if (!p.on && nkReceiveProblem(p, dups) != null) {
+                              _openItem(i);
+                            } else {
+                              _set(i.iid, p.copyWith(on: !p.on));
+                            }
+                          },
+                    onEdit: _busy ? null : () => _openItem(i),
                   ),
                 if (shown.isEmpty)
                   OmniGroupRow(
-                    title: 'Không có ${Vocab.unit} khớp.',
+                    key: const ValueKey('nk-recv-none'),
+                    title: left == 0 && _q.isEmpty
+                        ? 'Đã xác nhận đủ ${open.length} ${Vocab.unit}'
+                        : 'Không có ${Vocab.unit} khớp',
                     chevron: false,
                   ),
               ],
             ),
           ],
-          const SizedBox(height: OmniGroupSection.gap),
-          OmniGroupSection(
-            key: const ValueKey('nk-recv-extras'),
-            title: '${Vocab.unitCap} thừa ngoài list',
-            trailingTitle: TextButton(
-              key: const ValueKey('nk-recv-extra-add'),
-              onPressed: _busy || _extras.length >= 100
-                  ? null
-                  : () => _editExtra(null, kinds),
-              child: Text('Thêm ${Vocab.unit} thừa'),
-            ),
-            children: [
-              for (final (n, x) in _extras.indexed)
-                OmniMoneyRow(
-                  key: ValueKey('nk-recv-extra-$n'),
-                  title: [
-                    x.name.isEmpty ? '(Chưa có model)' : x.name,
-                    if (x.serial.trim().isNotEmpty) x.serial.trim(),
-                  ].join(' · '),
-                  amount: x.yen == null
-                      ? null
-                      : NkFormat.fx(x.yen!, lot.fxCurrency),
-                  subtitle: Text(
-                    [
-                      nkAgreedPriceLabel(lot.fxCurrency),
-                      if (x.note.trim().isNotEmpty) 'Ghi chú: ${x.note.trim()}',
-                    ].join(' · '),
-                    maxLines: 2,
+          if (news.isNotEmpty) ...[
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              key: const ValueKey('nk-recv-news'),
+              title: 'Hàng đi kèm',
+              children: [
+                for (final n in news)
+                  OmniGroupRow(
+                    title: n.name,
+                    value: NkFormat.number(n.qty - n.receivedQty),
+                    chevron: false,
                   ),
-                  subtitleMaxLines: 2,
-                  status: () {
-                    final err =
-                        _errors['extras.$n.model'] ??
-                        _errors['extras.$n.fx'] ??
-                        (_tried && x.modelMissing
-                            ? 'Nhập model ${Vocab.unit} thừa'
-                            : _tried && x.yenMissing
-                            ? 'Nhập ${nkAgreedPrice(lot.fxCurrency)} '
-                                  'cho ${Vocab.unit} thừa'
-                            : null);
-                    return err == null
-                        ? null
-                        : OmniStatusLabel(label: err, tone: OmniTone.danger);
-                  }(),
-                  onTap: _busy ? null : () => _editExtra(n, kinds),
-                ),
-              if (_extras.isEmpty)
-                OmniGroupRow(
-                  title: 'Không có',
-                  subtitle:
-                      '${Vocab.unitCap} có trong container nhưng không có trong packing '
-                      'list. Nhập ${nkAgreedPrice(lot.fxCurrency)} '
-                      'với nhà cung cấp.',
-                  chevron: false,
-                ),
-            ],
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: OmniSpacing.sm),
-            child: Text(
-              [
-                if (newsLeft > 0)
-                  '$newsLeft model hàng mới đi chung lô vào Hàng mới.',
-                '${Vocab.unitCap} được chọn vào Tồn kho với giá vốn tạm tính = '
-                    '${FxMoney.isLegacy(lot.fxCurrency) ? 'giá Yên' : 'giá ${lot.fxCurrency}'} × '
-                    'tỉ lệ tạm của lô. ${Vocab.unitCap} không chọn ghi "Báo thiếu", nhận '
-                    'bổ sung sau.',
-              ].join(' '),
-              style: OmniType.caption.copyWith(color: muted),
+              ],
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
 
-/// Một cây: dấu tích (chạm = nhận / báo thiếu), tên, dòng phụ serial · màu
-/// hoặc "Thực tế: …" khi sửa khác list, "báo thiếu" khi bỏ tích. Chạm dòng
-/// sửa model / serial thực tế.
-class _TickRow extends StatelessWidget {
-  const _TickRow({
+/// Một cây: dấu tích (chạm = xác nhận / bỏ), tên, dòng phụ serial · đặt
+/// trước, hoặc lỗi đỏ (thiếu serial, trùng); nút phải mở sheet sửa / quét.
+class _ItemRow extends StatelessWidget {
+  const _ItemRow({
     super.key,
     required this.item,
     required this.pick,
+    required this.problem,
     required this.onToggle,
-    required this.onTap,
+    required this.onEdit,
   });
 
   final KhoLotItem item;
   final NkReceivePick pick;
+  final String? problem;
   final VoidCallback? onToggle;
-  final VoidCallback? onTap;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
     final i = item;
-    final changed = pick.model != i.model || pick.serial != i.serial;
-    final sub = [
-      if (changed)
-        'Thực tế: ${pick.model} · ${pick.serial.isEmpty ? '—' : pick.serial} '
-            '(list ${i.serial.isEmpty ? '—' : i.serial})'
-      else ...[
-        if (i.serial.isEmpty) 'Chưa có serial' else i.serial,
-        ?i.color,
-      ],
-      if (!pick.on) 'báo thiếu',
-      if (i.hasPre) 'đặt trước',
-    ].join(' · ');
+    final changed =
+        pick.model.trim() != i.model || pick.serial.trim() != i.serial;
+    final name = changed && pick.model.trim().isNotEmpty
+        ? [i.brand, pick.model.trim()].where((s) => s.isNotEmpty).join(' ')
+        : i.name;
+    final sub = problem == null
+        ? [pick.serial.trim(), if (i.hasPre) 'đặt trước'].join(' · ')
+        : null;
     return OmniGroupRow(
       leading: Semantics(
         button: true,
         checked: pick.on,
-        label: 'Nhận ${i.name}',
+        label: 'Xác nhận $name',
         child: InkResponse(
           key: ValueKey('nk-recv-tick-${i.iid}'),
           onTap: onToggle,
           radius: OmniSpacing.xl,
           child: SizedBox.square(
             dimension: 44,
-            child: Center(
-              child: OmniCheckMark(checked: pick.on, danger: !pick.on),
-            ),
+            child: Center(child: OmniCheckMark(checked: pick.on)),
           ),
         ),
       ),
-      title: i.name.isEmpty ? '(Chưa có model)' : i.name,
+      title: name.isEmpty ? '(Chưa có model)' : name,
       subtitle: sub,
-      chevron: changed,
-      onTap: onTap,
-      semanticsLabel: [i.name, sub, pick.on ? 'nhận' : 'báo thiếu'].join(', '),
+      error: problem,
+      chevron: false,
+      trailing: IconButton(
+        key: ValueKey('nk-recv-edit-${i.iid}'),
+        tooltip: 'Sửa $name',
+        onPressed: onEdit,
+        icon: Icon(
+          problem != null ? LucideIcons.scanBarcode : LucideIcons.pencil,
+          size: OmniIconSize.md,
+        ),
+      ),
+      onTap: onEdit,
+      semanticsLabel: [
+        name,
+        ?sub,
+        ?problem,
+        pick.on ? 'đã xác nhận' : 'chưa xác nhận',
+      ].join(', '),
     );
   }
 }
 
-/// Sửa model / serial thực tế của một cây (web hai ô "Model thực tế",
-/// "Serial thực tế"); bật / tắt nhận.
-class _ActualSheet extends StatefulWidget {
-  const _ActualSheet({required this.item, required this.pick});
-
-  final KhoLotItem item;
-  final NkReceivePick pick;
-
-  @override
-  State<_ActualSheet> createState() => _ActualSheetState();
+sealed class _ItemResult {
+  const _ItemResult();
 }
 
-class _ActualSheetState extends State<_ActualSheet> {
-  late NkReceivePick _p = widget.pick;
+class _Confirmed extends _ItemResult {
+  const _Confirmed(this.pick);
+  final NkReceivePick pick;
+}
+
+class _Drop extends _ItemResult {
+  const _Drop();
+}
+
+class _Report extends _ItemResult {
+  const _Report();
+}
+
+/// Một cây (artifact `a5-xn-cay`): model / serial thực tế, quét serial, đơn
+/// đặt trước; "Xác nhận cây này"; cây không về: bỏ khỏi lô (có giá vốn) hoặc
+/// báo thiếu cho kế toán.
+class _ItemSheet extends StatefulWidget {
+  const _ItemSheet({
+    required this.lot,
+    required this.item,
+    required this.pick,
+    required this.others,
+    required this.canDrop,
+  });
+
+  final KhoLot lot;
+  final KhoLotItem item;
+  final NkReceivePick pick;
+  final Map<String, NkReceivePick> others;
+  final bool canDrop;
+
+  @override
+  State<_ItemSheet> createState() => _ItemSheetState();
+}
+
+class _ItemSheetState extends State<_ItemSheet> {
+  late NkReceivePick _p = widget.pick.copyWith(on: true);
 
   Future<String?> _text(String title, String value, int max) async =>
       (await showOmniPrompt(
@@ -586,162 +642,42 @@ class _ActualSheetState extends State<_ActualSheet> {
   @override
   Widget build(BuildContext context) {
     final i = widget.item;
+    final dups = nkReceiveDups({...widget.others, i.iid: _p});
+    final problem = nkReceiveProblem(_p, dups);
+    final serialErr = problem == null || problem == 'Thiếu model'
+        ? null
+        : problem;
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: i.name.isEmpty ? '(Chưa có model)' : i.name,
-        subtitle: [
-          'Trong list: ${i.model}',
-          if (i.serial.isNotEmpty) i.serial,
-        ].join(' · '),
+        subtitle: widget.lot.code,
       ),
-      footer: FilledButton(
-        key: const ValueKey('nk-recv-actual-done'),
-        onPressed: () => Navigator.of(context).pop(_p),
-        child: const Text('Xong'),
-      ),
-      children: [
-        OmniGroupSection(
-          children: [
-            OmniGroupRow(
-              key: const ValueKey('nk-recv-actual-on'),
-              title: 'Nhận ${Vocab.unit} này',
-              subtitle: _p.on ? null : 'Không nhận = báo thiếu',
-              chevron: false,
-              trailing: Switch.adaptive(
-                value: _p.on,
-                onChanged: (v) => setState(() => _p = _p.copyWith(on: v)),
-              ),
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-recv-actual-model'),
-              title: 'Model thực tế',
-              value: _p.model,
-              onTap: !_p.on
-                  ? null
-                  : () async {
-                      final v = await _text('Model thực tế', _p.model, 120);
-                      if (v != null && v.isNotEmpty) {
-                        setState(() => _p = _p.copyWith(model: v));
-                      }
-                    },
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-recv-actual-serial'),
-              title: 'Serial thực tế',
-              value: _p.serial.isEmpty ? 'Chưa có' : _p.serial,
-              onTap: !_p.on
-                  ? null
-                  : () async {
-                      final v = await _text('Serial thực tế', _p.serial, 60);
-                      if (v != null) {
-                        setState(() => _p = _p.copyWith(serial: v));
-                      }
-                    },
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// Một cây thừa ngoài list: Loại hàng, Hãng, Model (bắt buộc), Serial, Giá
-/// yên thoả thuận (≥ 1, bắt buộc), Ghi chú; Xoá dòng · Xong.
-class _ExtraSheet extends StatefulWidget {
-  const _ExtraSheet({
-    required this.row,
-    required this.isNew,
-    required this.kinds,
-    required this.tried,
-    required this.errors,
-    this.currency = 'JPY',
-  });
-
-  final NkReceiveExtra row;
-  final bool isNew;
-  final NkKinds kinds;
-  final bool tried;
-
-  /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
-  final String currency;
-
-  /// Lỗi 422 của dòng (`model`, `yen`).
-  final Map<String, String> errors;
-
-  @override
-  State<_ExtraSheet> createState() => _ExtraSheetState();
-}
-
-class _ExtraSheetState extends State<_ExtraSheet> {
-  late NkReceiveExtra _r = widget.row;
-  late bool _tried = widget.tried;
-
-  void _put(NkReceiveExtra r) => setState(() => _r = r);
-
-  Future<String?> _text(String title, String value, int max) async =>
-      (await showOmniPrompt(
-        context: context,
-        title: title,
-        confirmLabel: 'Xong',
-        initialValue: value,
-        maxLength: max,
-        optional: true,
-        fieldKey: ValueKey('nk-extra-input-$title'),
-      ))?.trim();
-
-  @override
-  Widget build(BuildContext context) {
-    final kindName = {for (final k in widget.kinds.unit) k.id: k.label};
-    final danger = OmniColors.dangerTextOf(context);
-    final modelErr =
-        (_tried && _r.modelMissing ? 'Nhập model ${Vocab.unit} thừa' : null) ??
-        (_r.model == widget.row.model ? widget.errors['model'] : null);
-    final yenErr =
-        (_tried && _r.yenMissing
-            ? 'Nhập ${nkAgreedPrice(widget.currency)} '
-                  'cho ${Vocab.unit} thừa'
-            : null) ??
-        (_r.yen == widget.row.yen ? widget.errors['yen'] : null);
-    Widget? add(bool empty) => empty ? const NkAddText() : null;
-    return OmniSheetBody(
-      header: OmniSheetHeader(
-        title: widget.isNew
-            ? 'Thêm ${Vocab.unit} thừa'
-            : '${Vocab.unitCap} thừa ngoài list',
-        subtitle:
-            '${Vocab.unitCap} có trong container nhưng không có trong packing list',
-      ),
-      footer: Row(
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!widget.isNew) ...[
-            Expanded(
-              child: OutlinedButton(
-                key: const ValueKey('nk-extra-delete'),
-                style: OutlinedButton.styleFrom(foregroundColor: danger),
-                onPressed: () => Navigator.of(context)
-                    .pop<({NkReceiveExtra row, bool delete})>((
-                      row: _r,
-                      delete: true,
-                    )),
-                child: const Text('Xoá dòng'),
-              ),
+          FilledButton(
+            key: const ValueKey('nk-recv-item-ok'),
+            onPressed: problem == null
+                ? () => Navigator.of(context).pop<_ItemResult>(_Confirmed(_p))
+                : null,
+            child: Text('Xác nhận ${Vocab.unit} này'),
+          ),
+          const SizedBox(height: OmniSpacing.xs),
+          TextButton(
+            key: ValueKey(
+              widget.canDrop ? 'nk-recv-item-drop' : 'nk-recv-item-report',
             ),
-            const SizedBox(width: OmniSpacing.sm),
-          ],
-          Expanded(
-            child: FilledButton(
-              key: const ValueKey('nk-extra-done'),
-              onPressed: () {
-                if (_r.bad) {
-                  setState(() => _tried = true);
-                  return;
-                }
-                Navigator.of(context).pop<({NkReceiveExtra row, bool delete})>((
-                  row: _r,
-                  delete: false,
-                ));
-              },
-              child: const Text('Xong'),
+            style: TextButton.styleFrom(
+              foregroundColor: OmniColors.dangerTextOf(context),
+            ),
+            onPressed: () => Navigator.of(context).pop<_ItemResult>(
+              widget.canDrop ? const _Drop() : const _Report(),
+            ),
+            child: Text(
+              widget.canDrop
+                  ? 'Không có trong container, xoá khỏi lô'
+                  : 'Báo thiếu ${Vocab.unit} cho kế toán',
             ),
           ),
         ],
@@ -750,81 +686,168 @@ class _ExtraSheetState extends State<_ExtraSheet> {
         OmniGroupSection(
           children: [
             OmniGroupRow(
-              key: const ValueKey('nk-extra-kind'),
-              title: 'Loại hàng',
-              value: kindName[_r.kindId] ?? 'Chưa chọn',
+              key: const ValueKey('nk-recv-actual-model'),
+              title: 'Model thực tế',
+              value: _p.model.isEmpty ? null : _p.model,
+              trailing: _p.model.isEmpty ? const NkAddText() : null,
+              error: problem == 'Thiếu model' ? problem : null,
               onTap: () async {
-                final v = await showInvOptions<String>(
-                  context: context,
-                  title: 'Loại hàng',
-                  options: [for (final k in widget.kinds.unit) (k.id, k.label)],
-                  selected: _r.kindId,
+                final v = await _text('Model thực tế', _p.model, 120);
+                if (v != null && mounted) {
+                  setState(() => _p = _p.copyWith(model: v));
+                }
+              },
+            ),
+            OmniGroupRow(
+              key: const ValueKey('nk-recv-actual-serial'),
+              title: 'Serial thực tế',
+              value: _p.serial.isEmpty ? null : _p.serial,
+              trailing: _p.serial.isEmpty ? const NkAddText() : null,
+              error: serialErr,
+              onTap: () async {
+                final v = await _text('Serial thực tế', _p.serial, 60);
+                if (v != null && mounted) {
+                  setState(() => _p = _p.copyWith(serial: v));
+                }
+              },
+            ),
+            OmniGroupRow.add(
+              key: const ValueKey('nk-recv-actual-scan'),
+              title: 'Quét serial',
+              icon: LucideIcons.scanBarcode,
+              onTap: () async {
+                final code = await showOmniBarcodeScanner(
+                  context,
+                  title: 'Quét serial',
+                  manualTitle: 'Nhập serial',
                 );
-                if (v?.value != null) _put(_r.copyWith(kindId: v!.value));
-              },
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-extra-brand'),
-              title: 'Hãng',
-              value: _r.brand.isEmpty ? null : _r.brand,
-              trailing: add(_r.brand.isEmpty),
-              onTap: () async {
-                final v = await _text('Hãng', _r.brand, 60);
-                if (v != null) _put(_r.copyWith(brand: v));
-              },
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-extra-model'),
-              title: 'Model',
-              value: _r.model.isEmpty ? null : _r.model,
-              trailing: add(_r.model.isEmpty),
-              error: modelErr,
-              onTap: () async {
-                final v = await _text('Model', _r.model, 120);
-                if (v != null) _put(_r.copyWith(model: v));
-              },
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-extra-serial'),
-              title: 'Serial',
-              value: _r.serial.isEmpty ? null : _r.serial,
-              trailing: add(_r.serial.isEmpty),
-              onTap: () async {
-                final v = await _text('Serial', _r.serial, 60);
-                if (v != null) _put(_r.copyWith(serial: v));
-              },
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-extra-yen'),
-              title: nkAgreedPriceLabel(widget.currency),
-              value: _r.yen == null
-                  ? null
-                  : NkFormat.fx(_r.yen!, widget.currency),
-              trailing: add(_r.yen == null),
-              error: yenErr,
-              onTap: () async {
-                final v = await showMoneyKeypad(
-                  context: context,
-                  title: nkAgreedPriceLabel(widget.currency),
-                  initial: _r.yen,
-                  unit: NkFormat.fxUnit(widget.currency),
-                  decimals: FxMoney.exponent(widget.currency),
-                );
-                if (v != null) _put(_r.copyWith(yen: () => v > 0 ? v : null));
-              },
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-extra-note'),
-              title: 'Ghi chú',
-              value: _r.note.isEmpty ? null : _r.note,
-              trailing: add(_r.note.isEmpty),
-              onTap: () async {
-                final v = await _text('Ghi chú', _r.note, 500);
-                if (v != null) _put(_r.copyWith(note: v));
+                if (code != null && mounted) {
+                  setState(() => _p = _p.copyWith(serial: code.trim()));
+                }
               },
             ),
           ],
         ),
+        if (i.hasPre) ...[
+          const SizedBox(height: OmniGroupSection.sheetGap),
+          OmniGroupSection(
+            children: [
+              OmniGroupRow(
+                title: 'Đặt trước',
+                value: i.prePrice == null
+                    ? 'Có đơn giữ'
+                    : NkFormat.vnd(i.prePrice!),
+                chevron: false,
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Xem lại trước khi nhập (artifact `a5-xn-nhap`): số cây, hàng đi kèm, kho,
+/// ngày, cây đặt trước; người có giá vốn thấy giá vốn tạm.
+class _ReviewSheet extends StatelessWidget {
+  const _ReviewSheet({
+    required this.lot,
+    required this.date,
+    required this.warehouse,
+    required this.showCost,
+  });
+
+  final KhoLot lot;
+  final String date;
+  final String? warehouse;
+  final bool showCost;
+
+  @override
+  Widget build(BuildContext context) {
+    final open = nkReceiveOpen(lot);
+    final newsQty = lot.arrived
+        ? 0
+        : lot.news.fold(0, (a, n) => a + (n.qty - n.receivedQty));
+    final pre = open.where((i) => i.hasPre).length;
+    final rate = lot.rateInUse;
+    final fxSum = open.fold<double>(0, (a, i) => a + (i.yen ?? 0));
+    final costSum = open.fold<int>(
+      0,
+      (a, i) => a + (nkEstimateCost(lot, i.yen) ?? 0),
+    );
+    final cur = lot.fxCurrency;
+    return OmniSheetBody(
+      header: OmniSheetHeader(
+        title: 'Nhập kho',
+        subtitle: [lot.code, ?lot.supplierName].join(' · '),
+      ),
+      footer: FilledButton(
+        key: const ValueKey('nk-recv-go'),
+        onPressed: () => Navigator.of(context).pop(true),
+        child: Text(nkReceiveLabel(left: 0, count: open.length)),
+      ),
+      children: [
+        OmniGroupSection(
+          key: const ValueKey('nk-recv-review'),
+          children: [
+            OmniGroupRow(
+              title: 'Số ${Vocab.unit}',
+              value: NkFormat.number(open.length),
+              chevron: false,
+            ),
+            if (newsQty > 0)
+              OmniGroupRow(
+                title: 'Hàng đi kèm',
+                value: NkFormat.number(newsQty),
+                chevron: false,
+              ),
+            if (warehouse case final w?)
+              OmniGroupRow(title: 'Nhập vào', value: w, chevron: false),
+            OmniGroupRow(
+              title: 'Ngày nhận',
+              value: NkFormat.date(date),
+              chevron: false,
+            ),
+            if (pre > 0)
+              OmniGroupRow(
+                title: '${Vocab.unitCap} đặt trước, giữ cho đơn',
+                value: NkFormat.number(pre),
+                chevron: false,
+              ),
+          ],
+        ),
+        if (showCost && rate != null) ...[
+          const SizedBox(height: OmniGroupSection.sheetGap),
+          OmniGroupSection(
+            key: const ValueKey('nk-recv-cost'),
+            title: 'Giá vốn tạm',
+            children: [
+              OmniGroupRow(
+                title: 'Tỉ lệ tạm (${NkFormat.rateUnit(cur)})',
+                value: NkFormat.rate(rate),
+                chevron: false,
+              ),
+              OmniGroupRow(
+                title: 'Tiền hàng',
+                value: NkFormat.vnd(
+                  FxMoney.vndRaw(fxSum, rate, lot.fxExponent).round(),
+                ),
+                chevron: false,
+              ),
+              if ((lot.totals.perUnitShare ?? 0) > 0)
+                OmniGroupRow(
+                  title: 'Chia đều mỗi ${Vocab.unit}',
+                  value: NkFormat.vnd(lot.totals.perUnitShare!),
+                  chevron: false,
+                ),
+              OmniGroupRow(
+                title: 'Giá trị nhập kho',
+                value: NkFormat.vnd(costSum),
+                chevron: false,
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

@@ -2,10 +2,8 @@ part of 'lot_ops_sheets.dart';
 
 // ===================================================================== chốt
 
-/// Chốt giá vốn (web `CloseDialog`, artifact nk-close · nk-close-override):
-/// tỉ lệ là số chính (gợi ý, chạm để sửa), phép tính; còn nợ NCC / khoản chưa
-/// trả / khoản ¥ chưa ghi ₫ → băng đỏ nêu số + "Ghi đè, chốt khi còn nợ" +
-/// lý do bắt buộc. Chỉ lô đã về kho (API `lot_not_received`).
+/// Chốt giá vốn (Bản Chính đợt 5, artifact A5-3 `a5-chot`): xem trước từ
+/// API rồi chốt. Chỉ lô đã về kho (API `lot_not_received`).
 Future<bool?> showNkCloseSheet(BuildContext context, {required KhoLot lot}) =>
     showOmniSheet<bool>(
       context: context,
@@ -21,19 +19,59 @@ class _CloseSheet extends ConsumerStatefulWidget {
   ConsumerState<_CloseSheet> createState() => _CloseSheetState();
 }
 
+/// Chốt giá vốn (Bản Chính đợt 5, artifact A5-3 `a5-chot`; web
+/// `CloseDialog`): tỉ lệ là số chính (gợi ý theo tiền đã chi, chạm để sửa);
+/// xem trước từ API — giá vốn đang dùng / sau chốt, ghi sổ hôm nay, đơn đổi
+/// lãi, kỳ đã khoá giữ nguyên; lệch ≥ 5% phải tích "Đã kiểm lại"; còn điều
+/// kiện chưa đủ phải ghi "Lý do vẫn chốt".
 class _CloseSheetState extends ConsumerState<_CloseSheet> {
-  late double? _rate = nkCloseDefaultRate(widget.lot);
+  double? _rate;
+  NkClosePreview? _pv;
+  Object? _pvErr;
+  bool _loading = true;
+  bool _sure = false;
   final _reason = TextEditingController();
-  bool _override = false;
   bool _busy = false;
   String? _rateErr;
   String? _reasonErr;
   String? _banner;
+  int _seq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(null);
+  }
 
   @override
   void dispose() {
     _reason.dispose();
     super.dispose();
+  }
+
+  Future<void> _load(double? rate) async {
+    final seq = ++_seq;
+    setState(() {
+      _loading = true;
+      _pvErr = null;
+    });
+    try {
+      final pv = await ref
+          .read(nkActionsProvider)
+          .closePreview(widget.lot.id, rate);
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _pv = pv;
+        _rate ??= pv.rate > 0 ? pv.rate : null;
+        _loading = false;
+      });
+    } on Object catch (e) {
+      if (!mounted || seq != _seq) return;
+      setState(() {
+        _pvErr = e;
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _editRate() async {
@@ -49,28 +87,38 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
     if (v == null || !mounted) return;
     final r = nkParseRate(v);
     setState(() {
-      _rate = r;
       _rateErr = r == null || r <= 0 ? 'Nhập tỉ lệ lớn hơn 0.' : null;
+      if (_rateErr == null) {
+        _rate = r;
+        _sure = false;
+      }
     });
+    if (_rateErr == null) await _load(r);
   }
 
   Future<void> _save() async {
+    final pv = _pv!;
     setState(() {
       _busy = true;
       _rateErr = null;
       _reasonErr = null;
       _banner = null;
     });
-    final blocked = nkCloseBlocked(widget.lot);
     try {
       await ref
           .read(nkActionsProvider)
           .close(
             widget.lot.id,
             rate: _rate!,
-            overrideReason: blocked && _override ? _reason.text : null,
+            overrideReason: pv.missing.isEmpty ? null : _reason.text,
+            confirmRateChange: pv.needsConfirm && _sure,
           );
-      if (mounted) _doneWith(context, 'Đã chốt giá vốn');
+      if (mounted) {
+        _doneWith(
+          context,
+          'Đã chốt ${widget.lot.code}, ${NkFormat.rate(_rate!)}.',
+        );
+      }
     } on Object catch (e) {
       if (!mounted) return;
       final (errs, banner) = _split(e, const {'rate', 'override_reason'});
@@ -78,8 +126,6 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
         _busy = false;
         _rateErr = errs['rate'];
         _reasonErr = errs['override_reason'];
-        // Máy chủ chặn mà màn chưa biết (số liệu vừa đổi): mở ô ghi đè.
-        if (_reasonErr != null) _override = true;
         _banner = banner;
       });
     }
@@ -88,28 +134,36 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
   @override
   Widget build(BuildContext context) {
     final l = widget.lot;
-    final t = l.totals;
+    final pv = _pv;
     final rate = _rate ?? 0;
-    final calc = nkCloseCalc(l, rate);
-    final blocked = nkCloseBlocked(l) || _reasonErr != null;
-    final due = t.dueYen ?? 0;
-    final goodsDue = l.nextGoodsDue;
-    final today = ref.watch(nkTodayProvider);
-    final ready =
-        !_busy &&
-        rate > 0 &&
-        (!blocked || (_override && _reason.text.trim().isNotEmpty));
-    String vnd(num v) => NkFormat.vnd(v);
     final cur = l.fxCurrency;
     final per = NkFormat.perFx(cur);
+    final miss = pv?.missing ?? const <NkCloseCond>[];
+    final far = pv != null && pv.needsConfirm;
+    final fresh = pv != null && !_loading && (pv.rate - rate).abs() < 0.005;
+    final ready =
+        !_busy &&
+        fresh &&
+        rate > 0 &&
+        (!far || _sure) &&
+        (miss.isEmpty || _reason.text.trim().length > 3);
+    final diff = pv == null ? 0 : pv.totalAfter - pv.totalBefore;
+    final changed = [
+      for (final o in pv?.orders ?? const <NkCloseOrder>[])
+        if (o.lockedMonths.isEmpty && (o.diff ?? 0) != 0) o,
+    ];
+    final locked = [
+      for (final o in pv?.orders ?? const <NkCloseOrder>[])
+        if (o.lockedMonths.isNotEmpty) o,
+    ];
+    String signed(int v) => '${v > 0 ? '+' : ''}${NkFormat.vnd(v)}';
+    final sug = pv?.suggestedRate;
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: 'Chốt giá vốn',
+        title: l.reclose ? 'Chốt lại giá vốn' : 'Chốt giá vốn',
         subtitle: [
           l.code,
-          '${NkFormat.number(t.received)} ${Vocab.unit}',
-          if (l.newsReceived > 0) '${NkFormat.number(l.newsReceived)} hàng mới',
-          NkFormat.fx(calc.recYen, cur),
+          '${NkFormat.number(l.totals.received)} ${Vocab.unit}',
         ].join(' · '),
       ),
       footer: FilledButton(
@@ -119,101 +173,96 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
           _busy
               ? 'Đang chốt…'
               : rate > 0
-              ? 'Chốt giá vốn · ${NkFormat.rate(rate)} $per'
+              ? 'Chốt ${NkFormat.rate(rate)} $per'
               : 'Chốt giá vốn',
         ),
       ),
       children: [
         ?_errorBanner(_banner),
-        if (blocked) ...[
-          OmniBanner(
-            key: const ValueKey('nk-close-blocked'),
-            tone: OmniBannerTone.danger,
-            title: 'Chưa đủ điều kiện chốt',
-            message: [
-              if (due > 0)
-                'Còn nợ ${l.supplierName ?? 'NCC'} ${NkFormat.fx(due, cur)}'
-                    '${goodsDue == null ? '' : ' · hạn ${NkFormat.date(goodsDue)}'}',
-              if (t.plannedCosts > 0)
-                '${t.plannedCosts} khoản chưa trả · ${vnd(t.plannedVnd ?? 0)}',
-              if (t.yenWithoutVnd > 0)
-                '${t.yenWithoutVnd} khoản đã trả có ${NkFormat.fxSymbol(cur)} '
-                    'nhưng chưa ghi số ₫',
-              if (_reasonErr case final e? when !_override) e,
-            ].join('\n'),
-          ),
-        ],
         NkAmountHero(
           key: const ValueKey('nk-close-rate'),
           text: rate > 0 ? '${NkFormat.rate(rate)} $per' : 'Nhập tỉ lệ',
           empty: rate <= 0,
-          caption:
-              calc.suggested != null && (calc.suggested! - rate).abs() < 0.005
-              ? 'Gợi ý · chạm để sửa'
-              : 'Tỉ lệ chốt · chạm để sửa',
+          caption: sug == null || (sug - rate).abs() < 0.005
+              ? 'Theo tiền đã chi'
+              : 'Theo tiền đã chi là ${NkFormat.rate(sug)}',
           semanticsLabel:
               'Tỉ lệ chốt ${NkFormat.rate(rate)} đồng một '
               '${NkFormat.fxSpoken(cur)}',
           error: _rateErr,
           onTap: _busy ? null : _editRate,
         ),
-        OmniGroupSection(
-          key: const ValueKey('nk-close-calc'),
-          children: [
-            OmniGroupRow(
-              title: 'Chi phí vào giá vốn',
-              value: vnd(calc.basis),
-              chevron: false,
+        if (_pvErr case final e?)
+          OmniBanner(
+            key: const ValueKey('nk-close-pv-error'),
+            tone: OmniBannerTone.danger,
+            message: nkErrorText(e),
+            actionLabel: 'Thử lại',
+            onAction: () => _load(_rate),
+          )
+        else if (pv == null)
+          const OmniSkeletonList(count: 3, height: 48, inline: true)
+        else ...[
+          if (far) ...[
+            OmniBanner(
+              key: const ValueKey('nk-close-far'),
+              tone: OmniBannerTone.warning,
+              message:
+                  'Lệch ${(pv.changePct ?? 0) > 0 ? '+' : ''}'
+                  '${NkFormat.number1(pv.changePct ?? 0)}% so với tỉ lệ đang '
+                  'dùng ${NkFormat.rate(pv.baseRate ?? 0)}.',
             ),
-            if (calc.perUnit != 0)
-              OmniGroupRow(
-                title: 'Trong đó chia đều theo ${Vocab.unit}',
-                value: vnd(calc.perUnit),
-                chevron: false,
-              ),
-            OmniGroupRow(
-              title: '÷ Tiền hàng đã nhận',
-              value: NkFormat.fx(calc.recYen, cur),
-              chevron: false,
+            const SizedBox(height: OmniSpacing.sm),
+            OmniGroupSection(
+              children: [
+                OmniGroupRow(
+                  key: const ValueKey('nk-close-sure'),
+                  leading: OmniCheckMark(checked: _sure),
+                  title: 'Đã kiểm lại tỉ lệ này',
+                  chevron: false,
+                  onTap: _busy ? null : () => setState(() => _sure = !_sure),
+                ),
+              ],
             ),
-            if (calc.suggested case final s?)
-              OmniGroupRow(
-                title: 'Gợi ý',
-                value: NkFormat.rate(s),
-                chevron: false,
-              ),
-            OmniGroupRow(
-              title: 'Giá vốn tạm (${NkFormat.rate(calc.applied)})',
-              value: vnd(calc.provisional),
-              chevron: false,
-            ),
-            OmniGroupRow(
-              key: const ValueKey('nk-close-diff'),
-              title: 'Chênh ghi sổ ${NkFormat.dayMonth(today)}',
-              value: '${calc.diff > 0 ? '+' : ''}${vnd(calc.diff)}',
-              chevron: false,
-            ),
+            const SizedBox(height: OmniGroupSection.sheetGap),
           ],
-        ),
-        if (blocked) ...[
-          const SizedBox(height: OmniGroupSection.sheetGap),
           OmniGroupSection(
+            key: const ValueKey('nk-close-calc'),
             children: [
               OmniGroupRow(
-                title: 'Ghi đè, chốt khi còn nợ',
+                title: 'Giá vốn đang dùng',
+                value: NkFormat.vnd(pv.totalBefore),
                 chevron: false,
-                trailing: Switch.adaptive(
-                  key: const ValueKey('nk-close-override'),
-                  value: _override,
-                  onChanged: _busy
-                      ? null
-                      : (v) => setState(() => _override = v),
-                ),
               ),
-              if (_override)
+              OmniGroupRow(
+                title: 'Giá vốn sau chốt',
+                value: NkFormat.vnd(pv.totalAfter),
+                chevron: false,
+              ),
+              OmniGroupRow(
+                key: const ValueKey('nk-close-diff'),
+                title: 'Ghi sổ hôm nay',
+                value: signed(diff),
+                chevron: false,
+              ),
+            ],
+          ),
+          if (miss.isNotEmpty) ...[
+            const SizedBox(height: OmniGroupSection.sheetGap),
+            OmniGroupSection(
+              key: const ValueKey('nk-close-miss'),
+              title: 'Chưa đủ điều kiện · ${miss.length}',
+              children: [
+                for (final c in miss)
+                  OmniGroupRow(
+                    title: c.text,
+                    chevron: false,
+                    destructive: true,
+                  ),
                 _area(
                   key: const ValueKey('nk-close-reason'),
-                  label: 'Lý do ghi đè · bắt buộc',
+                  label: 'Lý do vẫn chốt',
+                  hint: 'Ví dụ: ${Vocab.unit} lỗi sửa tính vào chi phí kho',
                   controller: _reason,
                   maxLength: 500,
                   required: true,
@@ -221,15 +270,43 @@ class _CloseSheetState extends ConsumerState<_CloseSheet> {
                   enabled: !_busy,
                   onChanged: (_) => setState(() {}),
                 ),
-            ],
-          ),
+              ],
+            ),
+          ],
+          if (changed.isNotEmpty) ...[
+            const SizedBox(height: OmniGroupSection.sheetGap),
+            OmniGroupSection(
+              key: const ValueKey('nk-close-orders'),
+              title: 'Đơn đổi lợi nhuận · ${changed.length} đơn',
+              children: [
+                for (final o in changed)
+                  OmniGroupRow(
+                    title: [o.code, ?o.customerName].join(' · '),
+                    value: signed(o.diff!),
+                    chevron: false,
+                  ),
+              ],
+            ),
+          ],
+          if (locked.isNotEmpty) ...[
+            const SizedBox(height: OmniGroupSection.sheetGap),
+            OmniGroupSection(
+              key: const ValueKey('nk-close-locked'),
+              title: 'Kỳ đã khoá, giữ nguyên',
+              children: [
+                for (final o in locked)
+                  OmniGroupRow(
+                    title: [o.code, ?o.customerName].join(' · '),
+                    subtitle: 'Tháng ${o.lockedMonths.join(', ')}',
+                    value: o.profitBefore == null
+                        ? null
+                        : NkFormat.vnd(o.profitBefore!),
+                    chevron: false,
+                  ),
+              ],
+            ),
+          ],
         ],
-        _hint(
-          context,
-          'Phần chênh giữa giá tạm và giá chốt ghi vào sổ ngày hôm nay; ${Vocab.unit} đã '
-          'giao tính vào giá vốn hàng bán của kỳ này. Tháng đã khoá sổ không '
-          'bị đụng.',
-        ),
       ],
     );
   }

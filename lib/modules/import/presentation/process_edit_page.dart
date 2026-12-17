@@ -23,7 +23,7 @@ import 'widgets/nk_fields.dart';
 /// người, chặng, số ngày, mô tả, việc: thêm / sửa / lên / xuống / xoá; Lên /
 /// Xuống / Xóa bước thay kéo thả). "Thêm bước" khoá ở 30 bước, "Thêm việc" ở
 /// 20 việc như API. "Về quy trình mẫu" HỎI LẠI rồi gửi `process: null`.
-/// Lưu `PUT /nk/settings` (chỉ `vat_into_cost` + `process`); 422 dưới đúng
+/// Lưu `PUT /nk/settings` (chỉ `process`); 422 dưới đúng
 /// bước / ô.
 class NkProcessEditPage extends ConsumerWidget {
   const NkProcessEditPage({super.key});
@@ -69,10 +69,7 @@ class _ProcessEditor extends ConsumerStatefulWidget {
 }
 
 class _ProcessEditorState extends ConsumerState<_ProcessEditor> {
-  late NkProcessDraft _d = NkProcessDraft.of(
-    widget.initial.steps,
-    vat: widget.initial.vatIntoCost ?? false,
-  );
+  late NkProcessDraft _d = NkProcessDraft.of(widget.initial.steps);
   late final String _orig = jsonEncode(_d.body());
 
   bool _busy = false;
@@ -264,33 +261,6 @@ class _ProcessEditorState extends ConsumerState<_ProcessEditor> {
                 ),
                 const SizedBox(height: OmniSpacing.md),
               ],
-              OmniGroupSection(
-                children: [
-                  OmniGroupRow(
-                    key: const ValueKey('nk-pe-vat'),
-                    title: 'VAT nhập khẩu tính vào giá vốn lô',
-                    subtitle: 'Tắt khi công ty khấu trừ VAT đầu vào.',
-                    chevron: false,
-                    error: errors['vat_into_cost'],
-                    trailing: Switch.adaptive(
-                      value: _d.vat,
-                      onChanged: _busy
-                          ? null
-                          : (v) => _set(
-                              _d.copyWith(vat: v),
-                              clearPrefix: 'vat_into_cost',
-                            ),
-                    ),
-                    onTap: _busy
-                        ? null
-                        : () => _set(
-                            _d.copyWith(vat: !_d.vat),
-                            clearPrefix: 'vat_into_cost',
-                          ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: OmniGroupSection.gap),
               OmniGroupSection(
                 key: const ValueKey('nk-pe-steps'),
                 title: nkProcessHeadline(_d.steps.length, _d.days),

@@ -12,7 +12,9 @@ import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
 import '../domain/nk_models.dart';
 import '../domain/nk_pay.dart';
+import '../domain/nk_pay_sources.dart';
 import 'widgets/nk_fields.dart';
+import 'widgets/nk_pay_sources.dart';
 
 /// Điền sẵn cho khoản mới (dòng mẫu, "Thanh toán ngoài · lần N", "Giảm giá,
 /// hoàn tiền") — đi qua query của route để mở lại được.
@@ -87,7 +89,10 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
   String _alloc = 'yen';
   bool _refund = false;
   String? _accountId;
-  MoneyAccount? _account;
+  List<MoneyAccount> _accounts = const [];
+
+  /// Bản Chính đợt 5: khoản trả từ nhiều tài khoản; `null` = một tài khoản.
+  List<NkPaySrc>? _multi;
   List<KhoFile> _files = const [];
 
   /// Thứ tự dòng (cả dòng mẫu) — "Vị trí trong lô" đổi chỗ ở đây.
@@ -123,6 +128,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
       _alloc = c.alloc;
       _refund = c.refund;
       _accountId = c.accountId;
+      if (c.pays.length > 1) _multi = [...c.pays];
       _files = [...c.files];
       _origPos = _filledIndex(c.cid);
     } else {
@@ -133,14 +139,43 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
       _refund = p.refund;
       _date = today;
     }
-    if (_accountId != null) {
-      khoMoneyAccounts(ref).then((all) {
-        if (!mounted) return;
-        setState(
-          () => _account = all.where((a) => a.id == _accountId).firstOrNull,
-        );
-      });
+    khoMoneyAccounts(ref).then((all) {
+      if (!mounted) return;
+      setState(() => _accounts = all);
+    });
+  }
+
+  /// Dòng tài khoản đang xem: nhiều dòng, hoặc một dòng = [_accountId] (giữ
+  /// id lần trả đầu của khoản đã lưu).
+  List<NkPaySrc> get _payRows =>
+      _multi ??
+      [NkPaySrc(id: _orig?.pays.firstOrNull?.id, accountId: _accountId)];
+
+  void _setPayRows(List<NkPaySrc> v) => setState(() {
+    _errors = {..._errors}..remove('pays');
+    _multi = v.length > 1 ? v : null;
+    _accountId = v.first.accountId;
+  });
+
+  /// `pays` / `account_id` gửi kèm khi khoản đã trả từ nhiều tài khoản, hoặc
+  /// trở về một tài khoản (web `LotCostDialog`). Không đổi thì không gửi.
+  Map<String, Object?> _paysFields() {
+    final prev = _orig?.pays ?? const <NkPaySrc>[];
+    if (!_paid || _refund) return const {};
+    String sig(List<NkPaySrc> r) =>
+        r.map((x) => '${x.accountId}:${x.amount}').join('|');
+    if (_multi != null &&
+        prev.length > 1 &&
+        sig(_multi!) == sig(prev) &&
+        _date == _orig?.date) {
+      return const {};
     }
+    return nkPaySourcesFields(
+      rows: _payRows,
+      total: _vnd,
+      paidOn: _date,
+      prevCount: prev.length,
+    );
   }
 
   List<NkPayRow> get _filled => [
@@ -218,6 +253,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
       return _wire({
         for (final e in cur.entries)
           if (_sendNew(e.key, e.value)) e.key: e.value,
+        ..._paysFields(),
       });
     }
     final old = _original(c);
@@ -227,6 +263,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
     return _wire({
       for (final e in cur.entries)
         if (norm(e.value) != norm(old[e.key])) e.key: e.value,
+      ..._paysFields(),
     });
   }
 
@@ -266,6 +303,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
             'Khoản “$name” ghi Đã trả nhưng ngày trả chưa tới. Đổi sang Dự '
             'kiến, hoặc sửa ngày trả.',
       if (_vi > _vnd) 'vi': 'VAT đầu vào không quá số tiền (₫).',
+      if (_paid && _multi != null) 'pays': ?nkPaySourcesProblem(_multi!, _vnd),
     };
   }
 
@@ -746,16 +784,20 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
                     onTap: ro ? null : _pickVnd,
                   ),
                 if (_paid)
-                  NkAccountRow(
-                    keyName: 'nk-cost-account',
+                  ...nkPaySourceRows(
+                    context,
+                    keyPrefix: 'nk-cost-pay',
+                    singleKey: 'nk-cost-account',
                     title: _refund ? 'Tài khoản nhận' : 'Tài khoản',
-                    account: _account,
+                    rows: _payRows,
+                    // Hoàn tiền / giảm giá: một tài khoản nhận.
+                    total: _refund ? 0 : _vnd,
+                    accounts: _accounts,
                     enabled: !ro,
-                    error: _errors['account_id'],
-                    onPicked: (a) => setState(() {
-                      _account = a;
-                      _accountId = a?.id;
-                    }),
+                    error: _multi == null
+                        ? _errors['account_id']
+                        : _errors['pays'] ?? nkPaySourcesProblem(_multi!, _vnd),
+                    onChanged: _setPayRows,
                   ),
               ],
             ),

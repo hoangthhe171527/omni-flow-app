@@ -21,65 +21,72 @@ import 'nk_fakes.dart';
 /// hàng.
 void main() {
   group('Phép tính (domain)', () {
-    test('thân Nhập kho: chỉ cây tích; serial chỉ khi đổi; cây thừa', () {
+    test('thân Nhập kho: không sửa → bỏ items; sửa → đủ mọi cây', () {
       final lot = fakeKhoLots['l63b']!;
       final picked = nkReceiveDefaults(lot);
-      picked['b2'] = picked['b2']!.copyWith(on: false);
-      picked['b1'] = picked['b1']!.copyWith(serial: '4410039');
+      expect(nkReceiveBody(lot: lot, picked: picked, date: '2026-11-30'), {
+        'date': '2026-11-30',
+        'warehouse_id': null,
+      });
+      picked['b2'] = picked['b2']!.copyWith(serial: ' K77 ');
       final body = nkReceiveBody(
         lot: lot,
         picked: picked,
         date: '2026-11-30',
-        extras: const [
-          NkReceiveExtra(model: 'UX3', yen: 135000, note: ' Tanaka '),
-        ],
-        fallbackKind: 'k-up',
+        warehouseId: 'w2',
       );
-      expect(body['date'], '2026-11-30');
+      expect(body['warehouse_id'], 'w2');
       expect(body['items'], [
-        {'iid': 'b1', 'model': null, 'serial': '4410039'},
+        {'iid': 'b1', 'model': 'U1H', 'serial': '4410031'},
+        {'iid': 'b2', 'model': 'KS-2F', 'serial': 'K77'},
       ]);
-      expect((body['extras']! as List).single, {
-        'kind_id': 'k-up',
-        'brand': null,
-        'model': 'UX3',
-        'serial': null,
-        'fx': 135000,
-        'note': 'Tanaka',
-      });
+      expect(nkReceiveLabel(left: 1, count: 2), 'Còn 1 cây chưa xác nhận');
+      expect(nkReceiveLabel(left: 0, count: 2), 'Nhập kho 2 cây');
+    });
+
+    test('lỗi từng cây: thiếu serial, trùng serial, thiếu model', () {
+      final lot = fakeKhoLots['l63b']!;
+      final picked = nkReceiveDefaults(lot);
+      expect(nkReceiveDups(picked), isEmpty);
+      expect(nkReceiveProblem(picked['b2']!, const {}), 'Thiếu serial');
+      picked['b2'] = picked['b2']!.copyWith(serial: '4410031');
+      final dups = nkReceiveDups(picked);
+      expect(dups, {'4410031'});
+      expect(nkReceiveProblem(picked['b1']!, dups), 'Trùng 4410031');
       expect(
-        nkReceiveLabel(count: 2, missing: 1, supplementary: false),
-        'Nhập kho 2 cây · báo thiếu 1',
-      );
-      expect(
-        nkReceiveLabel(count: 1, missing: 1, supplementary: true),
-        'Nhập kho 1 cây',
+        nkReceiveProblem(picked['b1']!.copyWith(model: ' '), const {}),
+        'Thiếu model',
       );
     });
 
-    test('tìm bỏ dấu + "chỉ cây chưa xác nhận"', () {
+    test('tìm bỏ dấu + "chưa xác nhận"', () {
       final lot = fakeKhoLots['l63b']!;
       final open = nkReceiveOpen(lot);
       final picked = nkReceiveDefaults(lot)
-        ..['b2'] = const NkReceivePick(on: false, model: 'KS-2F', serial: '');
+        ..['b1'] = const NkReceivePick(on: true, model: 'U1H', serial: '1');
       expect(nkReceiveShown(open, picked, q: 'ks').map((i) => i.iid), ['b2']);
       expect(nkReceiveShown(open, picked, onlyOpen: true).map((i) => i.iid), [
         'b2',
       ]);
     });
 
-    test('gửi được: không sau hôm nay; lần đầu có hàng mới thì được', () {
+    test('gửi được: mọi cây xác nhận, đủ serial, không sau hôm nay', () {
       final lot = fakeKhoLots['l63b']!;
-      bool ready(String date, int chosen) => nkReceiveReady(
+      final picked = nkReceiveDefaults(lot);
+      bool ready(String date) => nkReceiveReady(
         lot: lot,
+        picked: picked,
         date: date,
         today: '2026-11-30',
-        chosen: chosen,
-        extras: 0,
       );
-      expect(ready('2026-11-30', 1), isTrue);
-      expect(ready('2026-12-01', 1), isFalse);
-      expect(ready('2026-11-30', 0), isFalse);
+      expect(ready('2026-11-30'), isFalse);
+      picked['b1'] = picked['b1']!.copyWith(on: true);
+      picked['b2'] = picked['b2']!.copyWith(on: true);
+      // b2 chưa có serial: chưa gửi được dù đã tích.
+      expect(ready('2026-11-30'), isFalse);
+      picked['b2'] = picked['b2']!.copyWith(serial: 'K77');
+      expect(ready('2026-11-30'), isTrue);
+      expect(ready('2026-12-01'), isFalse);
       expect(nkReceiveBeforeEtd(lot, '2026-11-10'), isTrue);
       expect(nkInLockedMonth('2026-10-31', '2026-10'), isTrue);
       expect(nkInLockedMonth('2026-11-01', '2026-10'), isFalse);
@@ -180,35 +187,58 @@ void main() {
   });
 
   group('Nhập kho', () {
-    testWidgets('quét serial bằng camera → lọc đúng cây đó', (t) async {
+    /// Xác nhận đủ lô EP 63B: điền serial K77 cho b2 trong sheet, chọn b1.
+    Future<void> confirmAll(WidgetTester t) async {
+      await tapKey(t, 'nk-recv-edit-b2');
+      await tapKey(t, 'nk-recv-actual-serial');
+      await t.enterText(
+        find.byKey(const ValueKey('nk-recv-input-Serial thực tế')),
+        'K77',
+      );
+      await t.tap(find.text('Xong'));
+      await t.pumpAndSettle();
+      await tapKey(t, 'nk-recv-item-ok');
+      await tapKey(t, 'nk-recv-all');
+    }
+
+    testWidgets('quét serial khớp cây → xác nhận cây đó', (t) async {
       final cam = FakeBarcodeCamera();
       await pumpNk(
         t,
         initialLocation: '/t/l63b/receive',
         overrides: [barcodeCameraProvider.overrideWithValue(cam)],
       );
-      expect(find.byKey(const ValueKey('nk-recv-item-b2')), findsOneWidget);
+      expect(find.text('1 cây thiếu serial.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('nk-recv-item-b1')), findsOneWidget);
       await tapKey(t, 'nk-recv-scan');
       expect(find.byKey(const ValueKey('omni-scan-camera')), findsOneWidget);
       cam.session!.read('4410031');
       await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('omni-scan')), findsNothing);
-      expect(find.byKey(const ValueKey('nk-recv-item-b1')), findsOneWidget);
-      expect(find.byKey(const ValueKey('nk-recv-item-b2')), findsNothing);
-      expect(find.text('4410031'), findsWidgets);
+      expect(find.text('ĐÃ XÁC NHẬN 1/2 CÂY'), findsOneWidget);
+      // Đang xem "Chưa xác nhận": cây vừa quét rời danh sách.
+      expect(find.byKey(const ValueKey('nk-recv-item-b1')), findsNothing);
+      expect(find.byKey(const ValueKey('nk-recv-item-b2')), findsOneWidget);
+      expect(find.text('Còn 1 cây chưa xác nhận'), findsOneWidget);
     });
 
-    testWidgets('bỏ tích = báo thiếu; gửi đúng cây tích', (t) async {
+    testWidgets('đủ cả lô: điền serial, xem lại, gửi đủ mọi cây', (t) async {
       final api = await pumpNk(t, initialLocation: '/t/l63b/receive');
-      expect(find.text('Nhập kho'), findsWidgets);
-      expect(find.text('ĐÃ XÁC NHẬN 2 / 2 CÂY'), findsOneWidget);
+      expect(filled(t, 'nk-recv-save').onPressed, isNull);
+      // Cây thiếu serial: tích mở sheet chứ không xác nhận.
       await tapKey(t, 'nk-recv-tick-b2');
-      expect(find.text('ĐÃ XÁC NHẬN 1 / 2 CÂY · BÁO THIẾU 1'), findsOneWidget);
-      expect(find.text('Nhập kho 1 cây · báo thiếu 1'), findsOneWidget);
+      expect(filled(t, 'nk-recv-item-ok').onPressed, isNull);
+      expect(find.text('Thiếu serial'), findsWidgets);
+      await t.tapAt(const Offset(10, 10));
+      await t.pumpAndSettle();
+      await confirmAll(t);
+      expect(find.text('ĐÃ XÁC NHẬN 2/2 CÂY'), findsOneWidget);
       await tapKey(t, 'nk-recv-save');
+      expect(find.byKey(const ValueKey('nk-recv-review')), findsOneWidget);
+      await tapKey(t, 'nk-recv-go');
       expect(api.receives.single.$1, 'l63b');
       expect(api.receives.single.$2['items'], [
-        {'iid': 'b1', 'model': null},
+        {'iid': 'b1', 'model': 'U1H', 'serial': '4410031'},
+        {'iid': 'b2', 'model': 'KS-2F', 'serial': 'K77'},
       ]);
       expect(api.receives.single.$2['date'], '2026-11-30');
       expect(lastRouter.state.matchedLocation, '/t/l63b');
@@ -216,6 +246,7 @@ void main() {
 
     testWidgets('422 ngày → lỗi dưới ô ngày, ở lại màn', (t) async {
       final api = await pumpNk(t, initialLocation: '/t/l63b/receive');
+      await confirmAll(t);
       api.failNext = const ValidationException(
         'x',
         errors: {
@@ -223,6 +254,7 @@ void main() {
         },
       );
       await tapKey(t, 'nk-recv-save');
+      await tapKey(t, 'nk-recv-go');
       expect(find.text('Sổ đã khóa đến hết tháng 11/2026.'), findsOneWidget);
       expect(find.byKey(const ValueKey('nk-recv-save')), findsOneWidget);
     });
@@ -238,12 +270,37 @@ void main() {
       expect(api.receives, isEmpty);
     });
 
-    testWidgets('cây thừa thiếu model → lỗi dưới ô, không đóng thẻ', (t) async {
-      await pumpNk(t, initialLocation: '/t/l63b/receive');
-      await tapKey(t, 'nk-recv-extra-add');
-      await tapKey(t, 'nk-extra-done');
-      expect(find.text('Nhập model cây thừa'), findsOneWidget);
-      expect(find.text('Nhập giá yên thoả thuận cho cây thừa'), findsOneWidget);
+    testWidgets('cây không về, có giá vốn: bỏ khỏi lô (hỏi lại)', (t) async {
+      final api = await pumpNk(t, initialLocation: '/t/l63b/receive');
+      await tapKey(t, 'nk-recv-edit-b2');
+      await tapKey(t, 'nk-recv-item-drop');
+      expect(find.text('Bỏ KAWAI KS-2F khỏi EP 63B?'), findsOneWidget);
+      await t.tap(find.text('Bỏ khỏi lô'));
+      await t.pumpAndSettle();
+      expect(api.drops.single.$1, 'l63b');
+      expect(api.drops.single.$2, ['b2']);
+      expect(find.byKey(const ValueKey('nk-recv-item-b2')), findsNothing);
+      expect(find.text('ĐÃ XÁC NHẬN 0/1 CÂY'), findsOneWidget);
+    });
+
+    testWidgets('cây không về, không có giá vốn: báo thiếu', (t) async {
+      final api = await pumpNk(
+        t,
+        initialLocation: '/t/l63b/receive',
+        perms: noCostNkPerms,
+      );
+      await tapKey(t, 'nk-recv-edit-b2');
+      expect(find.byKey(const ValueKey('nk-recv-item-drop')), findsNothing);
+      await tapKey(t, 'nk-recv-item-report');
+      await t.enterText(
+        find.byKey(const ValueKey('nk-recv-report-note')),
+        'Không thấy trong cont',
+      );
+      await t.tap(find.text('Báo thiếu'));
+      await t.pumpAndSettle();
+      expect(api.reports.single.$1, 'l63b');
+      expect(api.reports.single.$2, ['b2']);
+      expect(api.reports.single.$3, 'Không thấy trong cont');
     });
   });
 
@@ -342,16 +399,31 @@ void main() {
       expect(filled(t, 'nk-rcvdate-save').onPressed, isNull);
     });
 
-    testWidgets('Mở chốt giá vốn: lý do gửi kèm', (t) async {
+    testWidgets('Mở chốt giá vốn: chọn lý do; Lý do khác phải ghi rõ', (
+      t,
+    ) async {
       final api = await pumpNk(t, initialLocation: '/t/l50');
       await tapKey(t, 'nk-lot-more');
       await tapKey(t, 'nk-lot-more-reopen');
+      expect(filled(t, 'nk-reopen-save').onPressed, isNull);
+      await tapKey(t, 'nk-reopen-manual');
+      expect(filled(t, 'nk-reopen-save').onPressed, isNull);
       await t.enterText(
         find.byKey(const ValueKey('nk-reopen-note')),
         'Sửa tờ khai',
       );
+      await t.pumpAndSettle();
       await tapKey(t, 'nk-reopen-save');
-      expect(api.reopens, [('l50', 'Sửa tờ khai')]);
+      expect(api.reopens, [('l50', 'manual', 'Sửa tờ khai')]);
+    });
+
+    testWidgets('Mở chốt giá vốn: lý do có sẵn không cần ghi', (t) async {
+      final api = await pumpNk(t, initialLocation: '/t/l50');
+      await tapKey(t, 'nk-lot-more');
+      await tapKey(t, 'nk-lot-more-reopen');
+      await tapKey(t, 'nk-reopen-cost');
+      await tapKey(t, 'nk-reopen-save');
+      expect(api.reopens, [('l50', 'cost', null)]);
     });
   });
 
@@ -450,13 +522,15 @@ void main() {
       expect(find.text('Nhập bổ sung 1 cây'), findsOneWidget);
       await t.tap(find.text('Chốt lại giá vốn'));
       await t.pumpAndSettle();
-      expect(find.text('Chốt giá vốn · 212,50 đ/¥'), findsOneWidget);
-      expect(find.text('68.000.000đ'), findsOneWidget);
+      expect(find.text('Chốt 212,50 đ/¥'), findsOneWidget);
+      expect(find.text('Theo tiền đã chi'), findsOneWidget);
+      expect(find.byKey(const ValueKey('nk-close-calc')), findsOneWidget);
       await tapKey(t, 'nk-close-save');
       expect(api.closes, [('l63', 212.5, null)]);
+      expect(api.closeConfirms, [false]);
     });
 
-    testWidgets('còn nợ: chặn, bật Ghi đè + lý do mới chốt được', (t) async {
+    testWidgets('còn nợ: ghi Lý do vẫn chốt mới chốt được', (t) async {
       final api = await pumpNk(
         t,
         initialLocation: '/t/l63',
@@ -481,13 +555,9 @@ void main() {
         },
       );
       await tapKey(t, 'nk-lot-close');
-      expect(find.byKey(const ValueKey('nk-close-blocked')), findsOneWidget);
-      expect(
-        find.textContaining('Còn nợ Osaka Piano 50.000 ¥', findRichText: true),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('nk-close-miss')), findsOneWidget);
+      expect(find.text('còn nợ NCC 50000 ¥'), findsOneWidget);
       expect(filled(t, 'nk-close-save').onPressed, isNull);
-      await tapKey(t, 'nk-close-override');
       await t.enterText(
         find.byKey(const ValueKey('nk-close-reason')),
         'NCC đồng ý',
@@ -495,6 +565,44 @@ void main() {
       await t.pumpAndSettle();
       await tapKey(t, 'nk-close-save');
       expect(api.closes, [('l63', 212.5, 'NCC đồng ý')]);
+    });
+
+    testWidgets('lệch từ 5%: phải tích Đã kiểm lại', (t) async {
+      final api = await pumpNk(
+        t,
+        initialLocation: '/t/l63',
+        setup: (api) => api.previewResult = const NkClosePreview(
+          rate: 212.5,
+          suggestedRate: 212.5,
+          baseRate: 190,
+          changePct: 11.8,
+          needsConfirm: true,
+          totalBefore: 60800000,
+          totalAfter: 68000000,
+          orders: [
+            NkCloseOrder(
+              id: 'o1',
+              code: 'DH-1',
+              customerName: 'Anh Nam',
+              profitBefore: 5000000,
+              profitAfter: 3000000,
+            ),
+          ],
+        ),
+      );
+      await t.tap(find.text('Chốt lại giá vốn'));
+      await t.pumpAndSettle();
+      expect(
+        find.text('Lệch +11,8% so với tỉ lệ đang dùng 190,00.'),
+        findsOneWidget,
+      );
+      expect(find.text('DH-1 · Anh Nam'), findsOneWidget);
+      expect(find.text('-2.000.000đ'), findsOneWidget);
+      expect(filled(t, 'nk-close-save').onPressed, isNull);
+      await tapKey(t, 'nk-close-sure');
+      await tapKey(t, 'nk-close-save');
+      expect(api.closes, [('l63', 212.5, null)]);
+      expect(api.closeConfirms, [true]);
     });
   });
 

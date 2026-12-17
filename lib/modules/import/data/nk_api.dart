@@ -23,13 +23,10 @@ final nkApiProvider = Provider<NkApi>((ref) {
 /// Cài đặt Nhập khẩu (`GET /nk/settings`): các bước quy trình + mẫu dòng
 /// Thanh toán lô.
 class NkSettings {
-  const NkSettings({this.steps = const [], this.payTemplate, this.vatIntoCost});
+  const NkSettings({this.steps = const [], this.payTemplate});
 
   final List<NkStep> steps;
   final NkPayTemplate? payTemplate;
-
-  /// VAT nhập khẩu tính vào giá vốn lô (cài đặt công ty); null = chưa tải.
-  final bool? vatIntoCost;
 }
 
 /// Kết quả lưu tờ khai: lô sau khi lưu + các câu báo của API (khoản đã tách,
@@ -124,8 +121,9 @@ class NkApi {
   // ---------------- nhận hàng, ngày nhận, mở chốt, chốt (NK-3) ----------------
 
   /// Nhập kho (`POST /kho/lots/{id}/receive`, `kho.write`, `idempotency`):
-  /// thân dựng bởi `nkReceiveBody`. 422 `date` (sau hôm nay / tháng khoá
-  /// sổ), `extras.N.model|fx`, `items` (không có gì để nhận).
+  /// thân dựng bởi `nkReceiveBody`. Bản Chính đợt 5: nhập đủ cả lô — gửi
+  /// `items` thì phải đủ mọi cây còn mở. 422 `date` (sau hôm nay / tháng khoá
+  /// sổ), `items` (thiếu cây, không có gì để nhận).
   Future<NkReceiveResult> receive(String id, Map<String, Object?> body) =>
       _khoWrite('POST', '/kho/lots/${_e(id)}/receive', body, (d) {
         final doc = d['doc'] is Map ? d.child('doc') : null;
@@ -137,6 +135,32 @@ class NkApi {
           ],
         );
       });
+
+  /// Bỏ cây không có trong container khỏi lô (`POST /kho/lots/{id}/drop`,
+  /// `kho.write` + `kho.cost`, idempotency): đơn đặt trước cây đó mất dòng
+  /// giữ, sale nhận chuông. Gọi lại với cây đã bỏ là an toàn.
+  Future<KhoLot> dropRows(String id, List<String> iids) => _khoWrite(
+    'POST',
+    '/kho/lots/${_e(id)}/drop',
+    {'items': iids},
+    KhoLot.fromJson,
+  );
+
+  /// Kho báo cây không về (`POST /kho/lots/{id}/report-missing`, `kho.write`):
+  /// chuông cho người sửa được lô, lô không đổi.
+  Future<void> reportMissing(String id, List<String> iids, String? note) =>
+      _khoWrite('POST', '/kho/lots/${_e(id)}/report-missing', {
+        'items': iids,
+        'note': ?note,
+      }, (_) {});
+
+  /// Xem trước chốt giá vốn (`GET /kho/lots/{id}/close-preview`, chỉ đọc):
+  /// [rate] vắng = tỉ lệ gợi ý.
+  Future<NkClosePreview> closePreview(String id, double? rate) async {
+    final q = rate != null && rate > 0 ? '?rate=$rate' : '';
+    final res = await _api.get('/kho/lots/${_e(id)}/close-preview$q');
+    return NkClosePreview.fromJson(res.object);
+  }
 
   /// Sửa ngày nhận (`PUT /kho/lots/{id}/received-at`, `kho.close`): 422
   /// `date` khi sau hôm nay hoặc tháng cũ / mới đã khoá sổ.
@@ -159,26 +183,30 @@ class NkApi {
   );
 
   /// Mở chốt giá vốn (`POST /kho/lots/{id}/reopen`, `kho.close` + `kho.cost`):
-  /// [note] ≤ 300 ký tự, lưu trên lô.
-  Future<KhoLot> reopen(String id, String? note) => _khoWrite(
+  /// [reason] một mã của [nkReopenReasons]; [note] ≤ 300 ký tự (bắt buộc khi
+  /// `manual`).
+  Future<KhoLot> reopen(String id, String reason, String? note) => _khoWrite(
     'POST',
     '/kho/lots/${_e(id)}/reopen',
-    {'note': note},
+    {'reason': reason, 'note': note},
     KhoLot.fromJson,
   );
 
   /// Chốt giá vốn (`POST /kho/lots/{id}/close`, `kho.close` + `kho.cost`):
   /// lô còn nợ / khoản chưa trả cần [overrideReason] (422 `override_reason`);
+  /// lệch ≥ 5% so với tỉ lệ đang dùng cần [confirmRateChange] (422 `rate`);
   /// lô chưa về kho → 422 `rate`.
   Future<KhoLot> close(
     String id, {
     required double rate,
     String? overrideReason,
+    bool confirmRateChange = false,
   }) {
     final reason = overrideReason?.trim();
     return _khoWrite('POST', '/kho/lots/${_e(id)}/close', {
       'rate': rate,
       if (reason != null && reason.isNotEmpty) 'override_reason': reason,
+      if (confirmRateChange) 'confirm_rate_change': true,
     }, (d) => KhoLot.fromJson(d.child('lot')));
   }
 
@@ -279,12 +307,14 @@ class NkApi {
     String? holder,
     String? accountId,
     String? note,
+    List<Map<String, Object?>>? pays,
   }) => _write('POST', '/nk/lots/${_e(lotId)}/deposits', {
     'amount': amount,
     'date': date,
     'holder': ?holder,
     'account_id': ?accountId,
     'note': ?note,
+    'pays': ?pays,
   });
 
   /// Hoàn cược: [returned] ≤ số cược, phần trừ thành khoản chi của lô.
@@ -377,7 +407,7 @@ class NkApi {
       _settingsOf((await _api.get('/nk/settings')).object);
 
   /// Lưu cài đặt Nhập khẩu (`PUT /nk/settings`, `nk.settings`) — thân dựng bởi
-  /// `NkProcessDraft.body` / `resetBody` (chỉ `vat_into_cost` + `process`;
+  /// `NkProcessDraft.body` / `resetBody` (chỉ `process`;
   /// `process: null` = về quy trình mẫu). Route KHÔNG có middleware
   /// `idempotency` (lưu cả danh sách, gửi lại vẫn ra cùng kết quả) nên không
   /// gửi khoá. 422: `process` (trống / quá 30 bước), `process.N.name|days|docs`.
@@ -393,9 +423,6 @@ class NkApi {
           ? NkPayTemplate.fromJson(
               Map<String, dynamic>.from(o['pay_template'] as Map),
             )
-          : null,
-      vatIntoCost: o['vat_into_cost'] is bool
-          ? o['vat_into_cost'] as bool
           : null,
     );
   }

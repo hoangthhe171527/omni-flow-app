@@ -2,6 +2,7 @@ import '../../../core/search/omni_fold.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import '../../inventory/inventory_domain.dart';
+import 'nk_pay_sources.dart';
 
 /// Phép tính của Chi phí nhập hàng (NK-5, artifact nk-costs · nk-split ·
 /// nk-splits, duyệt 07/12/2026) — chép web `omni-flow/src/modules/kho/ui/app/
@@ -287,6 +288,7 @@ class NkCostSplit {
     this.accountId,
     this.cat,
     this.lots = const [],
+    this.pays = const [],
   });
 
   factory NkCostSplit.fromJson(Map<String, dynamic> j) => NkCostSplit(
@@ -299,6 +301,7 @@ class NkCostSplit {
     accountId: j.str('account_id'),
     cat: j.str('cat'),
     lots: j.mapList('lots').map(NkSplitLot.fromJson).toList(),
+    pays: j.mapList('pays').map(NkPaySrc.fromJson).toList(),
   );
 
   final String id;
@@ -310,6 +313,9 @@ class NkCostSplit {
   final String? accountId;
   final String? cat;
   final List<NkSplitLot> lots;
+
+  /// Các lần trả (Bản Chính đợt 5): > 1 = trả từ nhiều tài khoản.
+  final List<NkPaySrc> pays;
 }
 
 /// Lô hiện trong form chia (web: lô có tiền hàng ¥, mới đặt trước; lô đang

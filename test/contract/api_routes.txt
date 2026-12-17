@@ -233,6 +233,7 @@ GET /kho/kinds
 GET /kho/kinds/{id}/usage
 GET /kho/lots
 GET /kho/lots/{id}
+GET /kho/lots/{id}/close-preview
 GET /kho/lots/{id}/unreceive-check
 GET /kho/materials
 GET /kho/media/{path}
@@ -544,8 +545,10 @@ POST /kho/kinds
 POST /kho/lots
 POST /kho/lots/{id}/close
 POST /kho/lots/{id}/costs
+POST /kho/lots/{id}/drop
 POST /kho/lots/{id}/receive
 POST /kho/lots/{id}/reopen
+POST /kho/lots/{id}/report-missing
 POST /kho/lots/{id}/unreceive
 POST /kho/materials/in
 POST /kho/materials/out

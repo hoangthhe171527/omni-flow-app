@@ -405,10 +405,10 @@ void main() {
       expect(find.text('Mở chốt lô'), findsOneWidget);
       await t.tap(find.text('Mở chốt lô'));
       await t.pumpAndSettle();
-      // Khay Mở chốt NK-3, lý do điền sẵn như web.
-      expect(find.text('Sửa tờ khai hải quan'), findsOneWidget);
+      // Khay Mở chốt (Bản Chính đợt 5): lý do "khoản chi đổi" chọn sẵn như
+      // web, ghi chú "Sửa tờ khai hải quan".
       await tapKey(t, 'nk-reopen-save');
-      expect(api.reopens.single, ('l50', 'Sửa tờ khai hải quan'));
+      expect(api.reopens.single, ('l50', 'cost', 'Sửa tờ khai hải quan'));
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('nk-cus-closed')), findsNothing);
       expect(

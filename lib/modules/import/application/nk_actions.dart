@@ -61,14 +61,34 @@ class NkActions {
   Future<KhoLot> unreceive(String id, String confirmCode) =>
       _bumpAll(_api.unreceive(id, confirmCode));
 
-  Future<KhoLot> reopen(String id, String? note) =>
-      _bumpAll(_api.reopen(id, note));
+  Future<KhoLot> reopen(String id, String reason, String? note) =>
+      _bumpAll(_api.reopen(id, reason, note));
 
   Future<KhoLot> close(
     String id, {
     required double rate,
     String? overrideReason,
-  }) => _bumpAll(_api.close(id, rate: rate, overrideReason: overrideReason));
+    bool confirmRateChange = false,
+  }) => _bumpAll(
+    _api.close(
+      id,
+      rate: rate,
+      overrideReason: overrideReason,
+      confirmRateChange: confirmRateChange,
+    ),
+  );
+
+  /// Bỏ cây không về khỏi lô (Bản Chính đợt 5): lô + đơn đặt trước đọc lại.
+  Future<KhoLot> dropRows(String id, List<String> iids) =>
+      _bumpAll(_api.dropRows(id, iids));
+
+  /// Báo cây không về cho người sửa được lô (không đổi lô).
+  Future<void> reportMissing(String id, List<String> iids, String? note) =>
+      _api.reportMissing(id, iids, note);
+
+  /// Xem trước chốt giá vốn (chỉ đọc).
+  Future<NkClosePreview> closePreview(String id, double? rate) =>
+      _api.closePreview(id, rate);
 
   /// Thay cả danh sách tệp của lô.
   Future<KhoLot> saveFiles(String id, List<KhoFile> files) =>
@@ -138,6 +158,7 @@ class NkActions {
     String? holder,
     String? accountId,
     String? note,
+    List<Map<String, Object?>>? pays,
   }) => _bump(
     _api.addDeposit(
       lotId,
@@ -146,6 +167,7 @@ class NkActions {
       holder: holder,
       accountId: accountId,
       note: note,
+      pays: pays,
     ),
   );
 

@@ -168,6 +168,7 @@ class _NkCustomsFormPageState extends ConsumerState<NkCustomsFormPage> {
         context,
         lot: kho,
         note: 'Sửa tờ khai hải quan',
+        reason: 'cost',
       );
       if (ok == true && mounted) {
         setState(() {

@@ -282,14 +282,14 @@ void main() {
       expect((items.single as Map).containsKey('pre'), isFalse);
       expect(((body['news']! as List).single as Map)['kind_id'], 'k-new');
       final off = nkLotBody(
-        d.copyWith(vatOn: false, vatDirty: true, presaleMode: 'sales'),
+        d.copyWith(presaleMode: 'sales'),
         withItems: false,
         withInvoiceYen: true,
         unitKind: '',
         qtyKind: '',
       );
-      expect(off['vat_into_cost'], isNull);
-      expect(off.containsKey('vat_into_cost'), isTrue);
+      // Bản Chính đợt 5: VAT nhập khẩu luôn vào giá vốn, không gửi cờ.
+      expect(off.containsKey('vat_into_cost'), isFalse);
       expect(off['presale_mode'], 'sales');
       expect(off.containsKey('invoice_fx'), isTrue);
       expect(off.containsKey('invoice_yen'), isFalse);

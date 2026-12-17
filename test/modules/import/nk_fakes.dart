@@ -113,7 +113,6 @@ class FakeNkApi extends NkApi {
                 NkStep.fromJson(Map<String, dynamic>.from(s as Map)),
             ],
       payTemplate: settingsData.payTemplate,
-      vatIntoCost: body['vat_into_cost'] as bool?,
     );
     return settingsData;
   }
@@ -327,6 +326,7 @@ class FakeNkApi extends NkApi {
     String? holder,
     String? accountId,
     String? note,
+    List<Map<String, Object?>>? pays,
   }) async {
     _maybeFail();
     deposits.add((lotId, amount, date, holder, accountId));
@@ -514,8 +514,15 @@ class FakeNkApi extends NkApi {
   final receives = <(String, Map<String, Object?>)>[];
   final receivedAts = <(String, String)>[];
   final unreceives = <(String, String)>[];
-  final reopens = <(String, String?)>[];
+  final reopens = <(String, String, String?)>[];
   final closes = <(String, double, String?)>[];
+  final closeConfirms = <bool>[];
+  final drops = <(String, List<String>)>[];
+  final reports = <(String, List<String>, String?)>[];
+
+  /// Xem trước chốt trả về (null = tính từ tổng của lô: tỉ lệ gợi ý, tỉ lệ
+  /// đang dùng = tỉ lệ đã áp, điều kiện còn nợ / khoản chưa trả).
+  NkClosePreview? previewResult;
   final fileSaves = <(String, List<KhoFile>)>[];
   final reprices = <(String, String, int, String?)>[];
   final preReleases = <String>[];
@@ -545,9 +552,62 @@ class FakeNkApi extends NkApi {
   }
 
   @override
-  Future<KhoLot> reopen(String id, String? note) async {
+  Future<KhoLot> dropRows(String id, List<String> iids) async {
     _maybeFail();
-    reopens.add((id, note));
+    drops.add((id, iids));
+    final l = _kho(id);
+    return khoLots[id] = KhoLot(
+      id: l.id,
+      code: l.code,
+      supplierName: l.supplierName,
+      status: l.status,
+      stageWire: l.stageWire,
+      etd: l.etd,
+      items: [
+        for (final i in l.items)
+          if (!iids.contains(i.iid)) i,
+      ],
+      totals: l.totals,
+    );
+  }
+
+  @override
+  Future<void> reportMissing(String id, List<String> iids, String? note) async {
+    _maybeFail();
+    reports.add((id, iids, note));
+  }
+
+  @override
+  Future<NkClosePreview> closePreview(String id, double? rate) async {
+    _maybeFail();
+    if (previewResult case final p?) return p;
+    final t = _kho(id).totals;
+    final base = _kho(id).appliedRate ?? t.suggestedRate ?? 0;
+    final r = rate ?? t.suggestedRate ?? base;
+    final yen = t.receivedYen ?? 0;
+    final pct = base > 0 ? ((r - base) / base * 1000).round() / 10 : null;
+    return NkClosePreview(
+      rate: r,
+      suggestedRate: t.suggestedRate,
+      baseRate: base > 0 ? base : null,
+      changePct: pct,
+      needsConfirm: pct != null && pct.abs() >= 5,
+      conditions: [
+        NkCloseCond(
+          key: 'due',
+          ok: (t.dueYen ?? 0) == 0,
+          text: 'còn nợ NCC ${(t.dueYen ?? 0).round()} ¥',
+        ),
+      ],
+      totalBefore: (yen * base).round(),
+      totalAfter: (yen * r).round(),
+    );
+  }
+
+  @override
+  Future<KhoLot> reopen(String id, String reason, String? note) async {
+    _maybeFail();
+    reopens.add((id, reason, note));
     if (byId[id] case final l?) byId[id] = copyLot(l, closed: false);
     return _kho(id);
   }
@@ -579,9 +639,11 @@ class FakeNkApi extends NkApi {
     String id, {
     required double rate,
     String? overrideReason,
+    bool confirmRateChange = false,
   }) async {
     _maybeFail();
     closes.add((id, rate, overrideReason));
+    closeConfirms.add(confirmRateChange);
     return _kho(id);
   }
 
@@ -1048,6 +1110,16 @@ const fullNkPerms = NkPerms(
   preEdit: true,
   lotFiles: true,
   deposit: true,
+);
+
+/// Người kho: nhập kho được, không xem giá vốn (Bản Chính đợt 5: cây không
+/// về chỉ báo thiếu).
+const noCostNkPerms = NkPerms(
+  read: true,
+  write: true,
+  createLot: true,
+  files: true,
+  lotsRead: true,
 );
 
 const fakeKinds = [

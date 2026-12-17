@@ -15,8 +15,8 @@ import '../../inventory/inventory_domain.dart';
 
 // ---------------------------------------------------------------- nhận hàng
 
-/// Một cây chưa nhận trong màn Nhập kho: tích = nhận, bỏ tích = báo thiếu;
-/// model / serial thực tế sửa được (mặc định = list).
+/// Một cây còn mở trong màn Nhập kho (Bản Chính đợt 5, artifact A5-5): đã
+/// xác nhận hay chưa; model / serial thực tế sửa được (mặc định = list).
 @immutable
 class NkReceivePick {
   const NkReceivePick({
@@ -25,6 +25,7 @@ class NkReceivePick {
     required this.serial,
   });
 
+  /// Đã xác nhận cây này có trong container.
   final bool on;
   final String model;
   final String serial;
@@ -37,85 +38,42 @@ class NkReceivePick {
       );
 }
 
-/// Một cây thừa ngoài list (web `ExtraRow`): model + giá ¥ thoả thuận ≥ 1 là
-/// bắt buộc (API `extras.*.model|yen`).
-@immutable
-class NkReceiveExtra {
-  const NkReceiveExtra({
-    this.kindId = '',
-    this.brand = '',
-    this.model = '',
-    this.serial = '',
-    this.yen,
-    this.note = '',
-  });
-
-  final String kindId;
-  final String brand;
-  final String model;
-  final String serial;
-  final int? yen;
-  final String note;
-
-  bool get modelMissing => model.trim().isEmpty;
-  bool get yenMissing => (yen ?? 0) < 1;
-  bool get bad => modelMissing || yenMissing;
-
-  String get name =>
-      [brand.trim(), model.trim()].where((s) => s.isNotEmpty).join(' ');
-
-  NkReceiveExtra copyWith({
-    String? kindId,
-    String? brand,
-    String? model,
-    String? serial,
-    int? Function()? yen,
-    String? note,
-  }) => NkReceiveExtra(
-    kindId: kindId ?? this.kindId,
-    brand: brand ?? this.brand,
-    model: model ?? this.model,
-    serial: serial ?? this.serial,
-    yen: yen == null ? this.yen : yen(),
-    note: note ?? this.note,
-  );
-
-  Map<String, Object?> toJson(String fallbackKind) => {
-    'kind_id': kindId.isEmpty ? fallbackKind : kindId,
-    'brand': brand.trim().isEmpty ? null : brand.trim(),
-    'model': model.trim(),
-    'serial': serial.trim().isEmpty ? null : serial.trim(),
-    // Đa ngành Đợt 4: chỉ khoá chung `fx` (số đơn vị nhỏ).
-    'fx': yen ?? 0,
-    'note': note.trim().isEmpty ? null : note.trim(),
-  };
-}
-
-/// "Giá yên thoả thuận" của cây thừa (đa ngành Đợt 4): JPY giữ chữ cũ, mã
-/// khác "Giá USD thoả thuận".
-String nkAgreedPriceLabel(String? currency) => FxMoney.isLegacy(currency)
-    ? 'Giá yên thoả thuận'
-    : 'Giá $currency thoả thuận';
-
-/// Như [nkAgreedPriceLabel], viết thường đầu câu: "giá yên thoả thuận".
-String nkAgreedPrice(String? currency) => FxMoney.isLegacy(currency)
-    ? 'giá yên thoả thuận'
-    : 'giá $currency thoả thuận';
-
-/// Cây còn mở để nhận: chưa nhận (chờ về, báo thiếu) — web `open`.
+/// Cây còn mở để nhận: chưa nhận (chờ về, lô cũ còn báo thiếu) — web `open`.
 List<KhoLotItem> nkReceiveOpen(KhoLot lot) => [
   for (final i in lot.items)
     if (i.status != KhoLotItemStatus.received) i,
 ];
 
-/// Mặc định: mọi cây mở đều tích, model / serial = list.
+/// Mặc định: chưa cây nào được xác nhận, model / serial = list.
 Map<String, NkReceivePick> nkReceiveDefaults(KhoLot lot) => {
   for (final i in nkReceiveOpen(lot))
-    i.iid: NkReceivePick(on: true, model: i.model, serial: i.serial),
+    i.iid: NkReceivePick(on: false, model: i.model, serial: i.serial),
 };
 
-/// Lọc cây theo ô tìm (model / serial của list và ô đã sửa, bỏ dấu) và "Chỉ
-/// hiện cây chưa xác nhận" (bỏ cây đang tích) — web NK-08.
+/// Serial (viết hoa, đã cắt khoảng trắng) xuất hiện ở hơn một cây còn mở.
+Set<String> nkReceiveDups(Map<String, NkReceivePick> picked) {
+  final seen = <String, int>{};
+  for (final p in picked.values) {
+    final k = p.serial.trim().toUpperCase();
+    if (k.isNotEmpty) seen[k] = (seen[k] ?? 0) + 1;
+  }
+  return {
+    for (final e in seen.entries)
+      if (e.value > 1) e.key,
+  };
+}
+
+/// Lý do cây chưa xác nhận được: thiếu model, thiếu serial, trùng serial.
+String? nkReceiveProblem(NkReceivePick p, Set<String> dups) {
+  final serial = p.serial.trim();
+  if (p.model.trim().isEmpty) return 'Thiếu model';
+  if (serial.isEmpty) return 'Thiếu serial';
+  if (dups.contains(serial.toUpperCase())) return 'Trùng $serial';
+  return null;
+}
+
+/// Lọc cây theo ô tìm (model / serial của list và ô đã sửa, bỏ dấu) và "Chưa
+/// xác nhận" (bỏ cây đã xác nhận) — web NK-08.
 List<KhoLotItem> nkReceiveShown(
   List<KhoLotItem> open,
   Map<String, NkReceivePick> picked, {
@@ -140,63 +98,61 @@ List<KhoLotItem> nkReceiveShown(
   ];
 }
 
-/// Thân `POST /kho/lots/{id}/receive` (web `ReceiveDialog.submit`): chỉ cây
-/// tích; `model` khi khác list (null = giữ), `serial` chỉ khi khác list; cây
-/// thừa khi có. Không gửi `news` → API nhận đủ hàng mới của lô.
+/// Thân `POST /kho/lots/{id}/receive` (web `LotReceivePage`): nhập đủ cả lô.
+/// Có sửa model / serial thì gửi đủ mọi cây còn mở (API đòi đủ dòng); không
+/// sửa thì bỏ `items` → API nhận mọi cây còn mở và hàng mới của lô.
 Map<String, Object?> nkReceiveBody({
   required KhoLot lot,
   required Map<String, NkReceivePick> picked,
   required String date,
   String? warehouseId,
-  List<NkReceiveExtra> extras = const [],
-  String fallbackKind = '',
 }) {
-  final chosen = [
-    for (final i in nkReceiveOpen(lot))
-      if (picked[i.iid]?.on ?? false) i,
-  ];
+  final open = nkReceiveOpen(lot);
+  NkReceivePick of(KhoLotItem i) =>
+      picked[i.iid] ??
+      NkReceivePick(on: true, model: i.model, serial: i.serial);
+  final edited = open.any(
+    (i) => of(i).model.trim() != i.model || of(i).serial.trim() != i.serial,
+  );
   return {
     'date': date,
     'warehouse_id': warehouseId,
-    'items': [
-      for (final i in chosen)
-        {
-          'iid': i.iid,
-          'model': picked[i.iid]!.model != i.model
-              ? picked[i.iid]!.model
-              : null,
-          if (picked[i.iid]!.serial != i.serial)
-            'serial': picked[i.iid]!.serial,
-        },
-    ],
-    if (extras.isNotEmpty)
-      'extras': [for (final x in extras) x.toJson(fallbackKind)],
+    if (edited)
+      'items': [
+        for (final i in open)
+          {
+            'iid': i.iid,
+            'model': of(i).model.trim(),
+            'serial': of(i).serial.trim(),
+          },
+      ],
   };
 }
 
-/// Nhãn nút Nhập kho (web `lots.recv.save` / `saveMissing`): đếm cây tích +
-/// cây thừa; còn cây bỏ tích ở lần nhận đầu thì "· báo thiếu N".
-String nkReceiveLabel({
-  required int count,
-  required int missing,
-  required bool supplementary,
-}) => missing > 0 && !supplementary
-    ? 'Nhập kho $count ${Vocab.unit} · báo thiếu $missing'
-    : 'Nhập kho $count ${Vocab.unit}';
+/// Nhãn nút đáy (artifact A5-5): còn cây chưa xác nhận thì nói số còn lại.
+String nkReceiveLabel({required int left, required int count}) => left > 0
+    ? 'Còn $left ${Vocab.unit} chưa xác nhận'
+    : count > 0
+    ? 'Nhập kho $count ${Vocab.unit}'
+    : 'Nhập kho';
 
-/// Gửi được: có ngày (không sau hôm nay) và có gì để nhận — lần đầu nhận
-/// được cả khi chỉ có hàng mới (web: `chosen + extras > 0 || (!received &&
-/// news)`).
+/// Gửi được: có ngày (không sau hôm nay), mọi cây mở đã xác nhận và không
+/// còn lỗi, lô có gì để nhận.
 bool nkReceiveReady({
   required KhoLot lot,
+  required Map<String, NkReceivePick> picked,
   required String date,
   required String today,
-  required int chosen,
-  required int extras,
 }) {
   if (date.isEmpty || date.compareTo(today) > 0) return false;
-  if (chosen + extras > 0) return true;
-  return !lot.arrived && lot.news.isNotEmpty;
+  final open = nkReceiveOpen(lot);
+  final newsLeft = !lot.arrived && lot.news.any((n) => n.receivedQty < n.qty);
+  if (open.isEmpty && !newsLeft) return false;
+  final dups = nkReceiveDups(picked);
+  return open.every((i) {
+    final p = picked[i.iid];
+    return p != null && p.on && nkReceiveProblem(p, dups) == null;
+  });
 }
 
 /// Nhận trước ngày xuất cảng: bất thường (gõ nhầm năm / tháng) — chỉ hỏi lại.
@@ -226,6 +182,123 @@ String nkLockedText(String lockedThrough) {
 typedef NkReceiveResult = ({KhoLot lot, String? docCode, List<String> skipped});
 
 // ---------------------------------------------------------------- chốt giá vốn
+
+/// Một điều kiện chốt (`conditions[]` của xem trước): còn nợ NCC, khoản chưa
+/// trả, khoản ngoại tệ chưa ghi ₫.
+@immutable
+class NkCloseCond {
+  const NkCloseCond({required this.key, required this.ok, required this.text});
+
+  factory NkCloseCond.fromJson(Map<String, dynamic> j) => NkCloseCond(
+    key: j.strOr('key', ''),
+    ok: j.flag('ok'),
+    text: j.strOr('text', ''),
+  );
+
+  final String key;
+  final bool ok;
+  final String text;
+}
+
+/// Một đơn đã bán đổi lãi khi chốt (`orders[]` của xem trước).
+@immutable
+class NkCloseOrder {
+  const NkCloseOrder({
+    required this.id,
+    required this.code,
+    this.customerName,
+    this.profitBefore,
+    this.profitAfter,
+    this.lockedMonths = const [],
+  });
+
+  factory NkCloseOrder.fromJson(Map<String, dynamic> j) => NkCloseOrder(
+    id: j.strOr('id', ''),
+    code: j.strOr('code', ''),
+    customerName: j.str('customer_name'),
+    profitBefore: j['profit_before'] is num
+        ? (j['profit_before'] as num).round()
+        : null,
+    profitAfter: j['profit_after'] is num
+        ? (j['profit_after'] as num).round()
+        : null,
+    lockedMonths: j.strList('locked_months'),
+  );
+
+  final String id;
+  final String code;
+  final String? customerName;
+  final int? profitBefore;
+  final int? profitAfter;
+
+  /// Tháng lương đã khoá: lãi của đơn giữ nguyên.
+  final List<String> lockedMonths;
+
+  int? get diff => profitBefore == null || profitAfter == null
+      ? null
+      : profitAfter! - profitBefore!;
+}
+
+/// Xem trước chốt giá vốn (`GET /kho/lots/{id}/close-preview`, Bản Chính đợt
+/// 5): tỉ lệ đang dùng, lệch %, cần xác nhận khi lệch ≥ 5%, điều kiện, tổng
+/// giá vốn trước / sau, đơn đổi lãi.
+@immutable
+class NkClosePreview {
+  const NkClosePreview({
+    required this.rate,
+    this.suggestedRate,
+    this.baseRate,
+    this.changePct,
+    this.needsConfirm = false,
+    this.conditions = const [],
+    this.costVnd,
+    this.totalBefore = 0,
+    this.totalAfter = 0,
+    this.orders = const [],
+  });
+
+  factory NkClosePreview.fromJson(Map<String, dynamic> j) => NkClosePreview(
+    rate: j.dbl('rate') ?? 0,
+    suggestedRate: j.dbl('suggested_rate'),
+    baseRate: j.dbl('base_rate'),
+    changePct: j.dbl('rate_change_pct'),
+    needsConfirm: j.flag('needs_confirm'),
+    conditions: j.mapList('conditions').map(NkCloseCond.fromJson).toList(),
+    costVnd: j['cost_vnd'] is num ? (j['cost_vnd'] as num).round() : null,
+    totalBefore: j.intOr('total_before'),
+    totalAfter: j.intOr('total_after'),
+    orders: j.mapList('orders').map(NkCloseOrder.fromJson).toList(),
+  );
+
+  final double rate;
+  final double? suggestedRate;
+
+  /// Tỉ lệ đang dùng: đã chốt trước (chốt lại) hoặc tạm của lô.
+  final double? baseRate;
+  final double? changePct;
+  final bool needsConfirm;
+  final List<NkCloseCond> conditions;
+  final int? costVnd;
+  final int totalBefore;
+  final int totalAfter;
+  final List<NkCloseOrder> orders;
+
+  List<NkCloseCond> get missing => [
+    for (final c in conditions)
+      if (!c.ok) c,
+  ];
+}
+
+/// Lý do mở chốt (API `KhoLots::RECLOSE_REASONS`, web `reclose.pick.*`).
+const nkReopenReasons = <String, String>{
+  'cost': 'Khoản chi của lô đổi',
+  'deposit': 'Hoàn cược vỏ container thiếu',
+  'bill': 'Bảng kê đại lý đổi',
+  'split': 'Khoản chia nhiều lô đổi',
+  'receive': 'Sửa hàng đã nhập kho',
+  'regroup': 'Xếp lại nhóm khoản chi',
+  'manual': 'Lý do khác',
+};
 
 /// ¥ hàng đã nhận (web `receivedYen`): API gửi `totals.received_yen`; bản cũ
 /// thì cộng cây đã nhận + hàng mới đã nhận.

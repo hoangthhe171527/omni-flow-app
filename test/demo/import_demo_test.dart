@@ -30,45 +30,47 @@ void main() {
     kho = KhoApi(client);
   });
 
-  test(
-    'Nhập kho: chặn trước Đang thông quan; cây bỏ tích thành báo thiếu',
-    () async {
-      var lot = await kho.lot('nk-63b');
-      final today = DateTime.now();
-      String two(int n) => n.toString().padLeft(2, '0');
-      final date = '${today.year}-${two(today.month)}-${two(today.day)}';
-      // Lô ở cảng: 422 (Bản Chính, API #326).
-      await expectLater(
-        nk.receive(
-          lot.id,
-          nkReceiveBody(lot: lot, picked: nkReceiveDefaults(lot), date: date),
-        ),
-        throwsA(isA<AppException>()),
-      );
-      await nk.updateShip(lot.id, {'stage': 'clearing'});
-      lot = await kho.lot('nk-63b');
-      expect(nkReceiveOpen(lot), hasLength(4));
-      final picked = nkReceiveDefaults(lot)
-        ..['i63b-4'] = const NkReceivePick(on: false, model: 'U1H', serial: '');
-      final res = await nk.receive(
+  test('Nhập kho: chặn trước Đang thông quan; phải đủ cả lô', () async {
+    var lot = await kho.lot('nk-63b');
+    final today = DateTime.now();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final date = '${today.year}-${two(today.month)}-${two(today.day)}';
+    // Lô ở cảng: 422 (Bản Chính, API #326).
+    await expectLater(
+      nk.receive(
         lot.id,
-        nkReceiveBody(lot: lot, picked: picked, date: date),
+        nkReceiveBody(lot: lot, picked: nkReceiveDefaults(lot), date: date),
+      ),
+      throwsA(isA<AppException>()),
+    );
+    await nk.updateShip(lot.id, {'stage': 'clearing'});
+    lot = await kho.lot('nk-63b');
+    expect(nkReceiveOpen(lot), hasLength(4));
+    // Bản Chính đợt 5: gửi thiếu cây → 422 `items`.
+    await expectLater(
+      nk.receive(lot.id, {
+        'date': date,
+        'items': [
+          {'iid': lot.items.first.iid},
+        ],
+      }),
+      throwsA(isA<AppException>()),
+    );
+    // Sửa serial một cây → gửi đủ mọi cây còn mở.
+    final picked = nkReceiveDefaults(lot)
+      ..['i63b-4'] = const NkReceivePick(
+        on: true,
+        model: 'U1H',
+        serial: 'S-NEW',
       );
-      expect(res.docCode, isNotNull);
-      expect(res.lot.arrived, isTrue);
-      expect(res.lot.totals.missing, 1);
-      // Nhận bổ sung cây còn thiếu.
-      final again = await nk.receive(
-        lot.id,
-        nkReceiveBody(
-          lot: res.lot,
-          picked: nkReceiveDefaults(res.lot),
-          date: date,
-        ),
-      );
-      expect(again.lot.totals.missing, 0);
-    },
-  );
+    final body = nkReceiveBody(lot: lot, picked: picked, date: date);
+    expect(body['items'], hasLength(4));
+    final res = await nk.receive(lot.id, body);
+    expect(res.docCode, isNotNull);
+    expect(res.lot.arrived, isTrue);
+    expect(res.lot.totals.missing, 0);
+    expect(nkReceiveOpen(res.lot), isEmpty);
+  });
 
   test('NK-9: ba báo cáo mở được, số khớp lô demo', () async {
     final ship = await nk.shipping();
@@ -126,13 +128,25 @@ void main() {
       nk.close(lot.id, rate: 212.5),
       throwsA(isA<ValidationException>()),
     );
+    // 186 → 212,5 lệch hơn 5%: chưa tích "Đã kiểm lại" → 422 `rate`.
+    await expectLater(
+      nk.close(lot.id, rate: 212.5, overrideReason: 'Phí lưu bãi đã chốt số'),
+      throwsA(
+        isA<ValidationException>().having(
+          (e) => e.errors.keys,
+          'errors',
+          contains('rate'),
+        ),
+      ),
+    );
     final closed = await nk.close(
       lot.id,
       rate: 212.5,
       overrideReason: 'Phí lưu bãi đã chốt số',
+      confirmRateChange: true,
     );
     expect(closed.closed, isTrue);
-    final open = await nk.reopen(lot.id, 'Sửa tờ khai');
+    final open = await nk.reopen(lot.id, 'manual', 'Sửa tờ khai');
     expect(open.closed, isFalse);
     expect(open.reclose, isTrue);
   });
@@ -313,10 +327,9 @@ void main() {
     expect(running.where(nkProcHasMissing), isNotEmpty);
     expect(running.every((l) => l.proc.currentStep != null), isTrue);
 
-    final d = NkProcessDraft.of(s.steps, vat: false);
+    final d = NkProcessDraft.of(s.steps);
     final saved = await nk.saveSettings(d.removed(7).body());
     expect(saved.steps, hasLength(7));
-    expect(saved.vatIntoCost, isFalse);
     await expectLater(
       nk.saveSettings(d.replaced(0, d.steps.first.copyWith(name: ' ')).body()),
       throwsA(
@@ -328,10 +341,9 @@ void main() {
       ),
     );
     final reset = await nk.saveSettings(
-      NkProcessDraft.of(saved.steps, vat: true).resetBody(),
+      NkProcessDraft.of(saved.steps).resetBody(),
     );
     expect(reset.steps, hasLength(8));
-    expect(reset.vatIntoCost, isTrue);
   });
 
   test('NK-7: lô đã chốt, tờ khai đã vào chi phí: sửa thuế → 422', () async {
