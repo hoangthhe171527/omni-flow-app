@@ -10,6 +10,8 @@ class PagedListState<T> {
     required this.rows,
     required this.page,
     required this.hasMore,
+    this.total = 0,
+    this.counts = const {},
     this.loadingMore = false,
     this.loadFailed = false,
   });
@@ -21,6 +23,12 @@ class PagedListState<T> {
 
   /// Server còn trang sau.
   final bool hasMore;
+
+  /// Tổng số dòng khớp lọc trên máy chủ.
+  final int total;
+
+  /// [Paged.counts] của trang đầu.
+  final Map<String, int> counts;
   final bool loadingMore;
 
   /// Lượt tải thêm vừa hỏng: dừng tự tải, chờ người dùng bấm thử lại (không
@@ -48,7 +56,13 @@ abstract class PagedListController<T, A>
     // Lượt tải thêm đang bay của bản trước bị bỏ (xem loadMore).
     _generation++;
     final r = await fetch(1);
-    return PagedListState(rows: r.items, page: 1, hasMore: r.hasMore);
+    return PagedListState(
+      rows: r.items,
+      page: 1,
+      hasMore: r.hasMore,
+      total: r.pagination.total,
+      counts: r.counts,
+    );
   }
 
   Future<void> loadMore() async {
@@ -65,6 +79,8 @@ abstract class PagedListController<T, A>
       rows: [...cur.rows, ...more],
       page: page ?? cur.page,
       hasMore: hasMore ?? cur.hasMore,
+      total: cur.total,
+      counts: cur.counts,
       loadingMore: loading,
       loadFailed: failed,
     );

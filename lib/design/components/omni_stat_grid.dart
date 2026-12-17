@@ -169,7 +169,10 @@ class OmniStatStrip extends StatelessWidget {
               // dòng khi dải có ba ô.
               Expanded(
                 flex: stats[i].value.length.clamp(6, 14),
-                child: _StripCell(stat: stats[i]),
+                child: _StripCell(
+                  stat: stats[i],
+                  hinted: stats.any((s) => s.hint != null),
+                ),
               ),
             ],
           ],
@@ -180,9 +183,12 @@ class OmniStatStrip extends StatelessWidget {
 }
 
 class _StripCell extends StatelessWidget {
-  const _StripCell({required this.stat});
+  const _StripCell({required this.stat, required this.hinted});
 
   final OmniGridStat stat;
+
+  /// Dải có ô mang dòng phụ: ô không có cũng chừa chỗ để các số thẳng hàng.
+  final bool hinted;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +227,13 @@ class _StripCell extends StatelessWidget {
                 fontFeatures: OmniType.tabular,
               ),
             ),
+            if (hinted)
+              Text(
+                stat.hint ?? '',
+                style: OmniType.caption.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
           ],
         ),
       ),

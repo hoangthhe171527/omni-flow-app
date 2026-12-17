@@ -6,6 +6,7 @@ import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/orders/domain/order_units.dart';
 import 'package:omni_app/modules/orders/presentation/order_units_page.dart';
+import 'empty_notes.dart';
 
 /// Đơn hàng theo Kho Đợt 3a (API #202) và Đàn điện Đợt 3b (API #204):
 /// đơn không cây sẵn sàng giao, đợt thu "Thu cũ đổi mới",
@@ -155,6 +156,7 @@ void main() {
       await t.pumpWidget(
         ProviderScope(
           overrides: [
+            ...emptyOrderNotes,
             orderUnitsProvider('o1').overrideWith((ref) async => order),
           ],
           child: const MaterialApp(home: OrderUnitsPage(orderId: 'o1')),
@@ -164,7 +166,11 @@ void main() {
 
       expect(find.text('Z123 · Lỗi: loa rè'), findsOneWidget);
       final ep = find.byKey(const ValueKey('order-ep-request'));
-      await t.scrollUntilVisible(ep, 200);
+      await t.scrollUntilVisible(
+        ep,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Yêu cầu với đàn điện'), findsOneWidget);
       expect(find.text('2 dựng đàn · 1 chưa chọn'), findsOneWidget);
       expect(find.textContaining('Thu cũ đổi mới · PM-0028'), findsOneWidget);
@@ -185,6 +191,7 @@ void main() {
     await t.pumpWidget(
       ProviderScope(
         overrides: [
+          ...emptyOrderNotes,
           orderUnitsProvider('o1').overrideWith((ref) async => order),
         ],
         child: const MaterialApp(home: OrderUnitsPage(orderId: 'o1')),

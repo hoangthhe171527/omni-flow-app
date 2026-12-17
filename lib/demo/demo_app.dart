@@ -33,6 +33,7 @@ import 'modules/order_merge_demo.dart';
 import 'modules/pay_items_demo.dart';
 import 'modules/quotes_demo.dart';
 import 'modules/sales_demo.dart';
+import 'modules/warranty_demo.dart';
 import 'modules/work_reports_demo.dart';
 import 'modules/work_services_demo.dart';
 
@@ -52,6 +53,8 @@ DemoRoutes buildDemoRoutes() {
   registerSalesDemo(routes);
   registerQuotesDemo(routes, links);
   registerOrderDraftDemo(routes, links);
+  registerWarrantyDemo(routes);
+  registerOrderNotesDemo(routes);
   registerFeedbackDemo(routes);
   registerMcpDemo(routes);
   // Đàn điện (VIEC-3): `/tasks/ep*` trước `/tasks/{id}` của Công việc và

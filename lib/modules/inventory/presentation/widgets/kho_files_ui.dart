@@ -13,8 +13,9 @@ import '../../../../design/components/components.dart';
 import '../../application/kho_providers.dart';
 import 'inventory_ui.dart';
 
-/// Nguồn tệp đính kèm (Kho Đợt 4): chụp ảnh (biên bản), thư viện ảnh, tệp.
-enum KhoPickSource { camera, gallery, file }
+/// Nguồn tệp đính kèm (Kho Đợt 4): chụp ảnh (biên bản), thư viện ảnh, ảnh hoặc
+/// video trong thư viện (bảo hành), tệp.
+enum KhoPickSource { camera, gallery, media, file }
 
 /// Tệp vừa chọn trên máy (chưa tải lên).
 typedef KhoPickedFile = ({String path, String name});
@@ -57,14 +58,20 @@ Future<KhoPickedFile?> _pickOnDevice(KhoPickSource source) async {
       if (f == null || path == null || path.trim().isEmpty) return null;
       return (path: path, name: f.name);
     }
-    final x = await ImagePicker().pickImage(
-      source: source == KhoPickSource.camera
-          ? ImageSource.camera
-          : ImageSource.gallery,
-      imageQuality: 85,
-      maxWidth: 2400,
-      maxHeight: 2400,
-    );
+    final x = source == KhoPickSource.media
+        ? await ImagePicker().pickMedia(
+            imageQuality: 85,
+            maxWidth: 2400,
+            maxHeight: 2400,
+          )
+        : await ImagePicker().pickImage(
+            source: source == KhoPickSource.camera
+                ? ImageSource.camera
+                : ImageSource.gallery,
+            imageQuality: 85,
+            maxWidth: 2400,
+            maxHeight: 2400,
+          );
     return x == null ? null : (path: x.path, name: x.name);
   } on PlatformException {
     throw KhoPickError(
@@ -76,16 +83,23 @@ Future<KhoPickedFile?> _pickOnDevice(KhoPickSource source) async {
 }
 
 /// Hỏi nguồn tệp ("Thêm" của nhóm tệp): Chụp ảnh · Chọn ảnh · Chọn tệp.
-Future<KhoPickSource?> showKhoFileSource(BuildContext context) async =>
-    (await showInvOptions<KhoPickSource>(
-      context: context,
-      title: 'Thêm tệp',
-      options: const [
-        (KhoPickSource.camera, 'Chụp ảnh'),
-        (KhoPickSource.gallery, 'Chọn ảnh'),
-        (KhoPickSource.file, 'Chọn tệp'),
-      ],
-    ))?.value;
+/// [media]: chỉ ảnh và video.
+Future<KhoPickSource?> showKhoFileSource(
+  BuildContext context, {
+  bool media = false,
+}) async => (await showInvOptions<KhoPickSource>(
+  context: context,
+  title: media ? 'Thêm ảnh, video' : 'Thêm tệp',
+  options: [
+    (KhoPickSource.camera, 'Chụp ảnh'),
+    if (media)
+      (KhoPickSource.media, 'Chọn ảnh, video')
+    else ...[
+      (KhoPickSource.gallery, 'Chọn ảnh'),
+      (KhoPickSource.file, 'Chọn tệp'),
+    ],
+  ],
+))?.value;
 
 /// Chọn một tệp từ [source] (chưa tải). Bỏ chọn → null; trình chọn lỗi hoặc
 /// tệp quá 10 MB → toast rồi null.
@@ -178,7 +192,11 @@ class KhoFileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => OmniGroupRow(
-    icon: file.isImage ? LucideIcons.image : LucideIcons.fileText,
+    icon: file.isImage
+        ? LucideIcons.image
+        : file.isVideo
+        ? LucideIcons.video
+        : LucideIcons.fileText,
     title: file.name,
     subtitle: file.meta(withDate: withDate),
     trailing: typeLabel == null ? null : OmniStatusLabel(label: typeLabel!),

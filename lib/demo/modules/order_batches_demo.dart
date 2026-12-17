@@ -153,6 +153,15 @@ class _BatchOrder {
             {'line_id': l['id'], 'kind': 'lot', 'name': l['name'], 'qty': 1},
       ],
       'prints': prints,
+      'cost_changes': [
+        {
+          'at': '2026-12-14T03:00:00Z',
+          'lot_id': 'nk-61',
+          'lot_code': 'EP 61',
+          'profit_before': 52400000,
+          'profit_after': 49100000,
+        },
+      ],
       'batches': [
         for (final (i, b) in batches.indexed)
           () {

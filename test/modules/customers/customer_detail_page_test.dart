@@ -10,6 +10,7 @@ import 'package:omni_app/core/error/app_exception.dart';
 import 'package:omni_app/core/network/api_client.dart';
 import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/core/module/customer_opportunities_section.dart';
+import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/opportunities/presentation/customer_opportunities_section.dart';
 import 'package:omni_app/design/tokens/contrast.dart';
@@ -329,7 +330,7 @@ void main() {
       expect(find.text('05/12/2026'), findsOneWidget);
       expect(find.text('Mua gần nhất, 4 đơn'), findsOneWidget);
       expect(find.text('Còn 314.000.000đ lên Vàng'), findsOneWidget);
-      expect(find.bySemanticsLabel('Cơ hội 2'), findsOneWidget);
+      expect(find.bySemanticsLabel('Cơ hội, 2'), findsOneWidget);
     });
 
     testWidgets('vượt hạn mức → ghi số tiền vượt', (tester) async {
@@ -397,7 +398,7 @@ void main() {
       expect(find.text('Nhắn'), findsOneWidget);
       expect(find.text('Gọi'), findsOneWidget);
       expect(find.text('Việc'), findsNothing);
-      expect(find.widgetWithText(InkWell, 'Cơ hội'), findsNothing);
+      expect(find.widgetWithText(OmniActButton, 'Cơ hội'), findsNothing);
     });
 
     testWidgets('đủ quyền → có Việc và Cơ hội', (tester) async {
@@ -407,7 +408,7 @@ void main() {
       );
       expect(find.text('Việc'), findsOneWidget);
       // Nút hành động (thanh chọn cũng ghi 'Cơ hội', số đếm vẽ riêng).
-      expect(find.widgetWithText(InkWell, 'Cơ hội'), findsOneWidget);
+      expect(find.widgetWithText(OmniActButton, 'Cơ hội'), findsOneWidget);
     });
 
     testWidgets('Gọi không mở được → SnackBar báo lỗi', (tester) async {
@@ -524,7 +525,9 @@ void main() {
 
     testWidgets('Cơ hội: danh sách dòng cơ hội của khách', (tester) async {
       await open(tester);
-      await tester.tap(find.bySemanticsLabel('Cơ hội 2'));
+      await tester.ensureVisible(find.bySemanticsLabel('Cơ hội, 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Cơ hội, 2'));
       await tester.pumpAndSettle();
       expect(find.text('Gói spa 12 buổi'), findsOneWidget);
       expect(find.text('Đã chốt'), findsOneWidget);
@@ -538,7 +541,9 @@ void main() {
         tester,
         permissions: {_read, _update, _logs, _oppRead, _oppCreate},
       );
-      await tester.tap(find.bySemanticsLabel('Cơ hội 2'));
+      await tester.ensureVisible(find.bySemanticsLabel('Cơ hội, 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Cơ hội, 2'));
       await tester.pumpAndSettle();
       expect(find.text('Chưa có cơ hội'), findsOneWidget);
       expect(find.text('Tạo cơ hội'), findsOneWidget);
@@ -550,7 +555,9 @@ void main() {
       (tester) async {
         server.opportunitiesError = const NetworkException('mất mạng');
         await open(tester);
-        await tester.tap(find.bySemanticsLabel('Cơ hội 2'));
+        await tester.ensureVisible(find.bySemanticsLabel('Cơ hội, 2'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.bySemanticsLabel('Cơ hội, 2'));
         await tester.pumpAndSettle();
         // Lỗi tải không còn giả làm rỗng: báo lỗi + "Thử lại" trong đoạn.
         expect(find.text('Chưa có cơ hội'), findsNothing);

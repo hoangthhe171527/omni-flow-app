@@ -116,7 +116,7 @@ class CustomerActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final phone = customer.phone.trim();
     final buttons = <Widget>[
-      _ActButton(
+      OmniActButton(
         icon: LucideIcons.messageCircle,
         label: 'Nhắn',
         primary: true,
@@ -129,19 +129,13 @@ class CustomerActions extends StatelessWidget {
               )
             : null,
       ),
-      _ActButton(
+      OmniActButton(
         icon: LucideIcons.phone,
         label: 'Gọi',
-        onTap: customer.hasPhone
-            ? () => launchWithToast(
-                context,
-                Uri(scheme: 'tel', path: dialNumber(phone)),
-                'Không mở được ứng dụng gọi điện.',
-              )
-            : null,
+        onTap: customer.hasPhone ? () => callPhone(context, phone) : null,
       ),
       if (canCreateTask)
-        _ActButton(
+        OmniActButton(
           icon: LucideIcons.circleCheckBig,
           label: 'Việc',
           onTap: () => context.pushNamed(
@@ -150,7 +144,7 @@ class CustomerActions extends StatelessWidget {
           ),
         ),
       if (canCreateOpportunity)
-        _ActButton(
+        OmniActButton(
           icon: LucideIcons.trendingUp,
           label: 'Cơ hội',
           onTap: () => context.pushNamed(
@@ -162,86 +156,7 @@ class CustomerActions extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Row(
-        children: [
-          for (var i = 0; i < buttons.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(child: buttons[i]),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// `.act`: nút viên thuốc cao 36 trong vùng chạm 44 (spec phong cách iOS
-/// §3.2): [primary] = bậc Phụ (nền xanh nhạt, chữ xanh), còn lại bậc Nhẹ
-/// (nền xám đặc, chữ mực).
-class _ActButton extends StatelessWidget {
-  const _ActButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.primary = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final enabled = onTap != null;
-    final foreground = primary ? scheme.primary : scheme.onSurface;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: label,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: OmniRadius.pillAll,
-        child: SizedBox(
-          height: 44,
-          child: Center(
-            child: Opacity(
-              opacity: enabled ? 1 : 0.45,
-              child: Container(
-                height: 36,
-                alignment: Alignment.center,
-                decoration: primary
-                    ? BoxDecoration(
-                        color: scheme.primary.withValues(
-                          alpha: dark ? .16 : .10,
-                        ),
-                        borderRadius: OmniRadius.pillAll,
-                      )
-                    : OmniGlass.buttonDecoration(context),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(icon, size: 16, color: foreground),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: OmniType.chip.copyWith(color: foreground),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+      child: OmniActRow(buttons: buttons),
     );
   }
 }

@@ -137,6 +137,8 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.calendarClock,
     selectedIcon: LucideIcons.calendarClock,
   ),
+  // Bảo hành (Bản Chính đợt 4, web `/sales/warranty`).
+  'sales_warranty': AppItemSpec('sales.warranty'),
   // Cài đặt bán hàng (tách hoa hồng/KPI/phụ cấp 10/12/2026): app có phần
   // Chỉ tiêu & hoa hồng (KPI dùng chung, cần `kpi.core`) — các mục cài đặt
   // khác của web (kênh, mẫu tin…) chưa có trên app.

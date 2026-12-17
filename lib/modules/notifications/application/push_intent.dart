@@ -23,6 +23,9 @@ enum PushTarget {
   // Yêu cầu gộp đơn: `{type: order_merge_request, merge_request_id}`, mở tấm xử
   // lý.
   mergeRequest,
+  // Yêu cầu bảo hành vừa giao cho mình / vừa đóng (Bản Chính đợt 4):
+  // `{type: kho_warranty, claim_id}`.
+  warranty,
   // Nhân sự (nhan-su-kpi/00 §9). [PushIntent.id] là ngày (`hrDay`), mã đơn
   // (`hrRequest`), kỳ lương (`hrPayslip`); các loại khác không cần id.
   hrClock,
@@ -48,6 +51,7 @@ enum PushTarget {
       this == PushTarget.task ||
       this == PushTarget.feedback ||
       isOrder ||
+      this == PushTarget.warranty ||
       isMcp ||
       isHr;
 
@@ -142,6 +146,7 @@ class PushIntent {
       'mcp_khoa' => PushTarget.mcpKey,
       'order' => PushTarget.order,
       'order_merge_request' => PushTarget.mergeRequest,
+      'kho_warranty' => PushTarget.warranty,
       _ => null,
     };
     if (target == null) return null;
@@ -155,6 +160,7 @@ class PushIntent {
       PushTarget.mcpKey => 'khoa_id',
       PushTarget.order => 'order_id',
       PushTarget.mergeRequest => 'merge_request_id',
+      PushTarget.warranty => 'claim_id',
       PushTarget.hrDay => 'date',
       PushTarget.hrRequest => 'request_id',
       PushTarget.hrPayslip => 'period',
@@ -263,8 +269,9 @@ class PushIntent {
         : PushIntent(target: PushTarget.mcpProposal, id: id);
   }
 
-  /// Dòng chuông Đơn hàng: `metadata = {type: order, order_id}` hoặc
-  /// `{type: order_merge_request, merge_request_id}`; thiếu thì lấy
+  /// Dòng chuông Đơn hàng: `metadata = {type: order, order_id}`,
+  /// `{type: order_merge_request, merge_request_id}` hoặc bảo hành
+  /// `{type: kho_warranty, claim_id}`; thiếu thì lấy
   /// `related_entity_*`. Không phải đơn hàng hoặc thiếu id → null.
   static PushIntent? orderFromInApp({
     String? entityType,
@@ -274,6 +281,7 @@ class PushIntent {
     final (target, key) = switch (_str(metadata['type']) ?? entityType) {
       'order' => (PushTarget.order, 'order_id'),
       'order_merge_request' => (PushTarget.mergeRequest, 'merge_request_id'),
+      'kho_warranty' => (PushTarget.warranty, 'claim_id'),
       _ => (null, ''),
     };
     if (target == null) return null;

@@ -60,6 +60,7 @@ DELETE /order-draft
 DELETE /orders/{id}
 DELETE /orders/{id}/extra-lines/{lineId}
 DELETE /orders/{id}/lines/{lineId}
+DELETE /orders/{id}/notes/{noteId}
 DELETE /orders/{id}/payments/{paymentId}
 DELETE /orders/{id}/units/{unitId}
 DELETE /org-units/{id}
@@ -258,6 +259,11 @@ GET /kho/units/values
 GET /kho/units/work-summary
 GET /kho/units/{id}
 GET /kho/warehouses
+GET /kho/warranty/claims
+GET /kho/warranty/claims/{id}
+GET /kho/warranty/summary
+GET /kho/warranty/technicians
+GET /kho/warranty/units
 GET /kho/workshop/allocation
 GET /kho/workshop/productivity
 GET /kpi/export.xlsx
@@ -310,6 +316,8 @@ GET /orders/summary
 GET /orders/{id}
 GET /orders/{id}/approval
 GET /orders/{id}/merge-candidates
+GET /orders/{id}/note-people
+GET /orders/{id}/notes
 GET /orders/{id}/units
 GET /orders/{id}/units/{unitId}/removal
 GET /org-units
@@ -381,6 +389,7 @@ PATCH /crm/reminders/{id}
 PATCH /hr/days/{membershipId}/{date}
 PATCH /hr/payroll/{period}/payslips/{membershipId}/manual
 PATCH /identity/users/{id}
+PATCH /kho/warranty/claims/{id}
 PATCH /memberships/{id}/org-memberships/{orgMembershipId}
 PATCH /orders/{id}/ep-request
 PATCH /orders/{id}/lines/{lineId}/ep-request
@@ -556,6 +565,13 @@ POST /kho/units/invoice-batch
 POST /kho/units/invoice-mark
 POST /kho/units/invoice-rate
 POST /kho/warehouses
+POST /kho/warranty/claims
+POST /kho/warranty/claims/{id}/assign
+POST /kho/warranty/claims/{id}/collect
+POST /kho/warranty/claims/{id}/complete
+POST /kho/warranty/claims/{id}/pay-fee
+POST /kho/warranty/claims/{id}/reject
+POST /kho/warranty/claims/{id}/reopen
 POST /kho/workshop/allocation/{month}/lock
 POST /kho/workshop/allocation/{month}/unlock
 POST /kpi/plans
@@ -607,6 +623,7 @@ POST /orders/{id}/batches/{no}/undeliver
 POST /orders/{id}/cancel
 POST /orders/{id}/cancel-refunds
 POST /orders/{id}/extra-lines
+POST /orders/{id}/notes
 POST /orders/{id}/payments
 POST /orders/{id}/prints/{type}
 POST /orders/{id}/refunds

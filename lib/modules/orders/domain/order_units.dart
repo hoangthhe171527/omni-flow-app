@@ -370,6 +370,7 @@ class OrderUnits {
     this.lines = const [],
     this.batches = const [],
     this.prints = const {},
+    this.costChanges = const [],
     this.note,
     this.orderedOn,
     this.inShopSummary,
@@ -397,6 +398,9 @@ class OrderUnits {
 
   /// Bảng giá của đơn: `wholesale` | `retail` | `custom`.
   final String? priceMode;
+
+  /// Các lần giá vốn tính lại; rỗng khi người xem không được xem giá vốn.
+  final List<OrderCostChange> costChanges;
 
   bool get waiting => status == OrderStatus.newOrder;
 
@@ -581,4 +585,34 @@ class OrderUnits {
           when list.isNotEmpty)
         (b, list),
   ];
+}
+
+/// Một lần giá vốn của lô tính lại làm đổi lợi nhuận đơn (`cost_changes`).
+class OrderCostChange {
+  const OrderCostChange({
+    required this.lotCode,
+    required this.profitBefore,
+    required this.profitAfter,
+    this.at,
+  });
+
+  /// Dòng không có lợi nhuận (người xem thiếu `orders.cost`) bị bỏ.
+  static List<OrderCostChange> listOf(Map<String, dynamic> order) => [
+    for (final j in order.mapList('cost_changes'))
+      if ((j.dbl('profit_before'), j.dbl('profit_after')) case (
+        final before?,
+        final after?,
+      ))
+        OrderCostChange(
+          lotCode: j.strOr('lot_code', '—'),
+          profitBefore: before,
+          profitAfter: after,
+          at: DateUtilsX.parse(j['at']),
+        ),
+  ];
+
+  final String lotCode;
+  final double profitBefore;
+  final double profitAfter;
+  final DateTime? at;
 }

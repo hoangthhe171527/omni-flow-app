@@ -20,8 +20,9 @@ export 'domain/inventory_format.dart' show InventoryFormat;
 export 'domain/inventory_models.dart' show MoneyAccount, UnitCondition;
 // Lô, NCC, tệp và quyền Kho mà Nhập khẩu dùng (lô nằm ở `/kho/lots`) — đi
 // qua đây thay vì import thẳng domain/ application/ của Kho.
-export 'application/kho_providers.dart' show khoMoneyAccounts;
-export 'domain/kho_files.dart' show KhoFile, KhoLotFileType;
+export 'application/kho_providers.dart'
+    show khoMoneyAccounts, khoMoneyAccountsProvider;
+export 'domain/kho_files.dart' show KhoFile, KhoLotFileType, khoFilesOf;
 export 'domain/kho_models.dart' show KhoMeta;
 export 'presentation/widgets/inventory_ui.dart'
     show InvSkeleton, InvStepper, InvUi, showInvOptions;

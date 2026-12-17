@@ -96,6 +96,10 @@ class KhoFile {
         caseSensitive: false,
       ).hasMatch(name);
 
+  bool get isVideo =>
+      (mimeType ?? '').startsWith('video/') ||
+      RegExp(r'\.(mp4|mov|m4v|webm)$', caseSensitive: false).hasMatch(name);
+
   /// Đuôi viết hoa (`PDF`, `JPG`); không có đuôi → theo MIME.
   String get extLabel {
     final dot = name.lastIndexOf('.');
