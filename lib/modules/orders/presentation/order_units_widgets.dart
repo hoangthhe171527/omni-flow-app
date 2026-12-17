@@ -22,11 +22,21 @@ class _StatusLine extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         OrderUi.stageLabel(d.stage, key: const ValueKey('order-stage')),
-        if (!d.dead && d.value > 0)
+        if (!d.dead && d.grandTotal > 0)
           OrderUi.payLabel(d.payStatus, key: const ValueKey('order-pay')),
         if (note != null)
           Text(
             note,
+            style: OmniType.caption.copyWith(
+              color: scheme.onSurfaceVariant,
+              fontFeatures: OmniType.tabular,
+            ),
+          ),
+        if (!d.dead && d.batches.isNotEmpty)
+          Text(
+            'đã giao ${d.batches.where((b) => b.delivered).length}/'
+            '${d.batches.length} đợt',
+            key: const ValueKey('order-batch-progress'),
             style: OmniType.caption.copyWith(
               color: scheme.onSurfaceVariant,
               fontFeatures: OmniType.tabular,
@@ -100,7 +110,7 @@ class _ProgressBlock extends StatelessWidget {
         : data.status.shipped
         ? '${data.total} ${Vocab.unit} đã giao'
         : '${data.done}/${data.total} ${Vocab.unit} sẵn sàng';
-    final hasMoney = data.value > 0;
+    final hasMoney = data.grandTotal > 0;
     final due = data.remaining > 0 && !data.dead;
     final label = !hasMoney
         ? 'Tiến độ'
@@ -111,7 +121,7 @@ class _ProgressBlock extends StatelessWidget {
         : 'Đã thu đủ';
     final amount = !hasMoney
         ? progress
-        : OrderUi.vnd(due ? data.remaining : data.value);
+        : OrderUi.vnd(due ? data.remaining : data.grandTotal);
 
     return OmniTotalCard(
       key: ValueKey(onPay == null ? 'order-progress' : 'order-due'),
@@ -122,7 +132,7 @@ class _ProgressBlock extends StatelessWidget {
       semanticsLabel: onPay == null ? null : '$label $amount, ghi thu',
       stats: [
         if (hasMoney) ...[
-          OmniTotalStat(value: OrderUi.vnd(data.value), label: 'Tổng đơn'),
+          OmniTotalStat(value: OrderUi.vnd(data.grandTotal), label: 'Tổng đơn'),
           OmniTotalStat(value: OrderUi.vnd(data.paid), label: 'Đã thu'),
         ],
       ],
@@ -163,8 +173,17 @@ class _ProgressBlock extends StatelessWidget {
 }
 
 class _UnitRow extends StatelessWidget {
-  const _UnitRow({required this.unit, this.onTap, this.onRemove});
+  const _UnitRow({
+    required this.unit,
+    this.onTap,
+    this.onRemove,
+    this.inBatch = false,
+  });
   final OrderUnit unit;
+
+  /// Nằm trong nhóm đợt giao: trạng thái cây ghi ở dòng phụ (đơn giao một lần
+  /// thì trạng thái là tên nhóm), ngày giao đã có ở đầu đợt.
+  final bool inBatch;
   final VoidCallback? onTap;
 
   /// Gỡ khỏi đơn: vuốt dòng sang trái → ô "Gỡ", cùng việc trong thao tác
@@ -197,7 +216,7 @@ class _UnitRow extends StatelessWidget {
       OrderUnitBucket.delivered => null,
     };
     final Widget? status = u.bucket == OrderUnitBucket.delivered
-        ? (u.deliveredAt == null
+        ? (inBatch || u.deliveredAt == null
               ? null
               : OmniStatusLabel(label: Formatters.dayMonth(u.deliveredAt!)))
         : w != null && w.total > 0
@@ -209,7 +228,11 @@ class _UnitRow extends StatelessWidget {
             label: 'Nguyên kiện',
           )
         : null;
-    final sub = [?u.serial, if (line2 != null && line2.isNotEmpty) line2];
+    final sub = [
+      ?u.serial,
+      if (inBatch && u.bucket != OrderUnitBucket.delivered) u.bucket.label,
+      if (line2 != null && line2.isNotEmpty) line2,
+    ];
 
     final danger = OmniColors.dangerTextOf(context);
     final row = OmniMoneyRow(
@@ -217,6 +240,7 @@ class _UnitRow extends StatelessWidget {
       title: u.label.isEmpty ? '—' : u.label,
       amount: u.price == null ? null : OrderUi.vnd(u.price),
       subtitle: sub.isEmpty ? null : Text(sub.join(' · ')),
+      subtitleMaxLines: inBatch ? 2 : 1,
       status: status,
       // Cây có vấn đề: dấu ! đỏ đầu dòng, lời báo ở dòng phụ.
       leading: u.bucket == OrderUnitBucket.issue
@@ -286,6 +310,33 @@ class _PendingRow extends StatelessWidget {
         ],
         child: row,
       ),
+    );
+  }
+}
+
+/// Hàng mới (phụ kiện, đàn điện theo số lượng) trong một đợt giao: "SL × đơn
+/// giá", số khách đã trả.
+class _GoodsRow extends StatelessWidget {
+  const _GoodsRow({required this.line});
+  final OrderLine line;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = line;
+    final sub = [
+      ?l.serial,
+      if (l.quantity != 1 && l.unitPrice != null)
+        '${OrderUi.qty(l.quantity)} × ${OrderUi.vnd(l.unitPrice)}'
+      else if (l.quantity != 1)
+        'SL ${OrderUi.qty(l.quantity)}',
+      if (l.returnedQty > 0) 'khách trả ${OrderUi.qty(l.returnedQty)}',
+    ].join(' · ');
+    return OmniMoneyRow(
+      key: ValueKey('order-goods-${l.id}'),
+      title: l.name.isEmpty ? '—' : l.name,
+      amount: l.amount == null ? null : OrderUi.vnd(l.amount),
+      subtitle: sub.isEmpty ? null : Text(sub),
+      subtitleMaxLines: 2,
     );
   }
 }

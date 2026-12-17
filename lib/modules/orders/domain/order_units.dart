@@ -1,8 +1,10 @@
 import '../../../core/utils/formatters.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/json.dart';
+import 'order_batches.dart';
 import 'order_list.dart';
 import 'order_lines.dart';
+import 'order_prints.dart';
 
 /// Trạng thái một cây trong đơn — server tính (`GET /orders/{id}/units`,
 /// TNP_DON_HANG_THEO_CAY §3), app chỉ gom và hiện. Thứ tự = thứ tự nhóm.
@@ -227,6 +229,7 @@ class OrderUnit {
     this.issue,
     this.epFault,
     this.intact = false,
+    this.request,
   });
 
   factory OrderUnit.fromJson(Map<String, dynamic> j) => OrderUnit(
@@ -245,6 +248,7 @@ class OrderUnit {
     issue: OrderUnitIssue.parse(j['issue']),
     epFault: OrderUnitEpFault.parse(j['ep_fault']),
     intact: j['intact'] == true,
+    request: parseOrderEpRequest(j.child('work_request')['value']),
   );
 
   final String id;
@@ -266,6 +270,9 @@ class OrderUnit {
 
   /// Nguyên kiện (Tạo đơn 9): giao ngay, không vào xưởng.
   final bool intact;
+
+  /// Yêu cầu xử lý của cây (in trên phiếu xuất kho); null = chưa chọn.
+  final String? request;
 
   /// Việc để mở khi chạm dòng: việc mang cờ, không thì việc xưởng.
   String? get taskId => issue?.taskId ?? epFault?.taskId ?? work?.taskId;
@@ -339,6 +346,7 @@ class OrderUnits {
     required this.customerName,
     required this.units,
     this.value = 0,
+    this.vat = 0,
     this.paid = 0,
     this.payments = const [],
     this.status = OrderStatus.newOrder,
@@ -353,6 +361,10 @@ class OrderUnits {
     this.holdsStock = false,
     this.pending = const [],
     this.lines = const [],
+    this.batches = const [],
+    this.prints = const {},
+    this.note,
+    this.orderedOn,
     this.inShopSummary,
     this.epSummary,
     this.epRequestDefault,
@@ -385,12 +397,23 @@ class OrderUnits {
     id: id,
     code: code,
     customerName: customerName,
-    total: value,
+    total: grandTotal,
     paid: paid,
     flags: flags,
   );
+
+  /// Tiền hàng, chưa VAT.
   final double value;
+  final double vat;
   final double paid;
+
+  /// Tổng khách phải trả: tiền hàng + VAT.
+  double get grandTotal => value + vat;
+
+  /// Tổng đơn khi tiền hàng còn [goods]: VAT giảm theo tỉ lệ.
+  double totalAt(double goods) =>
+      value <= 0 ? goods : goods + (vat * goods / value).roundToDouble();
+
   final List<OrderUnit> units;
 
   /// `summary.in_shop` của `GET /orders/{id}/units`; null khi API không gửi.
@@ -448,9 +471,40 @@ class OrderUnits {
   /// Dòng chưa có cây (`pending_lines`).
   final List<OrderPendingLine> pending;
 
-  /// Mọi dòng đơn, gọn (`lines[]`, treo D #46): khay Tách đơn, phiếu in.
-  /// API cũ không gửi → rỗng (ẩn Tách đơn; phiếu in dựng từ cây + dòng chờ).
+  /// Mọi dòng đơn, gọn (`lines[]`, treo D #46): chia đợt giao, phiếu in.
   final List<OrderLine> lines;
+
+  /// Các đợt giao (Bản Chính đợt 3); rỗng = đơn giao một lần.
+  final List<OrderBatch> batches;
+
+  /// Số lần đã in từng chứng từ.
+  final OrderPrints prints;
+
+  /// Ghi chú của đơn (in trên phiếu xuất kho).
+  final String? note;
+
+  /// Ngày chốt đơn (ngày trên hoá đơn).
+  final DateTime? orderedOn;
+
+  /// Dòng thuộc đợt [no]; null = cả đơn. Món khách đã trả hết không tính.
+  List<OrderLine> linesOf(int? no) => [
+    for (final l in lines)
+      if (l.left > 0 && (no == null || l.batchNo == no)) l,
+  ];
+
+  /// Đợt giao tiếp theo (nút đáy): đợt đầu tiên giao được ngay.
+  OrderBatch? get nextBatch => batches.where((b) => b.canDeliver).firstOrNull;
+
+  /// Cây còn ở xưởng trong số hàng sắp giao của đợt [no] (null = cả đơn).
+  List<OrderUnit> inShopOf(int? no) {
+    final ids = no == null ? null : {for (final l in linesOf(no)) l.unitId};
+    return [
+      for (final u in units)
+        if (u.bucket == OrderUnitBucket.inShop &&
+            (ids == null || ids.contains(u.id)))
+          u,
+    ];
+  }
 
   /// "Dòng khác" (Tạo đơn 9): phí, phụ kiện gõ tay — không chạm kho.
   List<OrderLine> get extras => [
@@ -484,7 +538,7 @@ class OrderUnits {
       )
       .length;
 
-  double get remaining => (value - paid) < 0 ? 0 : value - paid;
+  double get remaining => grandTotal <= paid ? 0 : grandTotal - paid;
 
   int count(OrderUnitBucket b) => units.where((u) => u.bucket == b).length;
 

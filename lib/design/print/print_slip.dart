@@ -12,7 +12,7 @@ pw.Widget printSlipHeader({
   required String title,
   required String codeLabel,
   required String code,
-  required String note,
+  String? note,
   String? companyLine,
   Uint8List? logo,
 }) => pw.Container(
@@ -87,13 +87,14 @@ pw.Widget printSlipHeader({
               ],
             ),
           ),
-          pw.Text(
-            note,
-            style: pw.TextStyle(
-              fontSize: OmniPrintType.label,
-              color: PrintPaper.muted,
+          if (note != null && note.isNotEmpty)
+            pw.Text(
+              note,
+              style: pw.TextStyle(
+                fontSize: OmniPrintType.label,
+                color: PrintPaper.muted,
+              ),
             ),
-          ),
         ],
       ),
     ],

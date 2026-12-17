@@ -17,49 +17,33 @@ class _OrderActions {
   final String orderId;
   final OrderUnits d;
 
-  /// Quyền ghi đơn (`orders.write`): đổi bước, tách, huỷ. In thì ai đọc
+  /// Quyền ghi đơn (`orders.write`): đổi bước, chia đợt, huỷ. In thì ai đọc
   /// được đơn cũng in được.
   final bool canWrite;
 
-  /// Tách đơn (#44): đơn còn mở, có `lines[]` và còn gì để chia.
-  bool get canSplit =>
-      canWrite && d.status.open && OrderSplitPlan.possible(d.lines);
+  /// Chia đợt giao (Bản Chính đợt 3): đơn còn mở và có từ hai món trở lên.
+  bool get canBatch =>
+      canWrite && d.status.open && OrderBatchPlan.possible(d.lines, d.batches);
 
-  /// Khay Tách đơn → đơn mới mở THAY màn này (‹ về danh sách); toast ở lại
-  /// với nút "Đơn gốc".
-  Future<void> split() async {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final router = GoRouter.maybeOf(context);
-    final id = await openSplitOrderSheet(context, orderId: orderId, order: d);
-    if (id == null || !context.mounted) return;
-    if (router != null && id.isNotEmpty) {
-      router.pushReplacementNamed(
-        OrdersRoutes.detail,
-        pathParameters: {'orderId': id},
-      );
-    }
-    showOmniToast(
-      null,
-      'Đã tách thành đơn mới',
-      messenger: messenger,
-      actionLabel: router == null ? null : 'Đơn gốc',
-      onAction: router == null
-          ? null
-          : () => router.pushNamed(
-              OrdersRoutes.detail,
-              pathParameters: {'orderId': orderId},
-            ),
+  Future<void> editBatches() async {
+    final done = await openEditBatchesSheet(
+      context,
+      orderId: orderId,
+      order: d,
     );
+    if (done != null && context.mounted) InvUi.toast(context, done);
   }
 
-  /// In / chia sẻ (#47): phiếu A5 dựng từ đơn đang xem.
-  Future<void> printSlip() => openOrderPrint(
+  /// Chứng từ: hoá đơn bán hàng, phiếu xuất kho, phiếu bảo hành.
+  Future<void> docs() =>
+      openOrderDocsSheet(context, orderId: orderId, order: d);
+
+  Future<void> printBatch(int no) => openOrderPrint(
     context,
-    OrderSlip.of(
-      d,
-      company: ref.read(sessionProvider).tenant?.name ?? '',
-      date: ref.read(inventoryTodayProvider),
-    ),
+    orderId: orderId,
+    order: d,
+    type: OrderDocType.delivery,
+    batchNo: no,
   );
 
   Future<bool> _run(Future<void> Function() write, String done) async {
@@ -87,11 +71,56 @@ class _OrderActions {
     if (ok && context.mounted) InvUi.toast(context, 'Đã ghi thu.');
   }
 
-  /// Sheet Giao hàng (KH-17): ngày giao + cảnh báo cây còn ở xưởng; lỗi
-  /// hiện trong sheet.
-  Future<void> deliver() async {
-    final ok = await openDeliverOrderSheet(context, orderId: orderId, order: d);
-    if (ok && context.mounted) InvUi.toast(context, 'Đã giao — đã xuất kho.');
+  /// Sheet Giao hàng (KH-17): cả đơn, hoặc một đợt khi có [batch]; lỗi giao
+  /// hiện trong sheet. Hàng đã giao mà chưa ghi được tiền thu thì báo rõ.
+  Future<void> deliver([OrderBatch? batch]) async {
+    final done = await openDeliverOrderSheet(
+      context,
+      orderId: orderId,
+      order: d,
+      batch: batch,
+      canPay: canWrite,
+    );
+    if (done == null || !context.mounted) return;
+    if (done.payError case final error?) {
+      showOmniToast(
+        context,
+        'Đã giao hàng nhưng chưa ghi được tiền thu: $error',
+        persist: true,
+        actionLabel: 'Ghi thu',
+        onAction: pay,
+      );
+      return;
+    }
+    InvUi.toast(
+      context,
+      [
+        batch == null ? 'Đã giao' : 'Đã giao đợt ${batch.no}',
+        if (done.collected > 0) 'thu ${OrderUi.vnd(done.collected)}',
+        'đã xuất kho.',
+      ].join(', '),
+    );
+  }
+
+  /// Bỏ giao đợt gần nhất: hàng về kho, vẫn giữ cho đơn.
+  Future<void> undeliver(OrderBatch b) async {
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Bỏ giao đợt ${b.no}?',
+      message: [
+        'Hàng về kho và vẫn giữ cho đơn.',
+        if (b.docCode case final code?) 'Phiếu xuất $code bị huỷ.',
+        'Tiền đã thu giữ nguyên.',
+      ].join(' '),
+      confirmLabel: 'Bỏ giao',
+      cancelLabel: 'Không',
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    await _run(
+      () => undeliverOrderBatch(ref, orderId, b.no),
+      'Đã bỏ giao đợt ${b.no}.',
+    );
   }
 
   Future<void> reopen() async {
@@ -219,7 +248,8 @@ class _OrderActions {
   }
 
   /// Nút chính ghim đáy theo bước: Chờ duyệt → Duyệt đơn (có quyền duyệt) hoặc
-  /// Thu cọc; Đã xác nhận → Đã giao. Còn dòng chờ hàng (câu 38: chưa có cây thì
+  /// Thu cọc; Đã xác nhận → Đã giao, đơn chia đợt thì "Giao đợt n" của đợt giao
+  /// được đầu tiên. Đơn giao một lần còn dòng chờ hàng (câu 38: chưa có cây thì
   /// chưa sẵn sàng giao) thì không có "Đã giao" — dòng trạng thái ghi "còn N
   /// dòng chờ hàng".
   OmniBottomDock? dock() {
@@ -235,6 +265,15 @@ class _OrderActions {
             pay,
             'order-deposit',
           ),
+          OrderStatus.processing when canWrite && d.batches.isNotEmpty =>
+            switch (d.nextBatch) {
+              final b? => (
+                'Giao đợt ${b.no}',
+                () => deliver(b),
+                'order-deliver',
+              ),
+              null => null,
+            },
           OrderStatus.processing when canWrite && d.pending.isEmpty => (
             'Đã giao',
             deliver,
@@ -268,21 +307,22 @@ class _OrderActions {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (canSplit)
+          if (canBatch)
             OmniAnchoredMenuItem(
-              key: const ValueKey('order-split'),
-              icon: LucideIcons.split,
-              label: 'Tách đơn',
-              onTap: () => Navigator.of(menu).pop('split'),
+              key: const ValueKey('order-batches'),
+              icon: LucideIcons.calendarRange,
+              label: d.batches.isEmpty ? 'Chia đợt giao' : 'Sửa các đợt giao',
+              onTap: () => Navigator.of(menu).pop('batches'),
             ),
           OmniAnchoredMenuItem(
             key: const ValueKey('order-print'),
             icon: LucideIcons.printer,
-            label: 'In / chia sẻ',
+            label: 'Chứng từ',
             onTap: () => Navigator.of(menu).pop('print'),
           ),
           // Nhóm cuối: đổi bước ngược / huỷ, tách khỏi việc thường.
-          if (canWrite && d.status.shipped)
+          // Đơn chia đợt lùi từng đợt bằng "Bỏ giao đợt n".
+          if (canWrite && d.status.shipped && d.batches.isEmpty)
             OmniAnchoredMenuItem(
               key: const ValueKey('order-reopen'),
               icon: LucideIcons.rotateCcw,
@@ -304,10 +344,10 @@ class _OrderActions {
     );
     if (!context.mounted) return;
     switch (pick) {
-      case 'split':
-        await split();
+      case 'batches':
+        await editBatches();
       case 'print':
-        await printSlip();
+        await docs();
       case 'reopen':
         await reopen();
       case 'cancel':

@@ -36,6 +36,12 @@ extension JsonMap on Map<String, dynamic> {
     return double.tryParse('$value');
   }
 
+  /// Ngày `2026-12-20`; thiếu / sai → null.
+  DateTime? day(String key) {
+    final value = this[key];
+    return value is String ? DateTime.tryParse(value) : null;
+  }
+
   bool flag(String key, {bool fallback = false}) {
     final value = this[key];
     if (value is bool) return value;

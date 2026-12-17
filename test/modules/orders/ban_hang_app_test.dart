@@ -305,7 +305,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('order-more')));
       await t.pumpAndSettle();
       expect(find.byKey(const ValueKey('order-print')), findsOneWidget);
-      expect(find.byKey(const ValueKey('order-split')), findsNothing);
+      expect(find.byKey(const ValueKey('order-batches')), findsNothing);
       expect(find.byKey(const ValueKey('order-more-cancel')), findsNothing);
     });
 

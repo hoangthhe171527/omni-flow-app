@@ -18,18 +18,21 @@ import '../../tasks/domain/progress_level.dart';
 import '../../tasks/routes.dart';
 import '../../inventory/inventory.dart';
 import '../application/orders_providers.dart';
+import '../domain/order_batches.dart';
 import '../domain/order_lines.dart';
 import '../domain/order_list.dart';
-import '../domain/order_slip.dart';
+import '../domain/order_prints.dart';
 import '../domain/order_units.dart';
 import '../routes.dart';
 import 'print/order_print_page.dart';
 import 'widgets/approve_orders_sheet.dart';
 import 'widgets/cancel_order_sheet.dart';
 import 'widgets/deliver_order_sheet.dart';
+import 'widgets/edit_batches_sheet.dart';
+import 'widgets/order_batches_card.dart';
+import 'widgets/order_docs_sheet.dart';
 import 'widgets/order_ui.dart';
 import 'widgets/record_payment_sheet.dart';
-import 'widgets/split_order_sheet.dart';
 
 part 'order_units_actions.dart';
 part 'order_units_widgets.dart';
@@ -41,9 +44,10 @@ part 'order_units_widgets.dart';
 /// đáy theo bước: Duyệt đơn (Chờ duyệt, có `orders.approve`; không có thì Thu
 /// cọc) → Đã giao (Đã xác nhận, xuất kho). Mở
 /// lại đơn đã giao ở ⋯. Dòng chờ (đặt trước theo lô, chưa chọn cây) ở nhóm
-/// "Chờ hàng", vuốt "Gỡ" như dòng cây (treo C, 02/12/2026). "…" (treo D):
-/// Tách đơn (ghi đơn, đơn còn mở) · In / chia sẻ (mọi người xem đơn, mọi
-/// trạng thái) · Mở lại / Huỷ đơn ở nhóm cuối.
+/// "Chờ hàng", vuốt "Gỡ" như dòng cây (treo C, 02/12/2026). Đơn chia đợt (Bản
+/// Chính đợt 3): mỗi đợt giao một nhóm. "…": Chia / sửa đợt giao (ghi đơn, đơn
+/// còn mở) · Chứng từ (mọi người xem đơn, mọi trạng thái) · Mở lại / Huỷ đơn ở
+/// nhóm cuối.
 class OrderUnitsPage extends ConsumerWidget {
   const OrderUnitsPage({super.key, required this.orderId});
   final String orderId;
@@ -190,7 +194,10 @@ class OrderUnitsPage extends ConsumerWidget {
 
     // Dòng khác (Tạo đơn 9): ghi đơn + đơn còn mở; giá vốn chỉ khi xem được
     // giá đơn (`orders.cost`, như web).
-    final extras = d.extras;
+    final extras = [
+      for (final l in d.extras)
+        if (!d.batches.any((b) => b.no == l.batchNo)) l,
+    ];
     final canExtra = canEditGoods;
     final extrasTotal = extras.any((l) => l.amount == null)
         ? null
@@ -220,7 +227,7 @@ class OrderUnitsPage extends ConsumerWidget {
         title: 'Gỡ ${l.name} khỏi đơn?',
         message: amount == null
             ? 'Dòng khác không chạm kho.'
-            : 'Giá trị đơn còn ${OrderUi.vnd(d.value - amount)}.',
+            : 'Tổng đơn còn ${OrderUi.vnd(d.totalAt(d.value - amount))}.',
         confirmLabel: 'Gỡ khỏi đơn',
         destructive: true,
       );
@@ -250,6 +257,45 @@ class OrderUnitsPage extends ConsumerWidget {
       if (done) bumpOrders(ref);
     }
 
+    Widget unitRow(OrderUnit u, {bool inBatch = false}) => _UnitRow(
+      unit: u,
+      inBatch: inBatch,
+      onTap: router != null && u.taskId != null
+          ? () => router.pushNamed(
+              TaskRoutes.detail,
+              pathParameters: {'id': u.taskId!},
+            )
+          : canSend && u.bucket == OrderUnitBucket.notInShop
+          ? () => send(u)
+          : null,
+      onRemove: canRemove && u.bucket != OrderUnitBucket.delivered
+          ? () => remove(u)
+          : null,
+    );
+    Widget pendingRow(OrderPendingLine l) => _PendingRow(
+      line: l,
+      onRemove: canRemove ? () => removePending(l) : null,
+    );
+    Widget extraRow(OrderLine l) =>
+        _ExtraRow(line: l, onRemove: canExtra ? () => removeExtra(l) : null);
+
+    // Đơn chia đợt: hàng xếp theo đợt, không lặp ở các nhóm theo trạng thái.
+    final unitById = {for (final u in d.units) u.id: u};
+    final pendingById = {for (final l in d.pending) l.lineId: l};
+    final nos = {for (final b in d.batches) b.no};
+    final placed = [
+      for (final l in d.lines)
+        if (nos.contains(l.batchNo)) l,
+    ];
+    final placedIds = {
+      for (final l in placed) ...[l.id, ?l.unitId],
+    };
+    Widget batchRow(OrderLine l) {
+      if (unitById[l.unitId] case final u?) return unitRow(u, inBatch: true);
+      if (pendingById[l.id] case final p?) return pendingRow(p);
+      return l.kind == OrderLineKind.free ? extraRow(l) : _GoodsRow(line: l);
+    }
+
     return [
       if (more != null)
         OmniRowActions.trail(_StatusLine(data: d), [more])
@@ -276,40 +322,62 @@ class OrderUnitsPage extends ConsumerWidget {
         onPay: canPay && d.remaining > 0 ? actions?.pay : null,
       ),
       for (final (bucket, units) in d.groups)
-        OmniGroupSection(
-          key: ValueKey('order-group-${bucket.name}'),
-          title: bucket.label,
-          dividerIndent: 16,
-          children: [
-            for (final u in units)
-              _UnitRow(
-                unit: u,
-                onTap: router != null && u.taskId != null
-                    ? () => router.pushNamed(
-                        TaskRoutes.detail,
-                        pathParameters: {'id': u.taskId!},
-                      )
-                    : canSend && u.bucket == OrderUnitBucket.notInShop
-                    ? () => send(u)
-                    : null,
-                onRemove: canRemove && u.bucket != OrderUnitBucket.delivered
-                    ? () => remove(u)
-                    : null,
-              ),
-          ],
-        ),
+        if (units.where((u) => !placedIds.contains(u.id)).toList()
+            case final rest when rest.isNotEmpty)
+          OmniGroupSection(
+            key: ValueKey('order-group-${bucket.name}'),
+            title: bucket.label,
+            dividerIndent: 16,
+            children: [for (final u in rest) unitRow(u)],
+          ),
       // Dòng chưa có cây (câu 38, treo A1): chặn Sẵn sàng giao; vuốt "Gỡ".
-      if (d.pending.isNotEmpty)
+      if (d.pending.where((l) => !placedIds.contains(l.lineId)).toList()
+          case final rest when rest.isNotEmpty)
         OmniGroupSection(
           key: const ValueKey('order-group-pending'),
           title: 'Chờ hàng',
           dividerIndent: 16,
+          children: [for (final l in rest) pendingRow(l)],
+        ),
+      // Các đợt giao (Bản Chính đợt 3); đơn giao một lần không có nhóm nào.
+      for (final b in d.batches)
+        OrderBatchSection(
+          batch: b,
+          rows: [
+            for (final l in placed)
+              if (l.batchNo == b.no) batchRow(l),
+          ],
+          today: ref.watch(inventoryTodayProvider),
+          onDeliver: actions != null && b.canDeliver
+              ? () => actions.deliver(b)
+              : null,
+          onUndeliver:
+              actions != null &&
+                  !d.dead &&
+                  b.no == lastDeliveredBatch(d.batches)?.no
+              ? () => actions.undeliver(b)
+              : null,
+          onPrint: b.docCode == null
+              ? null
+              : () => _OrderActions(
+                  context,
+                  ref,
+                  orderId,
+                  d,
+                  canWrite: canWrite,
+                ).printBatch(b.no),
+        ),
+      if (actions != null && actions.canBatch)
+        OmniGroupSection(
           children: [
-            for (final l in d.pending)
-              _PendingRow(
-                line: l,
-                onRemove: canRemove ? () => removePending(l) : null,
-              ),
+            OmniGroupRow(
+              key: const ValueKey('order-batches-edit'),
+              icon: LucideIcons.calendarRange,
+              title: d.batches.isEmpty
+                  ? 'Chia nhiều đợt giao'
+                  : 'Sửa các đợt giao',
+              onTap: actions.editBatches,
+            ),
           ],
         ),
       // Dòng khác (Tạo đơn 9): tổng ở đầu nhóm, vuốt "Gỡ" như dòng cây.
@@ -322,11 +390,7 @@ class OrderUnitsPage extends ConsumerWidget {
               : _Sum(OrderUi.vnd(extrasTotal)),
           dividerIndent: 16,
           children: [
-            for (final l in extras)
-              _ExtraRow(
-                line: l,
-                onRemove: canExtra ? () => removeExtra(l) : null,
-              ),
+            for (final l in extras) extraRow(l),
             if (canExtra)
               OmniGroupRow.add(
                 key: const ValueKey('order-extra-add'),
@@ -386,7 +450,8 @@ class OrderUnitsPage extends ConsumerWidget {
               value: d.deliverOn == null
                   ? (actions == null ? '—' : 'Chọn')
                   : OrderUi.dmy(d.deliverOn!),
-              onTap: actions == null || d.status.shipped
+              // Đơn chia đợt: ngày hẹn nằm ở từng đợt.
+              onTap: actions == null || d.status.shipped || d.batches.isNotEmpty
                   ? null
                   : actions.pickDeliverOn,
             ),
@@ -524,11 +589,11 @@ Future<bool> _confirmRemovePending(
   OrderPendingLine l,
 ) async {
   final amount = l.amount;
-  final after = amount == null ? null : d.value - amount;
+  final after = amount == null ? null : d.totalAt(d.value - amount);
   if (after != null && d.paid > after) {
     InvUi.toast(
       context,
-      'Đã thu ${OrderUi.vnd(d.paid)} lớn hơn giá trị đơn sau khi gỡ '
+      'Đã thu ${OrderUi.vnd(d.paid)} lớn hơn tổng đơn sau khi gỡ '
       '(${OrderUi.vnd(after)}) — không gỡ được.',
     );
     return false;
@@ -541,7 +606,7 @@ Future<bool> _confirmRemovePending(
     title: 'Gỡ $what khỏi đơn?',
     message: [
       if (amount != null) 'Trừ ${OrderUi.vnd(amount)}.',
-      if (after != null) 'Giá trị đơn còn ${OrderUi.vnd(after)}.',
+      if (after != null) 'Tổng đơn còn ${OrderUi.vnd(after)}.',
       if (l.kind != OrderPendingKind.pick) 'Hàng trở lại mở bán trước của lô.',
     ].join('\n'),
     confirmLabel: 'Gỡ khỏi đơn',
@@ -555,7 +620,7 @@ Future<bool> _confirmRemovePending(
         context,
         value == null
             ? 'Đã gỡ $what.'
-            : 'Đã gỡ $what · giá trị đơn còn ${OrderUi.vnd(value)}',
+            : 'Đã gỡ $what · tổng đơn còn ${OrderUi.vnd(d.totalAt(value))}',
       );
     }
     return true;

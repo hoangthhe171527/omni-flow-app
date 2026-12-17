@@ -27,6 +27,7 @@ import 'modules/kpi_demo.dart';
 import 'modules/work_demo.dart';
 import 'modules/work_documents_demo.dart';
 import 'modules/work_materials_demo.dart';
+import 'modules/order_batches_demo.dart';
 import 'modules/pay_items_demo.dart';
 import 'modules/quotes_demo.dart';
 import 'modules/sales_demo.dart';
@@ -64,6 +65,8 @@ DemoRoutes buildDemoRoutes() {
   // Tài liệu + Tệp (VIEC-7): `/customers/catalogs` trước `/customers/{id}`
   // của CRM; `/business-documents*`, `/drive/*`.
   registerWorkDocumentsDemo(routes);
+  // Đơn chia đợt giao: đường riêng `/orders/so-022*`, trước `/orders/{id}`.
+  registerOrderBatchesDemo(routes);
   // `/orders/money-accounts` phải đứng trước `/orders/{id}` của Nhập khẩu.
   registerKhoOrderDemo(routes);
   // Danh mục hàng (KHO-3): `GET /kho/catalog` sửa được — trước Nhập khẩu.

@@ -591,8 +591,11 @@ POST /orders
 POST /orders/approve
 POST /orders/from-units
 POST /orders/merge
+POST /orders/{id}/batches/{no}/deliver
+POST /orders/{id}/batches/{no}/undeliver
 POST /orders/{id}/extra-lines
 POST /orders/{id}/payments
+POST /orders/{id}/prints/{type}
 POST /orders/{id}/refunds
 POST /orders/{id}/split
 POST /org-units
@@ -719,6 +722,7 @@ PUT /nk/settings
 PUT /notifications/settings
 PUT /notifications/settings/{userId}
 PUT /orders/{id}
+PUT /orders/{id}/batches
 PUT /orders/{id}/cost
 PUT /org-units/{id}
 PUT /platform/features/rules/{featureKey}

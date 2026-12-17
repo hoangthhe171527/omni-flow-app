@@ -149,13 +149,19 @@ class InventoryUnit {
 
 @immutable
 class MoneyAccount {
-  const MoneyAccount({required this.id, required this.name});
+  const MoneyAccount({required this.id, required this.name, this.cash = false});
 
-  factory MoneyAccount.fromJson(Map<String, dynamic> j) =>
-      MoneyAccount(id: j.strOr('id', ''), name: j.strOr('name', ''));
+  factory MoneyAccount.fromJson(Map<String, dynamic> j) => MoneyAccount(
+    id: j.strOr('id', ''),
+    name: j.strOr('name', ''),
+    cash: j['kind'] == 'cash',
+  );
 
   final String id;
   final String name;
+
+  /// Quỹ tiền mặt (`kind: cash`).
+  final bool cash;
 }
 
 /// Khách rút gọn cho luồng bán (id + tên + SĐT).

@@ -109,9 +109,6 @@ double _kept(Object? raw) {
   return v is num ? v.toDouble() : 0;
 }
 
-DateTime? _ymd(Object? raw) =>
-    raw is String && raw.isNotEmpty ? DateTime.tryParse(raw) : null;
-
 /// Hình thức thu (`ORDER_PAYMENT_METHODS` của web).
 enum PaymentMethod {
   cash('cash', 'Tiền mặt'),
@@ -149,6 +146,7 @@ class OrderRow {
     required this.customerName,
     this.product = '',
     this.value = 0,
+    this.vat = 0,
     this.paid = 0,
     this.status = OrderStatus.newOrder,
     this.payStatus = OrderPayStatus.unpaid,
@@ -159,6 +157,8 @@ class OrderRow {
     this.kept = 0,
     this.holdUntil,
     this.flags = const [],
+    this.batches = 0,
+    this.batchesDelivered = 0,
   });
 
   factory OrderRow.fromJson(Map<String, dynamic> j) => OrderRow(
@@ -167,24 +167,36 @@ class OrderRow {
     customerName: j.strOr('customer_name', ''),
     product: j.strOr('product', ''),
     value: j.dbl('value') ?? 0,
+    vat: j.dbl('vat_amount') ?? 0,
     paid: j.dbl('paid') ?? 0,
     status: OrderStatus.parse(j['status']),
     payStatus: OrderPayStatus.parse(j['pay_status']),
     createdAt: DateUtilsX.parse(j['closed_at'] ?? j['created_at']),
-    deliverOn: _ymd(j['deliver_on']),
-    deliveredOn: _ymd(j['delivered_on']),
+    deliverOn: j.day('deliver_on'),
+    deliveredOn: j.day('delivered_on'),
     units: _unitsProgress(j['units_progress']),
     kept: _kept(j['cancel_settlement']),
-    holdUntil: _ymd(j['hold_until']),
+    holdUntil: j.day('hold_until'),
     flags: OrderFlag.listOf(j),
+    batches: j.mapList('batches').length,
+    batchesDelivered: j
+        .mapList('batches')
+        .where((b) => b.day('delivered_on') != null)
+        .length,
   );
 
   final String id;
   final String code;
   final String customerName;
   final String product;
+
+  /// Tiền hàng, chưa VAT.
   final double value;
+  final double vat;
   final double paid;
+
+  /// Tổng khách phải trả: tiền hàng + VAT.
+  double get total => value + vat;
   final OrderStatus status;
   final OrderPayStatus payStatus;
   final DateTime? createdAt;
@@ -205,20 +217,24 @@ class OrderRow {
   /// Cờ cảnh báo lưu trên đơn — chỉ hiện khi còn chờ duyệt.
   final List<OrderFlag> flags;
 
+  /// Số đợt giao và số đợt đã giao; 0 = đơn giao một lần.
+  final int batches;
+  final int batchesDelivered;
+
   bool get waiting => status == OrderStatus.newOrder;
 
   ApprovableOrder get approvable => ApprovableOrder(
     id: id,
     code: code,
     customerName: customerName,
-    total: value,
+    total: total,
     paid: paid,
     flags: flags,
   );
 
   /// Đã huỷ hoặc đã gộp ([OrderStatus.dead]).
   bool get dead => status.dead;
-  double get remaining => dead || paid >= value ? 0 : value - paid;
+  double get remaining => dead || paid >= total ? 0 : total - paid;
 
   OrderStage get stage => OrderStage.of(status, ready: units?.ready ?? false);
 }

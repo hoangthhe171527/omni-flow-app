@@ -6,6 +6,7 @@ import '../../../security/session/session_controller.dart';
 import '../../inventory/inventory.dart';
 import '../data/orders_api.dart';
 import '../domain/order_list.dart';
+import '../domain/order_prints.dart';
 import '../domain/order_units.dart';
 import '../domain/preorders.dart';
 
@@ -183,16 +184,21 @@ Future<void> setOrderEpRequestDefault(
   bumpOrders(ref);
 }
 
-/// Giao đơn với ngày giao (`PATCH /orders/{id}/status`, KH-17) rồi báo đơn +
-/// Kho đọc lại (cây sang Đã giao, phiếu xuất kho mang ngày giao). Lỗi 422
+/// Giao cả đơn (`PATCH /orders/{id}/status`, KH-17) hoặc một đợt ([batchNo],
+/// `POST /orders/{id}/batches/{no}/deliver`) với ngày giao, rồi báo đơn + Kho
+/// đọc lại (cây sang Đã giao, phiếu xuất kho mang ngày giao). Lỗi 422
 /// (`delivered_at`: ngày sau hôm nay / tháng đã khoá sổ) ném ra nguyên vẹn
 /// để sheet hiện dưới ô ngày; đơn giữ trạng thái cũ nên không đọc lại.
 Future<void> deliverOrder(
   WidgetRef ref,
   String orderId, {
   required DateTime deliveredAt,
+  int? batchNo,
 }) async {
-  await ref.read(ordersApiProvider).deliver(orderId, deliveredAt: deliveredAt);
+  final api = ref.read(ordersApiProvider);
+  await (batchNo == null
+      ? api.deliver(orderId, deliveredAt: deliveredAt)
+      : api.deliverBatch(orderId, batchNo, deliveredAt: deliveredAt));
   bumpOrders(ref);
   ref.read(inventoryRevisionProvider.notifier).state++;
 }
@@ -212,20 +218,21 @@ Future<double?> removeOrderPendingLine(
   return after;
 }
 
-/// Tách đơn rồi báo đơn + Kho đọc lại (cây / phần giữ đổi đơn). Trả id
-/// đơn mới.
-Future<String> splitOrder(
+/// Chia / sửa các đợt giao rồi báo đơn đọc lại (hàng trong kho không đổi).
+Future<void> saveOrderBatches(
   WidgetRef ref,
-  String orderId, {
-  required List<Map<String, Object>> lines,
-  DateTime? holdUntil,
-}) async {
-  final id = await ref
-      .read(ordersApiProvider)
-      .split(orderId, lines: lines, holdUntil: holdUntil);
+  String orderId,
+  List<Map<String, Object?>> batches,
+) async {
+  await ref.read(ordersApiProvider).saveBatches(orderId, batches);
+  bumpOrders(ref);
+}
+
+/// Bỏ giao đợt gần nhất rồi báo đơn + Kho đọc lại.
+Future<void> undeliverOrderBatch(WidgetRef ref, String orderId, int no) async {
+  await ref.read(ordersApiProvider).undeliverBatch(orderId, no);
   bumpOrders(ref);
   ref.read(inventoryRevisionProvider.notifier).state++;
-  return id;
 }
 
 /// Thêm một dòng khác vào đơn rồi báo đơn đọc lại (không chạm kho).
@@ -269,4 +276,19 @@ Future<void> recordOrderPayment(
         note: note,
       );
   bumpOrders(ref);
+}
+
+/// Đếm một lượt in chứng từ rồi đọc lại đơn ("Đã in N lần"). Lỗi bỏ qua: giấy
+/// đã ra máy in, không có gì để người dùng làm lại.
+Future<void> countOrderPrint(
+  WidgetRef ref,
+  String orderId,
+  OrderDocType type,
+) async {
+  // Màn in có thể đã đóng khi máy chủ trả lời.
+  final revision = ref.read(orderRevisionProvider.notifier);
+  try {
+    await ref.read(ordersApiProvider).countPrint(orderId, type);
+    revision.state++;
+  } catch (_) {}
 }

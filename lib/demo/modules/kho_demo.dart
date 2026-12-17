@@ -677,8 +677,8 @@ void registerKhoOrderDemo(DemoRoutes r) {
   r.get(
     '/orders/money-accounts',
     (_) => ok([
-      {'id': 'ma-vcb', 'name': 'Vietcombank'},
-      {'id': 'ma-cash', 'name': 'Tiền mặt'},
+      {'id': 'ma-vcb', 'name': 'Vietcombank', 'kind': 'bank'},
+      {'id': 'ma-cash', 'name': 'Tiền mặt', 'kind': 'cash'},
     ]),
   );
   // KHO-6: đơn của Hàng đã giao / Khách trả (mã + khách) — đường riêng từng

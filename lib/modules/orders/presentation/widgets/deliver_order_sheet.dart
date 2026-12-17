@@ -7,37 +7,57 @@ import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../inventory/inventory.dart';
 import '../../application/orders_providers.dart';
+import '../../domain/order_batches.dart';
+import '../../domain/order_list.dart';
 import '../../domain/order_units.dart';
 import 'order_ui.dart';
 
-/// Sheet "Giao hàng · xuất kho" (rà soát Kho 03/12/2026 KH-17, thiết kế đã
-/// duyệt D:671-673): câu hệ quả, cảnh báo "N cây chưa tân trang xong" khi đơn
-/// còn cây ở xưởng (`summary.in_shop`), ô Ngày giao (mặc định hôm nay, lịch
-/// không cho chọn ngày sau hôm nay). Nút đáy "Giao hàng" — còn cây ở xưởng
-/// thì "Vẫn giao hàng". 422 `delivered_at` (ngày tương lai, tháng đã khoá sổ)
-/// hiện đúng câu của máy chủ dưới ô ngày, sheet ở lại, đơn giữ trạng thái;
-/// lỗi khác hiện toast. Trả `true` khi đã giao.
-Future<bool> openDeliverOrderSheet(
+/// Giao xong: đã giao, và đợt thu đi kèm (nếu bật "Thu khi giao").
+/// [payError] khác null = hàng đã giao nhưng chưa ghi được tiền.
+typedef OrderDelivered = ({double collected, String? payError});
+
+/// Sheet "Giao hàng · xuất kho" (rà soát Kho 03/12/2026 KH-17; Bản Chính đợt 3
+/// artifact A1): cả đơn, hoặc một đợt khi có [batch]. Cảnh báo "N cây chưa tân
+/// trang xong" khi hàng sắp giao còn ở xưởng (nút thành "Vẫn giao hàng"), hàng
+/// sắp giao, ô Ngày giao (mặc định hôm nay, không sau hôm nay), công tắc "Thu …
+/// khi giao" khi [canPay] và còn phải thu.
+///
+/// Giao và thu là hai lệnh: giao xong mới ghi một đợt thu riêng, thu hỏng thì
+/// hàng vẫn đã giao và báo rõ. 422 `delivered_at` (tháng đã khoá sổ) hiện câu
+/// của máy chủ dưới ô ngày, sheet ở lại; lỗi khác hiện toast.
+Future<OrderDelivered?> openDeliverOrderSheet(
   BuildContext context, {
   required String orderId,
   required OrderUnits order,
-}) async {
-  final ok = await showOmniSheet<bool>(
-    context: context,
-    builder: (_) => DeliverOrderSheet(orderId: orderId, order: order),
-  );
-  return ok == true;
-}
+  OrderBatch? batch,
+  bool canPay = false,
+}) => showOmniSheet<OrderDelivered>(
+  context: context,
+  builder: (_) => DeliverOrderSheet(
+    orderId: orderId,
+    order: order,
+    batch: batch,
+    canPay: canPay,
+  ),
+);
 
 class DeliverOrderSheet extends ConsumerStatefulWidget {
   const DeliverOrderSheet({
     super.key,
     required this.orderId,
     required this.order,
+    this.batch,
+    this.canPay = false,
   });
 
   final String orderId;
   final OrderUnits order;
+
+  /// null = giao cả đơn.
+  final OrderBatch? batch;
+
+  /// Ghi được đợt thu: có công tắc "Thu … khi giao".
+  final bool canPay;
 
   @override
   ConsumerState<DeliverOrderSheet> createState() => _DeliverOrderSheetState();
@@ -47,6 +67,12 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
   late DateTime _date = _day(ref.read(inventoryTodayProvider));
   String? _dateError;
   bool _saving = false;
+  bool _collect = true;
+  String? _account;
+  bool _accountMissing = false;
+
+  /// Phải thu khi giao: của đợt, hoặc của cả đơn.
+  double get _due => widget.batch?.due ?? widget.order.remaining;
 
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -67,14 +93,70 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
     });
   }
 
-  Future<void> _save() async {
+  Future<void> _pickAccount(List<MoneyAccount> accounts) async {
+    final r = await showInvOptions<String>(
+      context: context,
+      title: 'Tài khoản nhận',
+      options: [for (final a in accounts) (a.id, a.name)],
+      selected: _picked(accounts)?.id,
+    );
+    if (r?.value case final id? when mounted) {
+      setState(() {
+        _account = id;
+        _accountMissing = false;
+      });
+    }
+  }
+
+  /// Chỉ một tài khoản → chọn sẵn.
+  MoneyAccount? _picked(List<MoneyAccount> accounts) =>
+      accounts.where((a) => a.id == _account).firstOrNull ??
+      (accounts.length == 1 ? accounts.single : null);
+
+  Future<void> _save(double collect, List<MoneyAccount> accounts) async {
+    final account = _picked(accounts);
+    if (collect > 0 && accounts.isNotEmpty && account == null) {
+      setState(() => _accountMissing = true);
+      return;
+    }
     setState(() {
       _saving = true;
       _dateError = null;
     });
+    final batch = widget.batch;
     try {
-      await deliverOrder(ref, widget.orderId, deliveredAt: _date);
-      if (mounted) Navigator.of(context).pop(true);
+      await deliverOrder(
+        ref,
+        widget.orderId,
+        deliveredAt: _date,
+        batchNo: batch?.no,
+      );
+      String? payError;
+      if (collect > 0 && mounted) {
+        try {
+          await recordOrderPayment(
+            ref,
+            widget.orderId,
+            amount: collect.round(),
+            paidAt: _date,
+            method: account?.cash == true
+                ? PaymentMethod.cash
+                : PaymentMethod.transfer,
+            accountId: account?.id,
+            note: batch == null
+                ? 'Thu khi giao'
+                : 'Thu khi giao đợt ${batch.no}',
+          );
+        } catch (e) {
+          payError = InvUi.error(e);
+        }
+      }
+      if (mounted) {
+        Navigator.of(context).pop<OrderDelivered>((
+          collected: payError == null ? collect : 0,
+          payError: payError,
+        ));
+      }
     } on ValidationException catch (e) {
       if (!mounted) return;
       final dateError = e.firstFor('delivered_at');
@@ -93,19 +175,30 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
   @override
   Widget build(BuildContext context) {
     final o = widget.order;
-    final scheme = Theme.of(context).colorScheme;
+    final batch = widget.batch;
     final today = _day(ref.watch(inventoryTodayProvider));
-    final inShop = o.inShop;
+    final shop = o.inShopOf(batch?.no);
+    final inShop = batch == null ? o.inShop : shop.length;
     final shopUnits = [
-      for (final u in o.units)
-        if (u.bucket == OrderUnitBucket.inShop)
-          [u.label, ?u.serial].join(' · '),
+      for (final u in shop) [u.label, ?u.serial].join(' · '),
     ];
     final error = _dateError;
+    final lines = [
+      for (final l in o.linesOf(batch?.no))
+        if (l.deliveredOn == null) l,
+    ];
+    final canCollect = widget.canPay && _due >= 1;
+    final collect = canCollect && _collect ? _due : 0.0;
+    final accountsRes = canCollect
+        ? ref.watch(orderMoneyAccountsProvider)
+        : const AsyncData(<MoneyAccount>[]);
+    final accounts = accountsRes.valueOrNull ?? const <MoneyAccount>[];
+    final name = batch == null ? 'hàng' : 'đợt ${batch.no}';
+    final label = inShop > 0 ? 'Vẫn giao $name' : 'Giao $name';
 
     return OmniSheetBody(
       header: OmniSheetHeader(
-        title: 'Giao hàng · xuất kho',
+        title: batch == null ? 'Giao hàng · xuất kho' : 'Giao đợt ${batch.no}',
         subtitle: [
           o.code,
           if (o.customerName.isNotEmpty) o.customerName,
@@ -114,30 +207,19 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
       ),
       footer: FilledButton(
         key: const ValueKey('deliver-save'),
-        onPressed: _saving ? null : _save,
+        onPressed: _saving || (collect > 0 && accountsRes.isLoading)
+            ? null
+            : () => _save(collect, accounts),
         child: Text(
           _saving
               ? 'Đang giao…'
-              : inShop > 0
-              ? 'Vẫn giao hàng'
-              : 'Giao hàng',
+              : collect > 0
+              ? '$label và thu ${OrderUi.vnd(collect)}'
+              : label,
+          textAlign: TextAlign.center,
         ),
       ),
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Text(
-            [
-              'Xuất kho ${o.total} ${Vocab.unit} và hàng mới của đơn.',
-              'Đơn thành Đã giao; thu đủ thì tự Hoàn tất'
-                  '${o.remaining > 0 ? ' (còn ${OrderUi.vnd(o.remaining)})' : ''}.',
-            ].join(' '),
-            style: OmniType.bodySm.copyWith(
-              color: scheme.onSurfaceVariant,
-              fontFeatures: OmniType.tabular,
-            ),
-          ),
-        ),
         if (inShop > 0)
           OmniBanner(
             key: const ValueKey('deliver-in-shop'),
@@ -147,6 +229,19 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
               if (shopUnits.isNotEmpty) '${shopUnits.join(', ')}.',
               'Kiểm tra với xưởng trước khi giao.',
             ].join(' '),
+          ),
+        if (lines.isNotEmpty)
+          OmniGroupSection(
+            key: const ValueKey('deliver-lines'),
+            dividerIndent: 16,
+            children: [
+              for (final l in lines)
+                OmniGroupRow(
+                  title: l.name.isEmpty ? '—' : l.name,
+                  subtitle: l.serial,
+                  value: l.left == 1 ? null : '× ${OrderUi.qty(l.left)}',
+                ),
+            ],
           ),
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -180,6 +275,35 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
               ),
           ],
         ),
+        if (canCollect)
+          OmniGroupSection(
+            key: const ValueKey('deliver-money'),
+            dividerIndent: 16,
+            children: [
+              OmniGroupRow(
+                title: 'Thu ${OrderUi.vnd(_due)} khi giao',
+                chevron: false,
+                trailing: Switch.adaptive(
+                  key: const ValueKey('deliver-collect'),
+                  value: _collect,
+                  onChanged: _saving
+                      ? null
+                      : (v) => setState(() {
+                          _collect = v;
+                          _accountMissing = false;
+                        }),
+                ),
+              ),
+              if (_collect && accounts.isNotEmpty)
+                OmniGroupRow(
+                  key: const ValueKey('deliver-account'),
+                  title: 'Tài khoản nhận',
+                  value: _picked(accounts)?.name ?? 'Chọn',
+                  error: _accountMissing ? 'Chọn tài khoản nhận tiền' : null,
+                  onTap: _saving ? null : () => _pickAccount(accounts),
+                ),
+            ],
+          ),
       ],
     );
   }

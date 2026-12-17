@@ -257,6 +257,24 @@ void main() {
       );
     });
 
+    test('đơn chia đợt: mã kèm đợt, khoá dòng riêng; đơn thường như cũ', () {
+      final b = DeliveryRow.fromJson(const {
+        'order_id': 'o1',
+        'code': 'DH-0241',
+        'batch_no': 2,
+        'batch_count': 3,
+      });
+      expect(b.codeText, 'DH-0241 · đợt 2/3');
+      expect(b.rowKey, 'o1-2');
+      final whole = DeliveryRow.fromJson(const {
+        'order_id': 'o1',
+        'code': 'DH-0241',
+        'batch_no': null,
+      });
+      expect(whole.codeText, 'DH-0241');
+      expect(whole.rowKey, 'o1');
+    });
+
     test('thân PUT chuyến: đúng tập ô web', () {
       final b = deliveryBody(
         date: today,

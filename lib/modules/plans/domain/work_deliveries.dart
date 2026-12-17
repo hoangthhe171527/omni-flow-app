@@ -41,7 +41,7 @@ const kDeliveryNoteMax = 1000;
 /// Danh sách nhà xe: tối đa 200 (`KhoDeliveries::CARRIERS_MAX`).
 const kCarriersMax = 200;
 
-/// Một đơn trên bảng giao (đơn + lịch xe của đơn).
+/// Một đơn, hoặc một đợt giao của đơn chia đợt, trên bảng giao cùng lịch xe.
 class DeliveryRow {
   const DeliveryRow({
     required this.orderId,
@@ -62,6 +62,8 @@ class DeliveryRow {
     this.note,
     this.expenseRecorded = false,
     this.overdue = false,
+    this.batchNo,
+    this.batchCount = 0,
   });
 
   factory DeliveryRow.fromJson(Map<String, dynamic> j) => DeliveryRow(
@@ -83,6 +85,8 @@ class DeliveryRow {
     note: j.str('note'),
     expenseRecorded: j.flag('expense_recorded'),
     overdue: j.flag('overdue'),
+    batchNo: j['batch_no'] == null ? null : j.intOr('batch_no'),
+    batchCount: j.intOr('batch_count'),
   );
 
   final String orderId;
@@ -107,6 +111,17 @@ class DeliveryRow {
   final String? note;
   final bool expenseRecorded;
   final bool overdue;
+
+  /// Đợt giao của dòng (đơn chia đợt) và tổng số đợt; null = đơn giao một lần.
+  final int? batchNo;
+  final int batchCount;
+
+  /// "DH-0241 · đợt 2/3".
+  String? get codeText =>
+      batchNo == null ? code : [?code, 'đợt $batchNo/$batchCount'].join(' · ');
+
+  /// Khoá dòng: một đơn chia đợt có nhiều dòng.
+  String get rowKey => batchNo == null ? orderId : '$orderId-$batchNo';
 
   /// "ROLAND HP704, KAWAI CA48A +1".
   String get itemsText {
@@ -307,6 +322,7 @@ List<String> cleanCarriers(List<String> names) {
 /// Thân `PUT /kho/deliveries/{orderId}` — đúng tập ô web gửi
 /// (`DeliveryDialog.submit`).
 Map<String, Object?> deliveryBody({
+  int? batchNo,
   required String? date,
   required String? time,
   required String carrier,
@@ -318,6 +334,7 @@ Map<String, Object?> deliveryBody({
 }) {
   String? blank(String v) => v.trim().isEmpty ? null : v.trim();
   return {
+    'batch_no': ?batchNo,
     'date': date == null || date.isEmpty ? null : date,
     'time': time == null || time.isEmpty ? null : time,
     'carrier': blank(carrier),
