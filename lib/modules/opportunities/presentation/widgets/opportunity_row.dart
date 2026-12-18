@@ -148,12 +148,16 @@ class OpportunityRow extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final actions = ref.read(opportunityActionsProvider);
     try {
-      final stage = await pickOpportunityStage(context, ref, opportunity);
-      if (stage == null) return;
-      await actions.moveStage(opportunity, stage.code);
+      final pick = await pickOpportunityStage(context, ref, opportunity);
+      if (pick == null) return;
+      await actions.moveStage(
+        opportunity,
+        pick.stage.code,
+        lostReason: pick.lostReason,
+      );
       showOmniToast(
         null,
-        'Đã chuyển sang "${stage.label}".',
+        'Đã chuyển sang "${pick.stage.label}".',
         messenger: messenger,
       );
     } on AppException catch (error) {

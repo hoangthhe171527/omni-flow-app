@@ -370,12 +370,17 @@ class OpportunityActions {
   /// compared with what was asked, and a mismatch is an error, never "done".
   Future<Opportunity> moveStage(
     Opportunity opportunity,
-    String stageCode,
-  ) async {
+    String stageCode, {
+    String? lostReason,
+  }) async {
     try {
       final updated = await _ref
           .read(opportunitiesApiProvider)
-          .moveStage(opportunity.id, stageCode: stageCode);
+          .moveStage(
+            opportunity.id,
+            stageCode: stageCode,
+            lostReason: lostReason,
+          );
       if (!_landedOn(updated, stageCode)) {
         throw const ServerException(
           'Máy chủ không chuyển được giai đoạn',
@@ -432,8 +437,11 @@ final opportunityActionsProvider = Provider<OpportunityActions>(
 Future<Opportunity> moveOpportunityStage(
   WidgetRef ref,
   Opportunity opportunity,
-  String stageCode,
-) => ref.read(opportunityActionsProvider).moveStage(opportunity, stageCode);
+  String stageCode, {
+  String? lostReason,
+}) => ref
+    .read(opportunityActionsProvider)
+    .moveStage(opportunity, stageCode, lostReason: lostReason);
 
 /// Cơ hội của một khách (`customer_id`), mọi trạng thái, tối đa 50.
 final customerOpportunitiesProvider = FutureProvider.autoDispose

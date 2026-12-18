@@ -317,10 +317,15 @@ class OpportunityDetailPage extends ConsumerWidget {
     HapticFeedback.selectionClick();
 
     try {
-      final stage = await pickOpportunityStage(context, ref, current);
-      if (stage == null) return;
+      final pick = await pickOpportunityStage(context, ref, current);
+      if (pick == null) return;
       HapticFeedback.selectionClick();
-      await moveOpportunityStage(ref, current, stage.code);
+      await moveOpportunityStage(
+        ref,
+        current,
+        pick.stage.code,
+        lostReason: pick.lostReason,
+      );
     } on AppException catch (error) {
       if (!context.mounted) return;
       showOmniToast(context, error.message);

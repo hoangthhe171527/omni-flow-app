@@ -178,6 +178,8 @@ void main() {
       '/orders/merge',
       '/orders/o1/cancel',
       '/orders/o1/cancel-refunds',
+      '/orders/o1/extend-hold',
+      '/orders/o1/release-hold',
       '/order-merge-requests',
       '/order-merge-requests/r1/approve',
       '/order-merge-requests/r1/reject',

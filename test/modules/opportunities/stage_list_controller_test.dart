@@ -362,7 +362,11 @@ class _FakeOpportunitiesApi extends OpportunitiesApi {
   }
 
   @override
-  Future<Opportunity> moveStage(String id, {required String stageCode}) async {
+  Future<Opportunity> moveStage(
+    String id, {
+    required String stageCode,
+    String? lostReason,
+  }) async {
     if (moveError case final error?) throw error;
     moved.add((id, stageCode));
     return Opportunity.fromJson(

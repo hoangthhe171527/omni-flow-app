@@ -564,6 +564,86 @@ void main() {
     });
   });
 
+  group('Bản Chính 6A — giữ hàng', () {
+    // Hôm nay 17/12/2026 (inventoryTodayProvider); đơn chưa cọc giữ tới 15/12.
+    Map<String, dynamic> late([Map<String, dynamic> more = const {}]) => _order(
+      {'paid': 0, 'pay_status': 'unpaid', 'hold_until': '2026-12-15', ...more},
+    );
+
+    testWidgets('quá hạn, chưa cọc: dải + Gia hạn +7 gửi extend-hold', (
+      t,
+    ) async {
+      final s = await pump(t, page, order: late());
+      expect(
+        find.textContaining(
+          'Hết hạn giữ hàng từ 15/12/2026',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      await tap(t, 'order-hold-extend');
+      // Đã quá hạn → cộng từ hôm nay; mặc định +3.
+      expect(find.text('Giữ đến 20/12/2026'), findsOneWidget);
+      await tap(t, 'order-hold-plus-7');
+      expect(find.text('Giữ đến 24/12/2026'), findsOneWidget);
+      await tap(t, 'order-hold-save');
+      expectSent(s, 'POST /orders/o1/extend-hold', {
+        'hold_until': '2026-12-24',
+      });
+      expect(find.text('DH-0001 giữ đến 24/12/2026.'), findsOneWidget);
+    });
+
+    testWidgets('máy chủ chặn quá hạn công ty: câu lỗi trong sheet', (t) async {
+      final s = await pump(t, page, order: late());
+      await tap(t, 'order-hold-extend');
+      s.errors = {
+        'hold_until': ['Đơn chưa cọc giữ tối đa 5 ngày.'],
+      };
+      await tap(t, 'order-hold-save');
+      expect(
+        find.textContaining(
+          'Đơn chưa cọc giữ tối đa 5 ngày.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      expect(key('order-hold-save'), findsOneWidget);
+    });
+
+    testWidgets('Nhả hàng: hỏi rồi gửi release-hold', (t) async {
+      final s = await pump(t, page, order: late());
+      await tap(t, 'order-hold-release');
+      expect(find.text('Nhả hàng của DH-0001?'), findsOneWidget);
+      expect(
+        find.text(
+          'Nguyễn Hà chưa cọc. 1 món trở lại bán, đơn chuyển sang Đã huỷ.',
+        ),
+        findsOneWidget,
+      );
+      await t.tap(find.text('Nhả 1 món'));
+      await t.pumpAndSettle();
+      expectSent(s, 'POST /orders/o1/release-hold', null);
+      expect(find.text('Đã nhả hàng của DH-0001.'), findsOneWidget);
+    });
+
+    testWidgets('Giữ tiếp: không gửi gì', (t) async {
+      final s = await pump(t, page, order: late());
+      await tap(t, 'order-hold-release');
+      await t.tap(find.text('Giữ tiếp'));
+      await t.pumpAndSettle();
+      expect(s.writes, isEmpty);
+    });
+
+    testWidgets('đã cọc, chưa quá hạn hoặc chỉ đọc: không có dải', (t) async {
+      await pump(t, page, order: late({'paid': 5000000}));
+      expect(key('order-hold-late'), findsNothing);
+      await pump(t, page, order: late({'hold_until': '2026-12-18'}));
+      expect(key('order-hold-late'), findsNothing);
+      await pump(t, page, order: late(), perms: const {'orders.read'});
+      expect(key('order-hold-late'), findsNothing);
+    });
+  });
+
   group('thông báo', () {
     test('push đơn hàng và yêu cầu gộp mở đúng chỗ, đi kênh Công việc', () {
       final o = PushIntent.fromData({'type': 'order', 'order_id': 'o1'});

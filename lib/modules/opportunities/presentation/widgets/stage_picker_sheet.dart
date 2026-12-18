@@ -6,11 +6,14 @@ import '../../../../design/components/components.dart';
 import '../../application/opportunities_providers.dart';
 import '../../domain/opportunity.dart';
 import '../../domain/pipeline_catalog.dart';
+import 'lost_reason_sheet.dart';
 import 'stage_strip.dart';
 
-/// Mở [StagePickerSheet] với quy trình CỦA cơ hội. Trả về giai đoạn mới, hoặc
-/// null khi người dùng đóng sheet hay chọn lại giai đoạn đang đứng.
-Future<PipelineStageDef?> pickOpportunityStage(
+/// Mở [StagePickerSheet] với quy trình CỦA cơ hội. Trả về giai đoạn mới (kèm
+/// lý do khi đó là giai đoạn Thua — Bản Chính 6A, sheet "Khách không mua"),
+/// hoặc null khi người dùng đóng sheet, chọn lại giai đoạn đang đứng hay bỏ
+/// chọn lý do.
+Future<({PipelineStageDef stage, String? lostReason})?> pickOpportunityStage(
   BuildContext context,
   WidgetRef ref,
   Opportunity opportunity,
@@ -26,7 +29,13 @@ Future<PipelineStageDef?> pickOpportunityStage(
     ),
   );
   if (code == null || code == opportunity.stageCode) return null;
-  return pipeline.stage(code);
+  final stage = pipeline.stage(code);
+  if (stage == null) return null;
+  if (stage.outcome != StageOutcome.lost || !context.mounted) {
+    return (stage: stage, lostReason: null);
+  }
+  final reason = await pickLostReason(context, opportunity);
+  return reason == null ? null : (stage: stage, lostReason: reason);
 }
 
 /// Chọn giai đoạn trong quy trình của cơ hội; trả về MÃ giai đoạn.

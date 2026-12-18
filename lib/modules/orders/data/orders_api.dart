@@ -337,6 +337,19 @@ class OrdersApi {
     body: {'reason': reason.trim(), ...?split?.cancelBody},
   );
 
+  /// Gia hạn giữ hàng (`POST /orders/{id}/extend-hold`, Bản Chính 6A): từ
+  /// hôm nay; đơn chưa cọc không quá số ngày công ty cho phép (422 theo ô
+  /// `hold_until`).
+  Future<void> extendHold(String orderId, DateTime until) => _api.post(
+    '/orders/${_e(orderId)}/extend-hold',
+    body: {'hold_until': InventoryFormat.isoDay(until)},
+  );
+
+  /// Nhả hàng (`POST /orders/{id}/release-hold`): đơn quá hạn giữ mà khách
+  /// chưa cọc → huỷ, hàng mở bán lại. Chưa quá hạn / đã cọc → 422 `id`.
+  Future<void> releaseHold(String orderId) =>
+      _api.post('/orders/${_e(orderId)}/release-hold');
+
   /// Hoàn nốt tiền còn nợ khách của đơn đã huỷ
   /// (`POST /orders/{id}/cancel-refunds`).
   Future<void> refundCancelled(
