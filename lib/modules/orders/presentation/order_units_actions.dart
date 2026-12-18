@@ -203,6 +203,30 @@ class _OrderActions {
     );
   }
 
+  /// Hàng đang giữ của đơn, cho sheet Gia hạn: "Tên · serial".
+  List<String> get _heldItems => [
+    for (final u in d.units) [u.label, ?u.serial].join(' · '),
+  ];
+
+  /// Gia hạn giữ hàng (Bản Chính 6A, `POST /orders/{id}/extend-hold`).
+  Future<void> extendHold() => showExtendHoldSheet(
+    context,
+    orderId: orderId,
+    code: d.code,
+    holdUntil: d.holdUntil,
+    items: _heldItems,
+  );
+
+  /// Nhả hàng của đơn quá hạn giữ, chưa cọc: đơn huỷ, hàng mở bán lại.
+  Future<void> releaseHold() => confirmReleaseHold(
+    context,
+    ref,
+    orderId: orderId,
+    code: d.code,
+    customerName: d.customerName,
+    count: d.units.isEmpty ? 1 : d.units.length,
+  );
+
   /// Đổi "Giữ đến" (`PUT hold_until`): từ hôm nay; đơn chưa cọc không gỡ
   /// được hạn (API 422) nên không có lựa chọn bỏ trống.
   Future<void> pickHoldUntil() async {

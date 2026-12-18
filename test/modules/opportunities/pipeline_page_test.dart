@@ -272,7 +272,11 @@ class _FakeApi extends OpportunitiesApi {
   bool rejectStage = false;
 
   @override
-  Future<Opportunity> moveStage(String id, {required String stageCode}) async {
+  Future<Opportunity> moveStage(
+    String id, {
+    required String stageCode,
+    String? lostReason,
+  }) async {
     if (rejectStage) {
       throw const ValidationException(
         'Giai đoạn không thuộc quy trình.',

@@ -38,6 +38,7 @@ import 'widgets/merge_orders_sheet.dart';
 import 'widgets/merge_request_sheet.dart';
 import 'widgets/order_batches_card.dart';
 import 'widgets/order_docs_sheet.dart';
+import 'widgets/order_hold_sheet.dart';
 import 'widgets/order_notes_section.dart';
 import 'widgets/order_ui.dart';
 import 'widgets/payment_plan_sheet.dart';
@@ -340,6 +341,45 @@ class OrderUnitsPage extends ConsumerWidget {
           ].join(' · '),
           message: c.reason,
         ),
+      // Bản Chính 6A: quá hạn giữ, khách chưa cọc → Gia hạn / Nhả hàng ngay
+      // trên đầu đơn (artifact A1 `don`).
+      if (actions != null && _holdLate(ref, d))
+        Column(
+          key: const ValueKey('order-hold-late'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OmniBanner(
+              tone: OmniBannerTone.danger,
+              icon: LucideIcons.clockAlert,
+              message:
+                  'Hết hạn giữ hàng từ ${OrderUi.dmy(d.holdUntil!)}, '
+                  'khách chưa cọc.',
+            ),
+            const SizedBox(height: OmniSpacing.xs),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('order-hold-extend'),
+                    onPressed: actions.extendHold,
+                    child: const Text('Gia hạn giữ'),
+                  ),
+                ),
+                const SizedBox(width: OmniSpacing.xs),
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('order-hold-release'),
+                    onPressed: actions.releaseHold,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: OmniColors.dangerTextOf(context),
+                    ),
+                    child: const Text('Nhả hàng'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       if (d.mergedInto case final into?)
         OmniGroupSection(
           children: [_orderRow(context, 'Gộp vào', into, 'order-merged-into')],
@@ -626,6 +666,19 @@ Widget _orderRow(
     context,
   )?.pushNamed(OrdersRoutes.detail, pathParameters: {'orderId': order.id}),
 );
+
+/// Đơn mở, giữ hàng, chưa cọc mà đã qua ngày giữ (như `OrderHold::state`
+/// `overdue` của API): hiện dải Gia hạn / Nhả hàng.
+bool _holdLate(WidgetRef ref, OrderUnits d) {
+  final until = d.holdUntil;
+  if (until == null || !d.status.open || !d.holdRequired) return false;
+  final today = ref.watch(inventoryTodayProvider);
+  return DateTime(
+    until.year,
+    until.month,
+    until.day,
+  ).isBefore(DateTime(today.year, today.month, today.day));
+}
 
 /// Dòng "Giữ đến": ngày (quá hạn → nhãn đỏ) + chạm đổi khi ghi được đơn.
 Widget _holdRow(WidgetRef ref, OrderUnits d, _OrderActions? actions) {

@@ -6,6 +6,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_path.dart';
 import '../../../core/network/api_envelope.dart';
+import '../../../core/utils/json.dart';
 import '../domain/opportunity.dart';
 import '../domain/pipeline_catalog.dart';
 
@@ -141,15 +142,34 @@ class OpportunitiesApi {
   /// Dedicated endpoint — moving a stage is not a general edit, and the server
   /// logs it to the customer timeline.
   ///
-  /// Only `opportunity_stage` is sent: `UpdateOpportunityStageRequest` reads
-  /// nothing else, and the server checks the code against the record's stored
-  /// pipeline (422 when it is not one of its stages).
-  Future<Opportunity> moveStage(String id, {required String stageCode}) async {
+  /// Sends `opportunity_stage`, plus `lost_reason` when moving to a lost
+  /// stage (Bản Chính 6A: the server answers 422 `lost_reason` without it).
+  /// The server checks the code against the record's stored pipeline (422
+  /// when it is not one of its stages).
+  Future<Opportunity> moveStage(
+    String id, {
+    required String stageCode,
+    String? lostReason,
+  }) async {
     final response = await _client.patch(
       '$_base/${pathSegment(id)}/stage',
-      body: {'opportunity_stage': stageCode},
+      body: {'opportunity_stage': stageCode, 'lost_reason': ?lostReason},
     );
     return Opportunity.fromJson(response.object);
+  }
+
+  /// Lý do khách không mua (`GET /sales-opportunities/lost-reasons`, danh mục
+  /// `CRM_LOST_REASON` của công ty, đọc bằng quyền cơ hội).
+  Future<List<({String code, String name})>> lostReasons() async {
+    final response = await _client.get('$_base/lost-reasons');
+    return [
+      for (final r in response.list)
+        if (r.strOr('code', '').isNotEmpty)
+          (
+            code: r.strOr('code', ''),
+            name: r.strOr('name', r.strOr('code', '')),
+          ),
+    ];
   }
 
   Future<WinResult> markWon(String id) async {

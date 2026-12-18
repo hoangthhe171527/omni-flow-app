@@ -630,11 +630,13 @@ POST /orders/{id}/batches/{no}/deliver
 POST /orders/{id}/batches/{no}/undeliver
 POST /orders/{id}/cancel
 POST /orders/{id}/cancel-refunds
+POST /orders/{id}/extend-hold
 POST /orders/{id}/extra-lines
 POST /orders/{id}/notes
 POST /orders/{id}/payments
 POST /orders/{id}/prints/{type}
 POST /orders/{id}/refunds
+POST /orders/{id}/release-hold
 POST /orders/{id}/split
 POST /org-units
 POST /platform/backups

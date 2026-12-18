@@ -167,6 +167,23 @@ Future<void> cancelOrder(
   _bumpAll(ref);
 }
 
+/// Gia hạn giữ hàng của đơn chưa cọc.
+Future<void> extendOrderHold(
+  WidgetRef ref,
+  String orderId,
+  DateTime until,
+) async {
+  await ref.read(ordersApiProvider).extendHold(orderId, until);
+  bumpOrders(ref);
+}
+
+/// Nhả hàng của đơn quá hạn giữ, chưa cọc: đơn huỷ, cây mở bán lại (Kho
+/// đọc lại như huỷ đơn).
+Future<void> releaseOrderHold(WidgetRef ref, String orderId) async {
+  await ref.read(ordersApiProvider).releaseHold(orderId);
+  _bumpAll(ref);
+}
+
 /// Hoàn nốt tiền còn nợ khách của đơn đã huỷ.
 Future<void> refundCancelledOrder(
   WidgetRef ref,

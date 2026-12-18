@@ -92,6 +92,12 @@ void registerCrmDemo(DemoRoutes r, [DemoLinks? links]) {
   // Các đường cố định trước `/sales-opportunities/{id}`.
   r.get('/sales-opportunities/pipelines', (_) => ok(_pipelineCatalog));
   r.get('/sales-opportunities/summary', (req) => ok(s.pipelineSummary(req)));
+  r.get(
+    '/sales-opportunities/lost-reasons',
+    (_) => ok([
+      for (final (code, name) in _lostReasons) {'code': code, 'name': name},
+    ]),
+  );
   r.get('/sales-opportunities', (req) => paged(req, s.listOpportunities(req)));
   r.get('/sales-opportunities/{id}', (req) {
     final o = s.opportunities[req.params['id']];
@@ -117,6 +123,14 @@ void registerCrmDemo(DemoRoutes r, [DemoLinks? links]) {
 // ===========================================================================
 
 const _pipelineCode = 'standard';
+
+const _lostReasons = [
+  ('price', 'Giá cao'),
+  ('competitor', 'Mua nơi khác'),
+  ('no_need', 'Chưa có nhu cầu'),
+  ('unreachable', 'Không liên lạc được'),
+  ('other', 'Khác'),
+];
 
 const _stages = <Map<String, dynamic>>[
   {
@@ -741,7 +755,17 @@ class _CrmStore {
     if (stage == null || _stage(stage) == null) {
       return _invalid('opportunity_stage', 'Giai đoạn không thuộc quy trình.');
     }
+    // Bản Chính 6A: sang Thua phải có lý do (như API).
+    final reason = (req.json['lost_reason'] as String?)?.trim() ?? '';
+    final toLost =
+        _statusOf(stage) == 'LOST' && o['opportunity_status'] != 'LOST';
+    if (toLost && reason.isEmpty) {
+      return _invalid('lost_reason', 'Chọn lý do khách không mua.');
+    }
     if (stage != o['opportunity_stage']) _setStage(o, stage);
+    if (reason.isNotEmpty) {
+      o['metadata'] = {...?(o['metadata'] as Map?), 'lost_reason': reason};
+    }
     return ok(opportunityJson(o));
   }
 

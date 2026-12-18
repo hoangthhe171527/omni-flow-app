@@ -76,6 +76,14 @@ void registerOrderMergeDemo(DemoRoutes r) {
       s.cancel(id, req.json);
       return view();
     });
+    r.post('$path/extend-hold', (req) {
+      s.find(id)?['hold_until'] = req.json['hold_until'];
+      return view();
+    });
+    r.post('$path/release-hold', (req) {
+      s.cancel(id, const {'reason': 'Quá hạn giữ hàng, khách chưa cọc'});
+      return view();
+    });
     r.post('$path/cancel-refunds', (req) {
       s.refund(id, (req.json['amount'] as num).round());
       return view();
