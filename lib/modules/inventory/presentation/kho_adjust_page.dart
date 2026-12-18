@@ -23,6 +23,7 @@ import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart';
 import 'widgets/kho_ui.dart';
 import 'widgets/kho_note_sheet.dart';
+import 'widgets/kho_void_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
 
 part 'kho_adjust_doc_actions.dart';

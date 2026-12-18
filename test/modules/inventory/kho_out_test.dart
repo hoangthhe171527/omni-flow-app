@@ -230,7 +230,6 @@ void main() {
           refund: 0,
           accountId: 'ma-vcb',
           reason: '  ',
-          resetRefurb: true,
         ),
         {
           'order_id': 'dh-139',
@@ -243,7 +242,7 @@ void main() {
           'refund': 0,
           'account_id': null,
           'reason': null,
-          'reset_refurb': true,
+          'refurb_unit_ids': ['u-w106'],
         },
       );
       final after = khoReturnAfter(d.money!, 43200000, 23200000);
@@ -499,7 +498,10 @@ void main() {
               },
             },
           },
-      'POST /kho/returns/th-9/cancel': (_) => {...th9, 'status': 'cancelled'},
+      'POST /kho/docs/th-9/void-request': (_) => {
+        'doc': {...th9, 'status': 'cancelled'},
+        'requested': false,
+      },
       ...orderRoutes(),
     });
 
@@ -515,18 +517,25 @@ void main() {
       expect(find.byKey(const ValueKey('kho-returns-add')), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('kho-return-th-9')));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const ValueKey('kho-return-cancel')));
+      await t.tap(find.byKey(const ValueKey('kho-void')));
       await t.pumpAndSettle();
+      // Bản Chính 5B-2: sheet chi tiết đóng, sheet lý do mở (một sheet).
       expect(find.text('Huỷ phiếu TH-0009?'), findsOneWidget);
       expect(
-        find.textContaining('Khoản hoàn 31.500.000đ bị gỡ khỏi đơn.'),
+        find.textContaining('Khoản hoàn 31.500.000đ gỡ khỏi đơn.'),
         findsOneWidget,
       );
-      await t.tap(find.text('Huỷ phiếu').last);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-void-reason')),
+        'Nhận nhầm hàng trả',
+      );
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-void-save')));
       await t.pumpAndSettle();
-      expect(server.writes.single.$1, 'POST /kho/returns/th-9/cancel');
+      expect(server.writes.single.$1, 'POST /kho/docs/th-9/void-request');
+      expect(server.writes.single.$2, {'reason': 'Nhận nhầm hàng trả'});
       expect(server.keys.single, isNotEmpty);
-      expect(find.text('Đã huỷ phiếu TH-0009'), findsOneWidget);
+      expect(find.text('Đã huỷ TH-0009.'), findsOneWidget);
     });
 
     testWidgets('không kho.close: không có Huỷ phiếu; không kho.write: '
@@ -540,7 +549,7 @@ void main() {
       expect(find.byKey(const ValueKey('kho-returns-add')), findsNothing);
       await t.tap(find.byKey(const ValueKey('kho-return-th-9')));
       await t.pumpAndSettle();
-      expect(find.byKey(const ValueKey('kho-return-cancel')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-void')), findsNothing);
     });
 
     Future<void> fill(WidgetTester t) async {
@@ -601,13 +610,29 @@ void main() {
         'refund': 23200000,
         'account_id': 'ma-vcb',
         'reason': null,
-        'reset_refurb': true,
+        'refurb_unit_ids': ['u-w106'],
       });
       expect(server.keys, isNotEmpty);
       expect(
         find.text('Đã nhận hàng trả · TH-0010. Đã mở 1 việc tân trang.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('Bản Chính 5B-2: tắt "Cần tân trang lại" của cây → '
+        'refurb_unit_ids rỗng', (t) async {
+      final server = await pump(t, const _Launcher(), api());
+      await fill(t);
+      final sw = find.byKey(const ValueKey('kho-ret-refurb-switch-u-w106'));
+      await t.ensureVisible(sw);
+      await t.tap(sw);
+      await t.pumpAndSettle();
+      final save = find.byKey(const ValueKey('kho-ret-new-save'));
+      await t.ensureVisible(save);
+      await t.tap(save);
+      await t.pumpAndSettle();
+      final post = server.writes.lastWhere((w) => w.$1 == 'POST /kho/returns');
+      expect((post.$2! as Map)['refurb_unit_ids'], isEmpty);
     });
 
     testWidgets('gõ quá trần: báo ngay, khoá nút', (t) async {

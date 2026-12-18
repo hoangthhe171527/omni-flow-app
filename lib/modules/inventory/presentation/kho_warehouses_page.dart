@@ -92,6 +92,8 @@ class KhoWarehousesPage extends ConsumerWidget {
           ),
           if (settings && active.length >= 2) ...[
             const SizedBox(height: OmniGroupSection.gap),
+            const _TransferConfirm(),
+            const SizedBox(height: OmniGroupSection.gap),
             _Sellers(warehouses: active),
           ],
         ],
@@ -407,6 +409,54 @@ class _WarehouseEditSheetState extends ConsumerState<_WarehouseEditSheet> {
           key: const ValueKey('kho-wh-save'),
           onPressed: _saving || _name.text.trim().isEmpty ? null : _save,
           child: Text(_saving ? 'Đang lưu…' : 'Lưu', maxLines: 1),
+        ),
+      ],
+    );
+  }
+}
+
+/// Công tắc "Chuyển kho cần kho đến xác nhận" (web `TransferConfirmSetting`,
+/// Bản Chính 5B-2): bật thì phiếu chuyển chờ kho đến bấm Nhận hàng.
+class _TransferConfirm extends ConsumerStatefulWidget {
+  const _TransferConfirm();
+
+  @override
+  ConsumerState<_TransferConfirm> createState() => _TransferConfirmState();
+}
+
+class _TransferConfirmState extends ConsumerState<_TransferConfirm> {
+  bool _saving = false;
+
+  Future<void> _set(bool on) async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(khoApiProvider).saveTransferConfirm(on);
+      ref.invalidate(khoTransferConfirmProvider);
+      if (mounted) InvUi.toast(context, 'Đã lưu.');
+    } on Object catch (e) {
+      if (mounted) InvUi.toast(context, InvUi.error(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = ref.watch(khoTransferConfirmProvider).valueOrNull;
+    return OmniGroupSection(
+      children: [
+        OmniGroupRow(
+          key: const ValueKey('kho-wh-transfer-confirm'),
+          title: 'Chuyển kho cần kho đến xác nhận',
+          subtitle:
+              'Bật thì hàng chỉ sang kho mới khi kho đến bấm Nhận hàng. Trong '
+              'lúc chờ, hàng không bán được ở cả hai kho.',
+          chevron: false,
+          trailing: Switch.adaptive(
+            key: const ValueKey('kho-wh-transfer-confirm-switch'),
+            value: on ?? false,
+            onChanged: on == null || _saving ? null : _set,
+          ),
         ),
       ],
     );

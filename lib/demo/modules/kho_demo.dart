@@ -2475,12 +2475,6 @@ void registerKhoInboundDemo(DemoRoutes r) {
     });
     return ok(_pmOut(p));
   });
-  r.delete('/kho/purchases/{id}', (req) {
-    final before = _purchases.length;
-    _purchases.removeWhere((x) => x['id'] == req.params['id']);
-    return before == _purchases.length ? notFound() : ok({'deleted': true});
-  });
-
   // Nhập lẻ 1 cây (`POST /kho/units`): cây Còn bán + phiếu NL.
   r.post('/kho/units', (req) {
     final b = req.json;
@@ -2710,6 +2704,9 @@ var _dcSeq = 31;
 
 /// Chứng từ CK · KK · DC của demo (nối vào sổ `/kho/docs`). Dựng lần đầu
 /// đọc, từ cây / hàng mới demo.
+/// Cài đặt "Chuyển kho cần kho đến xác nhận" (Bản Chính 5B-2).
+bool _transferConfirm = false;
+
 final _ops = _seedOps();
 
 List<Map<String, dynamic>> _seedOps() {
@@ -3327,54 +3324,6 @@ void registerKhoOpsDemo(DemoRoutes r) {
     return ok(d);
   });
 
-  r.post('/kho/adjustments/{id}/cancel', (req) {
-    final d = _opById(req.params['id']);
-    if (d == null) return notFound();
-    if (d['status'] != 'posted') return _fieldError('id', 'Phiếu đã hủy rồi.');
-    if (_demoLocked('${d['date']}')) {
-      return _fieldError('date', _demoLockedText);
-    }
-    // Vai demo có `kho.close`: huỷ ngay.
-    d['status'] = 'cancelled';
-    _dcApply(d, undo: true);
-    return ok({'doc': d, 'requested': false});
-  });
-
-  r.post('/kho/adjustments/{id}/cancel-request/approve', (req) {
-    final d = _opById(req.params['id']);
-    if (d == null) return notFound();
-    final meta = d['meta'] as Map;
-    if (meta['cancel_request'] == null) {
-      return _fieldError(
-        'id',
-        'Phiếu này không có yêu cầu huỷ đang chờ duyệt.',
-      );
-    }
-    meta['cancel_request'] = null;
-    d['status'] = 'cancelled';
-    _dcApply(d, undo: true);
-    return ok(d);
-  });
-
-  r.post('/kho/adjustments/{id}/cancel-request/reject', (req) {
-    final d = _opById(req.params['id']);
-    if (d == null) return notFound();
-    final meta = d['meta'] as Map;
-    final asked = meta['cancel_request'];
-    if (asked is! Map) {
-      return _fieldError(
-        'id',
-        'Phiếu này không có yêu cầu huỷ đang chờ duyệt.',
-      );
-    }
-    meta['cancel_rejected'] = {
-      ...asked,
-      'rejected': {'by': 'u-admin', 'reason': req.json['reason']},
-    };
-    meta['cancel_request'] = null;
-    return ok(d);
-  });
-
   r.put('/kho/adjustments/{id}/files', (req) {
     final d = _opById(req.params['id']);
     if (d == null) return notFound();
@@ -3907,6 +3856,12 @@ void registerKhoOutDemo(DemoRoutes r) {
     if (_demoLocked(date)) return _fieldError('date', _demoLockedText);
     final c = _returnCollect(b);
     if (c.error case final e?) return e;
+    // Bản Chính 5B-2: cây cần tân trang lại (`refurb_unit_ids`).
+    final refurbIds = [
+      for (final l in c.units)
+        if ((b['refurb_unit_ids'] as List? ?? const []).contains(l['unit_id']))
+          l['unit_id'],
+    ];
     final orderId = '${b['order_id']}';
     final refund = (b['refund'] as num?)?.toInt() ?? 0;
     final max = _refundMax(orderId, c.value);
@@ -3983,10 +3938,10 @@ void registerKhoOutDemo(DemoRoutes r) {
         'refund': refund,
         'value': c.value,
         'account_id': b['account_id'],
-        'reset_refurb': b['reset_refurb'] == true,
-        if (b['reset_refurb'] == true && c.units.isNotEmpty)
+        'reset_refurb': refurbIds.isNotEmpty,
+        if (refurbIds.isNotEmpty)
           'refurb_reset': {
-            'created': {for (final l in c.units) '${l['unit_id']}': 't-new'},
+            'created': {for (final id in refurbIds) '$id': 't-new'},
             'skipped': <String, String>{},
           },
       },
@@ -3995,15 +3950,100 @@ void registerKhoOutDemo(DemoRoutes r) {
     return created(th);
   });
 
-  r.post('/kho/returns/{id}/cancel', (req) {
-    final d = _allInDocs()
-        .where((x) => x['id'] == req.params['id'] && x['type'] == 'TH')
-        .firstOrNull;
-    if (d == null) return notFound();
-    if (d['status'] != 'posted') {
-      return _fieldError('id', 'Phiếu đã huỷ.');
+  // ---- Bản Chính 5B-2: huỷ / xin huỷ / duyệt huỷ chung + nhận chuyển kho.
+  // Vai demo có `kho.close`: huỷ ngay.
+  Map<String, dynamic>? anyDoc(String? id) =>
+      _allInDocs().where((x) => x['id'] == id).firstOrNull;
+  DemoResponse cancelDoc(Map<String, dynamic> d) {
+    if (d['type'] == 'PM') {
+      _purchases.remove(d);
+    } else {
+      if (d['type'] == 'DC' && d['status'] == 'posted') {
+        _dcApply(d, undo: true);
+      }
+      d['status'] = 'cancelled';
     }
-    d['status'] = 'cancelled';
+    d['void_request'] = null;
+    return ok({'doc': d, 'requested': false});
+  }
+
+  r.post('/kho/docs/{id}/void-request', (req) {
+    final reason = '${req.json['reason'] ?? ''}'.trim();
+    if (reason.length < 3) {
+      return _fieldError('reason', 'Ghi lý do, ít nhất 3 ký tự.');
+    }
+    final d = anyDoc(req.params['id']);
+    if (d == null) return notFound();
+    if (d['status'] == 'cancelled') return _fieldError('id', 'Phiếu đã huỷ.');
+    return cancelDoc(d);
+  });
+
+  // Yêu cầu đang chờ: `void_request` mới hoặc `meta.cancel_request` cũ (DC).
+  Map? pendingOf(Map<String, dynamic> d) {
+    final v = d['void_request'];
+    if (v is Map && v['status'] == 'pending') return v;
+    final c = (d['meta'] as Map?)?['cancel_request'];
+    return c is Map && c['approved'] != true ? c : null;
+  }
+
+  r.post('/kho/docs/{id}/void-request/approve', (req) {
+    final d = anyDoc(req.params['id']);
+    if (d == null) return notFound();
+    if (pendingOf(d) == null) {
+      return _fieldError('id', 'Phiếu này không có yêu cầu huỷ đang chờ.');
+    }
+    (d['meta'] as Map?)?['cancel_request'] = null;
+    cancelDoc(d);
+    return ok(d);
+  });
+
+  r.post('/kho/docs/{id}/void-request/reject', (req) {
+    final d = anyDoc(req.params['id']);
+    if (d == null) return notFound();
+    final v = pendingOf(d);
+    if (v == null) {
+      return _fieldError('id', 'Phiếu này không có yêu cầu huỷ đang chờ.');
+    }
+    (d['meta'] as Map?)?['cancel_request'] = null;
+    d['void_request'] = {
+      ...v,
+      'status': 'rejected',
+      'decided_by': 'u-admin',
+      'decide_note': req.json['note'],
+    };
+    return ok(d);
+  });
+
+  r.post('/kho/docs/{id}/receive', (req) {
+    final d = _opById(req.params['id']);
+    if (d == null || d['type'] != 'CK') return notFound();
+    if (d['status'] != 'in_transit') {
+      return _fieldError('id', 'Phiếu không còn chờ nhận.');
+    }
+    final mu = (req.json['missing_unit_ids'] as List? ?? const []).toSet();
+    final mi = (req.json['missing_item_ids'] as List? ?? const []).toSet();
+    final lines = (d['lines'] as List).cast<Map>();
+    final qty = (d['qty_lines'] as List).cast<Map>();
+    d['status'] = 'posted';
+    d['lines'] = [
+      for (final l in lines)
+        if (!mu.contains(l['unit_id'])) l,
+    ];
+    d['qty_lines'] = [
+      for (final l in qty)
+        if (!mi.contains(l['item_id'])) l,
+    ];
+    (d['meta'] as Map)['received'] = {
+      'by': 'u-admin',
+      'on': '2026-12-07',
+      'note': req.json['note'],
+      'missing': [
+        for (final l in lines)
+          if (mu.contains(l['unit_id'])) l,
+        for (final l in qty)
+          if (mi.contains(l['item_id'])) l,
+      ],
+    };
     return ok(d);
   });
 
@@ -4768,9 +4808,11 @@ void registerKhoReportsDemo(DemoRoutes r) {
     (_) => ok({
       'prefixes': const <String, String>{},
       'seller_warehouses': _sellerWarehouses,
+      'transfer_confirm': _transferConfirm,
     }),
   );
   r.put('/kho/settings', (req) {
+    if (req.json['transfer_confirm'] case final bool on) _transferConfirm = on;
     final raw = req.json['seller_warehouses'];
     if (raw is Map) {
       final valid = {for (final w in khoDemoWarehouses) w['id']};
@@ -4785,6 +4827,7 @@ void registerKhoReportsDemo(DemoRoutes r) {
     return ok({
       'prefixes': const <String, String>{},
       'seller_warehouses': _sellerWarehouses,
+      'transfer_confirm': _transferConfirm,
     });
   });
 }

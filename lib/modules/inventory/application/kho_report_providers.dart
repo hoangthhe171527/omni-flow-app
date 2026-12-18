@@ -151,6 +151,16 @@ final khoSellerWarehousesProvider =
       return ref.watch(khoApiProvider).sellerWarehouses();
     });
 
+/// Cài đặt "Chuyển kho cần kho đến xác nhận" (Bản Chính 5B-2); chỉ người có
+/// `kho.settings`.
+final khoTransferConfirmProvider = FutureProvider.autoDispose<bool>((
+  ref,
+) async {
+  watchInventoryUnits(ref);
+  if (!ref.watch(khoSettingsPermProvider)) return false;
+  return ref.watch(khoApiProvider).transferConfirm();
+});
+
 class KhoWarehouseActions {
   KhoWarehouseActions(this._ref);
   final Ref _ref;

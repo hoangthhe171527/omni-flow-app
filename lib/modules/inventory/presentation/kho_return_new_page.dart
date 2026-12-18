@@ -37,7 +37,10 @@ class _KhoReturnNewPageState extends ConsumerState<KhoReturnNewPage> {
   int? _refund;
   List<MoneyAccount>? _accounts;
   MoneyAccount? _account;
-  bool _reset = true;
+
+  /// Bản Chính 5B-2: cây trả về KHÔNG cần tân trang lại (mặc định mọi cây
+  /// được chọn đều cần — `refurb_unit_ids`).
+  final _noRefurb = <String>{};
   bool _saving = false;
   Map<String, String> _errors = const {};
 
@@ -250,6 +253,35 @@ class _KhoReturnNewPageState extends ConsumerState<KhoReturnNewPage> {
               ),
           ],
         ),
+      if (d != null && d.openUnits.any((l) => _units.contains(l.unitId)))
+        OmniGroupSection(
+          key: const ValueKey('kho-ret-new-refurb'),
+          title: 'Cần ${Vocab.refurb} lại',
+          dividerIndent: 14,
+          children: [
+            for (final l in d.openUnits)
+              if (_units.contains(l.unitId))
+                OmniGroupRow(
+                  key: ValueKey('kho-ret-refurb-${l.unitId}'),
+                  title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
+                  subtitle: l.serial.isEmpty ? null : l.serial,
+                  chevron: false,
+                  trailing: Switch.adaptive(
+                    key: ValueKey('kho-ret-refurb-switch-${l.unitId}'),
+                    value: !_noRefurb.contains(l.unitId),
+                    onChanged: _saving
+                        ? null
+                        : (v) => setState(() {
+                            if (v) {
+                              _noRefurb.remove(l.unitId);
+                            } else {
+                              _noRefurb.add(l.unitId);
+                            }
+                          }),
+                  ),
+                ),
+          ],
+        ),
       OmniGroupSection(
         key: const ValueKey('kho-ret-new-money'),
         title: 'Hoàn tiền',
@@ -276,16 +308,6 @@ class _KhoReturnNewPageState extends ConsumerState<KhoReturnNewPage> {
               chevron: accounts.length > 1,
               onTap: _saving || accounts.length < 2 ? null : _pickAccount,
             ),
-          OmniGroupRow(
-            key: const ValueKey('kho-ret-new-reset'),
-            title: 'Đưa ${Vocab.goods} về "Chưa ${Vocab.refurb}"',
-            chevron: false,
-            trailing: Switch.adaptive(
-              key: const ValueKey('kho-ret-new-reset-switch'),
-              value: _reset,
-              onChanged: _saving ? null : (v) => setState(() => _reset = v),
-            ),
-          ),
           KhoTextField(
             label: 'Lý do',
             controller: _reason,

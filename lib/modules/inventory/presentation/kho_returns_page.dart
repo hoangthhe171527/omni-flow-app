@@ -11,11 +11,11 @@ import '../application/kho_providers.dart';
 import '../application/kho_out_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_models.dart';
-import '../domain/kho_report_models.dart' show KhoHoldOrder;
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart' show KhoGroupAction;
 import 'widgets/kho_ui.dart';
+import 'widgets/kho_void_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
 
 part 'kho_return_new_actions.dart';
@@ -299,40 +299,6 @@ class _ReturnSheet extends ConsumerStatefulWidget {
 }
 
 class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
-  bool _busy = false;
-
-  Future<void> _cancel(KhoHoldOrder? order) async {
-    final d = widget.doc;
-    final message = [
-      'Hàng trong phiếu được ghi lại là đã giao cho '
-          '${order?.customerName ?? '—'} theo đơn ${order?.code ?? '—'}; giá '
-          'trị đơn trở lại như trước khi trả.',
-      if (d.refund > 0) 'Khoản hoàn ${KhoUi.vnd(d.refund)} bị gỡ khỏi đơn.',
-      'Dùng khi nhận nhầm hàng trả.',
-    ].join(' ');
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Huỷ phiếu ${d.code}?',
-      message: message,
-      confirmLabel: 'Huỷ phiếu',
-      cancelLabel: 'Giữ phiếu',
-      destructive: true,
-    );
-    if (!ok || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await ref.read(khoOutActionsProvider).cancelReturn(d.id);
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      Navigator.of(context).pop();
-      showOmniToast(null, 'Đã huỷ phiếu ${d.code}', messenger: messenger);
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      showOmniToast(context, InvUi.error(e));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = widget.doc;
@@ -407,18 +373,21 @@ class _ReturnSheetState extends ConsumerState<_ReturnSheet> {
               ),
           ],
         ),
-        if (perms.cancelReturn && !d.cancelled) ...[
+        // Bản Chính 5B-2: huỷ / xin huỷ / duyệt huỷ chung (`void-request`).
+        if (perms.dot3a && !d.cancelled) ...[
           const SizedBox(height: OmniGroupSection.sheetGap),
-          OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                key: const ValueKey('kho-return-cancel'),
-                icon: LucideIcons.ban,
-                title: 'Huỷ phiếu',
-                destructive: true,
-                onTap: _busy ? null : () => _cancel(order),
-              ),
-            ],
+          KhoVoidSection(
+            key: const ValueKey('kho-return-void'),
+            id: d.id,
+            code: d.code,
+            request: d.voidRequest,
+            inSheet: true,
+            message: [
+              'Hàng ghi lại là đã giao cho ${order?.customerName ?? '—'} theo '
+                  'đơn ${order?.code ?? '—'}.',
+              if (d.refund > 0)
+                'Khoản hoàn ${KhoUi.vnd(d.refund)} gỡ khỏi đơn.',
+            ].join(' '),
           ),
         ],
         const SizedBox(height: OmniSpacing.xs),

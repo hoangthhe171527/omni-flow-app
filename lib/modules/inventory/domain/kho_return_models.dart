@@ -60,6 +60,7 @@ class KhoReturnDoc {
     this.lines = const [],
     this.qtyLines = const [],
     this.refurbNote,
+    this.voidRequest,
   });
 
   factory KhoReturnDoc.fromJson(Map<String, dynamic> j) {
@@ -78,6 +79,7 @@ class KhoReturnDoc {
       lines: _unitLines(j),
       qtyLines: _itemLines(j),
       refurbNote: khoRefurbNote(meta.child('refurb_reset')),
+      voidRequest: khoVoidPending(j),
     );
   }
 
@@ -98,6 +100,9 @@ class KhoReturnDoc {
 
   /// Câu báo việc tân trang vừa mở / bỏ qua (`meta.refurb_reset`, KH-15).
   final String? refurbNote;
+
+  /// Yêu cầu huỷ đang chờ duyệt (Bản Chính 5B-2).
+  final KhoVoidRequest? voidRequest;
 
   bool get cancelled => status == 'cancelled';
 
@@ -299,7 +304,7 @@ Map<String, Object?> khoReturnBody({
   required int refund,
   required String? accountId,
   required String reason,
-  required bool resetRefurb,
+  List<String>? refurbUnitIds,
 }) {
   final r = reason.trim();
   return {
@@ -311,7 +316,8 @@ Map<String, Object?> khoReturnBody({
     'refund': refund,
     'account_id': refund > 0 ? accountId : null,
     'reason': r.isEmpty ? null : r,
-    'reset_refurb': resetRefurb,
+    // Bản Chính 5B-2: cây nào cần tân trang lại; mặc định mọi cây trả về.
+    'refurb_unit_ids': refurbUnitIds ?? unitIds,
   };
 }
 

@@ -116,16 +116,20 @@ extension _KhoReturnNewActions on _KhoReturnNewPageState {
     final d = _delivery;
     if (d == null || d.orderId == null || _saving) return;
     final pick = _pick;
+    final unitIds = pick.unitIds(d);
     final body = khoReturnBody(
       orderId: d.orderId!,
       date: _ymd,
       warehouseId: _wh(meta),
-      unitIds: pick.unitIds(d),
+      unitIds: unitIds,
       items: pick.itemBody(d),
       refund: refund,
       accountId: _account?.id,
       reason: _reason.text,
-      resetRefurb: _reset,
+      refurbUnitIds: [
+        for (final u in unitIds)
+          if (!_noRefurb.contains(u)) u,
+      ],
     );
     _setState(() {
       _saving = true;

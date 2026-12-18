@@ -15,6 +15,7 @@ import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_files_ui.dart' show KhoGroupAction;
 import 'widgets/kho_ui.dart';
+import 'widgets/kho_void_ui.dart';
 
 /// Công ty có từ hai kho đang dùng: API mới cho chuyển kho
 /// (`KhoTransfers.php:29-31`).
@@ -100,6 +101,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
     final today = ref.watch(khoTodayProvider);
     final query = _query(today);
     final docs = ref.watch(khoMovesProvider(query));
+    final waiting = ref.watch(khoMovesWaitingProvider).valueOrNull ?? const [];
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
 
     final dock = perms.write && multi
@@ -143,6 +145,24 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
       }
       final groups = khoMonthGroups(rows, (x) => x.date, today);
       return [
+        // Bản Chính 5B-2: phiếu đang chở (mọi ngày) đứng đầu, chạm để nhận.
+        if (waiting.isNotEmpty) ...[
+          OmniGroupSection(
+            key: const ValueKey('kho-moves-waiting'),
+            title: 'Chờ nhận · ${waiting.length}',
+            dividerIndent: 16,
+            children: [
+              for (final x in waiting)
+                KhoMoveRow(
+                  key: ValueKey('kho-move-wait-${x.id}'),
+                  doc: x,
+                  meta: meta,
+                  onTap: () => showKhoMoveSheet(context, x, meta),
+                ),
+            ],
+          ),
+          const SizedBox(height: OmniGroupSection.gap),
+        ],
         for (final g in groups) ...[
           OmniGroupSection(
             key: ValueKey('kho-moves-month-${g.label}'),
@@ -155,6 +175,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
                   key: ValueKey('kho-move-${x.id}'),
                   doc: x,
                   meta: meta,
+                  onTap: () => showKhoMoveSheet(context, x, meta),
                 ),
             ],
           ),
@@ -167,7 +188,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
             style: OmniType.caption.copyWith(color: muted),
           ),
         Text(
-          'Phiếu ghi ngay, giá vốn không đổi.',
+          'Giá vốn không đổi.',
           key: const ValueKey('kho-moves-help'),
           style: OmniType.caption.copyWith(color: muted),
         ),
@@ -247,10 +268,16 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
 /// Một phiếu chuyển: "Kho chính › Kho Q7" · "3 cây · 4 chiếc" · "CK-0012 ·
 /// 06/12 · Minh". Thiếu `kho.cost` API bỏ kho nguồn → "Sang Kho Q7".
 class KhoMoveRow extends StatelessWidget {
-  const KhoMoveRow({super.key, required this.doc, required this.meta});
+  const KhoMoveRow({
+    super.key,
+    required this.doc,
+    required this.meta,
+    this.onTap,
+  });
 
   final KhoMoveDoc doc;
   final KhoMeta meta;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -263,9 +290,18 @@ class KhoMoveRow extends StatelessWidget {
       if (d.units > 0) KhoUi.units(d.units),
       if (d.qty > 0) KhoUi.pieces(d.qty),
     ].join(' · ');
+    final status = d.inTransit
+        ? const OmniStatusLabel(label: 'Chờ nhận', tone: OmniTone.warning)
+        : d.voidRequest != null
+        ? const OmniStatusLabel(label: 'Chờ duyệt huỷ', tone: OmniTone.warning)
+        : d.missing > 0
+        ? OmniStatusLabel(label: 'Thiếu ${d.missing} món')
+        : null;
     return OmniMoneyRow(
       title: from.isEmpty ? 'Sang $to' : '$from › $to',
       amount: amount.isEmpty ? null : amount,
+      status: status,
+      onTap: onTap,
       struck: d.cancelled,
       subtitle: Text(
         [
@@ -654,6 +690,228 @@ class _KhoMoveNewPageState extends ConsumerState<KhoMoveNewPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Chi tiết một phiếu chuyển (Bản Chính 5B-2, artifact A4-3): hàng trên
+/// phiếu, ai nhận / thiếu gì; nút "Nhận hàng" khi đang chở (`kho.write`);
+/// khối Huỷ phiếu / Xin huỷ / Duyệt huỷ chung.
+Future<void> showKhoMoveSheet(
+  BuildContext context,
+  KhoMoveDoc doc,
+  KhoMeta meta,
+) => showOmniSheet<void>(
+  context: context,
+  builder: (_) => _MoveSheet(doc: doc, meta: meta),
+);
+
+String _moveFrom(KhoMoveDoc d, KhoMeta meta) {
+  final s = [
+    for (final id in d.fromWarehouseIds) ?meta.warehouseName(id),
+  ].join(', ');
+  return s.isEmpty ? 'kho gửi' : s;
+}
+
+class _MoveSheet extends ConsumerWidget {
+  const _MoveSheet({required this.doc, required this.meta});
+
+  final KhoMoveDoc doc;
+  final KhoMeta meta;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = doc;
+    final perms = ref.watch(khoPermsProvider);
+    final to = meta.warehouseName(d.toWarehouseId) ?? 'kho đến';
+    final n = d.lines.length + d.qtyLines.length;
+    return OmniSheetBody(
+      header: OmniSheetHeader(
+        title: d.code,
+        subtitle: [
+          '${_moveFrom(d, meta)} › $to',
+          KhoUi.dayMonth(d.date),
+          if (d.inTransit) 'Chờ nhận',
+          if (d.cancelled) 'Đã huỷ',
+        ].join(' · '),
+      ),
+      footer: d.inTransit && perms.write
+          ? FilledButton(
+              key: const ValueKey('kho-move-receive'),
+              onPressed: () {
+                final nav = Navigator.of(context);
+                nav.pop();
+                showOmniSheet<void>(
+                  context: nav.context,
+                  builder: (_) => _MoveReceiveSheet(doc: d, meta: meta),
+                );
+              },
+              child: const Text('Nhận hàng', maxLines: 1),
+            )
+          : null,
+      children: [
+        OmniGroupSection(
+          dividerIndent: 14,
+          children: [
+            for (final l in d.lines)
+              OmniGroupRow(
+                title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
+                subtitle: l.serial.isEmpty ? null : l.serial,
+                chevron: false,
+              ),
+            for (final l in d.qtyLines)
+              OmniGroupRow(
+                title: l.name,
+                value: KhoUi.pieces(l.qty),
+                chevron: false,
+              ),
+          ],
+        ),
+        if (d.missing > 0 || (d.note ?? '').isNotEmpty) ...[
+          const SizedBox(height: OmniGroupSection.sheetGap),
+          OmniGroupSection(
+            dividerIndent: 14,
+            children: [
+              if (d.missing > 0)
+                OmniGroupRow(
+                  key: const ValueKey('kho-move-missing'),
+                  title: 'Thiếu khi nhận',
+                  value: '${d.missing} món',
+                  chevron: false,
+                ),
+              if ((d.note ?? '').isNotEmpty)
+                OmniGroupRow(title: 'Ghi chú', value: d.note, chevron: false),
+            ],
+          ),
+        ],
+        const SizedBox(height: OmniGroupSection.sheetGap),
+        KhoVoidSection(
+          key: const ValueKey('kho-move-void'),
+          id: d.id,
+          code: d.code,
+          request: d.voidRequest,
+          cancelled: d.cancelled,
+          inSheet: true,
+          message: d.inTransit
+              ? 'Phiếu chưa ghi sổ. Hàng ở lại ${_moveFrom(d, meta)}.'
+              : '$n món trở về như trước khi ghi phiếu.',
+        ),
+        const SizedBox(height: OmniSpacing.xs),
+      ],
+    );
+  }
+}
+
+/// Nhận hàng tại kho đến (artifact `a4-nhan`): bỏ tích món không về — món đó
+/// ở lại kho gửi. Ghi sổ ngày nhận. Lỗi của máy chủ báo toast, sheet ở lại.
+class _MoveReceiveSheet extends ConsumerStatefulWidget {
+  const _MoveReceiveSheet({required this.doc, required this.meta});
+
+  final KhoMoveDoc doc;
+  final KhoMeta meta;
+
+  @override
+  ConsumerState<_MoveReceiveSheet> createState() => _MoveReceiveSheetState();
+}
+
+class _MoveReceiveSheetState extends ConsumerState<_MoveReceiveSheet> {
+  final _off = <String>{};
+  bool _saving = false;
+
+  List<({String key, String id, bool unit, String title, String sub})>
+  get _rows => [
+    for (final l in widget.doc.lines)
+      if (l.unitId case final id?)
+        (
+          key: 'u:$id',
+          id: id,
+          unit: true,
+          title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
+          sub: l.serial,
+        ),
+    for (final l in widget.doc.qtyLines)
+      if (l.itemId case final id?)
+        (
+          key: 'i:$id',
+          id: id,
+          unit: false,
+          title: l.name,
+          sub: KhoUi.pieces(l.qty),
+        ),
+  ];
+
+  Future<void> _submit(int n) async {
+    final rows = _rows;
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(khoVoidActionsProvider)
+          .receive(
+            widget.doc.id,
+            missingUnitIds: [
+              for (final r in rows)
+                if (r.unit && _off.contains(r.key)) r.id,
+            ],
+            missingItemIds: [
+              for (final r in rows)
+                if (!r.unit && _off.contains(r.key)) r.id,
+            ],
+          );
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop();
+      final to = widget.meta.warehouseName(widget.doc.toWarehouseId) ?? 'Kho';
+      showOmniToast(null, '$to đã nhận $n món.', messenger: messenger);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showOmniToast(context, InvUi.error(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.doc;
+    final rows = _rows;
+    final n = rows.where((r) => !_off.contains(r.key)).length;
+    final to = widget.meta.warehouseName(d.toWarehouseId) ?? 'kho đến';
+    return OmniSheetBody(
+      header: OmniSheetHeader(title: 'Nhận tại $to', subtitle: d.code),
+      footer: FilledButton(
+        key: const ValueKey('kho-move-receive-save'),
+        onPressed: n == 0 || _saving ? null : () => _submit(n),
+        child: Text(n == 0 ? 'Chưa chọn hàng nào' : 'Nhận $n món', maxLines: 1),
+      ),
+      children: [
+        OmniGroupSection(
+          key: const ValueKey('kho-move-receive-list'),
+          dividerIndent: 14,
+          children: [
+            for (final r in rows)
+              OmniGroupRow(
+                key: ValueKey('kho-move-recv-${r.key}'),
+                leading: OmniCheckMark(checked: !_off.contains(r.key)),
+                title: r.title,
+                subtitle: r.sub.isEmpty ? null : r.sub,
+                chevron: false,
+                onTap: () => setState(() {
+                  if (!_off.remove(r.key)) _off.add(r.key);
+                }),
+              ),
+          ],
+        ),
+        if (n < rows.length) ...[
+          const SizedBox(height: OmniGroupSection.sheetGap),
+          OmniBanner(
+            key: const ValueKey('kho-move-left'),
+            tone: OmniBannerTone.warning,
+            message:
+                '${rows.length - n} món chưa nhận sẽ ở lại '
+                '${_moveFrom(d, widget.meta)}.',
+          ),
+        ],
+        const SizedBox(height: OmniSpacing.xs),
+      ],
     );
   }
 }

@@ -596,6 +596,26 @@ final khoMovesProvider = FutureProvider.autoDispose
       return ref.watch(khoApiProvider).moves(from: q.from, to: q.to, q: q.q);
     });
 
+/// Phiếu chuyển đang chở, chờ kho đến nhận (Bản Chính 5B-2, mọi ngày) — mục
+/// "Chờ nhận" đầu màn Chuyển kho. Lỗi / API cũ → rỗng.
+final khoMovesWaitingProvider = FutureProvider.autoDispose<List<KhoMoveDoc>>((
+  ref,
+) async {
+  watchInventoryUnits(ref);
+  if (!ref.watch(khoPermsProvider).read) return const [];
+  try {
+    return (await ref
+            .watch(khoApiProvider)
+            .moves(status: 'in_transit', perPage: 20))
+        .items
+        // API cũ bỏ qua `status`: chỉ giữ phiếu thật sự đang chở.
+        .where((d) => d.inTransit)
+        .toList();
+  } on Object {
+    return const [];
+  }
+});
+
 /// Đọc cây còn bán cho sheet chọn hàng (màn không gọi thẳng API).
 class KhoUnitsReader {
   const KhoUnitsReader(this._api);
@@ -847,23 +867,6 @@ class KhoAdjustActions {
     return d;
   }
 
-  /// Huỷ phiếu Đã ghi; `true` = chỉ gửi yêu cầu huỷ (thiếu `kho.close`).
-  Future<bool> cancel(String id) async {
-    final requested = await _api.cancelAdjustment(id);
-    _bump();
-    return requested;
-  }
-
-  Future<void> approveCancel(String id) async {
-    await _api.approveCancelRequest(id);
-    _bump();
-  }
-
-  Future<void> rejectCancel(String id, {String? reason}) async {
-    await _api.rejectCancelRequest(id, reason: reason);
-    _bump();
-  }
-
   /// Mã đơn + khách của đơn đã giao cây (sheet Khách báo lỗi); lỗi → null.
   Future<KhoHoldOrder?> orderOf(String orderId) async {
     try {
@@ -880,6 +883,53 @@ class KhoAdjustActions {
 
 final khoAdjustActionsProvider = Provider<KhoAdjustActions>(
   (ref) => KhoAdjustActions(ref, ref.watch(khoApiProvider)),
+);
+
+/// Huỷ / xin huỷ / duyệt huỷ chung cho mọi phiếu kho (Bản Chính 5B-2,
+/// `/kho/docs/{id}/void-request`) + kho đến nhận phiếu chuyển. Ghi xong báo
+/// Kho đọc lại.
+class KhoVoidActions {
+  const KhoVoidActions(this._ref, this._api);
+  final Ref _ref;
+  final KhoApi _api;
+
+  void _bump() => _ref.read(inventoryRevisionProvider.notifier).state++;
+
+  /// `true` = chỉ gửi yêu cầu huỷ (thiếu `kho.close`).
+  Future<bool> voidDoc(String id, String reason) async {
+    final requested = await _api.voidDoc(id, reason);
+    _bump();
+    return requested;
+  }
+
+  Future<void> approve(String id) async {
+    await _api.approveVoid(id);
+    _bump();
+  }
+
+  Future<void> reject(String id, {String? note}) async {
+    await _api.rejectVoid(id, note: note);
+    _bump();
+  }
+
+  Future<void> receive(
+    String id, {
+    List<String> missingUnitIds = const [],
+    List<String> missingItemIds = const [],
+    String? note,
+  }) async {
+    await _api.receiveTransfer(
+      id,
+      missingUnitIds: missingUnitIds,
+      missingItemIds: missingItemIds,
+      note: note,
+    );
+    _bump();
+  }
+}
+
+final khoVoidActionsProvider = Provider<KhoVoidActions>(
+  (ref) => KhoVoidActions(ref, ref.watch(khoApiProvider)),
 );
 
 // ---------------- Đợt 4: tệp, sửa phiếu, sửa NCC ----------------

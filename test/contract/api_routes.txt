@@ -536,6 +536,10 @@ POST /kho/counts
 POST /kho/counts/{id}/complete
 POST /kho/counts/{id}/scan
 POST /kho/counts/{id}/serial
+POST /kho/docs/{id}/receive
+POST /kho/docs/{id}/void-request
+POST /kho/docs/{id}/void-request/approve
+POST /kho/docs/{id}/void-request/reject
 POST /kho/files
 POST /kho/imports
 POST /kho/imports/preview

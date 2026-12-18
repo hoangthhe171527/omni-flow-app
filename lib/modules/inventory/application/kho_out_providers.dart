@@ -50,9 +50,6 @@ class KhoOutPerms {
   /// route `/kho/units/{id}/invoice`, `invoice-mark`, `invoice-rate`.
   final bool invoiceEdit;
 
-  /// Huỷ phiếu khách trả: `kho.close` + `kho.dot3a` (web `canCancel`).
-  bool get cancelReturn => close && dot3a;
-
   /// Xem màn Xuất hóa đơn VAT: `kho.cost` + capability `kho.invoices`.
   bool get vat => cost && invoices;
 }
@@ -304,11 +301,6 @@ class KhoOutActions {
     final d = await _api.createReturn(body);
     _bump();
     return d;
-  }
-
-  Future<void> cancelReturn(String id) async {
-    await _api.cancelReturn(id);
-    _bump();
   }
 
   /// Sửa hóa đơn một cây; [changes] chỉ trường đã đổi.

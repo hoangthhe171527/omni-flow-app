@@ -277,9 +277,9 @@ void main() {
     });
     expect(dc.status, KhoAdjustStatus.posted);
     expect((await kho.unit('ku-6')).unit.sale, KhoSale.writtenOff);
-    expect(await kho.cancelAdjustment(dc.id), isFalse);
+    expect(await kho.voidDoc(dc.id, 'Ghi nhầm'), isFalse);
     expect((await kho.unit('ku-6')).unit.sale, KhoSale.available);
-    await kho.approveCancelRequest('dc-27');
+    await kho.approveVoid('dc-27');
     expect((await kho.adjustment('dc-27')).status, KhoAdjustStatus.cancelled);
     await expectLater(
       kho.createAdjustment({
@@ -341,11 +341,11 @@ void main() {
       ],
       'refund': 23200000,
       'account_id': 'ma-vcb',
-      'reset_refurb': true,
+      'refurb_unit_ids': ['ku-s1'],
     });
     expect(th.code, 'TH-0010');
     expect(th.refurbNote, 'Đã mở 1 việc tân trang.');
-    await kho.cancelReturn(th.id);
+    expect(await kho.voidDoc(th.id, 'Nhận nhầm'), isFalse);
     final vat = await kho.invoices(const KhoInvoiceFilter(status: null));
     expect(vat.counts['created'], 2);
     expect(vat.rows.map((r) => r.id), contains('ku-s2'));

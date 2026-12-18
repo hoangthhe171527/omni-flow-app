@@ -5,6 +5,7 @@ import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
 import 'kho_models.dart';
 import 'kho_stock.dart' show khoMonthLocked;
+import 'kho_void.dart';
 
 part 'kho_return_models.dart';
 part 'kho_invoice_models.dart';

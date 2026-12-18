@@ -82,37 +82,23 @@ extension _KhoAdjustDocActions on _KhoAdjustDocPageState {
     _back();
   }
 
+  /// Huỷ / xin huỷ chung (Bản Chính 5B-2, `void-request`): ghi lý do ≥ 3 ký
+  /// tự; lỗi của máy chủ hiện trong sheet.
   Future<void> _cancel(KhoAdjustDoc d, bool close) async {
     if (_busy) return;
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Huỷ phiếu ${d.code}?',
+    final text = await showKhoVoidSheet(
+      context,
+      actions: ref.read(khoVoidActionsProvider),
+      close: close,
+      id: d.id,
+      code: d.code,
       message: close
           ? '${_pieces(d)} quay lại tồn.'
-          : '${_pieces(d)} quay lại tồn khi quản trị duyệt huỷ. Phiếu gửi yêu '
-                'cầu huỷ, chờ duyệt.',
-      confirmLabel: close ? 'Huỷ phiếu' : 'Gửi yêu cầu huỷ',
-      cancelLabel: 'Giữ phiếu',
-      destructive: true,
+          : '${_pieces(d)} quay lại tồn khi quản trị duyệt huỷ.',
     );
-    if (!ok || !mounted || _busy) return;
-    _setState(() => _busy = true);
-    try {
-      final requested = await ref.read(khoAdjustActionsProvider).cancel(d.id);
-      if (!mounted) return;
-      InvUi.toast(
-        context,
-        requested
-            ? 'Đã gửi yêu cầu huỷ, chờ quản trị duyệt.'
-            : 'Đã huỷ · ${d.code}',
-      );
-      ref.invalidate(khoAdjustDocProvider(widget.docId));
-      _setState(() => _busy = false);
-    } catch (e) {
-      if (!mounted) return;
-      InvUi.toast(context, InvUi.error(e));
-      _setState(() => _busy = false);
-    }
+    if (text == null || !mounted) return;
+    InvUi.toast(context, text);
+    ref.invalidate(khoAdjustDocProvider(widget.docId));
   }
 
   Future<void> _approveCancel(KhoAdjustDoc d) async {
@@ -126,7 +112,7 @@ extension _KhoAdjustDocActions on _KhoAdjustDocPageState {
     );
     if (!ok || !mounted) return;
     await _act(
-      () => ref.read(khoAdjustActionsProvider).approveCancel(d.id),
+      () => ref.read(khoVoidActionsProvider).approve(d.id),
       'Đã huỷ · ${d.code}',
       leave: false,
     );
@@ -144,7 +130,7 @@ extension _KhoAdjustDocActions on _KhoAdjustDocPageState {
       fieldKey: const ValueKey('kho-adjust-cancel-reject-reason'),
       confirmKey: const ValueKey('kho-adjust-cancel-reject-save'),
       onSubmit: (note) =>
-          ref.read(khoAdjustActionsProvider).rejectCancel(d.id, reason: note),
+          ref.read(khoVoidActionsProvider).reject(d.id, note: note),
     );
     if (done != true || !mounted) return;
     InvUi.toast(context, 'Đã bác yêu cầu huỷ · ${d.code}');
