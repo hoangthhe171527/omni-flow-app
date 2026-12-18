@@ -9,6 +9,9 @@ void registerSalesDemo(DemoRoutes r) {
 
   r.get('/sales/todo', (req) => ok(store.todo(req.q('user_id'))));
   r.get('/sales/today', (req) => ok(store.today(req.q('user_id'))));
+  r.get('/sales/calendar', (req) => ok(store.calendar(req.q('kind'))));
+  r.get('/sales/activities', (req) => ok(store.activities(req.q('type'))));
+  r.post('/crm/reminders/{id}/complete', (req) => ok({'id': req.params['id']}));
   r.get('/sales/process', (_) => ok({'steps': null, 'count_when': 'deliver'}));
   r.get(
     '/sales/summary',
@@ -235,6 +238,97 @@ class _SalesTodoStore {
         'remind': empty,
         'warranty': null,
       },
+    };
+  }
+
+  /// `GET /sales/calendar` của demo (Bản Chính 6C): giữ hàng, thu còn nợ,
+  /// sắp giao lấy từ cùng kho đơn; không có bảo hành / nhắc tay.
+  Map<String, dynamic> calendar(String? kind) {
+    Map<String, dynamic> row(String k, Map<String, dynamic> o, String on) => {
+      'key': '$k-${o['id']}',
+      'kind': k,
+      'id': o['id'],
+      'on': on,
+      'product': o['product'],
+      'customer_id': o['customer_id'],
+      'customer_name': o['customer_name'],
+      'order_id': o['id'],
+      'order_code': o['code'],
+      'rep': o['rep'],
+      'rep_name': o['rep_name'],
+      if (k == 'thu') ...{'plan_name': 'Còn lại', 'amount': o['outstanding']},
+    };
+    final all = [
+      for (final o in hold) row('giu', o, o['hold_until'] as String),
+      for (final o in ship) row('giao', o, '2026-12-19'),
+      for (final o in owe) row('thu', o, '2026-12-22'),
+    ]..sort((a, b) => (a['on'] as String).compareTo(b['on'] as String));
+    final rows = [
+      for (final r in all)
+        if (kind == null || r['kind'] == kind) r,
+    ];
+    int n(String k) => all.where((r) => r['kind'] == k).length;
+    return {
+      'date': '2026-12-18',
+      'to': '2027-01-17',
+      'counts': {
+        'all': all.length,
+        for (final k in const ['thu', 'giao', 'giu', 'bh', 'tay']) k: n(k),
+        'late': rows
+            .where((r) => (r['on'] as String).compareTo('2026-12-18') < 0)
+            .length,
+        'today': rows.where((r) => r['on'] == '2026-12-18').length,
+        'soon': rows
+            .where((r) => (r['on'] as String).compareTo('2026-12-18') > 0)
+            .length,
+      },
+      'rows': rows,
+      'next_cursor': null,
+    };
+  }
+
+  /// `GET /sales/activities` của demo: tạo đơn (chờ duyệt) + thu tiền.
+  Map<String, dynamic> activities(String? type) {
+    final rows = <Map<String, dynamic>>[
+      for (final o in wait)
+        {
+          'key': 'order-${o['id']}',
+          'source': 'order',
+          'id': o['id'],
+          'at': o['created_at'],
+          'timed': true,
+          'type': 'sys',
+          'order_id': o['id'],
+          'order_code': o['code'],
+          'amount': o['total'],
+          'product': o['product'],
+          'customer_id': o['customer_id'],
+          'customer_name': o['customer_name'],
+          'by_name': o['rep_name'],
+        },
+      for (final o in owe)
+        if ((o['paid'] as int) > 0)
+          {
+            'key': 'payment-${o['id']}',
+            'source': 'payment',
+            'id': '${o['id']}@pay',
+            'at': '2026-12-11T10:30:00+07:00',
+            'timed': true,
+            'type': 'sys',
+            'order_id': o['id'],
+            'order_code': o['code'],
+            'amount': o['paid'],
+            'customer_id': o['customer_id'],
+            'customer_name': o['customer_name'],
+            'by_name': o['rep_name'],
+          },
+    ]..sort((a, b) => (b['at'] as String).compareTo(a['at'] as String));
+    return {
+      'rows': [
+        for (final r in rows)
+          if (type == null || r['type'] == type) r,
+      ],
+      'next_cursor': null,
     };
   }
 }

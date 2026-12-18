@@ -2,6 +2,8 @@ import '../../core/module/module_route.dart';
 import '../../core/module/omni_module.dart';
 import '../../security/guard/access_requirement.dart';
 import 'domain/sales_todo.dart';
+import 'presentation/sales_activity_page.dart';
+import 'presentation/sales_calendar_page.dart';
 import 'presentation/sales_overview_page.dart';
 import 'presentation/sales_process_page.dart';
 import 'presentation/sales_todo_page.dart';
@@ -46,6 +48,20 @@ class SalesModule extends OmniModule {
       rootNavigator: true,
       access: const AccessRequirement.any(SalesPermissions.overviewRead),
       builder: (_, _) => const SalesOverviewPage(),
+    ),
+    ModuleRoute(
+      path: SalesRoutes.calendarPath,
+      name: SalesRoutes.calendar,
+      rootNavigator: true,
+      access: const AccessRequirement.any(SalesPermissions.overviewRead),
+      builder: (_, _) => const SalesCalendarScreen(),
+    ),
+    ModuleRoute(
+      path: SalesRoutes.activitiesPath,
+      name: SalesRoutes.activities,
+      rootNavigator: true,
+      access: const AccessRequirement.any(SalesPermissions.overviewRead),
+      builder: (_, _) => const SalesActivityScreen(),
     ),
   ];
 }
