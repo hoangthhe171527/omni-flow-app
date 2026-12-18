@@ -16,6 +16,7 @@ import '../routes.dart';
 import 'kho_purchase_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
+import 'widgets/kho_doc_prices_sheet.dart';
 import 'widgets/kho_ui.dart';
 import 'widgets/kho_void_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
@@ -212,7 +213,9 @@ class KhoPurchaseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = purchase;
     final due = p.due;
-    final status = !cost
+    final status = p.awaitingPrice
+        ? const OmniStatusLabel(label: 'Chờ giá', tone: OmniTone.warning)
+        : !cost
         ? null
         : p.cashOver
         ? const OmniStatusLabel(
@@ -226,7 +229,9 @@ class KhoPurchaseRow extends StatelessWidget {
         : const OmniStatusLabel(label: 'Đã trả đủ');
     return OmniMoneyRow(
       title: p.sellerName,
-      amount: cost && p.totals != null ? KhoUi.vnd(p.totals!.total) : null,
+      amount: cost && !p.awaitingPrice && p.totals != null
+          ? KhoUi.vnd(p.totals!.total)
+          : null,
       struck: p.cancelled,
       subtitle: Text(
         [
@@ -284,15 +289,15 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
     final pick = await showKhoMenu(
       anchor,
       [
-        if (p.buyback && perms.cost)
+        if (p.buyback && perms.cost && !p.awaitingPrice)
           khoMenuEntry('paper', LucideIcons.fileText, 'Giấy mua bán'),
-        if ((perms.close || perms.write) && p.posted)
+        if ((perms.close || perms.write) && (p.posted || p.awaitingPrice))
           khoMenuEntry(
             'delete',
             LucideIcons.ban,
             perms.close ? 'Huỷ phiếu' : 'Xin huỷ phiếu',
             destructive: true,
-            divider: p.buyback && perms.cost,
+            divider: p.buyback && perms.cost && !p.awaitingPrice,
           ),
       ],
       menuKey: const Key('kho-purchase-more-menu'),
@@ -354,12 +359,34 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
             : const OmniSkeletonList(count: 4, height: 64),
       );
     }
-    final t = p.totals;
+    final awaiting = p.awaitingPrice;
+    // Phiếu chờ giá chưa có tiền: không thẻ Còn nợ, không Ghi trả.
+    final t = awaiting ? null : p.totals;
     final due = t?.due ?? 0;
     final canPay = perms.payEdit && p.posted && due > 0;
-    final hasMore = (p.buyback && perms.cost) || (perms.close && p.posted);
+    final canPrice = awaiting && perms.cost;
+    final hasMore =
+        (p.buyback && perms.cost && !awaiting) ||
+        ((perms.close || perms.write) && (p.posted || awaiting));
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
-    final dock = canPay
+    final dock = canPrice
+        ? OmniBottomDock(
+            key: const ValueKey('kho-purchase-dock'),
+            action: FilledButton(
+              key: const ValueKey('kho-purchase-price'),
+              onPressed: () => showKhoDocPricesSheet(
+                context,
+                id: p.id,
+                code: p.code,
+                lines: [
+                  for (final l in p.lines)
+                    (name: l.name, serial: l.serial, qty: 1),
+                ],
+              ),
+              child: const Text('Điền giá nhập', maxLines: 1),
+            ),
+          )
+        : canPay
         ? OmniBottomDock(
             key: const ValueKey('kho-purchase-dock'),
             action: FilledButton(
@@ -392,6 +419,15 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
         const OmniBanner(
           key: ValueKey('kho-purchase-cancelled'),
           message: 'Phiếu đã huỷ.',
+        ),
+      if (awaiting && !p.cancelled)
+        OmniBanner(
+          key: const ValueKey('kho-purchase-awaiting'),
+          tone: OmniBannerTone.warning,
+          title: 'Chưa có giá nhập',
+          message:
+              'Các ${Vocab.unit} đã vào tồn nhưng chưa bán được, chưa ghi '
+              'tiền được tới khi kế toán điền giá.',
         ),
       if (p.returnedAt case final d?)
         OmniBanner(
@@ -472,16 +508,24 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
             OmniMoneyRow(
               key: ValueKey('kho-purchase-line-$i'),
               title: l.name,
-              amount: perms.cost && l.price != null ? KhoUi.vnd(l.price) : null,
+              amount: perms.cost && !awaiting && l.price != null
+                  ? KhoUi.vnd(l.price)
+                  : null,
               subtitle: Text(
                 [
                   if (l.serial.isEmpty) 'Chưa có serial' else l.serial,
-                  if (perms.cost && l.cost != null) 'vốn ${KhoUi.vnd(l.cost)}',
+                  if (perms.cost && !awaiting && l.cost != null)
+                    'vốn ${KhoUi.vnd(l.cost)}',
                 ].join(' · '),
                 maxLines: 2,
               ),
               subtitleMaxLines: 2,
-              status: l.sale == null
+              status: awaiting
+                  ? const OmniStatusLabel(
+                      label: 'Chờ giá',
+                      tone: OmniTone.warning,
+                    )
+                  : l.sale == null
                   ? null
                   : OmniStatusLabel(label: KhoSale.parse(l.sale).label),
               onTap: l.unitId == null
@@ -493,7 +537,7 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
             ),
         ],
       ),
-      if (perms.cost && (p.pays?.isNotEmpty ?? false))
+      if (perms.cost && !awaiting && (p.pays?.isNotEmpty ?? false))
         OmniGroupSection(
           key: const ValueKey('kho-purchase-pays'),
           title: 'Đã trả',

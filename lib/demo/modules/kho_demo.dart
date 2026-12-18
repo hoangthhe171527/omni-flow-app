@@ -2448,7 +2448,7 @@ void registerKhoInboundDemo(DemoRoutes r) {
           (
             '${l['brand'] ?? ''} ${l['model'] ?? ''}'.trim(),
             '${l['serial'] ?? ''}',
-            (l['price'] as num).round(),
+            ((l['price'] as num?) ?? 0).round(),
           ),
       ],
       fee: (b['fee'] as num?)?.round() ?? 0,
@@ -4011,6 +4011,26 @@ void registerKhoOutDemo(DemoRoutes r) {
       'decided_by': 'u-admin',
       'decide_note': req.json['note'],
     };
+    return ok(d);
+  });
+
+  // Bản Chính 5B-3: điền giá phiếu NK / PM chờ giá → ghi sổ.
+  r.put('/kho/docs/{id}/prices', (req) {
+    final d = anyDoc(req.params['id']);
+    if (d == null) return notFound();
+    if (d['status'] != 'awaiting_price') {
+      return _fieldError('id', 'Phiếu này không chờ giá.');
+    }
+    final prices = (req.json['prices'] as List? ?? const []).cast<num>();
+    final lines = ((d['type'] == 'NK' ? d['qty_lines'] : d['lines']) as List)
+        .cast<Map>();
+    if (prices.length != lines.length) {
+      return _fieldError('prices', 'Cần đúng ${lines.length} giá.');
+    }
+    for (final (i, l) in lines.indexed) {
+      l['price'] = prices[i].round();
+    }
+    d['status'] = 'posted';
     return ok(d);
   });
 

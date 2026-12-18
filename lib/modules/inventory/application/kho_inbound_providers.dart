@@ -175,6 +175,10 @@ class KhoInboundActions {
   Future<KhoUnit> createUnit(Map<String, Object?> body) =>
       _bump(_api.createUnit(body));
 
+  /// Điền giá phiếu chờ giá (Bản Chính 5B-3).
+  Future<void> fillDocPrices(String id, List<int> prices) =>
+      _bump(_api.fillDocPrices(id, prices));
+
   Future<KhoImportPreview> importPreview(Map<String, Object?> body) =>
       _api.importPreview(body);
 

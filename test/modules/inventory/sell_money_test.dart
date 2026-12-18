@@ -35,6 +35,22 @@ void main() {
     expect(f.sellable, isFalse);
   });
 
+  test('sortPasted: cây chờ giá nhập không bán được (Bản Chính 5B-3)', () {
+    final u = KhoUnit.fromJson(const {
+      'id': 'w',
+      'serial': 'W1',
+      'kind_id': 'k',
+      'sale': 'available',
+      'price_doc_id': 'pm-56',
+    });
+    expect(u.priceDocId, 'pm-56');
+    expect(u.sellable, isFalse);
+    final r = SellMoney.sortPasted(['w1'], [u], const {});
+    expect(r.add, isEmpty);
+    expect(r.skip.single.why, PasteSkipWhy.awaitingPrice);
+    expect(PasteSkipWhy.awaitingPrice.label, 'chưa có giá nhập');
+  });
+
   test('sortPasted: thêm cây còn bán; bỏ qua thiếu / đã giữ / đã có', () {
     const a = KhoUnit(id: 'a', serial: 'KS 1', kindId: 'k', brand: 'KAWAI');
     const b = KhoUnit(

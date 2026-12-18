@@ -8,10 +8,15 @@ Future<({KhoPurchaseDraftLine? line, bool delete})?> showKhoPurchaseLineSheet(
   required List<KhoKind> kinds,
   KhoPurchaseDraftLine? line,
   bool canDelete = false,
+  bool priced = true,
 }) => showOmniSheet<({KhoPurchaseDraftLine? line, bool delete})>(
   context: context,
-  builder: (_) =>
-      _PurchaseLineSheet(kinds: kinds, line: line, canDelete: canDelete),
+  builder: (_) => _PurchaseLineSheet(
+    kinds: kinds,
+    line: line,
+    canDelete: canDelete,
+    priced: priced,
+  ),
 );
 
 class _PurchaseLineSheet extends StatefulWidget {
@@ -19,11 +24,15 @@ class _PurchaseLineSheet extends StatefulWidget {
     required this.kinds,
     this.line,
     this.canDelete = false,
+    this.priced = true,
   });
 
   final List<KhoKind> kinds;
   final KhoPurchaseDraftLine? line;
   final bool canDelete;
+
+  /// false: người lập không có `kho.cost` — không ô Giá mua (Bản Chính 5B-3).
+  final bool priced;
 
   @override
   State<_PurchaseLineSheet> createState() => _PurchaseLineSheetState();
@@ -80,7 +89,11 @@ class _PurchaseLineSheetState extends State<_PurchaseLineSheet> {
   @override
   Widget build(BuildContext context) {
     final price = khoParseInt(_price.text) ?? 0;
-    final ok = _model.text.trim().isNotEmpty && price >= 1 && _kindId != null;
+    final priced = widget.priced;
+    final ok =
+        _model.text.trim().isNotEmpty &&
+        (!priced || price >= 1) &&
+        _kindId != null;
     final kind = widget.kinds.where((k) => k.id == _kindId).firstOrNull;
     return OmniSheetBody(
       header: OmniSheetHeader(
@@ -112,7 +125,7 @@ class _PurchaseLineSheetState extends State<_PurchaseLineSheet> {
                         brand: _brand.text.trim(),
                         model: _model.text.trim(),
                         serial: _serial.text.trim(),
-                        price: price,
+                        price: priced ? price : 0,
                       ),
                       delete: false,
                     ))
@@ -160,16 +173,17 @@ class _PurchaseLineSheetState extends State<_PurchaseLineSheet> {
                 ),
               ),
             ),
-            KhoTextField(
-              label: 'Giá mua',
-              controller: _price,
-              fieldKey: const ValueKey('kho-pf-line-price'),
-              required: true,
-              money: true,
-              placeholder: '0',
-              suffix: 'đ',
-              hint: price >= 1 ? null : 'Từ 1đ',
-            ),
+            if (priced)
+              KhoTextField(
+                label: 'Giá mua',
+                controller: _price,
+                fieldKey: const ValueKey('kho-pf-line-price'),
+                required: true,
+                money: true,
+                placeholder: '0',
+                suffix: 'đ',
+                hint: price >= 1 ? null : 'Từ 1đ',
+              ),
           ],
         ),
       ],

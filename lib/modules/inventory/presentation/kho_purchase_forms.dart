@@ -201,6 +201,12 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
     return _date == _today ? 'Hôm nay, $d' : InventoryFormat.dmy(_ymd);
   }
 
+  /// Người lập không có `kho.cost` (Bản Chính 5B-3): phiếu lưu không giá,
+  /// không phí, không trả tiền; kế toán điền giá sau. Thu cũ đổi mới vẫn
+  /// cần giá (trừ vào đơn).
+  bool get _noPrice =>
+      widget.order == null && !ref.read(khoInboundPermsProvider).cost;
+
   int get _goods => _lines.fold(0, (a, l) => a + l.price);
   int get _total => _goods + _fee;
 
@@ -218,7 +224,10 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
 
   bool _valid(String? defaultKind, String? locked) {
     if (_lines.isEmpty) return false;
-    if (!_lines.every((l) => l.ready(defaultKind))) return false;
+    final priced = !_noPrice;
+    if (!_lines.every((l) => l.ready(defaultKind, priced: priced))) {
+      return false;
+    }
     if (_buyback ? _name.text.trim().isEmpty : _supplierId == null) {
       return false;
     }
@@ -275,9 +284,9 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
       method: _method,
       amount: _payNow,
     );
-    final unpriced = _lines.any(
-      (l) => l.model.trim().isNotEmpty && l.price < 1,
-    );
+    final noPrice = o == null && !ref.watch(khoInboundPermsProvider).cost;
+    final unpriced =
+        !noPrice && _lines.any((l) => l.model.trim().isNotEmpty && l.price < 1);
     final orderOver = o != null && _goods > o.due;
     final dateError = _errors['date'] ?? _lockedError(locked);
     final accountError =
@@ -290,6 +299,8 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
         ? 'Đang lưu…'
         : o != null
         ? 'Lưu và trừ vào đơn'
+        : noPrice
+        ? 'Lưu phiếu, chờ giá'
         : 'Lưu phiếu · ${KhoUi.vnd(_total)}';
 
     Widget lineRow(int i) {
@@ -298,8 +309,8 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
       return OmniMoneyRow(
         key: ValueKey('kho-pf-line-$i'),
         title: l.name.isEmpty ? '(Chưa có model)' : l.name,
-        amount: l.price >= 1 ? KhoUi.vnd(l.price) : null,
-        status: l.price >= 1
+        amount: !noPrice && l.price >= 1 ? KhoUi.vnd(l.price) : null,
+        status: noPrice || l.price >= 1
             ? null
             : const OmniStatusLabel(label: 'Giá mua', tone: OmniTone.danger),
         subtitle: Text(
@@ -445,29 +456,34 @@ class _KhoPurchaseFormPageState extends ConsumerState<KhoPurchaseFormPage> {
       ),
       OmniGroupSection(
         key: const ValueKey('kho-pf-pay'),
-        title: o == null && _buyback ? 'Trả tiền' : null,
+        title: o == null && _buyback && !noPrice ? 'Trả tiền' : null,
         dividerIndent: 14,
-        footer:
-            'Phí chia đều vào giá vốn từng ${Vocab.unit}; ${Vocab.unit} cuối nhận phần dư',
+        footer: noPrice
+            ? 'Không nhập giá: kế toán điền giá sau; tới lúc đó ${Vocab.unit} đã '
+                  'vào tồn nhưng chưa bán được.'
+            : 'Phí chia đều vào giá vốn từng ${Vocab.unit}; ${Vocab.unit} cuối '
+                  'nhận phần dư',
         children: [
-          OmniGroupRow(
-            key: const ValueKey('kho-pf-fee'),
-            title: o == null ? 'Phí vận chuyển, bốc xếp' : 'Phí vận chuyển',
-            value: KhoUi.vnd(_fee),
-            error: _errors['fee'],
-            onTap: _busy ? null : _pickFee,
-          ),
-          if (o == null) ...[
+          if (!noPrice)
             OmniGroupRow(
-              key: const ValueKey('kho-pf-paynow'),
-              title: 'Trả ngay',
-              value: KhoUi.vnd(_payNow),
-              error: _payNow > _total
-                  ? 'Không quá tổng phiếu ${KhoUi.vnd(_total)}'
-                  : null,
-              onTap: _busy ? null : _pickPayNow,
+              key: const ValueKey('kho-pf-fee'),
+              title: o == null ? 'Phí vận chuyển, bốc xếp' : 'Phí vận chuyển',
+              value: KhoUi.vnd(_fee),
+              error: _errors['fee'],
+              onTap: _busy ? null : _pickFee,
             ),
-            if (_payNow > 0) ...[
+          if (o == null) ...[
+            if (!noPrice)
+              OmniGroupRow(
+                key: const ValueKey('kho-pf-paynow'),
+                title: 'Trả ngay',
+                value: KhoUi.vnd(_payNow),
+                error: _payNow > _total
+                    ? 'Không quá tổng phiếu ${KhoUi.vnd(_total)}'
+                    : null,
+                onTap: _busy ? null : _pickPayNow,
+              ),
+            if (_payNow > 0 && !noPrice) ...[
               OmniGroupRow(
                 key: const ValueKey('kho-pf-method'),
                 title: 'Hình thức',
