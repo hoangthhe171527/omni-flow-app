@@ -231,6 +231,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         ? _selectBar()
         : OmniAppBar(
             title: 'Tồn kho',
+            tabs: OmniPageTabs.of(context, InventoryRoutes.khoStock),
             actions: [
               Builder(
                 builder: (anchor) => IconButton(

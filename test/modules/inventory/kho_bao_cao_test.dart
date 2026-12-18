@@ -125,34 +125,28 @@ void main() {
       );
     }
 
-    test('Bán hàng có Đơn đặt trước; Kho › Báo cáo kho đủ 4 mục như web', () {
-      final on = layout();
-      final sales = on.byKey('sales')!;
-      expect(
-        sales.all.map((i) => i.entry.routeName),
-        contains('orders.preorders'),
-      );
-      final stock = on.byKey('stock')!;
-      // KHO-7: Nhập–xuất–tồn, Thẻ kho, Tồn lâu, Luồng hàng như web.
-      expect(stock.reports.map((i) => i.entry.routeName), [
-        'kho.nxt',
-        'kho.card',
-        'kho.aged',
-        'kho.flow',
-      ]);
-      expect(stock.reports.map((i) => i.entry.label), [
-        'Nhập–xuất–tồn',
-        'Thẻ kho',
-        'Tồn lâu',
-        'Luồng hàng',
-      ]);
-      expect(stock.reports.map((i) => tabLabelOf(i.entry)), [
-        'Nhập xuất',
-        'Thẻ kho',
-        'Tồn lâu',
-        'Luồng',
-      ]);
-    });
+    test(
+      'Đơn đặt trước là thẻ của Đơn hàng; Báo cáo kho: Nhập–xuất–tồn có '
+      'thẻ Thẻ kho · Luồng hàng, Tồn lâu là thẻ của Tồn kho (Bản Chính 6D)',
+      () {
+        final on = layout();
+        final sales = on.byKey('sales')!;
+        expect(
+          sales.all.map((i) => i.entry.routeName),
+          isNot(contains('orders.preorders')),
+        );
+        expect(sales.hostRouteOf('orders.preorders'), 'inventory.orders');
+        expect(sales.contains('orders.preorders'), isTrue);
+        final stock = on.byKey('stock')!;
+        expect(stock.reports.map((i) => i.entry.routeName), ['kho.nxt']);
+        expect(stock.reports.map((i) => tabLabelOf(i.entry)), ['Nhập xuất']);
+        expect(stock.tabsOf('kho.nxt').map((i) => i.entry.label), [
+          'Thẻ kho',
+          'Luồng hàng',
+        ]);
+        expect(stock.hostRouteOf('kho.aged'), 'kho.stock');
+      },
+    );
 
     test('API không có capability kho: không có ứng dụng Kho', () {
       expect(layout(kho: false).byKey('stock'), isNull);

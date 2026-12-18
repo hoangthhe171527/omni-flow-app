@@ -94,6 +94,56 @@ void main() {
     expect(nk.items[1].label, 'Lô hàng');
   });
 
+  test('mục thẻ đứng ngay sau mục chủ, như một màn riêng (Bản Chính 6D)', () {
+    const manifest = AppManifest(
+      shell: true,
+      apps: [
+        ManifestApp(
+          key: 'stock',
+          name: 'Kho',
+          order: 1,
+          enabled: true,
+          items: [
+            ManifestItem('kho_stock'),
+            ManifestItem('kho_moves'),
+            ManifestItem('kho_aged', group: 'reports'),
+          ],
+        ),
+      ],
+    );
+    final stock = _item('kho_stock', route: 'kho.stock', label: 'Tồn kho');
+    final layout = AppShellLayout(
+      home: _app(homeAppKey, 'Bàn làm việc', const []),
+      apps: [
+        ShellApp(
+          key: 'stock',
+          name: 'Kho',
+          icon: LucideIcons.circle,
+          items: [
+            stock,
+            _item('kho_moves', route: 'kho.moves', label: 'Chuyển kho'),
+          ],
+          tabGroups: [
+            [stock, _item('kho_aged', route: 'kho.aged', label: 'Tồn lâu')],
+          ],
+        ),
+      ],
+    );
+    final apps = buildScreenMenuApps(
+      manifest: manifest,
+      layout: layout,
+      routes: {
+        'kho.stock': _route('kho.stock', '/kho/stock'),
+        'kho.aged': _route('kho.aged', '/kho/aged'),
+        'kho.moves': _route('kho.moves', '/kho/moves'),
+      },
+    );
+    final items = apps.single.items;
+    expect(items.map((i) => i.key), ['kho_stock', 'kho_aged', 'kho_moves']);
+    expect(items[1].to, '/kho/aged');
+    expect(items[1].section, items[0].section);
+  });
+
   test('đường dẫn bản sao tab /a/… → đường dẫn gốc', () {
     expect(canonicalScreenPath('/a/import/lots'), '/import/lots');
     expect(canonicalScreenPath('/a'), '/');

@@ -38,8 +38,12 @@ List<ScreenMenuApp> buildScreenMenuApps({
     // đề đứng trước (`_sectionsOf` của ngăn chức năng).
     for (final e in railEntriesOf(app)) {
       final title = e.heading;
+      // Mục thẻ (Bản Chính đợt 6D) đứng ngay sau mục chủ, như một màn riêng
+      // (web `shellTabsOf` trong `screen-tree.ts`).
       final items = [
-        for (final i in e.items)
+        for (final i in e.items.expand(
+          (i) => [i, ...app.tabsOf(i.entry.routeName)],
+        ))
           if (keys.contains(i.key))
             ScreenMenuItem(
               app: app.key,

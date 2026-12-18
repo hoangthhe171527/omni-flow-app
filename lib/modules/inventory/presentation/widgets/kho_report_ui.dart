@@ -31,6 +31,7 @@ OmniAppBar khoReportAppBar(
     title: title,
     subtitle: subtitle,
     showAccount: !subPage,
+    tabs: subPage ? null : OmniPageTabs.of(context, routeName),
     fallbackBack: subPage
         ? () => GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock)
         : null,

@@ -32,6 +32,9 @@ class AppItemSpec {
     this.shellOnly = false,
     this.webPath,
     this.webGate,
+    this.tabOf,
+    this.tabLabel,
+    this.supersededBy,
   }) : _label = label,
        _labelOf = labelOf;
 
@@ -60,6 +63,19 @@ class AppItemSpec {
   /// Route trong app mà quyền của nó quyết mục web có hiện không (mục web
   /// không có route để soát quyền).
   final String? webGate;
+
+  /// Mục là THẺ của màn khác trong cùng ứng dụng (Bản Chính đợt 6D, web
+  /// `tabOf` ở `app-nav.ts`): khoá mục chủ. Mục chủ có trong ứng dụng thì mục
+  /// này rời menu, thành một thẻ ở đầu màn chủ; không thì đứng riêng như cũ.
+  final String? tabOf;
+
+  /// Nhãn trên thanh thẻ khi khác nhãn menu (Danh mục hàng → "Hàng").
+  final String? tabLabel;
+
+  /// Mục đã chuyển sang ứng dụng khác (K4: Lô hàng, Nhà cung cấp, Chi phí
+  /// nhập hàng của Kho → Nhập khẩu): khoá mục thay thế. Người xem thấy mục
+  /// thay thế thì mục này ẩn; không thấy thì giữ ở chỗ cũ.
+  final String? supersededBy;
 }
 
 const _nhapKhau = 'nhap_khau';
@@ -79,6 +95,7 @@ const _khoStock = AppItemSpec(
 const _khoLots = AppItemSpec(
   'kho.lots',
   label: 'Lô hàng',
+  supersededBy: 'nk_lots',
   icon: LucideIcons.truck,
   selectedIcon: LucideIcons.truck,
   capabilities: [_kho],
@@ -100,6 +117,7 @@ const _khoOut = AppItemSpec(
 const _khoSuppliers = AppItemSpec(
   'kho.suppliers',
   label: 'Nhà cung cấp',
+  supersededBy: 'nk_partners',
   icon: LucideIcons.store,
   selectedIcon: LucideIcons.store,
   capabilities: [_kho],
@@ -142,6 +160,7 @@ const appItemSpecs = <String, AppItemSpec>{
   'sales_preorders': AppItemSpec(
     'orders.preorders',
     label: 'Đơn đặt trước',
+    tabOf: 'orders',
     icon: LucideIcons.calendarClock,
     selectedIcon: LucideIcons.calendarClock,
   ),
@@ -178,6 +197,7 @@ const appItemSpecs = <String, AppItemSpec>{
   'activity_log': AppItemSpec(
     'sales.activities',
     label: 'Hoạt động',
+    tabOf: 'customers',
     icon: LucideIcons.history,
     selectedIcon: LucideIcons.history,
   ),
@@ -256,7 +276,8 @@ const appItemSpecs = <String, AppItemSpec>{
   // tồn, nhập / xuất Excel. Đọc `kho.read`; ghi `kho.settings` (màn tự gác).
   'kho_catalog': AppItemSpec(
     'kho.catalog',
-    label: 'Danh mục hàng',
+    label: 'Danh mục',
+    tabLabel: 'Hàng',
     icon: LucideIcons.listTree,
     selectedIcon: LucideIcons.listTree,
     capabilities: [_kho],
@@ -270,6 +291,8 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_warehouses': AppItemSpec(
     'kho.warehouses',
     label: 'Danh sách kho',
+    tabOf: 'kho_catalog',
+    tabLabel: 'Kho',
     icon: LucideIcons.building2,
     selectedIcon: LucideIcons.building2,
     capabilities: [_kho],
@@ -286,6 +309,7 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_card': AppItemSpec(
     'kho.card',
     label: 'Thẻ kho',
+    tabOf: 'kho_nxt',
     icon: LucideIcons.notebookTabs,
     selectedIcon: LucideIcons.notebookTabs,
     capabilities: [_kho],
@@ -293,6 +317,7 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_flow': AppItemSpec(
     'kho.flow',
     label: 'Luồng hàng',
+    tabOf: 'kho_nxt',
     icon: LucideIcons.workflow,
     selectedIcon: LucideIcons.workflow,
     capabilities: [_kho],
@@ -300,6 +325,7 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_aged': AppItemSpec(
     'kho.aged',
     label: 'Tồn lâu',
+    tabOf: 'kho_stock',
     icon: LucideIcons.hourglass,
     selectedIcon: LucideIcons.hourglass,
     capabilities: [_kho],
@@ -309,6 +335,7 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_costs': AppItemSpec(
     'import.costs',
     label: 'Chi phí nhập hàng',
+    supersededBy: 'nk_costs',
     icon: LucideIcons.coins,
     selectedIcon: LucideIcons.coins,
     capabilities: [_kho],
@@ -602,11 +629,37 @@ class ShellApp {
     required this.icon,
     required this.items,
     this.reports = const [],
+    this.tabGroups = const [],
   });
 
   final String key;
   final String name;
   final IconData icon;
+
+  /// Màn có thẻ (Bản Chính đợt 6D): mỗi nhóm là mục chủ (nằm trong [items] /
+  /// [reports]) rồi các mục thẻ của nó ([AppItemSpec.tabOf]); mục thẻ không
+  /// nằm trong menu. Chỉ nhóm có ≥ 2 mục.
+  final List<List<ShellItem>> tabGroups;
+
+  /// Nhóm thẻ chứa màn [routeName] (mục chủ đứng đầu), null = màn không thẻ.
+  List<ShellItem>? tabGroupOf(String? routeName) {
+    for (final g in tabGroups) {
+      if (g.any((i) => i.entry.routeName == routeName)) return g;
+    }
+    return null;
+  }
+
+  /// Mục thẻ của mục chủ [routeName] (không gồm chính nó); rỗng = không thẻ.
+  List<ShellItem> tabsOf(String routeName) {
+    final g = tabGroupOf(routeName);
+    return g == null || g.first.entry.routeName != routeName
+        ? const []
+        : g.sublist(1);
+  }
+
+  /// Màn đang xem quy về mục menu của nó: màn thẻ → mục chủ.
+  String? hostRouteOf(String? routeName) =>
+      tabGroupOf(routeName)?.first.entry.routeName ?? routeName;
 
   /// Mục chính theo thứ tự bản khai báo.
   final List<ShellItem> items;
@@ -652,7 +705,8 @@ class ShellApp {
   }
 
   bool contains(String routeName) =>
-      all.any((i) => i.entry.routeName == routeName);
+      all.any((i) => i.entry.routeName == routeName) ||
+      tabGroupOf(routeName) != null;
 
   /// Ứng dụng chỉ mở được khi có ít nhất một mục thấy được MÀ mục đó đòi quyền
   /// và không phải lối vào thứ hai (luật `opensApp` của web): người chỉ có
@@ -822,6 +876,67 @@ AppShellLayout buildAppShellLayout({
     ];
   }
 
+  // K4 (Bản Chính đợt 6D): mục đã chuyển sang ứng dụng khác ẩn khi người xem
+  // thấy mục thay thế trong một ứng dụng đang bật.
+  final enabledKeys = <String>{
+    for (final a in manifest.apps)
+      if (a.enabled)
+        for (final i in a.items) i.key,
+  };
+  bool superseded(String key) {
+    final by = appItemSpecs[key]?.supersededBy;
+    return by != null && enabledKeys.contains(by) && itemFor(by) != null;
+  }
+
+  // Một ứng dụng: mục menu (chủ + mục thường) và nhóm thẻ. Mục thẻ rời menu
+  // khi mục chủ (theo route) có trong cùng ứng dụng.
+  ShellApp shellApp(ManifestApp app) {
+    final items = pick([
+      for (final i in app.items)
+        if (!i.isReport &&
+            (!i.isSettings || settingsInAppMenu.contains(i.key)) &&
+            !superseded(i.key))
+          i.key,
+    ]);
+    final reports = pick([
+      for (final i in app.items)
+        if (i.isReport && !superseded(i.key)) i.key,
+    ]);
+    final hosts = {
+      for (final i in [...items, ...reports]) i.entry.routeName: i,
+    };
+    final groups = <String, List<ShellItem>>{};
+    bool isTab(ShellItem i) {
+      final host = appItemSpecs[appItemSpecs[i.key]?.tabOf]?.routeName;
+      if (host == null || host == i.entry.routeName) return false;
+      final h = hosts[host];
+      if (h == null || appItemSpecs[h.key]?.tabOf != null) return false;
+      (groups[host] ??= [h]).add(i);
+      return true;
+    }
+
+    final menuItems = [
+      for (final i in items)
+        if (!isTab(i)) i,
+    ];
+    final menuReports = [
+      for (final i in reports)
+        if (!isTab(i)) i,
+    ];
+    return ShellApp(
+      key: app.key,
+      name: app.name,
+      icon: appIconOf(app.key),
+      items: menuItems,
+      reports: menuReports,
+      // Theo thứ tự mục chủ trong menu.
+      tabGroups: [
+        for (final h in [...menuItems, ...menuReports])
+          ?groups[h.entry.routeName],
+      ],
+    );
+  }
+
   // Màn mà bản khai báo đã xếp chỗ — kể cả trong ứng dụng công ty tắt (tắt
   // thì ẩn theo ứng dụng, không trôi về Bàn làm việc).
   final placed = <String>{
@@ -835,22 +950,7 @@ AppShellLayout buildAppShellLayout({
 
   final apps = [
     for (final app in [...manifest.apps]..sort((a, b) => a.order - b.order))
-      if (app.enabled)
-        ShellApp(
-          key: app.key,
-          name: app.name,
-          icon: appIconOf(app.key),
-          items: pick([
-            for (final i in app.items)
-              if (!i.isReport &&
-                  (!i.isSettings || settingsInAppMenu.contains(i.key)))
-                i.key,
-          ]),
-          reports: pick([
-            for (final i in app.items)
-              if (i.isReport) i.key,
-          ]),
-        ),
+      if (app.enabled) shellApp(app),
   ].where((a) => a.opens).toList();
 
   final home = ShellApp(

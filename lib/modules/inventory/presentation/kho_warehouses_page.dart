@@ -430,8 +430,7 @@ class _TransferConfirmState extends ConsumerState<_TransferConfirm> {
   Future<void> _set(bool on) async {
     setState(() => _saving = true);
     try {
-      await ref.read(khoApiProvider).saveTransferConfirm(on);
-      ref.invalidate(khoTransferConfirmProvider);
+      await ref.read(khoWarehouseActionsProvider).setTransferConfirm(on);
       if (mounted) InvUi.toast(context, 'Đã lưu.');
     } on Object catch (e) {
       if (mounted) InvUi.toast(context, InvUi.error(e));

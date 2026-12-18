@@ -529,21 +529,25 @@ void main() {
       );
     }
 
-    test('kho.cost: Chi phí lô ở Nhập khẩu và ở Kho, cùng màn', () {
-      final l = layout({'nk.read', 'kho.read', 'kho.cost'});
-      final nk = l.byKey('import')!;
-      // Bản Chính: mục cũ (Theo dõi, NCC) không còn trong menu Nhập khẩu.
-      expect(nk.items.map((i) => i.key), ['nk_lots', 'nk_costs']);
-      expect(
-        nk.items.singleWhere((i) => i.key == 'nk_costs').entry.label,
-        'Chi phí lô',
-      );
-      final kho = l.byKey('stock')!;
-      final costs = kho.items.singleWhere((i) => i.key == 'kho_costs');
-      expect(costs.entry.routeName, 'import.costs');
-      expect(costs.entry.label, 'Chi phí nhập hàng');
-      expect(tabLabels['import.costs'], 'Chi phí');
-    });
+    test(
+      'kho.cost: Chi phí lô ở Nhập khẩu; Kho không lặp (K4, Bản Chính 6D)',
+      () {
+        final l = layout({'nk.read', 'kho.read', 'kho.cost'});
+        final nk = l.byKey('import')!;
+        // Bản Chính: mục cũ (Theo dõi, NCC) không còn trong menu Nhập khẩu.
+        expect(nk.items.map((i) => i.key), ['nk_lots', 'nk_costs']);
+        expect(
+          nk.items.singleWhere((i) => i.key == 'nk_costs').entry.label,
+          'Chi phí lô',
+        );
+        // Người thấy Chi phí lô ở Nhập khẩu: mục cùng màn của Kho ẩn.
+        expect(
+          l.byKey('stock')?.items.map((i) => i.key) ?? const <String>[],
+          isNot(contains('kho_costs')),
+        );
+        expect(tabLabels['import.costs'], 'Chi phí');
+      },
+    );
 
     test('thiếu kho.cost: ẩn ở cả hai ứng dụng', () {
       final l = layout({'nk.read', 'kho.read'});

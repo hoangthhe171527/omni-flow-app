@@ -179,12 +179,13 @@ void main() {
         'Đã giao',
       ]);
       // Nhà cung cấp đọc `/kho/suppliers`, Danh mục hàng (KHO-3) vào
-      // "Thêm"; Tồn lâu ở Báo cáo.
+      // "Thêm"; Tồn lâu là thẻ của Tồn kho (Bản Chính 6D), không ở Báo cáo.
       expect(app.more.map((i) => i.entry.routeName), [
         'kho.catalog',
         'kho.suppliers',
       ]);
-      expect(app.reports.map((i) => i.entry.routeName), ['kho.aged']);
+      expect(app.reports, isEmpty);
+      expect(app.hostRouteOf('kho.aged'), 'kho.stock');
       // Khoá cũ và khoá `kho_*` của cùng màn: mỗi màn đúng một lần.
       final routes = app.all.map((i) => i.entry.routeName).toList();
       expect(routes.toSet().length, routes.length);
@@ -200,8 +201,8 @@ void main() {
         'kho.suppliers',
         'kho.counts',
         'kho.out',
-        'kho.aged',
       });
+      expect(app.contains('kho.aged'), isTrue);
     });
 
     test('thiếu kho.read hoặc API không có capability kho: không có Kho', () {

@@ -559,6 +559,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
           ? _selectBar()
           : OmniAppBar(
               title: 'Đơn hàng',
+              tabs: OmniPageTabs.of(context, OrdersRoutes.list),
               bottom: OmniSearchBottom(
                 fieldKey: const ValueKey('orders-search'),
                 hint: 'Tìm khách, mã đơn',

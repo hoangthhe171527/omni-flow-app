@@ -32,6 +32,7 @@ export 'omni_money_keypad.dart';
 export 'omni_motion_widgets.dart';
 export 'omni_orbit.dart';
 export 'omni_page_layers.dart';
+export 'omni_page_tabs.dart';
 export 'omni_paste_image.dart';
 export 'omni_print_page.dart';
 export 'omni_status_chip.dart';

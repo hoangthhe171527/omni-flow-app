@@ -40,11 +40,15 @@ class PreordersPage extends ConsumerWidget {
       ],
       _ => _content(context, ref, data),
     };
+    // Thẻ Đơn hàng · Đơn đặt trước (Bản Chính 6D): đổi màn bằng thẻ, không ‹.
+    final tabs = OmniPageTabs.of(context, OrdersRoutes.preorders);
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Đơn đặt trước',
-        fallbackBack: () =>
-            GoRouter.maybeOf(context)?.goNamed(OrdersRoutes.list),
+        tabs: tabs,
+        fallbackBack: tabs != null
+            ? null
+            : () => GoRouter.maybeOf(context)?.goNamed(OrdersRoutes.list),
       ),
       body: RefreshIndicator(
         onRefresh: () => ref.refresh(preordersProvider.future),

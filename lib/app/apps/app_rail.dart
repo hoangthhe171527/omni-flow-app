@@ -104,10 +104,8 @@ const _groupsByApp = <String, List<_Group>>{
       'kho_returns',
       'kho_vat',
     ]),
-    _Group('catalog', 'Danh mục', LucideIcons.layoutGrid, [
-      'kho_catalog',
-      'kho_warehouses',
-    ]),
+    // Danh mục (Bản Chính đợt 6D): một mục, thẻ Hàng · Kho ở đầu màn — ô
+    // thường, không nhóm.
   ],
   // Công việc (artifact viec-menu): chép `APP_MENU_GROUPS.work` của web —
   // Tân trang · Dịch vụ · Vật tư · Lưu trữ và tài liệu; Báo cáo (Tiến độ ·

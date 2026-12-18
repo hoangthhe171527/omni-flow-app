@@ -173,6 +173,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: OmniTopBar(
         semanticsTitle: 'Khách',
+        tabs: OmniPageTabs.of(context, CustomerRoutes.list),
         bottom: segment == 1
             ? extra!.searchRow(
                 _filtersOpen,
