@@ -129,6 +129,13 @@ mixin _KhoDocCalls on _KhoApiBase {
     {'note': (note?.trim().isEmpty ?? true) ? null : note!.trim()},
   );
 
+  /// Điền giá phiếu NK / PM đang chờ giá (Bản Chính 5B-3, `PUT
+  /// /kho/docs/{id}/prices`, `kho.cost`, `idempotency`): [prices] theo thứ
+  /// tự dòng (`KhoInDoc.priceLines`), mỗi số ≥ 1đ. Phiếu ghi sổ, cây bán
+  /// được. 422 `id` (không còn chờ giá), `prices` (lệch số dòng).
+  Future<void> fillDocPrices(String id, List<int> prices) =>
+      _write('PUT', '/kho/docs/${_e(id)}/prices', {'prices': prices});
+
   /// Kho đến nhận phiếu chuyển đang chở (`POST /kho/docs/{id}/receive`,
   /// `kho.write`, `idempotency`): món không về ở lại kho gửi.
   Future<void> receiveTransfer(

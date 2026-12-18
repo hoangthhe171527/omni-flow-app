@@ -253,6 +253,13 @@ class KhoUnitPage extends ConsumerWidget {
           title: 'Đang chuyển kho',
           message: 'Chưa tới kho đến, chưa bán được.',
         ),
+      if (u.priceDocId != null)
+        const OmniBanner(
+          key: ValueKey('kho-unit-price-band'),
+          tone: OmniBannerTone.warning,
+          title: 'Chờ giá nhập',
+          message: 'Kế toán chưa điền giá nhập, chưa bán được.',
+        ),
       if (u.faultNote case final f?)
         OmniBanner(
           key: const ValueKey('kho-unit-fault-band'),

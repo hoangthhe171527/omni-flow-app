@@ -5,6 +5,7 @@ extension _KhoPurchaseFormActions on _KhoPurchaseFormPageState {
     _setState(() => _tried = true);
     if (_busy || _needAccount || !_valid(defaultKind, locked)) return;
     final o = widget.order;
+    final noPrice = _noPrice;
     final body = khoPurchaseBody(
       buyback: _buyback,
       date: _ymd,
@@ -13,9 +14,9 @@ extension _KhoPurchaseFormActions on _KhoPurchaseFormPageState {
       supplierId: _supplierId,
       seller: _seller,
       invoiceNo: _invoice.text,
-      fee: _fee,
+      fee: noPrice ? 0 : _fee,
       note: _note.text,
-      payNow: _tradeIn ? 0 : _payNow,
+      payNow: _tradeIn || noPrice ? 0 : _payNow,
       method: _method,
       accountId: _account?.id,
       orderId: o?.id,
@@ -36,6 +37,8 @@ extension _KhoPurchaseFormActions on _KhoPurchaseFormPageState {
         null,
         o != null
             ? 'Đã nhập kho phiếu ${doc.code} · trừ vào đơn ${o.code}'
+            : noPrice
+            ? 'Đã lập ${doc.code}, chờ kế toán điền giá'
             : 'Đã lập ${doc.code}',
         messenger: messenger,
       );
@@ -159,6 +162,7 @@ extension _KhoPurchaseFormActions on _KhoPurchaseFormPageState {
       kinds: kinds,
       line: index == null ? null : _lines[index],
       canDelete: index != null,
+      priced: !_noPrice,
     );
     if (r == null || !mounted) return;
     _setState(() {

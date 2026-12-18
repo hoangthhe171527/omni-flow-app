@@ -709,6 +709,177 @@ void main() {
     });
   });
 
+  group('Bản Chính 5B-3: phiếu chờ giá (A4-3 a4-gia-nhap)', () {
+    const noCost = {'kho.read', 'kho.write', 'kho.adjust', 'kho.close'};
+
+    testWidgets('chi tiết phiếu mua chờ giá: Điền giá nhập → PUT prices', (
+      t,
+    ) async {
+      final server = await _pump(
+        t,
+        home: _open(const KhoPurchasePage(purchaseId: 'pm-120')),
+        extra: {
+          'GET /kho/purchases/pm-120': (_) => _pm120,
+          'PUT /kho/docs/pm-120/prices': (_) => {..._pm120, 'status': 'posted'},
+        },
+      );
+      await t.tap(find.text('Mở'));
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('kho-purchase-awaiting')),
+        findsOneWidget,
+      );
+      // Chưa có tiền: không thẻ Còn nợ, không giá vốn, cây "Chờ giá".
+      expect(find.text('Tổng phiếu'), findsNothing);
+      expect(find.textContaining('vốn'), findsNothing);
+      expect(find.text('Chờ giá'), findsNWidgets(2));
+      await t.tap(find.byKey(const ValueKey('kho-purchase-price')));
+      await t.pumpAndSettle();
+      expect(find.text('Giá nhập'), findsOneWidget);
+      final save = find.byKey(const ValueKey('kho-prices-save'));
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(find.byKey(const ValueKey('kho-prices-0')), '450000');
+      await t.pump();
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(find.byKey(const ValueKey('kho-prices-1')), '20000');
+      await t.pump();
+      expect(find.text('Lưu · 470.000đ'), findsOneWidget);
+      await t.tap(save);
+      await t.pumpAndSettle();
+      final w = server.writes.single;
+      expect(w.key, 'PUT /kho/docs/pm-120/prices');
+      expect(w.body, {
+        'prices': [450000, 20000],
+      });
+      expect(w.headers[idempotencyHeader], isNotNull);
+      expect(find.text('Đã lưu giá nhập PM-0120.'), findsOneWidget);
+    });
+
+    testWidgets('API từ chối: lỗi trong sheet, sheet ở lại', (t) async {
+      await _pump(
+        t,
+        home: _open(const KhoPurchasePage(purchaseId: 'pm-120')),
+        extra: {
+          'GET /kho/purchases/pm-120': (_) => _pm120,
+          'PUT /kho/docs/pm-120/prices': (_) => const _Reply(422, {
+            'message': 'Không hợp lệ',
+            'errors': {
+              'id': ['Phiếu này không còn chờ giá.'],
+            },
+          }),
+        },
+      );
+      await t.tap(find.text('Mở'));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-purchase-price')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const ValueKey('kho-prices-0')), '450000');
+      await t.enterText(find.byKey(const ValueKey('kho-prices-1')), '20000');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-prices-save')));
+      await t.pumpAndSettle();
+      expect(
+        find.textContaining('Phiếu này không còn chờ giá.', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.text('Giá nhập'), findsOneWidget);
+    });
+
+    testWidgets('không kho.cost: thấy phiếu chờ giá, không nút Điền giá', (
+      t,
+    ) async {
+      await _pump(
+        t,
+        home: const KhoPurchasePage(purchaseId: 'pm-120'),
+        perms: noCost,
+        extra: {'GET /kho/purchases/pm-120': (_) => _pm120},
+      );
+      expect(
+        find.byKey(const ValueKey('kho-purchase-awaiting')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('kho-purchase-price')), findsNothing);
+    });
+
+    testWidgets('Nhập kho: NK chờ giá có nhãn, chạm → sheet theo số lượng', (
+      t,
+    ) async {
+      final server = await _pump(
+        t,
+        home: const KhoInPage(),
+        extra: {
+          'GET /kho/docs': (_) => _Meta([_nk53, ..._docs], const {'total': 5}),
+          'PUT /kho/docs/nk-53/prices': (_) => {..._nk53, 'status': 'posted'},
+        },
+      );
+      expect(find.text('Chờ giá'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-in-doc-nk-53')));
+      await t.pumpAndSettle();
+      expect(find.text('Giá nhập'), findsOneWidget);
+      await t.enterText(find.byKey(const ValueKey('kho-prices-0')), '650000');
+      await t.pump();
+      expect(find.text('Lưu · 1.300.000đ'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-prices-save')));
+      await t.pumpAndSettle();
+      expect(server.writes.single.body, {
+        'prices': [650000],
+      });
+    });
+
+    testWidgets('Nhập kho không kho.cost: NK chờ giá không mở sheet', (
+      t,
+    ) async {
+      await _pump(
+        t,
+        home: const KhoInPage(),
+        perms: noCost,
+        extra: {
+          'GET /kho/docs': (_) => _Meta([_nk53, ..._docs], const {'total': 5}),
+        },
+      );
+      await t.tap(find.byKey(const ValueKey('kho-in-doc-nk-53')));
+      await t.pumpAndSettle();
+      expect(find.text('Giá nhập'), findsNothing);
+    });
+
+    testWidgets('phiếu mua không kho.cost: không giá, phí, trả tiền', (
+      t,
+    ) async {
+      final server = await _pump(
+        t,
+        home: _open(const KhoPurchaseFormPage(buyback: true)),
+        perms: noCost,
+      );
+      await t.tap(find.text('Mở'));
+      await t.pumpAndSettle();
+      await t.enterText(
+        find.byKey(const ValueKey('kho-pf-name')),
+        'Nguyễn Văn Hùng',
+      );
+      await t.tap(find.byKey(const ValueKey('kho-pf-line-first')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-pf-line-price')), findsNothing);
+      await t.enterText(find.byKey(const ValueKey('kho-pf-line-model')), 'UX3');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-pf-line-save')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-pf-fee')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-pf-paynow')), findsNothing);
+      expect(find.text('Lưu phiếu, chờ giá'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-pf-save')));
+      await t.pumpAndSettle();
+      final b = server.writes.single.body! as Map;
+      expect((b['lines'] as List).single, {
+        'kind_id': 'k-up',
+        'brand': '',
+        'model': 'UX3',
+        'serial': '',
+      });
+      expect(b['fee'], 0);
+      expect(b['pays'], isEmpty);
+    });
+  });
+
   group('Nhập lẻ 1 cây (kho-manual)', () {
     testWidgets('không kho.cost: không ô giá vốn, không gửi cost; 422 ngày', (
       t,
@@ -930,6 +1101,47 @@ final _pm115 = <String, dynamic>{
     'units': 1,
   },
   'warnings': ['cash_over_limit'],
+};
+
+final _pm120 = <String, dynamic>{
+  ..._pm118,
+  'id': 'pm-120',
+  'code': 'PM-0120',
+  'status': 'awaiting_price',
+  'lines': [
+    for (final (id, name, serial) in const [
+      ('u-w1', 'YAMAHA U1H', '5B3-W1'),
+      ('u-w2', 'KAWAI BL-71', '5B3-W2'),
+    ])
+      {
+        'unit_id': id,
+        'name': name,
+        'serial': serial,
+        'price': null,
+        'cost': 0,
+        'current': {'sale': 'available'},
+      },
+  ],
+  'meta': {
+    'source': 'domestic',
+    'supplier_name': 'Nhạc cụ Sài Gòn',
+    'pays': <Object>[],
+  },
+  'totals': {'total': 0, 'paid': 0, 'due': 0, 'cash': 0, 'units': 2},
+  'warnings': <String>[],
+};
+
+final _nk53 = <String, dynamic>{
+  'id': 'nk-53',
+  'type': 'NK',
+  'code': 'NK-0053',
+  'date': '2026-12-06',
+  'status': 'awaiting_price',
+  'lines': <Object>[],
+  'qty_lines': [
+    {'item_id': 'it', 'name': 'Ghế piano', 'qty': 2},
+  ],
+  'meta': <String, Object>{},
 };
 
 final _docs = <Map<String, dynamic>>[

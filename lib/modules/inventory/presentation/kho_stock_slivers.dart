@@ -370,6 +370,7 @@ extension _KhoStockSlivers on _KhoStockPageState {
     if (u.retailOnly) add('bán lẻ');
     if (u.faultNote != null) add('có lỗi');
     if (u.transitDocId != null) add('đang chuyển kho');
+    if (u.priceDocId != null) add('chờ giá nhập');
     return Text.rich(
       TextSpan(children: spans),
       style: TextStyle(fontFeatures: OmniType.tabular),

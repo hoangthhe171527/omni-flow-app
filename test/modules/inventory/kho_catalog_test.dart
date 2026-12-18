@@ -237,6 +237,36 @@ void main() {
       expect(find.byKey(const ValueKey('kho-ngf-save')), findsNothing);
     });
 
+    testWidgets('không kho.cost: không ô đơn giá, gửi không giá (5B-3)', (
+      t,
+    ) async {
+      final s = await _pump(
+        t,
+        home: _open(
+          KhoNewGoodsFormPage(item: KhoItem.fromJson(_itemsJson.first)),
+        ),
+        perms: const {'kho.read', 'kho.write'},
+      );
+      await t.tap(find.text('Mở'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-ngf-price')), findsNothing);
+      expect(
+        find.text(
+          'Không nhập giá: kế toán điền giá sau, khi đó hàng mới cộng vào tồn.',
+        ),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const ValueKey('kho-ngf-save')));
+      await t.pumpAndSettle();
+      expect(s.writes.single.body, {
+        'date': '2026-12-07',
+        'supplier_name': null,
+        'lines': [
+          {'item_id': 'it-ghe', 'qty': 1},
+        ],
+      });
+    });
+
     testWidgets('mã mới: thân item; 422 hiện dưới ô đơn giá và model', (
       t,
     ) async {

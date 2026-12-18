@@ -92,9 +92,13 @@ class _KhoNewGoodsFormPageState extends ConsumerState<KhoNewGoodsFormPage> {
 
   bool _useExisting(List<KhoItem> items) => _existing && items.isNotEmpty;
 
+  /// Không `kho.cost` (Bản Chính 5B-3): phiếu NK lưu không giá, hàng cộng
+  /// vào tồn khi kế toán điền giá.
+  bool get _noPrice => !ref.read(khoPermsProvider).cost;
+
   bool _valid(List<KhoItem> items, String? kindId) {
     final price = khoParseInt(_price.text) ?? 0;
-    if (_qty < 1 || price < 1) return false;
+    if (_qty < 1 || (!_noPrice && price < 1)) return false;
     return _useExisting(items)
         ? _itemId != null
         : _model.text.trim().isNotEmpty && kindId != null;
@@ -132,7 +136,8 @@ class _KhoNewGoodsFormPageState extends ConsumerState<KhoNewGoodsFormPage> {
 
   Future<void> _save(List<KhoItem> items, String? kindId) async {
     if (_saving || !_valid(items, kindId)) return;
-    final price = khoParseInt(_price.text)!;
+    final noPrice = _noPrice;
+    final price = noPrice ? null : khoParseInt(_price.text);
     final supplier = _supplier.text.trim();
     String? opt(TextEditingController c) =>
         c.text.trim().isEmpty ? null : c.text.trim();
@@ -141,7 +146,7 @@ class _KhoNewGoodsFormPageState extends ConsumerState<KhoNewGoodsFormPage> {
       'supplier_name': supplier.isEmpty ? null : supplier,
       'lines': [
         if (_useExisting(items))
-          {'item_id': _itemId, 'qty': _qty, 'price': price}
+          {'item_id': _itemId, 'qty': _qty, 'price': ?price}
         else
           {
             'item': {
@@ -153,7 +158,7 @@ class _KhoNewGoodsFormPageState extends ConsumerState<KhoNewGoodsFormPage> {
               'rt': khoParseInt(_rt.text),
             },
             'qty': _qty,
-            'price': price,
+            'price': ?price,
           },
       ],
     };
@@ -170,7 +175,11 @@ class _KhoNewGoodsFormPageState extends ConsumerState<KhoNewGoodsFormPage> {
       Navigator.of(context).pop(code ?? '');
       showOmniToast(
         null,
-        code == null ? 'Đã nhập kho' : 'Đã nhập $code',
+        noPrice
+            ? 'Đã gửi ${code ?? 'phiếu'}, chờ kế toán điền giá'
+            : code == null
+            ? 'Đã nhập kho'
+            : 'Đã nhập $code',
         messenger: messenger,
       );
     } on ValidationException catch (e) {
@@ -283,6 +292,7 @@ class _KhoNewGoodsFormPageState extends ConsumerState<KhoNewGoodsFormPage> {
     final existing = _useExisting(items);
     final picked = items.where((i) => i.id == _itemId).firstOrNull;
     final price = khoParseInt(_price.text) ?? 0;
+    final noPrice = !ref.watch(khoPermsProvider).cost;
     final valid = _valid(items, kindId);
     final today = _today;
     final date = _date ?? today;
@@ -414,29 +424,32 @@ class _KhoNewGoodsFormPageState extends ConsumerState<KhoNewGoodsFormPage> {
                     },
             ),
           ),
-          KhoTextField(
-            label: 'Đơn giá nhập',
-            controller: _price,
-            fieldKey: const ValueKey('kho-ngf-price'),
-            error: _errors['price'],
-            hint: price >= 1 || _errors['price'] != null
-                ? null
-                : 'Cần nhập đơn giá nhập (từ 1đ)',
-            placeholder: '0',
-            suffix: 'đ / chiếc',
-            money: true,
-            required: true,
-            enabled: !_saving,
-            onChanged: (_) => _clear('price'),
-          ),
+          if (!noPrice)
+            KhoTextField(
+              label: 'Đơn giá nhập',
+              controller: _price,
+              fieldKey: const ValueKey('kho-ngf-price'),
+              error: _errors['price'],
+              hint: price >= 1 || _errors['price'] != null
+                  ? null
+                  : 'Cần nhập đơn giá nhập (từ 1đ)',
+              placeholder: '0',
+              suffix: 'đ / chiếc',
+              money: true,
+              required: true,
+              enabled: !_saving,
+              onChanged: (_) => _clear('price'),
+            ),
         ],
       ),
       OmniGroupSection(
         key: const ValueKey('kho-ngf-group-doc'),
         dividerIndent: 14,
-        footer:
-            'Nhập xong là cộng ngay vào tồn và bán được ngay. Giá vốn bình '
-            'quân tính lại theo số lượng.',
+        footer: noPrice
+            ? 'Không nhập giá: kế toán điền giá sau, khi đó hàng mới cộng vào '
+                  'tồn.'
+            : 'Nhập xong là cộng ngay vào tồn và bán được ngay. Giá vốn bình '
+                  'quân tính lại theo số lượng.',
         children: [
           KhoTextField(
             label: 'Nhà phân phối',

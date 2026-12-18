@@ -730,6 +730,7 @@ PUT /kho/cost-splits/{sid}
 PUT /kho/counts/{id}
 PUT /kho/deliveries/{orderId}
 PUT /kho/delivery-carriers
+PUT /kho/docs/{id}/prices
 PUT /kho/items/{id}
 PUT /kho/items/{id}/retail-qty
 PUT /kho/kinds/{id}

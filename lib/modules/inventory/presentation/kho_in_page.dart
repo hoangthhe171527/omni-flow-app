@@ -13,6 +13,7 @@ import '../routes.dart';
 import 'kho_purchase_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
+import 'widgets/kho_doc_prices_sheet.dart';
 import 'widgets/kho_ui.dart';
 
 /// Nhập kho (KHO-4, artifact kho-in; web `inbound-page.tsx`): một sổ cho mọi
@@ -323,6 +324,15 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
                 key: ValueKey('kho-in-doc-${x.id}'),
                 doc: x,
                 onTap: switch (x.type) {
+                  // Bản Chính 5B-3: NK chờ giá → điền giá ngay (NK không
+                  // có màn chi tiết).
+                  'NK' when x.awaitingPrice && perms.cost =>
+                    () => showKhoDocPricesSheet(
+                      context,
+                      id: x.id,
+                      code: x.code,
+                      lines: x.priceLines,
+                    ),
                   'LO' when x.lotId != null => () => _open(x),
                   'PM' => () => _open(x),
                   'NL' when x.lines.firstOrNull?.unitId != null => () => _open(
@@ -382,9 +392,11 @@ class KhoInDocRow extends StatelessWidget {
         maxLines: 2,
       ),
       subtitleMaxLines: 2,
-      status: OmniStatusLabel(
-        label: d.cancelled ? 'Đã huỷ' : (src?.label ?? d.type),
-      ),
+      status: d.awaitingPrice && !d.cancelled
+          ? const OmniStatusLabel(label: 'Chờ giá', tone: OmniTone.warning)
+          : OmniStatusLabel(
+              label: d.cancelled ? 'Đã huỷ' : (src?.label ?? d.type),
+            ),
       onTap: onTap,
     );
   }

@@ -103,6 +103,10 @@ class KhoDocQtyLine {
   final int? price;
 }
 
+/// Trạng thái phiếu NK / PM lưu không giá (Bản Chính 5B-3): hàng đã vào tồn,
+/// chưa ghi sổ tới khi kế toán điền giá (`PUT /kho/docs/{id}/prices`).
+const khoAwaitingPrice = 'awaiting_price';
+
 /// Một chứng từ nhập của sổ Nhập kho (`GET /kho/docs?type=LO,PM,NL,NK,TH`).
 @immutable
 class KhoInDoc {
@@ -164,6 +168,17 @@ class KhoInDoc {
   KhoInSource? get source => KhoInSource.of(type, purchaseSource);
 
   bool get cancelled => status == 'cancelled';
+
+  bool get awaitingPrice => status == khoAwaitingPrice;
+
+  /// Dòng cần giá theo đúng thứ tự `prices` của API: NK theo `qty_lines`,
+  /// PM theo `lines` (từng cây).
+  List<({String name, String serial, int qty})> get priceLines => [
+    if (type == 'NK')
+      for (final l in qtyLines) (name: l.name, serial: '', qty: l.qty)
+    else
+      for (final l in lines) (name: l.name, serial: l.serial, qty: 1),
+  ];
 
   int get units => lines.length;
 
@@ -583,6 +598,7 @@ class KhoPurchase {
   bool get buyback => source == 'buyback';
   bool get posted => status == 'posted';
   bool get cancelled => status == 'cancelled';
+  bool get awaitingPrice => status == khoAwaitingPrice;
 
   /// Bên bán: người bán (thu mua) hoặc nhà cung cấp (web `sellerOf`).
   String get sellerName =>
@@ -683,9 +699,12 @@ class KhoPurchaseDraftLine {
       serial.trim().isEmpty &&
       price == 0;
 
-  /// Đủ để gửi: có loại, model, giá ≥ 1đ (web `valid`).
-  bool ready(String? defaultKind) =>
-      (kindId ?? defaultKind) != null && model.trim().isNotEmpty && price >= 1;
+  /// Đủ để gửi: có loại, model, giá ≥ 1đ (web `valid`). [priced] false:
+  /// người lập không có `kho.cost`, phiếu lưu không giá (Bản Chính 5B-3).
+  bool ready(String? defaultKind, {bool priced = true}) =>
+      (kindId ?? defaultKind) != null &&
+      model.trim().isNotEmpty &&
+      (!priced || price >= 1);
 
   String get name =>
       [brand.trim(), model.trim()].where((s) => s.isNotEmpty).join(' ');
@@ -695,7 +714,7 @@ class KhoPurchaseDraftLine {
     'brand': brand.trim(),
     'model': model.trim(),
     'serial': serial.trim(),
-    'price': price,
+    if (price > 0) 'price': price,
   };
 }
 
