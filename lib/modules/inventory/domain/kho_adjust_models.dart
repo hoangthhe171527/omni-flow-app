@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
 import 'kho_files.dart';
+import 'kho_void.dart';
 
 /// Trạng thái phiếu điều chỉnh (`DC`, Kho Đợt 3a KH-16): Chờ duyệt (người
 /// không có quyền duyệt lập, chưa đổi tồn) · Đã ghi · Từ chối · Đã huỷ.
@@ -105,6 +106,10 @@ class KhoAdjustDoc {
     final meta = j.child('meta');
     final requested = meta.child('requested');
     final rejected = meta.child('rejected');
+    final asked = khoVoidPending(j);
+    final voidReq = j.child('void_request');
+    final voidRejected = voidReq.str('status') == 'rejected';
+    // Phiếu bị bác huỷ trước Bản Chính 5B chỉ có `meta.cancel_rejected`.
     final cancelRejected = meta.child('cancel_rejected');
     return KhoAdjustDoc(
       id: j.strOr('id', ''),
@@ -134,7 +139,7 @@ class KhoAdjustDoc {
       note: j.str('note'),
       byId: requested.str('by') ?? j.str('by'),
       rejectReason: rejected.str('reason'),
-      cancelAsked: meta['cancel_request'] is Map,
+      cancelAsked: asked != null,
       buyer: meta.str('buyer'),
       accountId: meta.str('account_id'),
       files: khoFilesOf(meta['files']),
@@ -144,9 +149,11 @@ class KhoAdjustDoc {
             for (final l in j.mapList('qty_lines')) ?l.str('warehouse_id'),
           ].firstOrNull,
       byName: j.str('by_name'),
-      cancelReason: meta.child('cancel_request').str('reason'),
-      cancelRejected: meta['cancel_rejected'] is Map,
-      cancelRejectReason: cancelRejected.child('rejected').str('reason'),
+      cancelReason: asked?.reason,
+      cancelRejected: voidRejected || meta['cancel_rejected'] is Map,
+      cancelRejectReason: voidRejected
+          ? voidReq.str('decide_note')
+          : cancelRejected.child('rejected').str('reason'),
     );
   }
 
@@ -186,10 +193,11 @@ class KhoAdjustDoc {
   /// Tên người lập (`by_name` của danh sách chứng từ).
   final String? byName;
 
-  /// Lý do của yêu cầu huỷ đang chờ (`meta.cancel_request.reason`).
+  /// Lý do của yêu cầu huỷ đang chờ (`void_request.reason`).
   final String? cancelReason;
 
-  /// Yêu cầu huỷ trước đã bị bác (`meta.cancel_rejected`).
+  /// Yêu cầu huỷ trước đã bị bác (`void_request.status = rejected`, phiếu
+  /// trước 5B: `meta.cancel_rejected`).
   final bool cancelRejected;
   final String? cancelRejectReason;
 

@@ -2924,14 +2924,12 @@ List<Map<String, dynamic>> _seedOps() {
       'qty_lines': none,
       'note': null,
       'by_name': 'Lan',
-      'meta': <String, Object?>{
-        'amount': 0,
-        'files': none,
-        'cancel_request': {
-          'by': 'u-lan',
-          'at': '2026-12-05T09:00:00+07:00',
-          'reason': 'Đã tìm thấy đàn ở Kho Q7',
-        },
+      'meta': <String, Object?>{'amount': 0, 'files': none},
+      'void_request': {
+        'status': 'pending',
+        'by': 'u-lan',
+        'at': '2026-12-05T09:00:00+07:00',
+        'reason': 'Đã tìm thấy đàn ở Kho Q7',
       },
     },
     {
@@ -3989,12 +3987,10 @@ void registerKhoOutDemo(DemoRoutes r) {
     return cancelDoc(d);
   });
 
-  // Yêu cầu đang chờ: `void_request` mới hoặc `meta.cancel_request` cũ (DC).
+  // Yêu cầu đang chờ: `void_request.status = pending`.
   Map? pendingOf(Map<String, dynamic> d) {
     final v = d['void_request'];
-    if (v is Map && v['status'] == 'pending') return v;
-    final c = (d['meta'] as Map?)?['cancel_request'];
-    return c is Map && c['approved'] != true ? c : null;
+    return v is Map && v['status'] == 'pending' ? v : null;
   }
 
   r.post('/kho/docs/{id}/void-request/approve', (req) {
@@ -4003,7 +3999,11 @@ void registerKhoOutDemo(DemoRoutes r) {
     if (pendingOf(d) == null) {
       return _fieldError('id', 'Phiếu này không có yêu cầu huỷ đang chờ.');
     }
-    (d['meta'] as Map?)?['cancel_request'] = null;
+    d['void_request'] = {
+      ...?pendingOf(d),
+      'status': 'approved',
+      'decided_by': 'u-admin',
+    };
     cancelDoc(d);
     return ok(d);
   });
@@ -4015,7 +4015,6 @@ void registerKhoOutDemo(DemoRoutes r) {
     if (v == null) {
       return _fieldError('id', 'Phiếu này không có yêu cầu huỷ đang chờ.');
     }
-    (d['meta'] as Map?)?['cancel_request'] = null;
     d['void_request'] = {
       ...v,
       'status': 'rejected',

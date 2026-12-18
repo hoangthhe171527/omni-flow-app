@@ -119,7 +119,7 @@ class SalesTodoOrder {
   /// Trạng thái đọc được (chép `crm.json` `orderStatus` của web).
   String get statusLabel => switch (status) {
     'new' || 'pending' => 'Chờ duyệt',
-    'processing' || 'awaiting' || 'partial' => 'Đã xác nhận',
+    'processing' => 'Đã xác nhận',
     'ready' => 'Sẵn sàng giao',
     'delivered' => 'Đã giao',
     'completed' => 'Hoàn tất',

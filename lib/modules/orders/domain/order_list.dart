@@ -24,9 +24,7 @@ enum OrderPayStatus {
 /// Trạng thái đơn một trục (rà soát Bán hàng, chốt 01/12/2026 — câu 15; API
 /// `OrderLifecycle`): Chờ duyệt → Đã xác nhận → Đã giao → Hoàn tất (server tự
 /// suy khi đã giao + thu đủ) | Đã huỷ | Đã gộp. Chờ duyệt → Đã xác nhận chỉ qua
-/// lệnh duyệt (`POST /orders/approve`, Bản Chính đợt 2). `awaiting` / `partial`
-/// là dữ liệu cũ — API không còn nhận, app đọc như Đã xác nhận và không bao giờ
-/// gửi lên.
+/// lệnh duyệt (`POST /orders/approve`, Bản Chính đợt 2).
 ///
 /// [merged] (Bản Chính 16/12/2026): đơn đã gộp vào đơn mới, chỉ để xem; chỉ
 /// server đặt, app không gửi lên.
@@ -45,7 +43,7 @@ enum OrderStatus {
   final String label;
 
   static OrderStatus parse(Object? raw) => switch (raw) {
-    'processing' || 'awaiting' || 'partial' => processing,
+    'processing' => processing,
     'delivered' => delivered,
     'completed' => completed,
     'cancelled' => cancelled,
