@@ -246,6 +246,13 @@ class KhoUnitPage extends ConsumerWidget {
             ),
         ],
       ),
+      if (u.transitDocId != null)
+        const OmniBanner(
+          key: ValueKey('kho-unit-transit-band'),
+          tone: OmniBannerTone.warning,
+          title: 'Đang chuyển kho',
+          message: 'Chưa tới kho đến, chưa bán được.',
+        ),
       if (u.faultNote case final f?)
         OmniBanner(
           key: const ValueKey('kho-unit-fault-band'),

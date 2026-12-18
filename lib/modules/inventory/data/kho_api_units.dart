@@ -56,30 +56,6 @@ mixin _KhoUnitCalls on _KhoApiBase {
     {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()},
   );
 
-  /// Huỷ phiếu Đã ghi (`POST /kho/adjustments/{id}/cancel`, `kho.adjust`):
-  /// có `kho.close` → huỷ ngay (200, hàng quay lại tồn); không → gửi yêu cầu
-  /// huỷ (202). Trả `true` khi chỉ là yêu cầu.
-  Future<bool> cancelAdjustment(String id, {String? reason}) async {
-    final o = await _write('POST', '/kho/adjustments/${_e(id)}/cancel', {
-      if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
-    });
-    return o['requested'] == true;
-  }
-
-  /// Duyệt yêu cầu huỷ (`kho.close`, web #274): phiếu huỷ, hàng quay lại tồn.
-  Future<void> approveCancelRequest(String id) => _write(
-    'POST',
-    '/kho/adjustments/${_e(id)}/cancel-request/approve',
-    const {},
-  );
-
-  /// Bác yêu cầu huỷ (`kho.close`): phiếu giữ nguyên Đã ghi.
-  Future<void> rejectCancelRequest(String id, {String? reason}) => _write(
-    'POST',
-    '/kho/adjustments/${_e(id)}/cancel-request/reject',
-    {if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim()},
-  );
-
   /// Sửa phiếu Đã ghi (Đợt 4 KH-33, `kho.adjust.approve`): [changes] gồm
   /// `date` · `note` · `buyer` · `amount` + `account_id`. 422 mang câu của
   /// server (kỳ khoá sổ, có tiền thiếu tài khoản, tiền / người mua cho phiếu

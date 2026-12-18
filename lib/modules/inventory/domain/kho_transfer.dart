@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
 import 'kho_models.dart';
+import 'kho_void.dart';
 
 /// Một cây trên phiếu chuyển kho (`lines[]` của phiếu CK). [fromWarehouseId]
 /// vắng khi người xem thiếu `kho.cost` (API bỏ `from` cùng các trường tiền —
@@ -64,6 +65,8 @@ class KhoMoveDoc {
     this.qtyLines = const [],
     this.note,
     this.byName,
+    this.missing = 0,
+    this.voidRequest,
   });
 
   factory KhoMoveDoc.fromJson(Map<String, dynamic> j) => KhoMoveDoc(
@@ -76,6 +79,8 @@ class KhoMoveDoc {
     qtyLines: j.mapList('qty_lines').map(KhoMoveQtyLine.fromJson).toList(),
     note: j.str('note'),
     byName: j.str('by_name'),
+    missing: j.child('meta').child('received').mapList('missing').length,
+    voidRequest: khoVoidPending(j),
   );
 
   final String id;
@@ -92,7 +97,16 @@ class KhoMoveDoc {
   /// Người chuyển (`by_name` của danh sách chứng từ).
   final String? byName;
 
+  /// Số món kho đến không nhận (`meta.received.missing`, Bản Chính 5B-2).
+  final int missing;
+
+  /// Yêu cầu huỷ đang chờ duyệt.
+  final KhoVoidRequest? voidRequest;
+
   bool get cancelled => status == 'cancelled';
+
+  /// Đang chở, chờ kho đến bấm Nhận hàng (cài đặt `transfer_confirm`).
+  bool get inTransit => status == 'in_transit';
 
   int get units => lines.length;
 
@@ -166,7 +180,7 @@ String? khoMoveDefaultSource(KhoItem item, String? to) {
 /// Cây chuyển được sang [to]: còn trong kho (Còn bán / Đã giữ — API
 /// `KhoUnits::IN_STOCK`) và chưa ở kho [to] (API bỏ qua cây đã ở kho đích).
 bool khoMovable(KhoUnit u, String? to) =>
-    u.inStock && (to == null || u.warehouseId != to);
+    u.inStock && u.transitDocId == null && (to == null || u.warehouseId != to);
 
 /// Số "món" của nút "Chuyển N món": cây sẽ chuyển + SỐ DÒNG hàng mới (web
 /// `moves-page.tsx:182`, không cộng số chiếc).

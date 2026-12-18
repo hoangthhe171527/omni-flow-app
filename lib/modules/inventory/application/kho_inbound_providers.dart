@@ -172,8 +172,6 @@ class KhoInboundActions {
     ),
   );
 
-  Future<void> deletePurchase(String id) => _bump(_api.deletePurchase(id));
-
   Future<KhoUnit> createUnit(Map<String, Object?> body) =>
       _bump(_api.createUnit(body));
 

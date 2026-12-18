@@ -17,6 +17,7 @@ import 'kho_purchase_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_ui.dart';
+import 'widgets/kho_void_ui.dart';
 import 'widgets/money_keypad_sheet.dart';
 
 /// Mua trong nước (KHO-4, artifact kho-purchases; web `purchases-page.tsx`):
@@ -250,7 +251,8 @@ class KhoPurchaseRow extends StatelessWidget {
 /// Chi tiết phiếu mua (artifact kho-purchase; web `PurchaseDetail`): Còn nợ
 /// · Tổng phiếu · Đã trả (`kho.cost`); thông tin bên bán; hàng + hiện trạng
 /// cây (chạm mở cây); khoản đã trả; ⋯ Giấy mua bán (thu mua, `kho.cost`) ·
-/// Xoá phiếu (`kho.close`, hỏi lại); khay "Ghi trả tiền · còn nợ"
+/// Huỷ phiếu (`kho.close`) / Xin huỷ phiếu (`kho.write`, Bản Chính 5B-2,
+/// ghi lý do); khay "Ghi trả tiền · còn nợ"
 /// (`kho.cost` + `kho.write` | `finance.expenses`).
 class KhoPurchasePage extends ConsumerStatefulWidget {
   const KhoPurchasePage({super.key, required this.purchaseId});
@@ -263,7 +265,6 @@ class KhoPurchasePage extends ConsumerStatefulWidget {
 
 class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
   List<MoneyAccount> _accounts = const [];
-  bool _busy = false;
 
   @override
   void initState() {
@@ -285,11 +286,11 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
       [
         if (p.buyback && perms.cost)
           khoMenuEntry('paper', LucideIcons.fileText, 'Giấy mua bán'),
-        if (perms.close && p.posted)
+        if ((perms.close || perms.write) && p.posted)
           khoMenuEntry(
             'delete',
-            LucideIcons.trash2,
-            'Xoá phiếu',
+            LucideIcons.ban,
+            perms.close ? 'Huỷ phiếu' : 'Xin huỷ phiếu',
             destructive: true,
             divider: p.buyback && perms.cost,
           ),
@@ -302,39 +303,31 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
       case 'paper':
         await khoPushSub(context, 'paper');
       case 'delete':
-        await _delete(p);
+        await _void(p, perms.close);
     }
   }
 
-  Future<void> _delete(KhoPurchase p) async {
+  Future<void> _void(KhoPurchase p, bool close) async {
     final names = [
       for (final l in p.lines)
         [l.name, if (l.serial.isNotEmpty) l.serial].join(' · '),
     ].join(', ');
-    final ok = await showOmniConfirm(
-      context: context,
-      title: 'Xoá phiếu ${p.code}?',
+    final text = await showKhoVoidSheet(
+      context,
+      actions: ref.read(khoVoidActionsProvider),
+      close: close,
+      id: p.id,
+      code: p.code,
       message: [
-        'Các ${Vocab.unit} của phiếu bị xoá khỏi tồn kho: $names.',
+        'Các ${Vocab.unit} của phiếu rời tồn kho: $names.',
         if (p.orderId != null)
           'Khoản trừ vào đơn hàng cũng bị gỡ khỏi sổ thu của đơn.',
       ].join(' '),
-      confirmLabel: 'Xoá phiếu',
-      destructive: true,
     );
-    if (!ok || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await ref.read(khoInboundActionsProvider).deletePurchase(p.id);
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      Navigator.of(context).maybePop();
-      showOmniToast(null, 'Đã xoá ${p.code}', messenger: messenger);
-    } on Object catch (e) {
-      if (!mounted) return;
-      setState(() => _busy = false);
-      InvUi.toast(context, InvUi.error(e));
-    }
+    if (text == null || !mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (close) Navigator.of(context).maybePop();
+    showOmniToast(null, text, messenger: messenger);
   }
 
   Future<void> _pay(KhoPurchase p) async {
@@ -371,7 +364,7 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
             key: const ValueKey('kho-purchase-dock'),
             action: FilledButton(
               key: const ValueKey('kho-purchase-pay'),
-              onPressed: _busy ? null : () => _pay(p),
+              onPressed: () => _pay(p),
               child: Text('Ghi trả tiền · ${KhoUi.vnd(due)}', maxLines: 1),
             ),
           )
@@ -385,7 +378,7 @@ class _KhoPurchasePageState extends ConsumerState<KhoPurchasePage> {
               tooltip: 'Thêm',
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 44, height: 44),
-              onPressed: _busy ? null : () => _more(anchor, p),
+              onPressed: () => _more(anchor, p),
               icon: OmniMoreIcon(
                 vertical: true,
                 size: OmniIconSize.md,

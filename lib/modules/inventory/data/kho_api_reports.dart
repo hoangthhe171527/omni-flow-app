@@ -126,6 +126,14 @@ mixin _KhoReportCalls on _KhoApiBase {
     };
   }
 
+  /// Chuyển kho cần kho đến bấm Nhận hàng (`transfer_confirm`, Bản Chính
+  /// 5B-2). API cũ không có → tắt.
+  Future<bool> transferConfirm() async =>
+      (await _api.get('/kho/settings')).object['transfer_confirm'] == true;
+
+  Future<void> saveTransferConfirm(bool on) =>
+      _write('PUT', '/kho/settings', {'transfer_confirm': on});
+
   /// Lưu kho người bán được bán (`PUT /kho/settings`).
   Future<void> saveSellerWarehouses(Map<String, List<String>> map) =>
       _write('PUT', '/kho/settings', {'seller_warehouses': map});
@@ -197,6 +205,7 @@ mixin _KhoReportCalls on _KhoApiBase {
     String? from,
     String? to,
     String? q,
+    String? status,
     int page = 1,
     int perPage = KhoApi.maxPerPage,
   }) async {
@@ -207,6 +216,7 @@ mixin _KhoReportCalls on _KhoApiBase {
         'from': from,
         'to': to,
         'q': _q(q),
+        'status': status,
         'page': page,
         'per_page': perPage,
       },

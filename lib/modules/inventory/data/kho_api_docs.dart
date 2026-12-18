@@ -107,10 +107,40 @@ mixin _KhoDocCalls on _KhoApiBase {
   Future<KhoReturnDoc> createReturn(Map<String, Object?> body) async =>
       KhoReturnDoc.fromJson(await _write('POST', '/kho/returns', body));
 
-  /// Huỷ phiếu khách trả (`POST /kho/returns/{id}/cancel`, `kho.close`,
-  /// `idempotency`): hàng về lại Đã giao theo đơn, khoản hoàn gỡ khỏi đơn.
-  Future<void> cancelReturn(String id) =>
-      _write('POST', '/kho/returns/${_e(id)}/cancel', const {});
+  /// Huỷ phiếu kho hoặc xin huỷ (Bản Chính 5B-2, `POST
+  /// /kho/docs/{id}/void-request`, `kho.write` hoặc `kho.adjust`,
+  /// `idempotency`): NK, NL, PM, CK, DC, TH. Có `kho.close` → huỷ ngay (200);
+  /// không → yêu cầu chờ duyệt (202, trả `true`). [reason] 3–500 ký tự.
+  Future<bool> voidDoc(String id, String reason) async {
+    final o = await _write('POST', '/kho/docs/${_e(id)}/void-request', {
+      'reason': reason.trim(),
+    });
+    return o['requested'] == true;
+  }
+
+  /// Duyệt yêu cầu huỷ (`kho.close`): phiếu huỷ, hàng về như trước khi ghi.
+  Future<void> approveVoid(String id) =>
+      _write('POST', '/kho/docs/${_e(id)}/void-request/approve', const {});
+
+  /// Không cho huỷ (`kho.close`): phiếu giữ nguyên, [note] không bắt buộc.
+  Future<void> rejectVoid(String id, {String? note}) => _write(
+    'POST',
+    '/kho/docs/${_e(id)}/void-request/reject',
+    {'note': (note?.trim().isEmpty ?? true) ? null : note!.trim()},
+  );
+
+  /// Kho đến nhận phiếu chuyển đang chở (`POST /kho/docs/{id}/receive`,
+  /// `kho.write`, `idempotency`): món không về ở lại kho gửi.
+  Future<void> receiveTransfer(
+    String id, {
+    List<String> missingUnitIds = const [],
+    List<String> missingItemIds = const [],
+    String? note,
+  }) => _write('POST', '/kho/docs/${_e(id)}/receive', {
+    'missing_unit_ids': missingUnitIds,
+    'missing_item_ids': missingItemIds,
+    'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
+  });
 
   /// Màn Xuất hóa đơn VAT (`GET /kho/invoices`, `kho.cost`): một trang cây +
   /// đếm tab, ô số trên mọi cây khớp lọc.
@@ -255,17 +285,6 @@ mixin _KhoDocCalls on _KhoApiBase {
     ) async {
       final res = await _api.send('POST', path, body: body, headers: headers);
       return KhoPurchase.fromJson(res.object);
-    });
-  }
-
-  /// Xoá phiếu mua (`DELETE /kho/purchases/{id}`, `kho.close`,
-  /// `idempotency`): chỉ khi mọi cây còn bán, chưa qua phiếu khác (422 `id`).
-  Future<void> deletePurchase(String id) {
-    final path = '/kho/purchases/${_e(id)}';
-    return _keys.run(IdempotencyKeys.signature('DELETE', path), (
-      headers,
-    ) async {
-      await _api.send('DELETE', path, headers: headers);
     });
   }
 

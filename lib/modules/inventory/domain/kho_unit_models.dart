@@ -32,6 +32,7 @@ class KhoUnit {
     this.work = KhoWork.none,
     this.note,
     this.faultNote,
+    this.transitDocId,
     this.yen,
     this.invoiceYen,
     this.fxCurrency,
@@ -81,6 +82,7 @@ class KhoUnit {
       final f? when f.isNotEmpty => f,
       _ => null,
     },
+    transitDocId: j.str('transit_doc_id'),
     // Đa ngành Đợt 4: khoá chung thắng, thiếu thì khoá ¥ cũ (cùng số).
     yen: j.dbl('fx'),
     invoiceYen: j.dbl('invoice_fx'),
@@ -146,6 +148,10 @@ class KhoUnit {
 
   /// Lỗi đang chờ sửa (Bản Chính W4-c, `fault_note`); có lỗi thì không bán.
   final String? faultNote;
+
+  /// Phiếu chuyển kho đang chở cây này (Bản Chính 5B-2, `transit_doc_id`):
+  /// chưa tới kho đến thì không bán, không chuyển tiếp.
+  final String? transitDocId;
 
   /// Giá Yên và giá Invoice (JPY) — vắng khi thiếu `kho.cost`. Đa ngành
   /// Đợt 4: đơn vị nhỏ của [fxCurrency].
@@ -217,9 +223,10 @@ class KhoUnit {
   /// Cây còn trong kho (còn bán hoặc đang giữ cho đơn).
   bool get inStock => sale == KhoSale.available || sale == KhoSale.reserved;
 
-  /// Chọn vào đơn được: còn bán và không đang ghi lỗi (Bản Chính 5B; API 422
-  /// `kho.unit_faulty`).
-  bool get sellable => sale == KhoSale.available && faultNote == null;
+  /// Chọn vào đơn được: còn bán, không đang ghi lỗi, không đang chở (Bản
+  /// Chính 5B; API 422 `kho.unit_faulty` / `kho.unit_in_transit`).
+  bool get sellable =>
+      sale == KhoSale.available && faultNote == null && transitDocId == null;
 
   /// Cây đàn điện (web `UnitRefurb`): mẫu tân trang của mã trước, trống mới
   /// đoán theo tên loại (`isElectricCategory`: không "cơ" / upright / grand).

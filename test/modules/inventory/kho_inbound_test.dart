@@ -509,7 +509,7 @@ void main() {
       expect(find.text('THÁNG 11'), findsOneWidget);
     });
 
-    testWidgets('chi tiết: Ghi trả, ⋯ Giấy mua bán + Xoá phiếu (hỏi lại)', (
+    testWidgets('chi tiết: Ghi trả, ⋯ Giấy mua bán + Huỷ phiếu (ghi lý do)', (
       t,
     ) async {
       final server = await _pump(
@@ -525,22 +525,30 @@ void main() {
       expect(find.byKey(const ValueKey('kho-menu-paper')), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('kho-menu-delete')));
       await t.pumpAndSettle();
-      expect(find.text('Xoá phiếu PM-0118?'), findsOneWidget);
+      // Bản Chính 5B-2: huỷ chung qua `void-request`, bắt buộc lý do.
+      expect(find.text('Huỷ phiếu PM-0118?'), findsOneWidget);
       expect(find.textContaining('YAMAHA UX3 · 4870215'), findsOneWidget);
-      await t.tap(find.text('Xoá phiếu').last);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-void-reason')),
+        'Mua nhầm',
+      );
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-void-save')));
       await t.pumpAndSettle();
       final del = server.writes.singleWhere(
-        (w) => w.key == 'DELETE /kho/purchases/pm-118',
+        (w) => w.key == 'POST /kho/docs/pm-118/void-request',
       );
       expect(del.headers[idempotencyHeader], isNotNull);
       expect(find.text('Mở'), findsOneWidget);
     });
 
-    testWidgets('không kho.close / kho.cost: không ⋯, không khay', (t) async {
+    testWidgets('không kho.close / kho.write / kho.cost: không ⋯, không khay', (
+      t,
+    ) async {
       await _pump(
         t,
         home: const KhoPurchasePage(purchaseId: 'pm-118'),
-        perms: const {'kho.read', 'kho.write'},
+        perms: const {'kho.read'},
       );
       expect(find.byKey(const ValueKey('kho-purchase-more')), findsNothing);
       expect(find.byKey(const ValueKey('kho-purchase-dock')), findsNothing);
@@ -1112,7 +1120,10 @@ Map<String, Object? Function(RequestOptions o)> _routes({String? locked}) => {
   'GET /kho/purchases/pm-118': (_) => _pm118,
   'POST /kho/purchases': (_) => {..._pm118, 'id': 'pm-119', 'code': 'PM-0119'},
   'POST /kho/purchases/pm-118/pays': (_) => _pm118,
-  'DELETE /kho/purchases/pm-118': (_) => {'deleted': true},
+  'POST /kho/docs/pm-118/void-request': (_) => {
+    'doc': _pm118,
+    'requested': false,
+  },
   'POST /kho/units': (_) => {'id': 'u-new', 'model': 'U2H'},
   'GET /kho/imports/template': (_) => _templateJson,
   'GET /kho/imports': (_) => [

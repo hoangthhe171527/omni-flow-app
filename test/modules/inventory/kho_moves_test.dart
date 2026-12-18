@@ -134,7 +134,12 @@ void main() {
     });
   });
 
-  Future<_Api> pump(WidgetTester t, Widget home, _Api api) async {
+  Future<_Api> pump(
+    WidgetTester t,
+    Widget home,
+    _Api api, {
+    KhoPerms perms = const KhoPerms(read: true, write: true),
+  }) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -144,9 +149,7 @@ void main() {
       ProviderScope(
         overrides: [
           khoApiProvider.overrideWithValue(KhoApi(ApiClient(dio))),
-          khoPermsProvider.overrideWithValue(
-            const KhoPerms(read: true, write: true),
-          ),
+          khoPermsProvider.overrideWithValue(perms),
           khoTodayProvider.overrideWithValue('2026-12-08'),
         ],
         child: MaterialApp(home: home),
@@ -168,8 +171,9 @@ void main() {
           'GET /kho/docs': (_) => [ck],
         }),
       );
-      expect(server.gets.last.$2['type'], 'CK');
-      expect(server.gets.last.$2['from'], '2026-12-01');
+      final list = server.gets.lastWhere((g) => g.$2['status'] == null);
+      expect(list.$2['type'], 'CK');
+      expect(list.$2['from'], '2026-12-01');
       // Lọc gọn (09/12/2026): kỳ "Tháng 12/2026 ⌄ ‹ ›" đầu danh sách, Kho
       // là nút lọc trong ô tìm.
       expect(find.text('Tháng 12/2026'), findsOneWidget);
@@ -193,6 +197,122 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('kho-moves-add')), findsNothing);
+    });
+  });
+
+  group('Chờ nhận (Bản Chính 5B-2)', () {
+    final wait = {
+      ...ck,
+      'id': 'ck13',
+      'code': 'CK-0013',
+      'date': '2026-12-08',
+      'status': 'in_transit',
+      'lines': [
+        {'unit_id': 'u3', 'name': 'KAWAI K-300', 'serial': 'K1', 'from': 'w1'},
+      ],
+    };
+    _Api api() => _Api({
+      'GET /kho/meta': (_) => meta(),
+      'GET /kho/docs': (o) =>
+          o.queryParameters['status'] == 'in_transit' ? [wait] : [wait, ck],
+      'POST /kho/docs/ck13/receive': (_) => {...wait, 'status': 'posted'},
+      'POST /kho/docs/ck13/void-request': (_) => {
+        'doc': wait,
+        'requested': true,
+      },
+    });
+
+    testWidgets('mục Chờ nhận đầu màn; nhận thiếu món → missing_item_ids', (
+      t,
+    ) async {
+      final server = await pump(t, const KhoMovesPage(), api());
+      expect(find.byKey(const ValueKey('kho-moves-waiting')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-move-wait-ck13')));
+      await t.pumpAndSettle();
+      expect(find.text('CK-0013'), findsWidgets);
+      await t.tap(find.byKey(const ValueKey('kho-move-receive')));
+      await t.pumpAndSettle();
+      expect(find.text('Nhận tại Kho Q7'), findsOneWidget);
+      expect(find.text('Nhận 2 món'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-move-recv-i:i-ghe')));
+      await t.pump();
+      expect(
+        find.textContaining(
+          '1 món chưa nhận sẽ ở lại Kho chính.',
+          findRichText: true,
+        ),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(const ValueKey('kho-move-receive-save')));
+      await t.pumpAndSettle();
+      expect(server.writes.single.$1, 'POST /kho/docs/ck13/receive');
+      expect(server.writes.single.$2, {
+        'missing_unit_ids': <Object>[],
+        'missing_item_ids': ['i-ghe'],
+        'note': null,
+      });
+      expect(server.keys.single, isNotEmpty);
+      expect(find.text('Kho Q7 đã nhận 1 món.'), findsOneWidget);
+    });
+
+    testWidgets('bỏ tích hết: nút khoá', (t) async {
+      await pump(t, const KhoMovesPage(), api());
+      await t.tap(find.byKey(const ValueKey('kho-move-wait-ck13')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-move-receive')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-move-recv-i:i-ghe')));
+      await t.tap(find.byKey(const ValueKey('kho-move-recv-u:u3')));
+      await t.pump();
+      final save = t.widget<FilledButton>(
+        find.byKey(const ValueKey('kho-move-receive-save')),
+      );
+      expect(save.onPressed, isNull);
+      expect(find.text('Chưa chọn hàng nào'), findsOneWidget);
+    });
+
+    testWidgets('không kho.close: Xin huỷ phiếu (lý do ≥ 3) → yêu cầu', (
+      t,
+    ) async {
+      final server = await pump(t, const KhoMovesPage(), api());
+      await t.tap(find.byKey(const ValueKey('kho-move-wait-ck13')));
+      await t.pumpAndSettle();
+      expect(find.text('Xin huỷ phiếu'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('kho-void')));
+      await t.pumpAndSettle();
+      expect(find.text('Xin huỷ CK-0013'), findsOneWidget);
+      expect(
+        find.text('Phiếu chưa ghi sổ. Hàng ở lại Kho chính.'),
+        findsOneWidget,
+      );
+      await t.enterText(find.byKey(const ValueKey('kho-void-reason')), 'ab');
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-void-save')));
+      await t.pumpAndSettle();
+      expect(server.writes, isEmpty);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-void-reason')),
+        'Chuyển nhầm kho',
+      );
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-void-save')));
+      await t.pumpAndSettle();
+      expect(server.writes.single.$1, 'POST /kho/docs/ck13/void-request');
+      expect(server.writes.single.$2, {'reason': 'Chuyển nhầm kho'});
+      expect(find.text('Đã gửi yêu cầu huỷ CK-0013.'), findsOneWidget);
+    });
+
+    testWidgets('chỉ xem: không Nhận hàng, không Huỷ', (t) async {
+      await pump(
+        t,
+        const KhoMovesPage(),
+        api(),
+        perms: const KhoPerms(read: true),
+      );
+      await t.tap(find.byKey(const ValueKey('kho-move-wait-ck13')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-move-receive')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-void')), findsNothing);
     });
   });
 

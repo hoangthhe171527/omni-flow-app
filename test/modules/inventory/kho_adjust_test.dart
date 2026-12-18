@@ -461,10 +461,20 @@ void main() {
       await openCancel(t);
       expect(find.text('Huỷ phiếu DC-0009?'), findsOneWidget);
       expect(find.text('1 món quay lại tồn.'), findsOneWidget);
-      await t.tap(find.text('Huỷ phiếu').last);
+      // Bản Chính 5B-2: bắt buộc lý do ≥ 3 ký tự.
+      await t.tap(find.byKey(const ValueKey('kho-void-save')));
       await t.pumpAndSettle();
-      expect(server.posts.single.$1, '/kho/adjustments/09/cancel');
-      expect(find.text('Đã huỷ · DC-0009'), findsOneWidget);
+      expect(server.posts, isEmpty);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-void-reason')),
+        'Ghi nhầm cây',
+      );
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('kho-void-save')));
+      await t.pumpAndSettle();
+      expect(server.posts.single.$1, '/kho/docs/09/void-request');
+      expect(server.posts.single.$2, {'reason': 'Ghi nhầm cây'});
+      expect(find.text('Đã huỷ DC-0009.'), findsOneWidget);
     });
 
     testWidgets('không kho.close: "Gửi yêu cầu huỷ" (202)', (t) async {
@@ -474,13 +484,16 @@ void main() {
         start: '${InventoryRoutes.khoAdjustPath}/09',
       );
       await openCancel(t);
+      expect(find.text('Xin huỷ DC-0009'), findsOneWidget);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-void-reason')),
+        'Ghi nhầm cây',
+      );
+      await t.pump();
       await t.tap(find.text('Gửi yêu cầu huỷ'));
       await t.pumpAndSettle();
-      expect(server.posts.single.$1, '/kho/adjustments/09/cancel');
-      expect(
-        find.text('Đã gửi yêu cầu huỷ, chờ quản trị duyệt.'),
-        findsOneWidget,
-      );
+      expect(server.posts.single.$1, '/kho/docs/09/void-request');
+      expect(find.text('Đã gửi yêu cầu huỷ DC-0009.'), findsOneWidget);
     });
 
     testWidgets('tháng đã khoá sổ: không có Huỷ, nêu câu khoá sổ', (t) async {
@@ -498,7 +511,7 @@ void main() {
   });
 
   group('Yêu cầu huỷ (web #274, kho.close)', () {
-    testWidgets('Duyệt huỷ: hỏi lại → cancel-request/approve', (t) async {
+    testWidgets('Duyệt huỷ: hỏi lại → void-request/approve', (t) async {
       final server = await pump(
         t,
         start: '${InventoryRoutes.khoAdjustPath}/08',
@@ -509,15 +522,12 @@ void main() {
       expect(find.text('Duyệt huỷ phiếu DC-0008?'), findsOneWidget);
       await t.tap(find.text('Duyệt huỷ').last);
       await t.pumpAndSettle();
-      expect(
-        server.posts.single.$1,
-        '/kho/adjustments/08/cancel-request/approve',
-      );
+      expect(server.posts.single.$1, '/kho/docs/08/void-request/approve');
       expect(server.keys.single, isNotEmpty);
       expect(find.text('Đã huỷ · DC-0008'), findsOneWidget);
     });
 
-    testWidgets('Bác huỷ: lý do không bắt buộc → cancel-request/reject', (
+    testWidgets('Bác huỷ: lý do không bắt buộc → void-request/reject', (
       t,
     ) async {
       final server = await pump(
@@ -533,11 +543,8 @@ void main() {
       );
       await t.tap(find.byKey(const ValueKey('kho-adjust-cancel-reject-save')));
       await t.pumpAndSettle();
-      expect(
-        server.posts.single.$1,
-        '/kho/adjustments/08/cancel-request/reject',
-      );
-      expect(server.posts.single.$2, {'reason': 'Đã kiểm lại'});
+      expect(server.posts.single.$1, '/kho/docs/08/void-request/reject');
+      expect(server.posts.single.$2, {'note': 'Đã kiểm lại'});
       expect(find.text('Đã bác yêu cầu huỷ · DC-0008'), findsOneWidget);
     });
 
@@ -635,7 +642,7 @@ class _Server implements HttpClientAdapter {
           'message': 'Bạn không có quyền duyệt.',
         }, rejectCode);
       }
-      if (path.endsWith('/cancel')) {
+      if (path.endsWith('/void-request')) {
         final id = path.split('/')[3];
         final requested = !canClose;
         return _json({

@@ -55,6 +55,8 @@ abstract final class SellMoney {
         skip.add((serial: s, why: PasteSkipWhy.held));
       } else if (u.faultNote != null) {
         skip.add((serial: s, why: PasteSkipWhy.faulty));
+      } else if (u.transitDocId != null) {
+        skip.add((serial: s, why: PasteSkipWhy.transit));
       } else {
         add.add(u);
       }
@@ -67,6 +69,7 @@ enum PasteSkipWhy {
   missing('không có trong kho'),
   held('đã giữ cho đơn khác'),
   faulty('đang có lỗi'),
+  transit('đang chuyển kho'),
   inCart('đã có trong đơn');
 
   const PasteSkipWhy(this.label);
