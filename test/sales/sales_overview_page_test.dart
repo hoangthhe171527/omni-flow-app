@@ -10,6 +10,7 @@ import 'package:omni_app/modules/sales/application/sales_providers.dart';
 import 'package:omni_app/modules/sales/data/sales_api.dart';
 import 'package:omni_app/modules/sales/domain/sales_process.dart';
 import 'package:omni_app/modules/sales/domain/sales_summary.dart';
+import 'package:omni_app/modules/sales/domain/sales_today.dart';
 import 'package:omni_app/modules/sales/domain/sales_todo.dart';
 import 'package:omni_app/modules/sales/presentation/sales_overview_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -96,6 +97,43 @@ class _Api implements SalesApi {
 
   @override
   Future<SalesTodo> todo({String? userId}) => throw UnimplementedError();
+
+  final todayCalls = <String>[];
+
+  @override
+  Future<SalesToday> today({String? userId}) async {
+    todayCalls.add(userId ?? '*');
+    return SalesToday.fromJson({
+      'date': '2026-12-18',
+      'today': {
+        'orders': {'count': 1, 'amount': 6000000},
+        'collected': 500000,
+        'deliveries': 0,
+      },
+      'queues': {
+        'wait': {
+          'count': 2,
+          'amount': 9000000,
+          'rows': [
+            {
+              'id': 'w1',
+              'code': 'DH-W1',
+              'status': 'new',
+              'total': 4000000,
+              'outstanding': 4000000,
+            },
+            {
+              'id': 'w2',
+              'code': 'DH-W2',
+              'status': 'new',
+              'total': 5000000,
+              'outstanding': 5000000,
+            },
+          ],
+        },
+      },
+    });
+  }
 
   @override
   Future<SalesProcess> process() async => const SalesProcess();
@@ -201,10 +239,11 @@ void main() {
     // Không chọn được người → gọi thẳng số của chính mình.
     expect(api.calls, ['2026-12:*', '2026-12:u1']);
     expect(find.byKey(const ValueKey('sales-overview-who')), findsNothing);
-    expect(
-      find.textContaining('3 việc cần làm', findRichText: true),
-      findsOneWidget,
-    );
+    // Bản Chính 6B: hàng đợi + Hôm nay của chính mình (thay dải "N việc cần làm").
+    expect(api.todayCalls, ['u1']);
+    expect(find.text('ĐƠN CHỜ DUYỆT · 2'), findsOneWidget);
+    expect(find.text('9.000.000đ'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sales-today-card')), findsOneWidget);
     expect(find.text('Doanh thu · theo đơn đã giao'), findsOneWidget);
     expect(find.text('108.500.000đ'), findsWidgets);
     expect(find.text('72%'), findsWidgets);
@@ -234,8 +273,9 @@ void main() {
     (t) async {
       final api = await pump(t);
       expect(find.textContaining('Xem của Cả đội'), findsOneWidget);
-      expect(find.text('2 đơn chờ duyệt'), findsOneWidget);
-      expect(find.text('1 đơn giữ hàng quá hạn chưa cọc'), findsOneWidget);
+      expect(api.todayCalls, ['*']);
+      expect(find.text('ĐƠN CHỜ DUYỆT · 2'), findsOneWidget);
+      expect(find.text('9.000.000đ'), findsOneWidget);
       expect(find.text('1 đơn bán dưới giá vốn'), findsOneWidget);
       expect(find.text('299.500.000đ'), findsOneWidget);
       expect(find.text('7 chưa giao'), findsOneWidget);
@@ -258,11 +298,8 @@ void main() {
       expect(api.calls.last, '2026-12:u2');
       expect(find.textContaining('Xem của Lê Minh Khoa'), findsOneWidget);
       expect(find.text('Doanh thu · theo đơn đã giao'), findsOneWidget);
-      // Quản lý xem người khác → không có dòng việc cần làm của chính mình.
-      expect(
-        find.textContaining('3 việc cần làm', findRichText: true),
-        findsNothing,
-      );
+      // Xem người khác → hàng đợi của người đó.
+      expect(api.todayCalls.last, 'u2');
     },
   );
 

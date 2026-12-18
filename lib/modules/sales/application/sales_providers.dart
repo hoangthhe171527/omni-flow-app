@@ -6,6 +6,7 @@ import '../../kpi/kpi.dart';
 import '../data/sales_api.dart';
 import '../domain/sales_process.dart';
 import '../domain/sales_summary.dart';
+import '../domain/sales_today.dart';
 import '../domain/sales_todo.dart';
 
 /// Người đang đăng nhập dùng được gì của Bán hàng trên app.
@@ -141,6 +142,13 @@ final salesTodoProvider = FutureProvider.autoDispose.family<SalesTodo, String?>(
     return ref.watch(salesApiProvider).todo(userId: userId);
   },
 );
+
+/// `GET /sales/today` theo người (Bản Chính 6B): null = cả phạm vi người xem.
+final salesTodayProvider = FutureProvider.autoDispose
+    .family<SalesToday, String?>((ref, userId) {
+      ref.watch(sessionProvider.select((s) => s.tenant?.id));
+      return ref.watch(salesApiProvider).today(userId: userId);
+    });
 
 /// Người đang xem ở màn Đơn cần xử lý: null = "Cả đội" (hoặc chính mình khi
 /// không chọn được người). Giữ suốt phiên như web giữ lựa chọn.
