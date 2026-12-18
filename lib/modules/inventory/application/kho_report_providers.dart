@@ -192,6 +192,12 @@ class KhoWarehouseActions {
   /// Lưu cả bảng người bán × kho (như web: gửi cả map sau mỗi lần đổi).
   Future<void> saveSellers(Map<String, List<String>> map) =>
       _bump(_ref.read(khoApiProvider).saveSellerWarehouses(map));
+
+  /// Bật / tắt "Chuyển kho chờ kho nhận xác nhận" (Bản Chính 5B-2).
+  Future<void> setTransferConfirm(bool on) async {
+    await _ref.read(khoApiProvider).saveTransferConfirm(on);
+    _ref.invalidate(khoTransferConfirmProvider);
+  }
 }
 
 final khoWarehouseActionsProvider = Provider<KhoWarehouseActions>(

@@ -12,6 +12,7 @@ import '../../quotes/routes.dart';
 import '../../warranty/routes.dart';
 import '../application/sales_calendar_providers.dart';
 import '../domain/sales_calendar.dart';
+import '../routes.dart';
 
 /// Kỳ đang chọn ở Hoạt động (mặc định 7 ngày).
 final salesActivityFilterProvider =
@@ -60,6 +61,7 @@ class SalesActivityScreen extends ConsumerWidget {
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Hoạt động',
+        tabs: OmniPageTabs.of(context, SalesRoutes.activities),
         bottom: OmniPillFilter(
           key: const ValueKey('sales-activity-periods'),
           semanticsLabel: 'Khoảng ngày',

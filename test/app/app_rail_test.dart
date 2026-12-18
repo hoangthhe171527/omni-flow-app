@@ -69,7 +69,7 @@ void main() {
     expect(rail[1].contains('kho.counts'), isTrue);
   });
 
-  test('Kho: đủ 5 nhóm web khi mọi mục có màn; Báo cáo kho', () {
+  test('Kho: 4 nhóm web khi mọi mục có màn; Danh mục là ô thường', () {
     final rail = railEntriesOf(
       _app(
         'stock',
@@ -83,7 +83,6 @@ void main() {
             'kho_counts',
             'kho_out',
             'kho_returns',
-            'kho_warehouses',
           ])
             _item(k),
         ],
@@ -92,89 +91,35 @@ void main() {
     );
     expect(_keys(rail), [
       'group:stock=kho_stock+kho_new_goods+kho_counts',
-      'group:catalog=kho_catalog+kho_warehouses',
+      // Danh sách kho là thẻ của Danh mục (Bản Chính đợt 6D).
+      'kho_catalog',
       'group:inbound=kho_in+kho_lots',
       'group:outbound=kho_out+kho_returns',
       'group:reports=kho_aged+kho_nxt',
     ]);
     expect(rail.map((e) => e.label), [
       'Tồn kho',
-      'Danh mục',
+      'kho_catalog',
       'Nhập hàng',
       'Xuất hàng',
       'Báo cáo kho',
     ]);
   });
 
-  test('Kho: menu đủ 19 mục / 5 nhóm như web (KHO-7, bản khai báo API)', () {
+  test('Kho: menu 15 mục như web; 4 mục thành thẻ (Bản Chính đợt 6D)', () {
     // Đúng bản khai báo `modules/FeatureFlag/config/apps.php` của API: bốn
     // khoá `inventory_*` cũ, `kho_*`, báo cáo `group: reports`, Danh sách kho
     // `group: settings` — web vẫn xếp Danh sách kho vào nhóm Danh mục.
-    const manifest = AppManifest(
-      shell: true,
-      apps: [
-        ManifestApp(
-          key: 'stock',
-          name: 'Kho',
-          order: 1,
-          enabled: true,
-          items: [
-            ManifestItem('inventory_lots'),
-            ManifestItem('inventory_stock'),
-            ManifestItem('inventory_reservations'),
-            ManifestItem('inventory_delivered'),
-            ManifestItem('kho_stock'),
-            ManifestItem('kho_new_goods'),
-            ManifestItem('kho_catalog'),
-            ManifestItem('kho_in'),
-            ManifestItem('kho_purchases'),
-            ManifestItem('kho_lots'),
-            ManifestItem('kho_suppliers'),
-            ManifestItem('kho_costs'),
-            ManifestItem('kho_moves'),
-            ManifestItem('kho_counts'),
-            ManifestItem('kho_adjust'),
-            ManifestItem('kho_out'),
-            ManifestItem('kho_returns'),
-            ManifestItem('kho_vat'),
-            ManifestItem('kho_nxt', group: 'reports'),
-            ManifestItem('kho_card', group: 'reports'),
-            ManifestItem('kho_aged', group: 'reports'),
-            ManifestItem('kho_flow', group: 'reports'),
-            ManifestItem('kho_warehouses', group: 'settings'),
-          ],
-        ),
-      ],
-    );
-    final modules = [const InventoryModule(), const ImportModule()];
-    final entries = [for (final m in modules) ...m.navEntries()];
-    final policy = AccessPolicy({
-      'kho.read',
-      'kho.cost',
-      'inventory.read',
-      'nk.read',
-    });
-    final layout = buildAppShellLayout(
-      manifest: manifest,
-      declared: entries,
-      visible: [
-        for (final e in entries)
-          if (e.access.isSatisfiedBy(policy)) e,
-      ],
-      routes: {
-        for (final m in modules)
-          for (final r in m.routes()) r.name: r,
-      },
-      allowed: (r) => r.access.isSatisfiedBy(policy),
-      supports: (_) => true,
-    );
-    final rail = railEntriesOf(layout.byKey('stock')!);
+    final layout = _khoLayout(const []);
+    final stock = layout.byKey('stock')!;
+    final rail = railEntriesOf(stock);
     final byGroup = {
       for (final e in rail)
         e.label: [for (final i in e.items) i.entry.routeName],
     };
     // Thứ tự nhóm theo bản khai báo (Lô hàng đứng đầu), trang trong nhóm
-    // theo web `app-menu-sections.ts`.
+    // theo web `app-menu-sections.ts`. Tồn lâu, Danh sách kho, Thẻ kho, Luồng
+    // hàng là thẻ của Tồn kho / Danh mục / Nhập–xuất–tồn (web `tabOf`).
     expect(byGroup, {
       'Nhập hàng': [
         'kho.in',
@@ -191,11 +136,25 @@ void main() {
         'kho.adjust',
       ],
       'Xuất hàng': ['kho.out', 'kho.returns', 'kho.vat'],
-      'Danh mục': ['kho.catalog', 'kho.warehouses'],
-      'Báo cáo kho': ['kho.nxt', 'kho.card', 'kho.aged', 'kho.flow'],
+      'Danh mục': ['kho.catalog'],
+      'Nhập–xuất–tồn': ['kho.nxt'],
     });
-    expect(byGroup.values.expand((x) => x).length, 19);
+    expect(byGroup.values.expand((x) => x).length, 15);
     expect(rail.last.divider, isTrue);
+    expect(rail.last.heading, 'Báo cáo kho');
+    expect(
+      [
+        for (final g in stock.tabGroups) [for (final i in g) i.entry.routeName],
+      ],
+      [
+        ['kho.stock', 'kho.aged'],
+        ['kho.catalog', 'kho.warehouses'],
+        ['kho.nxt', 'kho.card', 'kho.flow'],
+      ],
+    );
+    expect(stock.hostRouteOf('kho.flow'), 'kho.nxt');
+    expect(stock.contains('kho.warehouses'), isTrue);
+    expect(stock.tabsOf('kho.nxt').map((i) => i.key), ['kho_card', 'kho_flow']);
     // Mục cài đặt khác của bản khai báo vẫn không vào menu app.
     expect(settingsInAppMenu, {
       'kho_warehouses',
@@ -203,6 +162,59 @@ void main() {
       'sales_settings',
       'hr_settings',
     });
+  });
+
+  test(
+    'K4: người thấy Nhập khẩu thì Lô hàng, Nhà cung cấp, Chi phí rời Kho',
+    () {
+      final layout = _khoLayout(const [
+        ManifestApp(
+          key: 'import',
+          name: 'Nhập khẩu',
+          order: 2,
+          enabled: true,
+          items: [
+            ManifestItem('nk_lots'),
+            ManifestItem('nk_costs'),
+            ManifestItem('nk_partners'),
+          ],
+        ),
+      ]);
+      final inbound = railEntriesOf(
+        layout.byKey('stock')!,
+      ).firstWhere((e) => e.label == 'Nhập hàng');
+      expect(inbound.items.map((i) => i.entry.routeName), [
+        'kho.in',
+        'kho.purchases',
+      ]);
+      expect(layout.byKey('import')!.items.map((i) => i.key), [
+        'nk_lots',
+        'nk_costs',
+        'nk_partners',
+      ]);
+    },
+  );
+
+  test('K4: Nhập khẩu tắt thì ba mục giữ ở Kho', () {
+    final layout = _khoLayout(const [
+      ManifestApp(
+        key: 'import',
+        name: 'Nhập khẩu',
+        order: 2,
+        enabled: false,
+        items: [
+          ManifestItem('nk_lots'),
+          ManifestItem('nk_costs'),
+          ManifestItem('nk_partners'),
+        ],
+      ),
+    ]);
+    final keys = layout.byKey('stock')!.all.map((i) => i.key);
+    expect(keys, containsAll(['kho_suppliers', 'kho_costs']));
+    expect(
+      keys.where((k) => k == 'inventory_lots' || k == 'kho_lots'),
+      isNotEmpty,
+    );
   });
 
   test('Nhân sự: ba nhóm Của tôi · Công · KPI và lương', () {
@@ -294,5 +306,71 @@ void main() {
       final flat = railEntriesOf(_app('sales', [_item('a'), _item('b')]));
       expect(flat.map((e) => e.heading), [null, null]);
     },
+  );
+}
+
+/// Kho đúng bản khai báo `modules/FeatureFlag/config/apps.php` của API: bốn
+/// khoá `inventory_*` cũ, `kho_*`, báo cáo `group: reports`, Danh sách kho
+/// `group: settings` — web vẫn xếp Danh sách kho vào Danh mục. [others]: ứng
+/// dụng khác (Nhập khẩu cho K4).
+AppShellLayout _khoLayout(List<ManifestApp> others) {
+  final manifest = AppManifest(
+    shell: true,
+    apps: [
+      const ManifestApp(
+        key: 'stock',
+        name: 'Kho',
+        order: 1,
+        enabled: true,
+        items: [
+          ManifestItem('inventory_lots'),
+          ManifestItem('inventory_stock'),
+          ManifestItem('inventory_reservations'),
+          ManifestItem('inventory_delivered'),
+          ManifestItem('kho_stock'),
+          ManifestItem('kho_new_goods'),
+          ManifestItem('kho_catalog'),
+          ManifestItem('kho_in'),
+          ManifestItem('kho_purchases'),
+          ManifestItem('kho_lots'),
+          ManifestItem('kho_suppliers'),
+          ManifestItem('kho_costs'),
+          ManifestItem('kho_moves'),
+          ManifestItem('kho_counts'),
+          ManifestItem('kho_adjust'),
+          ManifestItem('kho_out'),
+          ManifestItem('kho_returns'),
+          ManifestItem('kho_vat'),
+          ManifestItem('kho_nxt', group: 'reports'),
+          ManifestItem('kho_card', group: 'reports'),
+          ManifestItem('kho_aged', group: 'reports'),
+          ManifestItem('kho_flow', group: 'reports'),
+          ManifestItem('kho_warehouses', group: 'settings'),
+        ],
+      ),
+      ...others,
+    ],
+  );
+  final modules = [const InventoryModule(), const ImportModule()];
+  final entries = [for (final m in modules) ...m.navEntries()];
+  final policy = AccessPolicy({
+    'kho.read',
+    'kho.cost',
+    'inventory.read',
+    'nk.read',
+  });
+  return buildAppShellLayout(
+    manifest: manifest,
+    declared: entries,
+    visible: [
+      for (final e in entries)
+        if (e.access.isSatisfiedBy(policy)) e,
+    ],
+    routes: {
+      for (final m in modules)
+        for (final r in m.routes()) r.name: r,
+    },
+    allowed: (r) => r.access.isSatisfiedBy(policy),
+    supports: (_) => true,
   );
 }

@@ -97,19 +97,25 @@ void main() {
         final layout = c.read(appShellLayoutProvider)!;
         expect(layout.entries.map((a) => a.key), ['home', 'stock']);
         final stock = layout.byKey('stock')!;
+        // K4 (Bản Chính đợt 6D): thấy `nk_lots` thì Lô hàng của Kho ẩn.
         expect(stock.tabs.map((i) => i.key), [
-          'inventory_lots',
           'inventory_stock',
           'kho_suppliers',
           'inventory_reservations',
+          'inventory_delivered',
         ]);
         // `kho_stock` trùng màn với `inventory_stock` (khoá cũ giữ cho app cũ
         // trên store) → chỉ một lần; `kho_catalog` chưa có màn app → bỏ.
-        expect(stock.more.map((i) => i.key), [
-          'inventory_delivered',
-          'kho_aged',
-          'nk_lots',
-        ]);
+        // Tồn lâu là thẻ của Tồn kho, không nằm trong menu.
+        expect(stock.more.map((i) => i.key), ['kho_new_goods', 'nk_lots']);
+        expect(
+          [
+            for (final g in stock.tabGroups) [for (final i in g) i.key],
+          ],
+          [
+            ['inventory_stock', 'kho_aged'],
+          ],
+        );
         expect(stock.hasMore, isTrue);
         // Bán hàng chỉ có "Tồn kho" (lối vào thứ hai) — không đủ để hiện ô.
         expect(layout.byKey('sales'), isNull);
@@ -121,13 +127,14 @@ void main() {
       addTearDown(c.dispose);
       await c.read(appManifestProvider.future);
       final layout = c.read(appShellLayoutProvider)!;
+      // Không thấy Nhập khẩu: Lô hàng giữ ở Kho (K4).
       expect(layout.byKey('stock')!.all.map((i) => i.key), [
         'inventory_lots',
         'inventory_stock',
         'kho_suppliers',
         'inventory_reservations',
         'inventory_delivered',
-        'kho_aged',
+        'kho_new_goods',
       ]);
       // Màn đã có chỗ trong bản khai báo không trôi về Bàn làm việc.
       expect(
@@ -249,13 +256,13 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('app-tile-stock')));
       await settle(tester);
 
-      expect(find.text('page Lô hàng'), findsOneWidget);
+      expect(find.text('page Tồn kho'), findsOneWidget);
       for (final label in [
         // Tên đầy đủ đọc màn hình của từng mục tab (thanh chỉ còn icon).
-        'Lô hàng',
         'Tồn kho',
         'Nhà cung cấp',
         'Kiểm kê',
+        'Hàng đã giao',
         'Thêm',
       ]) {
         expect(_tab(label), findsWidgets, reason: label);
@@ -273,15 +280,10 @@ void main() {
       // Thêm: sheet nhóm lồng chứa các mục còn lại.
       await tester.tap(_tab('Thêm'));
       await settle(tester);
-      expect(
-        find.byKey(const ValueKey('app-more-inventory_delivered')),
-        findsOne,
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('app-more-inventory_delivered')),
-      );
+      expect(find.byKey(const ValueKey('app-more-kho_new_goods')), findsOne);
+      await tester.tap(find.byKey(const ValueKey('app-more-kho_new_goods')));
       await settle(tester);
-      expect(find.text('page Hàng đã giao'), findsOneWidget);
+      expect(find.text('page Hàng mới'), findsOneWidget);
 
       // Nút ứng dụng mở ngăn; "Đổi ứng dụng" → "Tất cả ứng dụng" về màn Chọn
       // ứng dụng đầy đủ.
@@ -302,7 +304,7 @@ void main() {
         await c.read(lastAppStoreProvider).write('stock');
 
         expect(await boot(tester, c), isNot(startsWith('/apps')));
-        expect(find.text('page Lô hàng'), findsOneWidget);
+        expect(find.text('page Tồn kho'), findsOneWidget);
         expect(find.byKey(const ValueKey('app-tile-home')), findsNothing);
 
         // Chủ động mở màn Ứng dụng từ ngăn: hiện lưới, không tự nhảy lại.
@@ -443,6 +445,44 @@ void main() {
       });
     });
 
+    testWidgets('màn có thẻ: Tồn kho · Tồn lâu đổi màn tại chỗ, menu giữ mục '
+        'chủ (Bản Chính đợt 6D)', (tester) async {
+      final c = containerFor(session());
+      addTearDown(c.dispose);
+      await c.read(lastAppStoreProvider).write('stock');
+      await boot(tester, c);
+      expect(find.text('page Tồn kho'), findsOneWidget);
+
+      final tabs = find.byKey(const ValueKey('page-tabs'));
+      expect(tabs, findsOneWidget);
+      Finder inTabs(String t) =>
+          find.descendant(of: tabs, matching: find.text(t));
+      expect(inTabs('Tồn kho'), findsOneWidget);
+      expect(inTabs('Tồn lâu'), findsOneWidget);
+
+      await tester.tap(inTabs('Tồn lâu'));
+      await settle(tester);
+      expect(find.text('page Tồn lâu'), findsOneWidget);
+      // Màn thẻ là gốc (không ‹), thanh dưới vẫn chọn Tồn kho.
+      expect(find.byKey(const ValueKey('page-tabs')), findsOneWidget);
+      expect(_tab('Tồn kho'), findsWidgets);
+
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('page-tabs')),
+          matching: find.text('Tồn kho'),
+        ),
+      );
+      await settle(tester);
+      expect(find.text('page Tồn kho'), findsOneWidget);
+
+      // Màn không thuộc nhóm thẻ nào: không có thanh thẻ.
+      await tester.tap(_tab('Nhà cung cấp'));
+      await settle(tester);
+      expect(find.text('page Nhà cung cấp'), findsOneWidget);
+      expect(find.byKey(const ValueKey('page-tabs')), findsNothing);
+    });
+
     testWidgets('chọn ô thì nhớ cho lần sau', (tester) async {
       final c = containerFor(session());
       addTearDown(c.dispose);
@@ -458,8 +498,8 @@ void main() {
       final c = containerFor(session(permissions: {'kho.read'}));
       addTearDown(c.dispose);
 
-      expect(await boot(tester, c), '/kho/lots');
-      expect(find.text('page Lô hàng'), findsOneWidget);
+      expect(await boot(tester, c), '/kho/stock');
+      expect(find.text('page Tồn kho'), findsOneWidget);
       expect(_tab('Thêm'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
       await settle(tester);
@@ -531,6 +571,7 @@ final _manifestJson = <String, dynamic>{
           'inventory_reservations',
           'kho_stock',
           'inventory_delivered',
+          'kho_new_goods',
           'kho_aged',
           'nk_lots',
           'kho_catalog',
@@ -574,9 +615,15 @@ final _manifestAdjust = AppManifest.fromJson({
   ],
 });
 
-Widget _page(String title) => Scaffold(
-  appBar: OmniTopBar(semanticsTitle: title),
-  body: Center(child: Text('page $title')),
+/// Trang giả có thanh thẻ như màn thật (`OmniPageTabs.of`, Bản Chính đợt 6D).
+Widget _page(String title, [String? route]) => Builder(
+  builder: (context) => Scaffold(
+    appBar: OmniTopBar(
+      semanticsTitle: title,
+      tabs: route == null ? null : OmniPageTabs.of(context, route),
+    ),
+    body: Center(child: Text('page $title')),
+  ),
 );
 
 const _inv = AccessRequirement.all(['kho.read']);
@@ -602,7 +649,7 @@ class _FakeModule extends OmniModule {
     name: name,
     access: access,
     rootNavigator: root,
-    builder: (_, _) => _page(title),
+    builder: (_, _) => _page(title, name),
   );
 
   @override
@@ -625,6 +672,7 @@ class _FakeModule extends OmniModule {
     _r('/kho/counts', 'kho.counts', 'Kiểm kê', root: true),
     _r('/kho/out', 'kho.out', 'Hàng đã giao', root: true),
     _r('/kho/aged', 'kho.aged', 'Tồn lâu', root: true),
+    _r('/kho/new-goods', 'kho.newGoods', 'Hàng mới', root: true),
     _r('/import/lots', 'import.lots', 'Theo dõi lô', root: true),
     _r('/kho/adjustments', 'kho.adjust', 'Điều chỉnh kho', root: true),
   ];

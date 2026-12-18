@@ -59,6 +59,7 @@ class OmniAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.actions = const [],
     this.showAccount = true,
     this.bottom,
+    this.tabs,
     this.close = false,
     this.fallbackBack,
     this.subtitle,
@@ -83,6 +84,9 @@ class OmniAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   final PreferredSizeWidget? bottom;
 
+  /// Thẻ của màn có thẻ: `OmniPageTabs.of(context, <route>)` (null = không).
+  final PreferredSizeWidget? tabs;
+
   /// Form tạo/sửa toàn màn: nút đóng ✕ thay cho mũi tên quay lại.
   final bool close;
 
@@ -105,6 +109,7 @@ class OmniAppBar extends StatelessWidget implements PreferredSizeWidget {
     // ("Huỷ"; màn bọc [OmniSearchScreen] thì ô trượt lên + lớp tìm).
     searchBottom: bottom is OmniSearchBottom,
     bottom: bottom,
+    tabs: tabs,
     actions: [for (final a in actions) OmniGlassAction(child: a)],
   );
 

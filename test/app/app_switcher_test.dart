@@ -41,7 +41,7 @@ void main() {
     prefs = await SharedPreferences.getInstance();
   });
 
-  const caps = {appsManifestCapability, 'kho'};
+  const caps = {appsManifestCapability, 'kho', 'kho.invoices'};
   const admin = {'dashboard.read', 'tasks.read', 'kho.read'};
 
   Session session({Set<String> permissions = admin, bool shell = true}) =>
@@ -155,16 +155,16 @@ void main() {
       expect(rect.left, 0);
       expect(rect.width, closeTo(390 * .86, 1));
       // Mọi trang hiện sẵn, không cần chạm nhóm, theo thứ tự nhóm như web
-      // (KHO-1): Nhập hàng (Lô hàng, Nhà cung cấp) · Tồn kho (Tồn kho, Kiểm
-      // kê) · Xuất hàng (Hàng đã giao) · Tồn lâu (mục thường trong bản khai
-      // báo thử, không nhóm → thẻ không tiêu đề).
+      // (KHO-1): Nhập hàng (Lô hàng, Nhà cung cấp) · Tồn kho (Tồn kho, Hàng
+      // mới, Kiểm kê) · Xuất hàng (Hàng đã giao). Tồn lâu là thẻ của Tồn kho
+      // (Bản Chính đợt 6D): không có dòng riêng.
       final rows = [
         'app-drawer-item-inventory_lots',
         'app-drawer-item-kho_suppliers',
         'app-drawer-item-inventory_stock',
+        'app-drawer-item-kho_new_goods',
         'app-drawer-item-inventory_reservations',
         'app-drawer-item-inventory_delivered',
-        'app-drawer-item-kho_aged',
       ];
       for (final k in rows) {
         expect(_key(k), findsOneWidget, reason: k);
@@ -187,6 +187,7 @@ void main() {
       expect(_key('app-drawer-search'), findsNothing);
       // Khoá `kho_stock` cùng màn với `inventory_stock`: không lặp.
       expect(_key('app-drawer-item-kho_stock'), findsNothing);
+      expect(_key('app-drawer-item-kho_aged'), findsNothing);
       expect(_key('app-drawer-switch'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -292,18 +293,23 @@ void main() {
       await settle(tester);
       expect(_key('app-drawer-no-result'), findsOneWidget);
 
+      // Thẻ (Luồng hàng là thẻ của Nhập–xuất–tồn) không có dòng riêng.
       await tester.enterText(_key('app-drawer-search'), 'luồng');
       await settle(tester);
-      await tester.tap(_key('app-drawer-item-kho_flow'));
+      expect(_key('app-drawer-item-kho_flow'), findsNothing);
+
+      await tester.enterText(_key('app-drawer-search'), 'nhap');
+      await settle(tester);
+      await tester.tap(_key('app-drawer-item-kho_nxt'));
       await settle(tester);
       expect(_key('app-drawer'), findsNothing);
-      expect(find.text('page Luồng hàng'), findsOneWidget);
+      expect(find.text('page Nhập–xuất–tồn'), findsOneWidget);
 
       // Mở lại ngăn: trang cuối danh sách được cuộn vào màn và được chọn.
       await openDrawer(tester);
-      expect(selected(tester, 'app-drawer-item-kho_flow'), isTrue);
+      expect(selected(tester, 'app-drawer-item-kho_nxt'), isTrue);
       final list = tester.getRect(_key('app-drawer-list'));
-      final row = tester.getRect(_key('app-drawer-item-kho_flow'));
+      final row = tester.getRect(_key('app-drawer-item-kho_nxt'));
       expect(row.top, greaterThanOrEqualTo(list.top));
       expect(row.bottom, lessThanOrEqualTo(list.bottom + 1));
       expect(tester.takeException(), isNull);
@@ -669,7 +675,7 @@ final _manifest = AppManifest.fromJson({
           'inventory_reservations',
           'kho_stock',
           'inventory_delivered',
-          'kho_aged',
+          'kho_new_goods',
         ])
           {'key': k},
       ],
@@ -677,7 +683,8 @@ final _manifest = AppManifest.fromJson({
   ],
 });
 
-/// Kho 16 trang (> 12): có ô tìm.
+/// Kho 17 khoá, 13 trang trong menu (> 12): có ô tìm. Tồn lâu, Danh sách kho,
+/// Thẻ kho, Luồng hàng là thẻ (Bản Chính đợt 6D).
 final _bigManifest = AppManifest.fromJson({
   'shell': true,
   'home': ['dashboard', 'sales_actions', 'notifications'],
@@ -705,6 +712,7 @@ final _bigManifest = AppManifest.fromJson({
           'kho_nxt',
           'kho_card',
           'kho_flow',
+          'kho_vat',
         ])
           {'key': k},
       ],
@@ -798,6 +806,7 @@ class _FakeModule extends OmniModule {
     _r('/kho/nxt', 'kho.nxt', 'Nhập–xuất–tồn', root: true),
     _r('/kho/card', 'kho.card', 'Thẻ kho', root: true),
     _r('/kho/flow', 'kho.flow', 'Luồng hàng', root: true),
+    _r('/kho/vat', 'kho.vat', 'Xuất hóa đơn VAT', root: true),
   ];
 
   ModuleNavEntry _e(

@@ -91,6 +91,12 @@ class SalesCalendarController
       }
     }
   }
+
+  /// Xong một nhắc tay (`POST /crm/reminders/{id}/complete`) rồi tải lại.
+  Future<void> complete(String id) async {
+    await ref.read(salesApiProvider).completeReminder(id);
+    ref.invalidateSelf();
+  }
 }
 
 final salesCalendarProvider = AsyncNotifierProvider.autoDispose

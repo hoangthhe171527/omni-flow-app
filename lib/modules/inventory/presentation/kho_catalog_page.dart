@@ -14,6 +14,7 @@ import '../application/kho_catalog_providers.dart';
 import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_models.dart';
+import '../routes.dart';
 import 'kho_catalog_forms.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
@@ -198,6 +199,7 @@ class _KhoCatalogPageState extends ConsumerState<KhoCatalogPage> {
       extendBodyBehindAppBar: true,
       appBar: OmniAppBar(
         title: 'Danh mục hàng',
+        tabs: OmniPageTabs.of(context, InventoryRoutes.khoCatalog),
         actions: [
           KhoMoreButton(
             key: const ValueKey('kho-catalog-more'),

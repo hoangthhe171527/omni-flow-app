@@ -12,7 +12,6 @@ import '../../customers/routes.dart';
 import '../../orders/orders.dart';
 import '../../warranty/routes.dart';
 import '../application/sales_calendar_providers.dart';
-import '../data/sales_api.dart';
 import '../domain/sales_calendar.dart';
 
 /// Nguồn đang chọn ở Lịch nhắc; null = tất cả.
@@ -300,8 +299,7 @@ class SalesCalendarScreen extends ConsumerWidget {
   ) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     try {
-      await ref.read(salesApiProvider).completeReminder(r.id);
-      ref.invalidate(salesCalendarProvider(kind));
+      await ref.read(salesCalendarProvider(kind).notifier).complete(r.id);
       messenger?.showSnackBar(const SnackBar(content: Text('Đã xong nhắc')));
     } catch (_) {
       messenger?.showSnackBar(

@@ -60,15 +60,18 @@ class AppShell extends ConsumerWidget {
       return c < 0 ? -1 : moreBranchIndex + 1 + c;
     }
 
-    final currentRoute = currentBranch < moreBranchIndex
+    final branchRoute = currentBranch < moreBranchIndex
         ? branchEntries[currentBranch].routeName
         : currentBranch > moreBranchIndex
         ? clones[currentBranch - moreBranchIndex - 1]
         : null;
     final app = layout?.resolve(
       currentKey: ref.watch(currentAppKeyProvider),
-      routeName: currentRoute,
+      routeName: branchRoute,
     );
+    // Màn thẻ (Bản Chính đợt 6D) quy về mục chủ: thanh dưới, ngăn chức năng,
+    // "Gần đây" tô / ghi mục menu của nó.
+    final currentRoute = app?.hostRouteOf(branchRoute) ?? branchRoute;
 
     void goBranch(int branch) {
       if (branch < 0) return;
@@ -201,7 +204,25 @@ class AppShell extends ConsumerWidget {
         ? navigationShell
         : ShellTabRoutes(
             // Màn của module hỏi qua đây để không lặp lối vào trên header.
-            routes: {for (final item in app.all) item.entry.routeName},
+            routes: {
+              for (final item in [
+                ...app.all,
+                ...app.tabGroups.expand((g) => g),
+              ])
+                item.entry.routeName,
+            },
+            pageTabs: {
+              for (final group in app.tabGroups)
+                for (final item in group)
+                  item.entry.routeName: [
+                    for (final t in group)
+                      ShellPageTab(
+                        t.entry.routeName,
+                        appItemSpecs[t.key]?.tabLabel ?? t.entry.label,
+                      ),
+                  ],
+            },
+            openTab: (routeName) => goBranch(branchOf(routeName)),
             child: OmniTopBarLeading(
               builder: (context, title) => AppTitleLeading(
                 appKey: app.key,

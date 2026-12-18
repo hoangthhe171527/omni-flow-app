@@ -111,6 +111,7 @@ class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
   const OmniTopBar({
     super.key,
     this.bottom,
+    this.tabs,
     this.filters,
     this.semanticsTitle,
     this.allowBack = false,
@@ -128,6 +129,10 @@ class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
 
   /// Ô tìm, bộ lọc, nút riêng của màn. Cần biết chiều cao để Scaffold chừa chỗ.
   final PreferredSizeWidget? bottom;
+
+  /// Thẻ của màn có thẻ ([OmniPageTabs]) dưới ô tìm, dính cùng thanh; đang
+  /// tìm trên màn có lớp tìm thì mờ đi cùng tiêu đề.
+  final PreferredSizeWidget? tabs;
 
   /// Hàng lọc dạng viên ([OmniPillFilter]) ngay dưới ô tìm, dính cùng thanh
   /// khi cuộn. Tràn sát mép màn (tự đệm 16 bên trong) để cuộn ngang khi chữ
@@ -173,6 +178,7 @@ class OmniTopBar extends StatefulWidget implements PreferredSizeWidget {
         _rowHeight +
         _bottomPad +
         (bottom == null ? 0 : bottom!.preferredSize.height + _bottomPad) +
+        (tabs == null ? 0 : tabs!.preferredSize.height + _bottomPad) +
         (filters?.preferredSize.height ?? 0),
   );
 
@@ -348,6 +354,7 @@ class _OmniTopBarState extends State<OmniTopBar>
         (widget.allowBack && (ModalRoute.of(context)?.canPop ?? false));
     final title = widget.semanticsTitle;
     final bottom = widget.bottom;
+    final tabs = widget.tabs;
     final filters = widget.filters;
     final leading = subPage || showBack
         ? null
@@ -692,6 +699,30 @@ class _OmniTopBarState extends State<OmniTopBar>
                       if (searchStrip != null) ...[
                         const SizedBox(height: OmniTopBar._bottomPad),
                         searchStrip,
+                      ],
+                      if (tabs != null) ...[
+                        const SizedBox(height: OmniTopBar._bottomPad),
+                        SizedBox(
+                          height: tabs.preferredSize.height,
+                          child: !slide
+                              ? tabs
+                              : AnimatedBuilder(
+                                  animation: _search,
+                                  child: tabs,
+                                  builder: (context, child) {
+                                    final t = OmniSearchMotion.title.transform(
+                                      _search.value,
+                                    );
+                                    return IgnorePointer(
+                                      ignoring: _active,
+                                      child: Opacity(
+                                        opacity: 1 - t,
+                                        child: child,
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
                       ],
                     ],
                   ),
