@@ -37,6 +37,8 @@ String khoAdjustReasonLabel(String? reason) => switch (reason) {
   'lost' => 'Mất',
   'liquidated' => 'Thanh lý',
   'internal' => 'Dùng nội bộ',
+  // Bản Chính 5B: phiếu sinh khi hoàn tất kiểm kê (không lập tay).
+  'count' => 'Chênh lệch kiểm kê',
   _ => 'Điều chỉnh',
 };
 
@@ -205,7 +207,8 @@ class KhoAdjustDoc {
   String get reasonLabel => khoAdjustReasonLabel(reason);
 
   /// Số món: cây + số lượng hàng mới.
-  int get pieces => lines.fold(0, (s, l) => s + l.qty);
+  /// Số chiếc lệch: phiếu kiểm kê có dòng âm (thiếu) lẫn dương (dư).
+  int get pieces => lines.fold(0, (s, l) => s + l.qty.abs());
 
   /// Tổng giá vốn rời kho; null khi thiếu `kho.cost` (API bỏ `cost`).
   double? get cost {

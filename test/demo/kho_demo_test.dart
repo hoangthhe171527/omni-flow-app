@@ -247,13 +247,16 @@ void main() {
     expect(kk.lines, isNotEmpty);
     final first = kk.lines.first;
     final fixed = await kho.fixCountSerial(kk.id, first.unitId, 'SER-THUC-1');
+    final wrong = fixed.lines.firstWhere((l) => l.unitId == first.unitId);
+    expect(wrong.mark, KhoCountMark.wrong);
+    expect(wrong.serialFound, 'SER-THUC-1');
+    expect(wrong.serial, first.serial, reason: 'sổ chỉ đổi lúc hoàn tất');
+    final done = await kho.completeCount(kk.id, fixSerials: true);
+    expect(done.done, isTrue);
     expect(
-      fixed.lines.firstWhere((l) => l.unitId == first.unitId).serialWas,
+      done.lines.firstWhere((l) => l.unitId == first.unitId).serialWas,
       first.serial,
     );
-    final done = await kho.completeCount(kk.id);
-    expect(done.done, isTrue);
-    expect(done.count(KhoCountMark.pending), 0);
 
     // Điều chỉnh: khối tổng theo lý do, lọc lý do ở máy chủ.
     final pending = await kho.adjustments(status: 'pending');

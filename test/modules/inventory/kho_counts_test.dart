@@ -18,8 +18,9 @@ import 'package:omni_app/security/session/session_controller.dart';
 /// Kiểm kê (KHO-5, artifact kho-counts-list · kho-count-new · kho-counts ·
 /// kho-count-serial · kho-count-done): danh sách Đang kiểm / Đã xong, mở
 /// phiếu (kho đang có phiếu mờ), Có / Không thấy một chạm, đánh dấu tất cả,
-/// lưu số đếm, hoàn tất (hỏi lại), bỏ phiếu, sửa serial theo thực tế, kết quả
-/// → Lập phiếu điều chỉnh. Mọi lệnh ghi có `Idempotency-Key`.
+/// lưu số đếm, hoàn tất (sheet xem lại, Bản Chính 5B), bỏ phiếu, ghi Sai
+/// serial, kết quả + phiếu điều chỉnh chờ duyệt. Mọi lệnh ghi có
+/// `Idempotency-Key`.
 void main() {
   setUpAll(() => initializeDateFormatting('vi_VN'));
 
@@ -222,15 +223,13 @@ void main() {
           {
             ...counting(),
             'lines': [
-              {
-                ...line('u3', 'K880120', 'ok'),
-                'ser': {'from': 'K880102'},
-              },
+              {...line('u3', 'K880102', 'wrong'), 'serial_found': 'K880120'},
             ],
           },
       'POST /kho/counts/kk7/complete': (_) => {
         ...counting(),
         'status': 'posted',
+        'meta': {'adjust_code': 'DC-0031', 'adjust_doc_id': 'dc31'},
       },
       'DELETE /kho/counts/kk7': (_) => {'deleted': true},
     });
@@ -287,24 +286,83 @@ void main() {
       expect(t.widget<FilledButton>(complete).onPressed, isNotNull);
     });
 
-    testWidgets('hoàn tất: hỏi lại nêu số cây chưa kiểm → POST complete', (
-      t,
-    ) async {
+    testWidgets(
+      'hoàn tất: sheet xem lại (chưa kiểm, Không thấy −1, chưa đếm) → '
+      'POST fix_serials, toast mã DC',
+      (t) async {
+        final server = await pump(t, const KhoCountPage(countId: 'kk7'), api());
+        expect(find.text('Hoàn tất · 2 cây chưa kiểm'), findsOneWidget);
+        await t.tap(find.byKey(const ValueKey('kho-count-complete')));
+        await t.pumpAndSettle();
+        expect(find.text('Hoàn tất kiểm kê'), findsOneWidget);
+        expect(find.text('KK-0007 · Kho chính'), findsOneWidget);
+        expect(find.text('Giữ nguyên là chưa kiểm'), findsOneWidget);
+        expect(find.text('Hàng mới chưa đếm'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('kho-count-finish-adjust')),
+          findsOneWidget,
+        );
+        expect(find.text('5310288 · Không thấy'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('kho-count-finish-fix')),
+          findsNothing,
+          reason: 'không có dòng Sai serial',
+        );
+        expect(find.text('Kiểm tiếp 2 cây'), findsOneWidget);
+        await t.tap(find.text('Hoàn tất, gửi duyệt điều chỉnh'));
+        await t.pumpAndSettle();
+        expect(server.writes.last.$1, 'POST /kho/counts/kk7/complete');
+        expect(server.writes.last.$2, {'fix_serials': false});
+        expect(
+          find.text('Đã hoàn tất, lập DC-0031 chờ duyệt.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('hoàn tất: Kiểm tiếp đóng sheet, không gửi', (t) async {
       final server = await pump(t, const KhoCountPage(countId: 'kk7'), api());
-      expect(find.text('Hoàn tất · 2 cây chưa kiểm'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('kho-count-complete')));
       await t.pumpAndSettle();
-      expect(find.text('Hoàn tất KK-0007?'), findsOneWidget);
-      expect(
-        find.text(
-          'Còn 2 cây chưa kiểm, giữ nguyên là chưa kiểm. '
-          'Hoàn tất chỉ chỉnh số hàng mới.',
-        ),
-        findsOneWidget,
+      await t.tap(find.byKey(const ValueKey('kho-count-finish-more')));
+      await t.pumpAndSettle();
+      expect(find.text('Hoàn tất kiểm kê'), findsNothing);
+      expect(server.writes.where((w) => w.$1.endsWith('/complete')), isEmpty);
+    });
+
+    testWidgets('hoàn tất có Sai serial: công tắc bật sẵn → fix_serials true', (
+      t,
+    ) async {
+      final server = await pump(
+        t,
+        const KhoCountPage(countId: 'kk7'),
+        _Api({
+          'GET /kho/meta': (_) => meta(),
+          'GET /kho/docs/kk7': (_) => {
+            ...counting(),
+            'lines': [
+              line('u1', '4410023', 'ok'),
+              {...line('u3', 'K880102', 'wrong'), 'serial_found': 'K880120'},
+            ],
+            'qty_lines': const <Object>[],
+          },
+          'POST /kho/counts/kk7/complete': (_) => {
+            ...counting(),
+            'status': 'posted',
+          },
+        }),
       );
+      await t.tap(find.byKey(const ValueKey('kho-count-complete')));
+      await t.pumpAndSettle();
+      final sw = t.widget<Switch>(
+        find.byKey(const ValueKey('kho-count-finish-fix')),
+      );
+      expect(sw.value, isTrue);
+      expect(find.text('Sửa 1 serial trong sổ theo đàn'), findsOneWidget);
       await t.tap(find.text('Hoàn tất').last);
       await t.pumpAndSettle();
-      expect(server.writes.last.$1, 'POST /kho/counts/kk7/complete');
+      expect(server.writes.last.$2, {'fix_serials': true});
+      expect(find.text('Đã hoàn tất, không lệch.'), findsOneWidget);
     });
 
     testWidgets('quét / gõ serial rồi Enter → POST scan', (t) async {
@@ -333,11 +391,13 @@ void main() {
       expect(server.writes.last.$1, 'DELETE /kho/counts/kk7');
     });
 
-    testWidgets('sửa serial: giống sổ chặn tại máy; gửi serial mới', (t) async {
+    testWidgets('ghi Sai serial: giống sổ chặn tại máy; gửi serial trên đàn', (
+      t,
+    ) async {
       final server = await pump(t, const KhoCountPage(countId: 'kk7'), api());
       await t.tap(find.text('YAMAHA u3'));
       await t.pumpAndSettle();
-      expect(find.text('Sửa serial theo thực tế'), findsOneWidget);
+      expect(find.text('Serial trên đàn'), findsWidgets);
       expect(find.text('Phiếu KK-0007 · YAMAHA u3'), findsOneWidget);
       await t.enterText(
         find.byKey(const ValueKey('kho-count-serial-input')),
@@ -346,7 +406,7 @@ void main() {
       await t.pump();
       await t.tap(find.byKey(const ValueKey('kho-count-serial-save')));
       await t.pumpAndSettle();
-      expect(find.text('Serial mới giống serial trên sổ.'), findsOneWidget);
+      expect(find.text('Giống sổ, bấm Có.'), findsOneWidget);
       await t.enterText(
         find.byKey(const ValueKey('kho-count-serial-input')),
         'K880120',
@@ -356,7 +416,8 @@ void main() {
       await t.pumpAndSettle();
       expect(server.writes.last.$1, 'POST /kho/counts/kk7/serial');
       expect(server.writes.last.$2, {'unit_id': 'u3', 'serial': 'K880120'});
-      expect(find.text('Đã sửa serial thành K880120.'), findsOneWidget);
+      expect(find.text('Đã ghi vào Sai serial.'), findsOneWidget);
+      expect(find.text('Trên đàn K880120 · sổ ghi K880102'), findsOneWidget);
     });
 
     testWidgets('sửa serial 422 trùng: câu dưới ô, sheet ở lại', (t) async {
@@ -382,7 +443,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('kho-count-serial-save')));
       await t.pumpAndSettle();
       expect(find.text('Serial K880120 đã có trong tồn kho.'), findsOneWidget);
-      expect(find.text('Sửa serial theo thực tế'), findsOneWidget);
+      expect(find.text('Ghi sai serial'), findsOneWidget);
     });
   });
 
@@ -394,31 +455,44 @@ void main() {
       'GET /kho/money-accounts': (_) => const <Object>[],
     });
 
-    testWidgets('Có / theo sổ, không thấy vẫn còn tồn, hàng mới đã chỉnh', (
-      t,
-    ) async {
+    testWidgets('Có / theo sổ, Không thấy, hàng mới lệch; không còn nút lập '
+        'phiếu tay', (t) async {
       await pump(t, const KhoCountPage(countId: 'kk6'), api());
       expect(find.text('Kho Q7 · Đã xong · Minh'), findsOneWidget);
       expect(find.text('1 / 2 cây'), findsOneWidget);
-      expect(find.text('1 cây không thấy vẫn còn trong tồn.'), findsOneWidget);
       expect(find.text('−1'), findsOneWidget);
       expect(find.text('sổ 5 · đếm được 4'), findsOneWidget);
       expect(find.byKey(const ValueKey('kho-count-complete')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-count-to-adjust')), findsNothing);
+      expect(find.byKey(const ValueKey('kho-count-adjust')), findsNothing);
     });
 
-    testWidgets('Lập phiếu điều chỉnh: form có cây không thấy, lý do Mất', (
+    testWidgets('phiếu sinh điều chỉnh: hiện mã DC; serial lạ đã quét', (
       t,
     ) async {
-      await pump(t, const KhoCountPage(countId: 'kk6'), api());
-      await t.tap(find.byKey(const ValueKey('kho-count-to-adjust')));
-      await t.pumpAndSettle();
-      expect(find.text('Lập phiếu điều chỉnh'), findsOneWidget);
-      expect(find.byKey(const ValueKey('kho-adj-new-unit-u5')), findsOneWidget);
-      final lost = t.widget<OmniChoicePill>(
-        find.byKey(const ValueKey('kho-adj-reason-lost')),
+      await pump(
+        t,
+        const KhoCountPage(countId: 'kk6'),
+        _Api({
+          'GET /kho/meta': (_) => meta(),
+          'GET /kho/docs/kk6': (_) => {
+            ...done(),
+            'meta': {
+              'done_date': '2026-11-30',
+              'adjust_code': 'DC-0031',
+              'adjust_doc_id': 'dc31',
+              'strangers': [
+                {'serial': 'ZZ-1', 'kind': 'unknown'},
+                {'serial': 'GX-9', 'kind': 'elsewhere', 'model': 'U1H'},
+              ],
+            },
+          },
+        }),
       );
-      expect(lost.selected, isTrue);
-      expect(find.text('Ghi 1 món'), findsOneWidget);
+      expect(find.text('DC-0031'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('ZZ-1'), 200);
+      expect(find.text('Không có trong sổ'), findsOneWidget);
+      expect(find.text('U1H · Thuộc kho khác hoặc đã rời kho'), findsOneWidget);
     });
   });
 }

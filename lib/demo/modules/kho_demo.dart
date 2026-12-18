@@ -3194,10 +3194,9 @@ void registerKhoOpsDemo(DemoRoutes r) {
     if (_units.any((u) => u['serial'] == serial)) {
       return _fieldError('serial', 'Serial $serial đã có trong tồn kho.');
     }
-    line['ser'] = {'from': line['serial'], 'to': serial};
-    line['serial'] = serial;
-    line['r'] = 'ok';
-    _unitById(line['unit_id'])?['serial'] = serial;
+    // Bản Chính 5B: chỉ ghi Sai serial; sổ đổi lúc hoàn tất (`fix_serials`).
+    line['r'] = 'wrong';
+    line['serial_found'] = serial;
     return ok(d);
   });
 
@@ -3207,28 +3206,83 @@ void registerKhoOpsDemo(DemoRoutes r) {
     if (d['status'] != 'counting') {
       return _fieldError('id', 'Phiếu kiểm kê đã xong hoặc đã bỏ.');
     }
-    var missing = 0, seen = 0;
+    // Bản Chính 5B: không ghi sổ — Không thấy + hàng mới lệch thành một
+    // phiếu điều chỉnh chờ duyệt; chưa kiểm giữ nguyên.
+    final fix = req.json['fix_serials'] != false;
+    var missing = 0, seen = 0, wrong = 0, unchecked = 0;
+    final adjUnits = <Map<String, dynamic>>[];
     for (final l in (d['lines'] as List).cast<Map<String, dynamic>>()) {
-      l['r'] ??= 'miss';
-      if (l['r'] == 'miss') missing++;
-      if (l['r'] == 'ok') seen++;
+      switch (l['r']) {
+        case 'miss':
+          missing++;
+          if (_unitById(l['unit_id']) case final u?) {
+            adjUnits.add({..._unitLine(u), 'qty': -1});
+          }
+        case 'ok':
+          seen++;
+        case 'wrong':
+          wrong++;
+          final to = l['serial_found'];
+          if (fix && to is String) {
+            l['ser'] = {'from': l['serial'], 'to': to};
+            l['serial'] = to;
+            _unitById(l['unit_id'])?['serial'] = to;
+          }
+        default:
+          unchecked++;
+      }
     }
+    final adjItems = <Map<String, dynamic>>[];
     for (final l in (d['qty_lines'] as List).cast<Map<String, dynamic>>()) {
       final cnt = l['cnt'];
       if (cnt is! int) continue;
       final i = _itemById(l['item_id']);
       final at = i == null ? null : _stockAt(i, d['warehouse_id']);
       final now = (at?['qty'] as int?) ?? (l['sys'] as int);
+      l['book'] = now;
       l['diff'] = cnt - now;
       l['cost'] = i?['avg_cost'];
-      if (at != null) at['qty'] = cnt;
+      if (cnt != now) {
+        adjItems.add({
+          'item_id': l['item_id'],
+          'name': l['name'],
+          'qty': cnt - now,
+          'cost': i?['avg_cost'],
+          'warehouse_id': d['warehouse_id'],
+        });
+      }
+    }
+    String? dcId, dcCode;
+    if (adjUnits.isNotEmpty || adjItems.isNotEmpty) {
+      _dcSeq++;
+      dcId = 'dc-$_dcSeq';
+      dcCode = 'DC-${_dcSeq.toString().padLeft(4, '0')}';
+      _ops.add({
+        'id': dcId,
+        'type': 'DC',
+        'code': dcCode,
+        'date': _demoToday(),
+        'status': 'pending',
+        'reason': 'count',
+        'warehouse_id': d['warehouse_id'],
+        'lines': adjUnits,
+        'qty_lines': adjItems,
+        'by_name': 'Bạn',
+        'ref': {'count_doc_id': d['id'], 'count_code': d['code']},
+        'meta': <String, dynamic>{'files': const <Object>[]},
+      });
     }
     d['status'] = 'posted';
     d['meta'] = {
+      ...?(d['meta'] as Map?)?.cast<String, dynamic>(),
       'done_date': _demoToday(),
       'done_by': 'Bạn',
       'missing': missing,
       'ok': seen,
+      'wrong': wrong,
+      'unchecked': unchecked,
+      'adjust_doc_id': dcId,
+      'adjust_code': dcCode,
     };
     return ok(d);
   });

@@ -13,7 +13,6 @@ import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_models.dart';
 import '../routes.dart';
-import 'kho_adjust_new_page.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_catalog_ui.dart';
 import 'widgets/kho_ui.dart';

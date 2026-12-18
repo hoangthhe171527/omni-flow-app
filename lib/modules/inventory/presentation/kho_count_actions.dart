@@ -85,20 +85,31 @@ extension _KhoCountActions on _KhoCountPageState {
     }, 'Đã lưu số đếm.');
   }
 
-  Future<void> _complete(KhoCount c) async {
-    final pending = c.count(KhoCountMark.pending);
-    final ok = await showOmniConfirm(
+  /// Sheet "Hoàn tất kiểm kê" (Bản Chính A4-5): xem lại rồi gửi; lệch thì
+  /// máy chủ lập một phiếu điều chỉnh chờ duyệt.
+  Future<void> _complete(KhoCount c, String? where) async {
+    final fix = await showOmniSheet<bool>(
       context: context,
-      title: 'Hoàn tất ${c.code}?',
-      message: pending == 0
-          ? 'Hoàn tất chỉ chỉnh số hàng mới.'
-          : 'Còn $pending ${Vocab.unit} chưa kiểm, giữ nguyên là chưa kiểm. '
-                'Hoàn tất chỉ chỉnh số hàng mới.',
-      confirmLabel: 'Hoàn tất',
-      cancelLabel: 'Kiểm tiếp',
+      builder: (_) => _CompleteSheet(count: c, where: where),
     );
-    if (!ok || !mounted) return;
-    await _run(() => _api.complete(widget.countId), 'Đã hoàn tất · ${c.code}');
+    if (fix == null || !mounted || _busy) return;
+    _setState(() => _busy = true);
+    try {
+      final done = await _api.complete(widget.countId, fixSerials: fix);
+      if (!mounted) return;
+      _setState(() => _doc = done);
+      final dc = done.adjustCode;
+      InvUi.toast(
+        context,
+        dc == null
+            ? 'Đã hoàn tất, không lệch.'
+            : 'Đã hoàn tất, lập $dc chờ duyệt.',
+      );
+    } catch (e) {
+      if (mounted) InvUi.toast(context, InvUi.error(e));
+    } finally {
+      if (mounted) _setState(() => _busy = false);
+    }
   }
 
   Future<void> _discard(KhoCount c) async {
@@ -153,24 +164,15 @@ extension _KhoCountActions on _KhoCountPageState {
       builder: (_) => _SerialSheet(count: c, line: l),
     );
     if (next == null || !mounted) return;
-    _setState(() => _doc = next);
-    InvUi.toast(
-      context,
-      'Đã sửa serial thành ${next.lines.where((x) => x.unitId == l.unitId).firstOrNull?.serial ?? ''}.',
-    );
+    _setState(() {
+      _doc = next;
+      _seg = KhoCountMark.wrong;
+    });
+    InvUi.toast(context, 'Đã ghi vào Sai serial.');
   }
 
-  void _toAdjust(KhoCount c) {
-    final missing = [
-      for (final l in c.lines)
-        if (l.mark == KhoCountMark.missing)
-          (id: l.unitId, name: l.name, serial: l.serial),
-    ];
-    openKhoAdjustNew(
-      context,
-      reason: 'lost',
-      units: missing,
-      warehouseId: c.warehouseId,
-    );
-  }
+  /// Mở phiếu điều chỉnh sinh từ đợt kiểm.
+  void _openAdjust(String docId) => GoRouter.maybeOf(
+    context,
+  )?.pushNamed(InventoryRoutes.khoAdjustDoc, pathParameters: {'docId': docId});
 }

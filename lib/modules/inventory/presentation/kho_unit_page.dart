@@ -49,7 +49,7 @@ class KhoUnitPage extends ConsumerWidget {
     final access = ref.watch(accessProvider);
     // Bán / gỡ khỏi đơn: `orders.write` + `inventory.reserve` (API Đơn hàng).
     final canSell = ref.watch(inventoryPermsProvider).sell;
-    final sellable = u != null && u.sale == KhoSale.available && canSell;
+    final sellable = u != null && u.sellable && canSell;
     final heldOrder = u != null && u.sale == KhoSale.reserved
         ? u.orderId
         : null;
@@ -246,6 +246,33 @@ class KhoUnitPage extends ConsumerWidget {
             ),
         ],
       ),
+      if (u.faultNote case final f?)
+        OmniBanner(
+          key: const ValueKey('kho-unit-fault-band'),
+          tone: OmniBannerTone.danger,
+          title: 'Đang lỗi',
+          message: f,
+          actionLabel:
+              perms.adjust &&
+                  u.sale != KhoSale.delivered &&
+                  u.sale != KhoSale.writtenOff
+              ? 'Đã sửa xong'
+              : null,
+          onAction: () async {
+            try {
+              await ref.read(khoUnitActionsProvider).setFault(u.id, null);
+              if (context.mounted) {
+                InvUi.toast(
+                  context,
+                  'Đã bỏ lỗi của ${u.name}'
+                  '${u.serial.isEmpty ? '' : ' ${u.serial}'}.',
+                );
+              }
+            } catch (e) {
+              if (context.mounted) InvUi.toast(context, InvUi.error(e));
+            }
+          },
+        ),
       ?_holdSection(context, ref, u),
       OmniGroupSection(
         title: 'Thông tin',
@@ -545,6 +572,9 @@ class _UnitMore {
   bool get canTransfer =>
       _inStock && meta.canWrite && meta.warehouses.length > 1;
 
+  /// Báo lỗi / Đã sửa xong (Bản Chính W4-c): cây còn trong kho, `kho.adjust`.
+  bool get canFault => _inStock && meta.canAdjust;
+
   /// Cây đang giữ cho đơn không xuất điều chỉnh được (gỡ khỏi đơn trước).
   bool get canAdjust =>
       _inStock && meta.canAdjust && u.sale == KhoSale.available;
@@ -606,6 +636,13 @@ class _UnitMore {
               label: u.retailOnly ? 'Bỏ dành bán lẻ' : 'Dành bán lẻ',
               onTap: () => Navigator.of(menu).pop('retail'),
             ),
+          if (canFault && u.faultNote == null)
+            OmniAnchoredMenuItem(
+              key: const ValueKey('kho-unit-fault'),
+              icon: LucideIcons.triangleAlert,
+              label: 'Báo lỗi',
+              onTap: () => Navigator.of(menu).pop('fault'),
+            ),
           if (canAdjust)
             OmniAnchoredMenuItem(
               key: const ValueKey('kho-unit-adjust'),
@@ -643,6 +680,8 @@ class _UnitMore {
         await _retail();
       case 'adjust':
         await _adjust();
+      case 'fault':
+        await _fault();
       case 'defect':
         await _defect();
       case 'task':
@@ -658,6 +697,22 @@ class _UnitMore {
     } catch (e) {
       if (context.mounted) InvUi.toast(context, InvUi.error(e));
     }
+  }
+
+  /// "Báo lỗi" (Bản Chính W4-c): ghi lỗi gặp phải; cây có lỗi không bán.
+  Future<void> _fault() async {
+    final done = await showKhoNoteSheet(
+      context,
+      title: 'Báo lỗi',
+      subtitle: [u.name, if (u.serial.isNotEmpty) u.serial].join(' · '),
+      hint: 'Ví dụ: kẹt 3 phím bổng',
+      confirmLabel: 'Lưu lỗi',
+      required: true,
+      fieldKey: const ValueKey('kho-unit-fault-note'),
+      confirmKey: const ValueKey('kho-unit-fault-save'),
+      onSubmit: (note) => ref.read(khoUnitActionsProvider).setFault(u.id, note),
+    );
+    if (done == true && context.mounted) InvUi.toast(context, 'Đã ghi lỗi.');
   }
 
   /// Dành bán lẻ / Bỏ (một cây, như chọn nhiều ở Tồn kho).

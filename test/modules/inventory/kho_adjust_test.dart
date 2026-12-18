@@ -389,24 +389,33 @@ void main() {
     expect(find.byKey(const ValueKey('kho-adjust-approve')), findsOneWidget);
   });
 
-  testWidgets('từ chối: lý do không bắt buộc, gửi kèm lý do khi có', (t) async {
-    final server = await pump(t, start: '${InventoryRoutes.khoAdjustPath}/12');
-    await t.tap(find.byKey(const ValueKey('kho-adjust-reject')));
-    await t.pumpAndSettle();
-    expect(find.text('Từ chối đề xuất DC-0012?'), findsOneWidget);
-    expect(find.text('Hàng giữ nguyên trong tồn kho.'), findsOneWidget);
-    await t.enterText(
-      find.byKey(const ValueKey('kho-adjust-reject-reason')),
-      'Sai cây',
-    );
-    final save = find.byKey(const ValueKey('kho-adjust-reject-save'));
-    await t.tap(save);
-    await t.tap(save, warnIfMissed: false);
-    await t.pumpAndSettle();
-    expect(server.posts.map((p) => p.$1), ['/kho/adjustments/12/reject']);
-    expect(server.posts.single.$2, {'reason': 'Sai cây'});
-    expect(find.text('Đã từ chối · DC-0012'), findsOneWidget);
-  });
+  testWidgets(
+    'từ chối: bắt buộc lý do ≥ 3 ký tự (Bản Chính 5B), gửi kèm lý do',
+    (t) async {
+      final server = await pump(
+        t,
+        start: '${InventoryRoutes.khoAdjustPath}/12',
+      );
+      await t.tap(find.byKey(const ValueKey('kho-adjust-reject')));
+      await t.pumpAndSettle();
+      expect(find.text('Từ chối đề xuất DC-0012?'), findsOneWidget);
+      expect(find.text('Hàng giữ nguyên trong tồn kho.'), findsOneWidget);
+      final save = find.byKey(const ValueKey('kho-adjust-reject-save'));
+      final field = find.byKey(const ValueKey('kho-adjust-reject-reason'));
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(field, 'ok');
+      await t.pump();
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(field, 'Sai cây');
+      await t.pump();
+      await t.tap(save);
+      await t.tap(save, warnIfMissed: false);
+      await t.pumpAndSettle();
+      expect(server.posts.map((p) => p.$1), ['/kho/adjustments/12/reject']);
+      expect(server.posts.single.$2, {'reason': 'Sai cây'});
+      expect(find.text('Đã từ chối · DC-0012'), findsOneWidget);
+    },
+  );
 
   testWidgets('từ chối bị 403: câu lỗi trong sheet, sheet ở lại', (t) async {
     await pump(
@@ -416,6 +425,11 @@ void main() {
     );
     await t.tap(find.byKey(const ValueKey('kho-adjust-reject')));
     await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const ValueKey('kho-adjust-reject-reason')),
+      'Sai cây',
+    );
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('kho-adjust-reject-save')));
     await t.pumpAndSettle();
     expect(find.text('Bạn không có quyền duyệt.'), findsOneWidget);
