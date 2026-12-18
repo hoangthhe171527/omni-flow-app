@@ -29,6 +29,7 @@ void main() {
     String reason = 'damaged',
     String date = '2026-12-03',
     Map<String, dynamic> meta = const {},
+    Map<String, dynamic>? voidRequest,
   }) => {
     'id': id,
     'code': 'DC-00$id',
@@ -47,6 +48,7 @@ void main() {
     ],
     'qty_lines': [],
     'meta': meta,
+    'void_request': ?voidRequest,
   };
 
   Future<_Server> pump(
@@ -88,8 +90,10 @@ void main() {
           'posted',
           reason: 'lost',
           date: '2026-11-20',
-          meta: {
-            'cancel_request': {'by': 'u-lan', 'reason': 'Tìm thấy ở Q7'},
+          voidRequest: {
+            'status': 'pending',
+            'by': 'u-lan',
+            'reason': 'Tìm thấy ở Q7',
           },
         ),
       ],
@@ -203,14 +207,37 @@ void main() {
         doc(
           '4',
           'posted',
-          meta: {
-            'cancel_request': {'reason': 'Nhầm'},
-          },
+          voidRequest: {'status': 'pending', 'reason': 'Nhầm'},
         ),
       );
       expect(asked.cancelPending, isTrue);
       expect(asked.statusLabel, 'Chờ duyệt huỷ');
       expect(asked.cancelReason, 'Nhầm');
+      // Bản sao `meta.cancel_request` kiểu cũ không còn được đọc (đợt 7B).
+      final legacy = KhoAdjustDoc.fromJson(
+        doc(
+          '5',
+          'posted',
+          meta: {
+            'cancel_request': {'reason': 'Nhầm'},
+          },
+        ),
+      );
+      expect(legacy.cancelPending, isFalse);
+      final bac = KhoAdjustDoc.fromJson(
+        doc(
+          '6',
+          'posted',
+          voidRequest: {
+            'status': 'rejected',
+            'reason': 'Nhầm',
+            'decide_note': 'Cây đúng là hỏng',
+          },
+        ),
+      );
+      expect(bac.cancelPending, isFalse);
+      expect(bac.cancelRejected, isTrue);
+      expect(bac.cancelRejectReason, 'Cây đúng là hỏng');
     });
 
     test('thân phiếu: tiền + tài khoản chỉ thanh lý; ngày / người mua / tệp '

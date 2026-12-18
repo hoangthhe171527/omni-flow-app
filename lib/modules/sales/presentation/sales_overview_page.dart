@@ -528,7 +528,7 @@ class _RecentGroup extends StatelessWidget {
 
   static String _status(String s) => switch (s) {
     'new' || 'pending' => 'Chờ duyệt',
-    'processing' || 'awaiting' || 'partial' => 'Chờ giao',
+    'processing' => 'Chờ giao',
     'ready' => 'Sẵn sàng giao',
     'delivered' => 'Đã giao',
     'completed' => 'Hoàn tất',
@@ -539,7 +539,7 @@ class _RecentGroup extends StatelessWidget {
 
   static OmniTone _tone(String s) => switch (s) {
     'new' || 'pending' => OmniTone.warning,
-    'processing' || 'awaiting' || 'partial' || 'ready' => OmniTone.info,
+    'processing' || 'ready' => OmniTone.info,
     'cancelled' => OmniTone.danger,
     _ => OmniTone.neutral,
   };
