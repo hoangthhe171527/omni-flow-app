@@ -12,6 +12,7 @@ import 'presentation/kho_adjust_page.dart';
 import 'presentation/kho_aged_page.dart';
 import 'presentation/kho_card_report_page.dart';
 import 'presentation/kho_catalog_forms.dart';
+import 'presentation/kho_docs_page.dart';
 import 'presentation/kho_catalog_page.dart';
 import 'presentation/kho_counts_page.dart';
 import 'presentation/kho_in_page.dart';
@@ -253,6 +254,15 @@ class InventoryModule extends OmniModule {
               KhoCountPage(countId: state.pathParameters['countId']!),
         ),
       ],
+    ),
+    // Phiếu kho (Bản Chính 6E, web `/kho/docs`): đọc `kho.read`; việc ghi ở
+    // chi tiết phiếu và sổ của từng loại tự gác theo quyền API.
+    ModuleRoute(
+      path: InventoryRoutes.khoDocsPath,
+      name: InventoryRoutes.khoDocs,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoReadAccess.read]),
+      builder: (_, _) => const KhoDocsPage(),
     ),
     // Chuyển kho (KHO-5, web `/kho/moves`): Kho › Tồn kho › Chuyển kho. Lập
     // phiếu là màn đẩy toàn màn (form); ghi cần `kho.write` + hai kho.

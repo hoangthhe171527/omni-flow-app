@@ -71,6 +71,7 @@ class _KhoPurchasesPageState extends ConsumerState<KhoPurchasesPage> {
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Mua trong nước',
+        tabs: OmniPageTabs.of(context, InventoryRoutes.khoPurchases),
         bottom: OmniSearchBottom(
           fieldKey: const ValueKey('kho-pm-search'),
           hint: 'Mã phiếu, serial, người bán',

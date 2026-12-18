@@ -2045,8 +2045,19 @@ Map<String, dynamic> _pmOut(Map<String, dynamic> d) {
 bool _docHit(Map<String, dynamic> d, DemoRequest req) {
   final types = (req.q('type') ?? '').split(',').where((t) => t.isNotEmpty);
   if (types.isNotEmpty && !types.contains(d['type'])) return false;
-  final status = req.q('status');
-  if (status != null && d['status'] != status) return false;
+  // Bản Chính 6E (API #353): `status` nhiều giá trị nối dấu phẩy; `todo=1` =
+  // chờ nhận / chờ duyệt / chờ giá hoặc có yêu cầu huỷ chờ duyệt.
+  final status = req.q('status')?.split(',');
+  if (status != null && !status.contains(d['status'])) return false;
+  if (req.q('todo') == '1' &&
+      !const [
+        'in_transit',
+        'pending',
+        'awaiting_price',
+      ].contains(d['status']) &&
+      (d['void_request'] as Map?)?['status'] != 'pending') {
+    return false;
+  }
   // KHO-5 (API #278): lọc lý do phiếu điều chỉnh; kho = kho phiếu hoặc kho
   // đích (`MongoKhoStockRepository::docs`).
   final reason = req.q('reason');

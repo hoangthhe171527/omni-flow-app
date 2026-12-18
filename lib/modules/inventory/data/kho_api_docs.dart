@@ -201,6 +201,33 @@ mixin _KhoDocCalls on _KhoApiBase {
     return o.intOr('updated');
   }
 
+  // ---------------- Phiếu kho chung (Bản Chính 6E) ----------------
+
+  /// Trang Phiếu kho (`GET /kho/docs`, API #353): mọi phiếu trừ kiểm kê, mới
+  /// nhất trước. [todo]: chỉ phiếu cần xử lý (chờ nhận, chờ duyệt, chờ giá,
+  /// có yêu cầu huỷ chờ duyệt).
+  Future<({List<KhoDocRow> items, int total})> docList(
+    KhoDocsQuery query, {
+    bool todo = false,
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final res = await _api.get(
+      '/kho/docs',
+      query: {
+        ...query.params,
+        'todo': todo ? 1 : null,
+        'page': page,
+        'per_page': perPage,
+      },
+    );
+    final meta = res.raw['meta'] is Map
+        ? (res.raw['meta'] as Map).cast<String, dynamic>()
+        : const <String, dynamic>{};
+    final items = res.list.map(KhoDocRow.fromJson).toList();
+    return (items: items, total: meta.intOr('total', items.length));
+  }
+
   // ---------------- nhập hàng (KHO-4) ----------------
 
   /// Sổ Nhập kho (`GET /kho/docs?type=LO,PM,NL,NK,TH`, web `InboundPage`):

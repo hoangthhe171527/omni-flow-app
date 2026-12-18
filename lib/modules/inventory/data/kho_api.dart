@@ -6,6 +6,7 @@ import '../../../core/utils/json.dart';
 import '../domain/inventory_models.dart' show MoneyAccount;
 import '../domain/kho_adjust_models.dart';
 import '../domain/kho_catalog.dart';
+import '../domain/kho_docs.dart';
 import '../domain/kho_files.dart';
 import '../domain/kho_inbound.dart';
 import '../domain/kho_lot_models.dart';

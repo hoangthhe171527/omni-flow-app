@@ -73,6 +73,11 @@ abstract final class InventoryRoutes {
   static const khoCount = 'kho.count';
   static const khoCountPath = ':countId';
 
+  /// Phiếu kho (Bản Chính 6E, web `/kho/docs`): mọi phiếu trừ kiểm kê; sáu sổ
+  /// (Nhập, Mua, Chuyển, Điều chỉnh, Đã giao, Khách trả) là thẻ của nó.
+  static const khoDocs = 'kho.docs';
+  static const khoDocsPath = '/kho/docs';
+
   /// Chuyển kho (KHO-5, web `/kho/moves`): danh sách phiếu CK + lập phiếu.
   static const khoMoves = 'kho.moves';
   static const khoMovesPath = '/kho/moves';

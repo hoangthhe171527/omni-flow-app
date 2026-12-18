@@ -102,6 +102,9 @@ class _KhoAdjustPageState extends ConsumerState<KhoAdjustPage> {
     );
     final appBar = OmniAppBar(
       title: 'Điều chỉnh kho',
+      tabs: subPage
+          ? null
+          : OmniPageTabs.of(context, InventoryRoutes.khoAdjust),
       showAccount: !subPage,
       fallbackBack: subPage
           ? () => GoRouter.maybeOf(context)?.goNamed(InventoryRoutes.khoStock)

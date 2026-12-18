@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../routes.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
@@ -198,6 +199,7 @@ class _KhoMovesPageState extends ConsumerState<KhoMovesPage> {
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Chuyển kho',
+        tabs: OmniPageTabs.of(context, InventoryRoutes.khoMoves),
         bottom: OmniSearchBottom(
           fieldKey: const ValueKey('kho-moves-search'),
           hint: 'Mã phiếu, serial',
