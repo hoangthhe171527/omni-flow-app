@@ -8,6 +8,7 @@ import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/kpi/kpi.dart';
 import 'package:omni_app/modules/sales/application/sales_providers.dart';
 import 'package:omni_app/modules/sales/data/sales_api.dart';
+import 'package:omni_app/modules/sales/domain/sales_calendar.dart';
 import 'package:omni_app/modules/sales/domain/sales_process.dart';
 import 'package:omni_app/modules/sales/domain/sales_summary.dart';
 import 'package:omni_app/modules/sales/domain/sales_today.dart';
@@ -40,6 +41,20 @@ Map<String, dynamic> _p(
 
 class _Api implements SalesApi {
   _Api({this.scope});
+
+  @override
+  Future<SalesCalendarResult> calendar({String? kind, String? cursor}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<SalesActivityResult> activities({
+    required String period,
+    String? type,
+    String? cursor,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> completeReminder(String id) => throw UnimplementedError();
 
   final List<String>? scope;
   final calls = <String>[];

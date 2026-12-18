@@ -10,8 +10,10 @@ import 'package:omni_app/design/theme/omni_theme.dart';
 import 'package:omni_app/modules/orders/application/orders_providers.dart';
 import 'package:omni_app/modules/orders/domain/order_list.dart';
 import 'package:omni_app/modules/sales/data/sales_api.dart';
+import 'package:omni_app/modules/sales/domain/sales_calendar.dart';
 import 'package:omni_app/modules/sales/domain/sales_process.dart';
 import 'package:omni_app/modules/sales/domain/sales_summary.dart';
+import 'package:omni_app/modules/sales/domain/sales_today.dart';
 import 'package:omni_app/modules/sales/domain/sales_todo.dart';
 import 'package:omni_app/modules/sales/presentation/sales_todo_page.dart';
 import 'package:omni_app/security/permissions/access_policy.dart';
@@ -33,6 +35,23 @@ Map<String, dynamic> _o(String id, String rep, String name, {int paid = 0}) => {
 };
 
 class _Api implements SalesApi {
+  @override
+  Future<SalesCalendarResult> calendar({String? kind, String? cursor}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<SalesActivityResult> activities({
+    required String period,
+    String? type,
+    String? cursor,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> completeReminder(String id) => throw UnimplementedError();
+
+  @override
+  Future<SalesToday> today({String? userId}) => throw UnimplementedError();
+
   var wait = [_o('031', 'u2', 'Minh')];
 
   @override

@@ -17,4 +17,14 @@ abstract final class SalesRoutes {
   /// dụng Bán hàng.
   static const overview = 'sales.overview';
   static const overviewPath = '/sales/overview';
+
+  /// Lịch nhắc (Bản Chính 6C, web `/crm/reminders`): mục `reminders` của Bàn
+  /// làm việc — thu tiền, giao hàng, giữ hàng, bảo hành, nhắc tay theo ngày.
+  static const calendar = 'sales.calendar';
+  static const calendarPath = '/sales/calendar';
+
+  /// Hoạt động (Bản Chính 6C, web `/crm/activity-log`): mục `activity_log`
+  /// của Bán hàng — nhật ký + sự kiện đơn, thu tiền, báo giá, bảo hành.
+  static const activities = 'sales.activities';
+  static const activitiesPath = '/sales/activities';
 }

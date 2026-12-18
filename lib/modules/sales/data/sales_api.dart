@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../domain/sales_calendar.dart';
 import '../domain/sales_process.dart';
 import '../domain/sales_summary.dart';
 import '../domain/sales_today.dart';
@@ -35,6 +36,35 @@ class SalesApi {
   Future<SalesToday> today({String? userId}) async {
     final res = await _client.get('/sales/today', query: {'user_id': ?userId});
     return SalesToday.fromJson(res.object);
+  }
+
+  /// `GET /sales/calendar` (Bản Chính 6C): Lịch nhắc gộp thu tiền, giao hàng,
+  /// giữ hàng, bảo hành, nhắc tay. [kind] null = mọi loại.
+  Future<SalesCalendarResult> calendar({String? kind, String? cursor}) async {
+    final res = await _client.get(
+      '/sales/calendar',
+      query: {'kind': ?kind, 'cursor': ?cursor},
+    );
+    return SalesCalendarResult.fromJson(res.object);
+  }
+
+  /// `GET /sales/activities` (Bản Chính 6C): nhật ký + sự kiện đơn, thu tiền,
+  /// báo giá, bảo hành theo kỳ `1|7|30|all`.
+  Future<SalesActivityResult> activities({
+    required String period,
+    String? type,
+    String? cursor,
+  }) async {
+    final res = await _client.get(
+      '/sales/activities',
+      query: {'period': period, 'type': ?type, 'cursor': ?cursor},
+    );
+    return SalesActivityResult.fromJson(res.object);
+  }
+
+  /// Đánh dấu xong một nhắc tay (chỉ chủ nhắc).
+  Future<void> completeReminder(String id) async {
+    await _client.post('/crm/reminders/${Uri.encodeComponent(id)}/complete');
   }
 
   Future<SalesProcess> process() async =>

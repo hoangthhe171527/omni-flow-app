@@ -347,6 +347,8 @@ GET /sales-opportunities/pipelines
 GET /sales-opportunities/summary
 GET /sales-opportunities/{id}
 GET /sales-overview/revenue-series
+GET /sales/activities
+GET /sales/calendar
 GET /sales/preorders
 GET /sales/process
 GET /sales/summary

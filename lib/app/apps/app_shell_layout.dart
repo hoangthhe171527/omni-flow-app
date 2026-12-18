@@ -112,12 +112,20 @@ String _boardLabel() => Vocab.boardName;
 String _checklistLabel() => Vocab.checklistName;
 
 /// Khoá bản khai báo → màn của app. Khoá không có ở đây (Tài liệu,
-/// Lịch nhắc…) là màn app chưa có: bỏ qua, không vẽ. Tên route chép chuỗi để
+/// …) là màn app chưa có: bỏ qua, không vẽ. Tên route chép chuỗi để
 /// tầng app không phải import route của từng module.
 const appItemSpecs = <String, AppItemSpec>{
   // Bàn làm việc
   'dashboard': AppItemSpec('dashboard.home'),
   'sales_actions': AppItemSpec('tasks.list'),
+  // Lịch nhắc (Bản Chính 6C, web `/crm/reminders`): cờ `crm_reminders` do
+  // API khai mục; route tự gác quyền xem Tổng quan bán hàng.
+  'reminders': AppItemSpec(
+    'sales.calendar',
+    label: 'Lịch nhắc',
+    icon: LucideIcons.calendarClock,
+    selectedIcon: LucideIcons.calendarClock,
+  ),
   'notifications': AppItemSpec('notifications.centre'),
   // Nhắn tin nội bộ (omni-flow-docs/api/chat-noi-bo CN-3): API khai `chat` trong `home`.
   'chat': AppItemSpec('chat.list', capabilities: ['chat']),
@@ -165,6 +173,13 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Tổng quan bán hàng',
     icon: LucideIcons.chartColumn,
     selectedIcon: LucideIcons.chartColumn,
+  ),
+  // Hoạt động (Bản Chính 6C, web `/crm/activity-log`): cờ `crm_activity_log`.
+  'activity_log': AppItemSpec(
+    'sales.activities',
+    label: 'Hoạt động',
+    icon: LucideIcons.history,
+    selectedIcon: LucideIcons.history,
   ),
   // Tra cứu kho của Bán hàng mở Tồn kho (như web `/sales/stock`).
   'sales_stock': AppItemSpec(
