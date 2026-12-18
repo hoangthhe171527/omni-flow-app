@@ -166,6 +166,7 @@ class _KhoInPageState extends ConsumerState<KhoInPage> {
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Nhập kho',
+        tabs: OmniPageTabs.of(context, InventoryRoutes.khoIn),
         bottom: OmniSearchBottom(
           key: ValueKey('kho-in-search-$_scanSeq'),
           fieldKey: const ValueKey('kho-in-search'),

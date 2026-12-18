@@ -95,6 +95,9 @@ const _groupsByApp = <String, List<_Group>>{
     _Group('stock', 'Tồn kho', LucideIcons.package, [
       'kho_stock',
       'kho_new_goods',
+      // Bản Chính 6E: Phiếu kho sau Tồn kho; sổ phiếu là thẻ của nó (sổ vẫn
+      // xếp nhóm khi mục chủ không thấy được).
+      'kho_docs',
       'kho_moves',
       'kho_counts',
       'kho_adjust',

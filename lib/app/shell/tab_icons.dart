@@ -57,6 +57,7 @@ const tabIcons = <String, IconData>{
   'kho.catalog': OmniFillIcons.treeStructure,
   'kho.adjust': OmniFillIcons.slidersHorizontal,
   'kho.moves': OmniFillIcons.arrowsLeftRight,
+  'kho.docs': OmniFillIcons.stack,
   // Nhập hàng (KHO-4).
   'kho.in': OmniFillIcons.trayArrowDown,
   'kho.purchases': OmniFillIcons.shoppingBag,
@@ -145,6 +146,7 @@ const tabIconsLine = <String, IconData>{
   'kho.catalog': OmniLineIcons.treeStructure,
   'kho.adjust': OmniLineIcons.slidersHorizontal,
   'kho.moves': OmniLineIcons.arrowsLeftRight,
+  'kho.docs': OmniLineIcons.stack,
   'kho.in': OmniLineIcons.trayArrowDown,
   'kho.purchases': OmniLineIcons.shoppingBag,
   'kho.warehouses': OmniLineIcons.warehouse,

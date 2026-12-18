@@ -164,6 +164,37 @@ void main() {
     });
   });
 
+  test('6E: có Phiếu kho thì sáu sổ phiếu là thẻ của nó, rời menu', () {
+    final stock = _khoLayout(const [], docs: true).byKey('stock')!;
+    final rail = railEntriesOf(stock);
+    final byGroup = {
+      for (final e in rail)
+        e.label: [for (final i in e.items) i.entry.routeName],
+    };
+    expect(byGroup['Tồn kho'], [
+      'kho.stock',
+      'kho.newGoods',
+      'kho.docs',
+      'kho.counts',
+    ]);
+    // Xuất hàng chỉ còn Hóa đơn VAT (nhóm một mục vẽ phẳng); sổ đã thành thẻ.
+    final menu = byGroup.values.expand((x) => x).toList();
+    expect(menu, contains('kho.vat'));
+    expect(menu, isNot(contains('kho.out')));
+    expect(menu, isNot(contains('kho.in')));
+    // Theo thứ tự thiết kế dù khoá cũ `inventory_delivered` (Hàng đã giao)
+    // đứng đầu bản khai báo.
+    expect(stock.tabsOf('kho.docs').map((i) => i.entry.routeName), [
+      'kho.in',
+      'kho.purchases',
+      'kho.moves',
+      'kho.adjust',
+      'kho.out',
+      'kho.returns',
+    ]);
+    expect(stock.hostRouteOf('kho.moves'), 'kho.docs');
+  });
+
   test(
     'K4: người thấy Nhập khẩu thì Lô hàng, Nhà cung cấp, Chi phí rời Kho',
     () {
@@ -313,39 +344,41 @@ void main() {
 /// khoá `inventory_*` cũ, `kho_*`, báo cáo `group: reports`, Danh sách kho
 /// `group: settings` — web vẫn xếp Danh sách kho vào Danh mục. [others]: ứng
 /// dụng khác (Nhập khẩu cho K4).
-AppShellLayout _khoLayout(List<ManifestApp> others) {
+AppShellLayout _khoLayout(List<ManifestApp> others, {bool docs = false}) {
   final manifest = AppManifest(
     shell: true,
     apps: [
-      const ManifestApp(
+      ManifestApp(
         key: 'stock',
         name: 'Kho',
         order: 1,
         enabled: true,
         items: [
-          ManifestItem('inventory_lots'),
-          ManifestItem('inventory_stock'),
-          ManifestItem('inventory_reservations'),
-          ManifestItem('inventory_delivered'),
-          ManifestItem('kho_stock'),
-          ManifestItem('kho_new_goods'),
-          ManifestItem('kho_catalog'),
-          ManifestItem('kho_in'),
-          ManifestItem('kho_purchases'),
-          ManifestItem('kho_lots'),
-          ManifestItem('kho_suppliers'),
-          ManifestItem('kho_costs'),
-          ManifestItem('kho_moves'),
-          ManifestItem('kho_counts'),
-          ManifestItem('kho_adjust'),
-          ManifestItem('kho_out'),
-          ManifestItem('kho_returns'),
-          ManifestItem('kho_vat'),
-          ManifestItem('kho_nxt', group: 'reports'),
-          ManifestItem('kho_card', group: 'reports'),
-          ManifestItem('kho_aged', group: 'reports'),
-          ManifestItem('kho_flow', group: 'reports'),
-          ManifestItem('kho_warehouses', group: 'settings'),
+          const ManifestItem('inventory_lots'),
+          const ManifestItem('inventory_stock'),
+          const ManifestItem('inventory_reservations'),
+          const ManifestItem('inventory_delivered'),
+          const ManifestItem('kho_stock'),
+          const ManifestItem('kho_new_goods'),
+          const ManifestItem('kho_catalog'),
+          // Bản Chính 6E (API #353): Phiếu kho trước sáu sổ.
+          if (docs) const ManifestItem('kho_docs'),
+          const ManifestItem('kho_in'),
+          const ManifestItem('kho_purchases'),
+          const ManifestItem('kho_lots'),
+          const ManifestItem('kho_suppliers'),
+          const ManifestItem('kho_costs'),
+          const ManifestItem('kho_moves'),
+          const ManifestItem('kho_counts'),
+          const ManifestItem('kho_adjust'),
+          const ManifestItem('kho_out'),
+          const ManifestItem('kho_returns'),
+          const ManifestItem('kho_vat'),
+          const ManifestItem('kho_nxt', group: 'reports'),
+          const ManifestItem('kho_card', group: 'reports'),
+          const ManifestItem('kho_aged', group: 'reports'),
+          const ManifestItem('kho_flow', group: 'reports'),
+          const ManifestItem('kho_warehouses', group: 'settings'),
         ],
       ),
       ...others,

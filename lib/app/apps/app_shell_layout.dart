@@ -110,6 +110,8 @@ const _khoCounts = AppItemSpec(
 const _khoOut = AppItemSpec(
   'kho.out',
   label: 'Hàng đã giao',
+  tabOf: 'kho_docs',
+  tabLabel: 'Đã giao',
   icon: LucideIcons.clipboardCheck,
   selectedIcon: LucideIcons.clipboardCheck,
   capabilities: [_kho],
@@ -225,8 +227,20 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_moves': AppItemSpec(
     'kho.moves',
     label: 'Chuyển kho',
+    tabOf: 'kho_docs',
+    tabLabel: 'Chuyển',
     icon: LucideIcons.arrowLeftRight,
     selectedIcon: LucideIcons.arrowLeftRight,
+    capabilities: [_kho],
+  ),
+  // Phiếu kho (Bản Chính 6E, web `/kho/docs`): thẻ đầu "Tất cả"; Nhập, Mua,
+  // Chuyển, Điều chỉnh, Đã giao, Khách trả là thẻ của nó.
+  'kho_docs': AppItemSpec(
+    'kho.docs',
+    label: 'Phiếu kho',
+    tabLabel: 'Tất cả',
+    icon: LucideIcons.files,
+    selectedIcon: LucideIcons.files,
     capabilities: [_kho],
   ),
   'kho_out': _khoOut,
@@ -236,6 +250,8 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_returns': AppItemSpec(
     'kho.returns',
     label: 'Khách trả hàng',
+    tabOf: 'kho_docs',
+    tabLabel: 'Khách trả',
     icon: LucideIcons.undo2,
     selectedIcon: LucideIcons.undo2,
     capabilities: [_kho],
@@ -261,6 +277,8 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_in': AppItemSpec(
     'kho.in',
     label: 'Nhập kho',
+    tabOf: 'kho_docs',
+    tabLabel: 'Nhập',
     icon: LucideIcons.arrowDownToLine,
     selectedIcon: LucideIcons.arrowDownToLine,
     capabilities: [_kho],
@@ -268,6 +286,8 @@ const appItemSpecs = <String, AppItemSpec>{
   'kho_purchases': AppItemSpec(
     'kho.purchases',
     label: 'Mua trong nước',
+    tabOf: 'kho_docs',
+    tabLabel: 'Mua',
     icon: LucideIcons.shoppingBag,
     selectedIcon: LucideIcons.shoppingBag,
     capabilities: [_kho],
@@ -284,7 +304,12 @@ const appItemSpecs = <String, AppItemSpec>{
   ),
   // Phiếu điều chỉnh (Đợt 3a, artifact `artifact-app-3ab`): mục điều hướng
   // của Kho (`InventoryModule`) — nhãn, quyền, chấm chờ duyệt lấy từ mục đó.
-  'kho_adjust': AppItemSpec('kho.adjust', capabilities: [_kho, 'kho.dot3a']),
+  'kho_adjust': AppItemSpec(
+    'kho.adjust',
+    capabilities: [_kho, 'kho.dot3a'],
+    tabOf: 'kho_docs',
+    tabLabel: 'Điều chỉnh',
+  ),
   // Danh sách kho (KHO-7, web `/kho/warehouses`): bản khai báo API để
   // `group: settings` nhưng web xếp vào nhóm Danh mục — app cũng vậy
   // ([settingsInAppMenu]). Đọc `kho.read`; ghi `kho.settings` (màn tự gác).
@@ -923,6 +948,24 @@ AppShellLayout buildAppShellLayout({
       for (final i in reports)
         if (!isTab(i)) i,
     ];
+    // Thẻ theo chỗ của khoá MỚI NHẤT của màn trong bản khai báo: khoá cũ
+    // `inventory_delivered` đứng đầu danh sách mà màn Hàng đã giao là thẻ
+    // "Đã giao" sau "Điều chỉnh" (Bản Chính 6E).
+    final lastAt = <String, int>{};
+    for (var n = 0; n < app.items.length; n++) {
+      if (appItemSpecs[app.items[n].key]?.routeName case final r?) {
+        lastAt[r] = n;
+      }
+    }
+    for (final g in groups.values) {
+      final tabs = g.sublist(1)
+        ..sort(
+          (a, b) => (lastAt[a.entry.routeName] ?? 0).compareTo(
+            lastAt[b.entry.routeName] ?? 0,
+          ),
+        );
+      g.replaceRange(1, g.length, tabs);
+    }
     return ShellApp(
       key: app.key,
       name: app.name,

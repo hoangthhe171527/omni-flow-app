@@ -192,6 +192,7 @@ class _KhoOutPageState extends ConsumerState<KhoOutPage> {
     return Scaffold(
       appBar: OmniAppBar(
         title: 'Hàng đã giao',
+        tabs: subPage ? null : OmniPageTabs.of(context, InventoryRoutes.khoOut),
         showAccount: !subPage,
         fallbackBack: subPage ? back : null,
         actions: [
