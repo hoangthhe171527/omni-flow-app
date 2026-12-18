@@ -8,6 +8,7 @@ void registerSalesDemo(DemoRoutes r) {
   final store = _SalesTodoStore();
 
   r.get('/sales/todo', (req) => ok(store.todo(req.q('user_id'))));
+  r.get('/sales/today', (req) => ok(store.today(req.q('user_id'))));
   r.get('/sales/process', (_) => ok({'steps': null, 'count_when': 'deliver'}));
   r.get(
     '/sales/summary',
@@ -190,6 +191,50 @@ class _SalesTodoStore {
         ),
       },
       'groups': g,
+    };
+  }
+
+  /// `GET /sales/today` của demo (Bản Chính 6B): hàng đợi lấy từ cùng kho đơn
+  /// với `/sales/todo`; phần Kho / nhắc / lô để trống.
+  Map<String, dynamic> today(String? userId) {
+    List<Map<String, dynamic>> of(List<Map<String, dynamic>> l) => [
+      for (final o in l)
+        if (userId == null || o['rep'] == userId) o,
+    ];
+    Map<String, dynamic> queue(
+      List<Map<String, dynamic>> l, {
+      bool owe = false,
+    }) => {
+      'count': l.length,
+      if (owe)
+        'amount': l.fold<int>(0, (s, o) => s + (o['outstanding'] as int)),
+      'rows': l.take(5).toList(),
+    };
+    const empty = {'count': 0, 'rows': <Object>[]};
+    return {
+      'date': '2026-12-18',
+      'user_id': userId,
+      'today': {
+        'orders': {'count': 0, 'amount': 0},
+        'collected': 0,
+        'deliveries': 0,
+        'reminders': empty,
+        'leads': empty,
+        'quotes': empty,
+        'aged': null,
+        'late_lots': null,
+      },
+      'queues': {
+        'wait': queue(of(wait)),
+        'merge': empty,
+        'plan_late': empty,
+        'hold': queue(of(hold)),
+        'owe30': queue(of(owe), owe: true),
+        'ship_soon': queue(of(ship)),
+        'refund': empty,
+        'remind': empty,
+        'warranty': null,
+      },
     };
   }
 }

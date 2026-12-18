@@ -350,6 +350,7 @@ GET /sales-overview/revenue-series
 GET /sales/preorders
 GET /sales/process
 GET /sales/summary
+GET /sales/today
 GET /sales/todo
 GET /system-options
 GET /system-options/groups

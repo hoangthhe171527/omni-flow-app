@@ -13,8 +13,8 @@ import '../../kpi/kpi.dart';
 import '../../orders/orders.dart';
 import '../application/sales_providers.dart';
 import '../domain/sales_summary.dart';
-import '../routes.dart';
 import 'sales_month_bars.dart';
+import 'sales_today_section.dart';
 
 /// Tổng quan bán hàng (artifact KAsVDob54ibCKkgLi4yErT, duyệt 13/12/2026; web
 /// `/crm/overview`): doanh số theo mốc đơn (`GET /sales/summary`) + chỉ tiêu
@@ -60,15 +60,23 @@ class SalesOverviewPage extends ConsumerWidget {
         duration: OmniMotion.enabled(context)
             ? OmniDuration.fast
             : Duration.zero,
-        child: personId == null
-            ? _TeamView(summary: data, kpi: kpi)
-            : _PersonView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Bản Chính 6B: việc cần làm theo hàng đợi + khối Hôm nay.
+            SalesTodaySection(userId: personId),
+            if (personId == null)
+              _TeamView(summary: data, kpi: kpi)
+            else
+              _PersonView(
                 summary: data,
                 people: base.valueOrNull!,
                 userId: personId,
                 isMe: personId == me,
                 kpi: kpi,
               ),
+          ],
+        ),
       ),
     };
 
@@ -77,6 +85,7 @@ class SalesOverviewPage extends ConsumerWidget {
       body: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(salesSummaryProvider);
+          ref.invalidate(salesTodayProvider);
           ref.invalidate(kpiOverviewProvider(month));
           ref.invalidate(kpiMyProvider(month));
           await ref.read(salesSummaryProvider(key).future);
@@ -196,10 +205,6 @@ class _PersonView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = summary.person(userId);
     final k = p?.membershipId == null ? null : kpi[p!.membershipId];
-    final todo = p?.todo ?? (wait: 0, ship: 0, owe: 0, hold: 0);
-    final todoCount = todo.ship + todo.owe + todo.wait;
-    final canTodo = ref.watch(salesAccessProvider.select((a) => a.todo));
-    final router = GoRouter.maybeOf(context);
     final orders = p?.orders ?? 0;
     final level = k?.level;
     final payoutSub = [
@@ -218,23 +223,6 @@ class _PersonView extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (isMe && canTodo && todoCount > 0) ...[
-          OmniBanner(
-            key: const ValueKey('sales-overview-todo'),
-            tone: OmniBannerTone.warning,
-            title: '$todoCount việc cần làm',
-            message: [
-              '${todo.ship} đơn chưa giao',
-              '${todo.owe} đơn chưa thu đủ',
-              if (todo.wait > 0) '${todo.wait} đơn chờ duyệt',
-            ].join(' · '),
-            actionLabel: 'Xem',
-            onAction: router == null
-                ? null
-                : () => router.pushNamed(SalesRoutes.todo),
-          ),
-          const SizedBox(height: OmniGroupSection.gap),
-        ],
         _revenueCard(
           context,
           label: 'Doanh thu · ${summary.basisLabel}',
@@ -295,7 +283,6 @@ class _TeamView extends StatelessWidget {
     final goals = salesTeamTargets(summary.people, kpi);
     final router = GoRouter.maybeOf(context);
     final danger = OmniColors.dangerTextOf(context);
-    final warn = OmniColors.warningTextOf(context);
     Widget alert(String key, String text, Color color, String route) =>
         OmniGroupRow(
           key: ValueKey('sales-overview-alert-$key'),
@@ -305,20 +292,6 @@ class _TeamView extends StatelessWidget {
           onTap: router == null ? null : () => router.pushNamed(route),
         );
     final alerts = [
-      if (team.todo.wait > 0)
-        alert(
-          'wait',
-          '${team.todo.wait} đơn chờ duyệt',
-          warn,
-          SalesRoutes.todo,
-        ),
-      if (team.todo.hold > 0)
-        alert(
-          'hold',
-          '${team.todo.hold} đơn giữ hàng quá hạn chưa cọc',
-          danger,
-          SalesRoutes.todo,
-        ),
       if (team.belowCost > 0)
         alert(
           'below',

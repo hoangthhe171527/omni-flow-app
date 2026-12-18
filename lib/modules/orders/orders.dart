@@ -10,4 +10,7 @@ export 'presentation/widgets/approve_orders_sheet.dart'
 // Chạm thông báo "Yêu cầu gộp đơn" mở thẳng tấm xử lý.
 export 'presentation/widgets/merge_request_sheet.dart'
     show openMergeRequestSheet;
+// Gia hạn / nhả hàng ngay ở Tổng quan bán hàng (Bản Chính 6B).
+export 'presentation/widgets/order_hold_sheet.dart'
+    show confirmReleaseHold, showExtendHoldSheet;
 export 'routes.dart';
