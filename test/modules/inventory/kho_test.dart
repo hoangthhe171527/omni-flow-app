@@ -101,7 +101,10 @@ void main() {
           {'item_id': 'i-ghe', 'cnt': 9},
         ],
       });
-      final done = await api.completeCount('kk4');
+      final done = await api.completeCount('kk4', fixSerials: false);
+      expect(server.last('POST', '/kho/counts/kk4/complete'), {
+        'fix_serials': false,
+      });
       expect(done.status, 'posted');
       final list = await api.counts();
       expect(server.lastQuery['type'], 'KK');

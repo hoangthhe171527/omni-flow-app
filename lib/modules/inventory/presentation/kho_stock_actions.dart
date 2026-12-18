@@ -101,7 +101,7 @@ extension _KhoStockActions on _KhoStockPageState {
     final canSell = ref.read(inventoryPermsProvider).sell;
     final picked = _pickedUnits;
     final held = khoHeldCount(picked);
-    final sellable = picked.where((u) => u.sale == KhoSale.available).length;
+    final sellable = picked.where((u) => u.sellable).length;
     final pick = await _menu(
       anchor,
       [
@@ -157,7 +157,7 @@ extension _KhoStockActions on _KhoStockPageState {
       case 'sell':
         openCreateOrderWithUnits(context, ref, [
           for (final u in picked)
-            if (u.sale == KhoSale.available) u,
+            if (u.sellable) u,
         ]);
         _exitSelect();
       case 'edit':

@@ -33,6 +33,7 @@ void main() {
     List<Map<String, String>> accounts = const [],
     int accountsCode = 200,
     String adjustMessage = 'Bạn không có quyền điều chỉnh kho.',
+    String? fault,
   }) async {
     t.view.physicalSize = const Size(390, 1600);
     t.view.devicePixelRatio = 1;
@@ -47,6 +48,7 @@ void main() {
       accounts: accounts,
       accountsCode: accountsCode,
       adjustMessage: adjustMessage,
+      fault: fault,
     );
     final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
       ..httpClientAdapter = server;
@@ -330,6 +332,50 @@ void main() {
     });
   });
 
+  group('Bản Chính W4-c — cây lỗi', () {
+    testWidgets('… Báo lỗi: bắt buộc nhập, gửi một khoá fault_note', (t) async {
+      final server = await pump(t);
+      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('kho-unit-fault')));
+      await t.pumpAndSettle();
+      final save = find.byKey(const ValueKey('kho-unit-fault-save'));
+      expect(t.widget<FilledButton>(save).onPressed, isNull);
+      await t.enterText(
+        find.byKey(const ValueKey('kho-unit-fault-note')),
+        ' kẹt 3 phím bổng ',
+      );
+      await t.pump();
+      await t.tap(save);
+      await t.pumpAndSettle();
+      expect(server.puts, [
+        {'fault_note': 'kẹt 3 phím bổng'},
+      ]);
+      expect(find.text('Đã ghi lỗi.'), findsOneWidget);
+    });
+
+    testWidgets('cây có lỗi: băng đỏ, không Thêm vào đơn, không Báo lỗi; '
+        'Đã sửa xong gửi null', (t) async {
+      final server = await pump(t, fault: 'kẹt 3 phím bổng');
+      expect(find.byKey(const ValueKey('kho-unit-fault-band')), findsOneWidget);
+      expect(
+        find.textContaining('kẹt 3 phím bổng', findRichText: true),
+        findsWidgets,
+      );
+      expect(find.byKey(const ValueKey('kho-unit-sell')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('kho-unit-more')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-unit-fault')), findsNothing);
+      await t.tapAt(Offset.zero);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Đã sửa xong'));
+      await t.pumpAndSettle();
+      expect(server.puts, [
+        {'fault_note': null},
+      ]);
+    });
+  });
+
   testWidgets('… Sửa thông tin (treo D) mở màn sửa', (t) async {
     await pump(t);
     await t.tap(find.byKey(const ValueKey('kho-unit-more')));
@@ -360,8 +406,11 @@ class _Server implements HttpClientAdapter {
     this.accounts = const [],
     this.accountsCode = 200,
     this.adjustMessage = 'Bạn không có quyền điều chỉnh kho.',
+    this.fault,
   });
   final bool write;
+  final String? fault;
+  final puts = <Object?>[];
   final bool? approve;
   final String adjustStatus;
   final int adjustCode;
@@ -397,6 +446,7 @@ class _Server implements HttpClientAdapter {
       'warehouse_id': 'w1',
       'received_at': '2026-11-28',
       'sale': delivered ? 'delivered' : 'available',
+      'fault_note': ?fault,
       'rt': 38500000,
       'ws': 32000000,
       'floor': 30000000,
@@ -462,6 +512,7 @@ class _Server implements HttpClientAdapter {
           ? {'id': 'dc1', 'code': 'DC-0032', 'status': adjustStatus}
           : {'ok': true};
     } else {
+      if (options.method == 'PUT') puts.add(options.data);
       gets.add(path);
       if (path == '/kho/money-accounts' && accountsCode != 200) {
         return ResponseBody.fromString(

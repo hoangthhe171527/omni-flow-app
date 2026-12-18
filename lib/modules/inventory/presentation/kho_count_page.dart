@@ -3,14 +3,14 @@ part of 'kho_counts_page.dart';
 /// Một phiếu kiểm kê (artifact kho-counts · kho-count-serial · kho-count-done).
 ///
 /// Đang kiểm: gõ / quét serial (máy quét cầm tay gõ rồi Enter; nút camera),
-/// phân đoạn Chưa kiểm · Có · Không thấy, mỗi cây "Không thấy" / "Có" một
-/// chạm; chạm cây → "Sửa serial theo thực tế" (API `kho.dot3a`); hàng mới
+/// phân đoạn Chưa kiểm · Có · Sai serial · Không thấy, mỗi cây "Không thấy" /
+/// "Có" một chạm; chạm cây → "Ghi sai serial" (API `kho.dot3a`); hàng mới
 /// đếm bằng − / +, "Lưu số đếm" một lượt. Khay: "Đánh dấu tất cả là Có" ·
-/// "Lưu số đếm" · "Hoàn tất · N cây chưa kiểm" (hỏi lại; còn số đếm chưa lưu
-/// thì chưa hoàn tất được, như web). ⋯ "Bỏ phiếu" hỏi lại.
+/// "Lưu số đếm" · "Hoàn tất" (sheet xem lại, Bản Chính A4-5; còn số đếm chưa
+/// lưu thì chưa hoàn tất được, như web). ⋯ "Bỏ phiếu" hỏi lại.
 ///
-/// Đã xong: Có / theo sổ, Không thấy (vẫn còn trong tồn), hàng mới đã chỉnh
-/// số; khay "Lập phiếu điều chỉnh" mở form với các cây không thấy.
+/// Đã xong: Có / theo sổ, Sai serial, Không thấy, hàng mới lệch; phiếu điều
+/// chỉnh chờ duyệt sinh khi hoàn tất (chạm để mở); serial lạ đã quét.
 class KhoCountPage extends ConsumerStatefulWidget {
   const KhoCountPage({super.key, required this.countId});
   final String countId;
@@ -67,25 +67,15 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
         ],
         action: FilledButton(
           key: const ValueKey('kho-count-complete'),
-          onPressed: _busy || dirty ? null : () => _complete(c),
+          onPressed: _busy || dirty
+              ? null
+              : () => _complete(c, meta.warehouseName(c.warehouseId)),
           child: Text(
             pending == 0
                 ? 'Hoàn tất'
                 : 'Hoàn tất · ${KhoUi.units(pending)} chưa kiểm',
             maxLines: 1,
           ),
-        ),
-      );
-    } else if (c != null &&
-        c.done &&
-        perms.adjust &&
-        c.count(KhoCountMark.missing) > 0) {
-      dock = OmniBottomDock(
-        key: const ValueKey('kho-count-done-dock'),
-        action: FilledButton(
-          key: const ValueKey('kho-count-to-adjust'),
-          onPressed: () => _toAdjust(c),
-          child: const Text('Lập phiếu điều chỉnh', maxLines: 1),
         ),
       );
     } else {
@@ -202,6 +192,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
   List<Widget> _counting(KhoCount c, bool live) {
     final seen = c.count(KhoCountMark.seen);
     final pending = c.count(KhoCountMark.pending);
+    final wrong = c.count(KhoCountMark.wrong);
     final missing = c.count(KhoCountMark.missing);
     final lines = [
       for (final l in c.lines)
@@ -215,6 +206,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
     const segs = [
       KhoCountMark.pending,
       KhoCountMark.seen,
+      KhoCountMark.wrong,
       KhoCountMark.missing,
     ];
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
@@ -251,6 +243,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
         items: [
           OmniPillFilterItem('Chưa kiểm', count: pending),
           OmniPillFilterItem('Có', tally: seen),
+          OmniPillFilterItem('Sai serial', tally: wrong + c.strangers.length),
           OmniPillFilterItem('Không thấy', tally: missing),
         ],
         index: segs.indexOf(_seg),
@@ -271,20 +264,24 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
               OmniGroupRow(
                 key: ValueKey('kho-count-line-${l.unitId}'),
                 title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
-                subtitle: [
-                  l.serial.isEmpty ? 'không serial' : l.serial,
-                  if ((l.lotText ?? '').isNotEmpty) l.lotText!,
-                  if (l.serialWas case final w?)
-                    'sổ cũ ghi ${w.isEmpty ? 'không serial' : w}',
-                ].join(' · '),
+                subtitle: l.mark == KhoCountMark.wrong
+                    ? 'Trên ${Vocab.goods} ${l.serialFound ?? ''} · sổ ghi '
+                          '${l.serial.isEmpty ? 'không serial' : l.serial}'
+                    : [
+                        l.serial.isEmpty ? 'không serial' : l.serial,
+                        if ((l.lotText ?? '').isNotEmpty) l.lotText!,
+                        if (l.serialWas case final w?)
+                          'sổ cũ ghi ${w.isEmpty ? 'không serial' : w}',
+                      ].join(' · '),
                 chevron: false,
-                semanticsLabel: canSerial ? '${l.name}, sửa serial' : null,
+                semanticsLabel: canSerial ? '${l.name}, ghi sai serial' : null,
                 onTap: canSerial && !_busy ? () => _fixSerial(c, l) : null,
                 trailing: live ? markButtons(l) : null,
               ),
             if (lines.isEmpty) InvMutedRow('Không có ${Vocab.unit}'),
           ],
         ),
+      if (_seg == KhoCountMark.wrong && c.strangers.isNotEmpty) _strangers(c),
       if (c.qtyLines.isNotEmpty)
         OmniGroupSection(
           key: const ValueKey('kho-count-items'),
@@ -342,8 +339,32 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
     ];
   }
 
+  /// "Serial lạ": quét được mà không thuộc phiếu (`meta.strangers`).
+  Widget _strangers(KhoCount c) => OmniGroupSection(
+    key: const ValueKey('kho-count-strangers'),
+    title: 'Serial lạ',
+    dividerIndent: 16,
+    children: [
+      for (final s in c.strangers)
+        OmniGroupRow(
+          title: s.serial,
+          subtitle: [
+            ?s.model,
+            s.elsewhere
+                ? 'Thuộc kho khác hoặc đã rời kho'
+                : 'Không có trong sổ',
+          ].join(' · '),
+          chevron: false,
+        ),
+    ],
+  );
+
   List<Widget> _done(KhoCount c) {
     final seen = c.count(KhoCountMark.seen);
+    final wrong = [
+      for (final l in c.lines)
+        if (l.mark == KhoCountMark.wrong) l,
+    ];
     final missing = [
       for (final l in c.lines)
         if (l.mark == KhoCountMark.missing) l,
@@ -362,16 +383,40 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
             label: 'Không thấy',
             warning: missing.isNotEmpty,
           ),
+          if (wrong.isNotEmpty)
+            OmniTotalStat(value: '${wrong.length}', label: 'Sai serial'),
           OmniTotalStat(value: '${diffs.length} model', label: 'Hàng mới lệch'),
           OmniTotalStat(value: '$pending', label: 'Chưa kiểm'),
         ],
       ),
-      if (missing.isNotEmpty)
-        OmniBanner(
-          key: const ValueKey('kho-count-missing-hint'),
-          tone: OmniBannerTone.warning,
-          message:
-              '${KhoUi.units(missing.length)} không thấy vẫn còn trong tồn.',
+      if (c.adjustCode case final dc?)
+        OmniGroupSection(
+          key: const ValueKey('kho-count-adjust'),
+          dividerIndent: 16,
+          children: [
+            OmniGroupRow(
+              title: 'Phiếu điều chỉnh',
+              value: dc,
+              onTap: c.adjustId == null ? null : () => _openAdjust(c.adjustId!),
+            ),
+          ],
+        ),
+      if (wrong.isNotEmpty)
+        OmniGroupSection(
+          key: const ValueKey('kho-count-wrong'),
+          title: 'Sai serial',
+          dividerIndent: 16,
+          children: [
+            for (final l in wrong)
+              OmniGroupRow(
+                key: ValueKey('kho-count-line-${l.unitId}'),
+                title: l.name.isEmpty ? Vocab.unitNounCap : l.name,
+                subtitle:
+                    'Trên ${Vocab.goods} ${l.serialFound ?? ''} · sổ ghi '
+                    '${l.serial.isEmpty ? 'không serial' : l.serial}',
+                chevron: false,
+              ),
+          ],
         ),
       if (missing.isNotEmpty)
         OmniGroupSection(
@@ -398,7 +443,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
       if (c.qtyLines.isNotEmpty)
         OmniGroupSection(
           key: const ValueKey('kho-count-adjusted'),
-          title: 'Hàng mới · đã chỉnh số',
+          title: 'Hàng mới · đã đếm',
           dividerIndent: 16,
           children: [
             for (final q in c.qtyLines)
@@ -423,12 +468,7 @@ class _KhoCountPageState extends ConsumerState<KhoCountPage> {
               ),
           ],
         ),
-      Text(
-        'Hoàn tất chỉ chỉnh số hàng mới.',
-        style: OmniType.caption.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
+      if (c.strangers.isNotEmpty) _strangers(c),
     ];
   }
 

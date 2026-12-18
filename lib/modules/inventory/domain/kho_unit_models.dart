@@ -31,6 +31,7 @@ class KhoUnit {
     this.agedDays = 90,
     this.work = KhoWork.none,
     this.note,
+    this.faultNote,
     this.yen,
     this.invoiceYen,
     this.fxCurrency,
@@ -76,6 +77,10 @@ class KhoUnit {
         ? KhoWork.of(j.child('work'))
         : KhoWork.of(j.mapList('work').firstOrNull),
     note: j.str('note'),
+    faultNote: switch (j.str('fault_note')?.trim()) {
+      final f? when f.isNotEmpty => f,
+      _ => null,
+    },
     // Đa ngành Đợt 4: khoá chung thắng, thiếu thì khoá ¥ cũ (cùng số).
     yen: j.dbl('fx'),
     invoiceYen: j.dbl('invoice_fx'),
@@ -138,6 +143,9 @@ class KhoUnit {
 
   /// Ghi chú cây (form Sửa thông tin, treo D #50).
   final String? note;
+
+  /// Lỗi đang chờ sửa (Bản Chính W4-c, `fault_note`); có lỗi thì không bán.
+  final String? faultNote;
 
   /// Giá Yên và giá Invoice (JPY) — vắng khi thiếu `kho.cost`. Đa ngành
   /// Đợt 4: đơn vị nhỏ của [fxCurrency].
@@ -208,6 +216,10 @@ class KhoUnit {
 
   /// Cây còn trong kho (còn bán hoặc đang giữ cho đơn).
   bool get inStock => sale == KhoSale.available || sale == KhoSale.reserved;
+
+  /// Chọn vào đơn được: còn bán và không đang ghi lỗi (Bản Chính 5B; API 422
+  /// `kho.unit_faulty`).
+  bool get sellable => sale == KhoSale.available && faultNote == null;
 
   /// Cây đàn điện (web `UnitRefurb`): mẫu tân trang của mã trước, trống mới
   /// đoán theo tên loại (`isElectricCategory`: không "cơ" / upright / grand).

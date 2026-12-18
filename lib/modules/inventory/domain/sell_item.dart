@@ -63,7 +63,7 @@ class SellItem {
     ws: u.ws?.round(),
     rt: u.rt?.round(),
     retailOnly: u.retailOnly,
-    taken: u.sale != KhoSale.available,
+    taken: !u.sellable,
     category: kindName,
     refurbTpl: u.refurbTpl,
     note: u.work == KhoWork.none ? null : u.work.label,

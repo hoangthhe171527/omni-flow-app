@@ -20,6 +20,21 @@ void main() {
     },
   );
 
+  test('sortPasted: cây đang lỗi bỏ qua với lý do riêng (Bản Chính 5B)', () {
+    const f = KhoUnit(
+      id: 'f',
+      serial: 'F1',
+      kindId: 'k',
+      brand: 'YAMAHA',
+      faultNote: 'kẹt phím',
+    );
+    final r = SellMoney.sortPasted(['f1'], [f], const {});
+    expect(r.add, isEmpty);
+    expect(r.skip.single.why, PasteSkipWhy.faulty);
+    expect(PasteSkipWhy.faulty.label, 'đang có lỗi');
+    expect(f.sellable, isFalse);
+  });
+
   test('sortPasted: thêm cây còn bán; bỏ qua thiếu / đã giữ / đã có', () {
     const a = KhoUnit(id: 'a', serial: 'KS 1', kindId: 'k', brand: 'KAWAI');
     const b = KhoUnit(

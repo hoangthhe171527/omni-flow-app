@@ -394,6 +394,8 @@ mixin _KhoDocCalls on _KhoApiBase {
               'r': switch (e.value) {
                 KhoCountMark.seen => 'ok',
                 KhoCountMark.missing => 'miss',
+                // Sai serial chỉ ghi qua `POST /kho/counts/{id}/serial`.
+                KhoCountMark.wrong => 'wrong',
                 KhoCountMark.pending => null,
               },
             },
@@ -405,8 +407,9 @@ mixin _KhoDocCalls on _KhoApiBase {
     }),
   );
 
-  /// Sửa serial theo thực tế (`POST /kho/counts/{id}/serial`, `kho.dot3a`):
-  /// cây thành Có, sổ ghi serial mới. 422 `serial` (trùng, giống sổ) / `unit_id`.
+  /// Ghi Sai serial (`POST /kho/counts/{id}/serial`, `kho.dot3a`; Bản Chính
+  /// 5B): dòng thành Sai serial, `serial_found` = serial trên đàn; sổ chỉ đổi
+  /// lúc hoàn tất. 422 `serial` (trùng, giống sổ, cây đã khoá) / `unit_id`.
   Future<KhoCount> fixCountSerial(
     String countId,
     String unitId,
@@ -418,10 +421,17 @@ mixin _KhoDocCalls on _KhoApiBase {
     }),
   );
 
-  /// Hoàn tất: cây chưa kiểm giữ nguyên là chưa kiểm (vẫn còn trong tồn), hàng
-  /// mới đã đếm ghi chênh lệch vào sổ.
-  Future<KhoCount> completeCount(String countId) async => KhoCount.fromJson(
-    await _write('POST', '/kho/counts/${_e(countId)}/complete', const {}),
+  /// Hoàn tất (Bản Chính 5B): không ghi sổ — cây Không thấy + hàng mới lệch
+  /// thành một phiếu điều chỉnh chờ duyệt (`meta.adjust_code`); cây chưa kiểm
+  /// giữ nguyên. [fixSerials] = sửa serial trong sổ theo các dòng Sai serial
+  /// (422 `fix_serials` khi serial trùng / cây đã khoá).
+  Future<KhoCount> completeCount(
+    String countId, {
+    required bool fixSerials,
+  }) async => KhoCount.fromJson(
+    await _write('POST', '/kho/counts/${_e(countId)}/complete', {
+      'fix_serials': fixSerials,
+    }),
   );
 
   /// Bỏ phiếu kiểm kê (`DELETE /kho/counts/{id}`): kết quả đã quét mất.

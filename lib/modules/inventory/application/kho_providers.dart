@@ -409,6 +409,14 @@ class KhoUnitActions {
   Future<KhoFile> upload(String path, {String? filename}) =>
       _api.uploadFile(path, filename: filename);
 
+  /// Báo lỗi / bỏ lỗi cây (Bản Chính W4-c, `PUT /kho/units/{id} {fault_note}`,
+  /// `kho.adjust`); [note] null = Đã sửa xong. Cây có lỗi không bán được.
+  Future<KhoUnit> setFault(String unitId, String? note) async {
+    final u = await _api.updateUnit(unitId, {'fault_note': note});
+    _bump();
+    return u;
+  }
+
   /// Dành bán lẻ / bỏ cho một cây (`POST /kho/units-retail`, `kho.write`);
   /// trả số cây đã đổi (0 = cây đang giữ cho đơn, API bỏ qua).
   Future<int> setRetail(String unitId, bool on) async {
@@ -537,8 +545,8 @@ class KhoCountActions {
   Future<KhoCount> fixSerial(String countId, String unitId, String serial) =>
       _api.fixCountSerial(countId, unitId, serial);
 
-  Future<KhoCount> complete(String countId) async {
-    final c = await _api.completeCount(countId);
+  Future<KhoCount> complete(String countId, {required bool fixSerials}) async {
+    final c = await _api.completeCount(countId, fixSerials: fixSerials);
     _bump();
     return c;
   }

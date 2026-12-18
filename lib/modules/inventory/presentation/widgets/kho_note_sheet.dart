@@ -19,6 +19,7 @@ Future<bool?> showKhoNoteSheet(
   required String confirmLabel,
   required Future<void> Function(String note) onSubmit,
   bool required = false,
+  int minLength = 1,
   bool destructive = false,
   Key? fieldKey,
   Key? confirmKey,
@@ -33,6 +34,7 @@ Future<bool?> showKhoNoteSheet(
     confirmLabel: confirmLabel,
     onSubmit: onSubmit,
     required: required,
+    minLength: minLength,
     destructive: destructive,
     fieldKey: fieldKey,
     confirmKey: confirmKey,
@@ -47,6 +49,7 @@ class _KhoNoteSheet extends StatefulWidget {
     required this.onSubmit,
     required this.required,
     required this.destructive,
+    this.minLength = 1,
     this.subtitle,
     this.info = const [],
     this.message,
@@ -62,6 +65,9 @@ class _KhoNoteSheet extends StatefulWidget {
   final String confirmLabel;
   final Future<void> Function(String note) onSubmit;
   final bool required;
+
+  /// Số ký tự tối thiểu khi [required] (từ chối điều chỉnh: 3, như API).
+  final int minLength;
   final bool destructive;
   final Key? fieldKey;
   final Key? confirmKey;
@@ -81,7 +87,9 @@ class _KhoNoteSheetState extends State<_KhoNoteSheet> {
     super.dispose();
   }
 
-  bool get _ready => !_busy && (!widget.required || _note.text.trim() != '');
+  bool get _ready =>
+      !_busy &&
+      (!widget.required || _note.text.trim().length >= widget.minLength);
 
   Future<void> _submit() async {
     if (!_ready) return;

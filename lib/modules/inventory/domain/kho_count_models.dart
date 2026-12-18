@@ -119,8 +119,9 @@ class KhoItem {
 /// Tồn một mã hàng mới ở một kho (`items[].stock`).
 typedef KhoItemStock = ({String warehouseId, int qty, int held, int retailQty});
 
-/// Kết quả từng cây trong phiếu kiểm (`lines[].r`).
-enum KhoCountMark { pending, seen, missing }
+/// Kết quả từng cây trong phiếu kiểm (`lines[].r`). `wrong` = Sai serial
+/// (Bản Chính 5B): cây có trên kệ nhưng serial trên đàn khác sổ.
+enum KhoCountMark { pending, seen, wrong, missing }
 
 /// Một cây trong phiếu kiểm kê.
 @immutable
@@ -132,6 +133,7 @@ class KhoCountLine {
     this.mark = KhoCountMark.pending,
     this.lotText,
     this.serialWas,
+    this.serialFound,
   });
 
   factory KhoCountLine.fromJson(Map<String, dynamic> j) => KhoCountLine(
@@ -141,10 +143,12 @@ class KhoCountLine {
     mark: switch (j['r']) {
       'ok' => KhoCountMark.seen,
       'miss' => KhoCountMark.missing,
+      'wrong' => KhoCountMark.wrong,
       _ => KhoCountMark.pending,
     },
     lotText: j.str('lot_text'),
     serialWas: j['ser'] is Map ? j.child('ser').strOr('from', '') : null,
+    serialFound: j.str('serial_found'),
   );
 
   final String unitId;
@@ -159,6 +163,10 @@ class KhoCountLine {
   /// không có serial).
   final String? serialWas;
 
+  /// Serial đọc trên đàn khi [mark] là Sai serial (`serial_found`); sổ chỉ đổi
+  /// lúc hoàn tất có `fix_serials`.
+  final String? serialFound;
+
   KhoCountLine copyWith({KhoCountMark? mark}) => KhoCountLine(
     unitId: unitId,
     name: name,
@@ -166,6 +174,7 @@ class KhoCountLine {
     mark: mark ?? this.mark,
     lotText: lotText,
     serialWas: serialWas,
+    serialFound: serialFound,
   );
 }
 
@@ -213,6 +222,9 @@ class KhoCount {
     this.qtyLines = const [],
     this.byName,
     this.doneDate,
+    this.adjustCode,
+    this.adjustId,
+    this.strangers = const [],
   });
 
   factory KhoCount.fromJson(Map<String, dynamic> j) => KhoCount(
@@ -225,6 +237,16 @@ class KhoCount {
     qtyLines: j.mapList('qty_lines').map(KhoCountQty.fromJson).toList(),
     byName: j.str('by_name'),
     doneDate: j.child('meta').str('done_date'),
+    adjustCode: j.child('meta').str('adjust_code'),
+    adjustId: j.child('meta').str('adjust_doc_id'),
+    strangers: [
+      for (final s in j.child('meta').mapList('strangers'))
+        (
+          serial: s.strOr('serial', ''),
+          elsewhere: s.str('kind') == 'elsewhere',
+          model: s.str('model'),
+        ),
+    ],
   );
 
   final String id;
@@ -242,6 +264,15 @@ class KhoCount {
 
   /// Ngày hoàn tất (`meta.done_date`).
   final String? doneDate;
+
+  /// Phiếu điều chỉnh chờ duyệt sinh khi hoàn tất (Bản Chính 5B,
+  /// `meta.adjust_code` / `meta.adjust_doc_id`); null = không lệch.
+  final String? adjustCode;
+  final String? adjustId;
+
+  /// Serial quét được mà không thuộc phiếu (`meta.strangers`): không có trong
+  /// sổ, hoặc thuộc kho khác / đã rời kho ([KhoCountStranger.elsewhere]).
+  final List<KhoCountStranger> strangers;
 
   bool get counting => status == 'counting';
 
@@ -263,6 +294,9 @@ class KhoCount {
     return '${d.length} model · $n chiếc';
   }
 }
+
+/// Một serial lạ đã quét trong phiếu kiểm (`meta.strangers[]`).
+typedef KhoCountStranger = ({String serial, bool elsewhere, String? model});
 
 /// `POST /kho/counts/{id}/scan`.
 enum KhoScanResult { found, notInList, unknown }

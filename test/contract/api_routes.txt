@@ -567,6 +567,7 @@ POST /kho/units-retail
 POST /kho/units/invoice-batch
 POST /kho/units/invoice-mark
 POST /kho/units/invoice-rate
+POST /kho/units/lookup
 POST /kho/warehouses
 POST /kho/warranty/claims
 POST /kho/warranty/claims/{id}/assign
