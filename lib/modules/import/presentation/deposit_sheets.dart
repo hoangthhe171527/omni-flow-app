@@ -275,9 +275,28 @@ class _DepositReturnSheetState extends ConsumerState<_DepositReturnSheet>
   late int _returned = widget.deposit.amount;
   late String _date = widget.today;
   String? _reason;
+  List<NkPaySrc>? _multi;
   bool _busy = false;
   Map<String, String> _errors = const {};
   String? _error;
+
+  List<NkPaySrc> get _rows => _multi ?? [NkPaySrc(accountId: account?.id)];
+
+  void _setRows(List<NkPaySrc> v) => setState(() {
+    _errors = {..._errors}..remove('pays');
+    if (v.length > 1) {
+      _multi = v;
+      return;
+    }
+    _multi = null;
+    final id = v.single.accountId;
+    account = id == null
+        ? null
+        : (accounts ?? const <MoneyAccount>[])
+                  .where((a) => a.id == id)
+                  .firstOrNull ??
+              account;
+  });
 
   @override
   String? get preferredAccount => widget.deposit.accountId;
@@ -331,9 +350,15 @@ class _DepositReturnSheetState extends ConsumerState<_DepositReturnSheet>
       widget.deposit.id,
       returned: _returned,
       date: _date,
-      accountId: _returned > 0 ? account?.id : null,
+      accountId: _returned > 0
+          ? (_multi == null ? account?.id : _multi!.first.accountId)
+          : null,
       reason: _cut > 0 ? _reason : null,
+      pays: _returned > 0 && _multi != null
+          ? nkPaySourcesList(_multi!, _date)
+          : null,
     ),
+    shown: const {'returned', 'date', 'account_id', 'reason', 'pays'},
   );
 
   Future<void> _delete() async {
@@ -353,9 +378,17 @@ class _DepositReturnSheetState extends ConsumerState<_DepositReturnSheet>
   @override
   Widget build(BuildContext context) {
     final d = widget.deposit;
-    final needAccount = _returned > 0 && accountMissing;
+    final paysErr = _returned > 0
+        ? (_errors['pays'] ??
+              (_multi == null ? null : nkPaySourcesProblem(_multi!, _returned)))
+        : null;
+    final needAccount = _returned > 0 && _multi == null && accountMissing;
     final ok =
-        !_busy && _returned >= 0 && _returned <= d.amount && !needAccount;
+        !_busy &&
+        _returned >= 0 &&
+        _returned <= d.amount &&
+        !needAccount &&
+        paysErr == null;
     return OmniSheetBody(
       header: OmniSheetHeader(
         title: 'Ghi hoàn',
@@ -409,13 +442,17 @@ class _DepositReturnSheetState extends ConsumerState<_DepositReturnSheet>
               onPicked: (v) => setState(() => _date = v),
             ),
             if (_returned > 0)
-              NkAccountRow(
-                keyName: 'nk-return-account',
+              ...nkPaySourceRows(
+                context,
+                keyPrefix: 'nk-return-pay',
+                singleKey: 'nk-return-account',
                 title: 'Tài khoản nhận lại',
-                account: account,
+                rows: _rows,
+                total: _returned,
+                accounts: accounts ?? const [],
                 enabled: !_busy,
-                error: _errors['account_id'],
-                onPicked: (a) => setState(() => account = a),
+                error: _multi == null ? _errors['account_id'] : paysErr,
+                onChanged: _setRows,
               ),
             if (_cut > 0)
               NkTextRow(

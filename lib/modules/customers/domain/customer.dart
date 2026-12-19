@@ -61,6 +61,10 @@ class Customer {
     this.creditLimit = 0,
     this.tier,
     this.debt = 0,
+    this.invoiceName = '',
+    this.paymentTerms = '',
+    this.referrerName = '',
+    this.extra = const {},
   });
 
   /// Empty draft for the create form — filled by [applyForm].
@@ -110,6 +114,10 @@ class Customer {
       creditLimit: json.dbl('credit_limit')?.round() ?? 0,
       tier: CustomerTier.maybe(json['tier']),
       debt: json.dbl('debt')?.round() ?? 0,
+      invoiceName: json.strOr('invoice_name', ''),
+      paymentTerms: json.strOr('payment_terms', ''),
+      referrerName: json.strOr('referrer_name', ''),
+      extra: metadata.child('extra'),
     );
     return loaded.copyWith(origin: loaded);
   }
@@ -166,6 +174,13 @@ class Customer {
 
   /// Còn nợ — chỉ danh sách (`/customers/accounts`) trả.
   final int debt;
+
+  /// Thông tin B2B bổ sung (Wave 1–2): tên xuất hoá đơn, điều khoản thanh toán,
+  /// người giới thiệu và trường mở rộng `metadata.extra`.
+  final String invoiceName;
+  final String paymentTerms;
+  final String referrerName;
+  final Map<String, dynamic> extra;
 
   bool get isDealer => priceTier == PriceTierOfCustomer.dealer;
   bool get overLimit => creditLimit > 0 && debt > creditLimit;
@@ -231,6 +246,9 @@ class Customer {
         'price_tier',
         'discount_pct',
         'credit_limit',
+        'invoice_name',
+        'payment_terms',
+        'referrer_name',
       ]) {
         if (fields[key] == null) fields.remove(key);
       }
@@ -299,6 +317,9 @@ class Customer {
     'price_tier': priceTier?.wire,
     'discount_pct': discountPct == 0 ? null : discountPct,
     'credit_limit': creditLimit == 0 ? null : creditLimit,
+    'invoice_name': invoiceName.isEmpty ? null : invoiceName,
+    'payment_terms': paymentTerms.isEmpty ? null : paymentTerms,
+    'referrer_name': referrerName.isEmpty ? null : referrerName,
   };
 
   /// The metadata keys this app writes. Notes go under the web's `notes` AND
@@ -308,10 +329,14 @@ class Customer {
     'tags': tags,
     'notes': note,
     'note': note,
+    if (extra.isNotEmpty || (origin?.extra.isNotEmpty ?? false)) 'extra': extra,
   };
 
-  static bool _same(Object? a, Object? b) =>
-      a is List && b is List ? listEquals(a, b) : a == b;
+  static bool _same(Object? a, Object? b) {
+    if (a is List && b is List) return listEquals(a, b);
+    if (a is Map && b is Map) return mapEquals(a, b);
+    return a == b;
+  }
 
   /// `metadata.notes` when it is text (the web's key), else `metadata.note`.
   /// A converted lead can carry `notes` as a LIST of entries — not a note.
@@ -339,6 +364,10 @@ class Customer {
     PriceTierOfCustomer? priceTier,
     int? discountPct,
     int? creditLimit,
+    String? invoiceName,
+    String? paymentTerms,
+    String? referrerName,
+    Map<String, dynamic>? extra,
   }) => copyWith(
     name: name,
     contactName: contactName,
@@ -353,6 +382,10 @@ class Customer {
     priceTier: priceTier,
     discountPct: discountPct,
     creditLimit: creditLimit,
+    invoiceName: invoiceName,
+    paymentTerms: paymentTerms,
+    referrerName: referrerName,
+    extra: extra,
   );
 
   /// Bản nháp với MỘT trường đổi — đầu vào của [toPayload] cho sửa tại chỗ.
@@ -394,6 +427,10 @@ class Customer {
     PriceTierOfCustomer? priceTier,
     int? discountPct,
     int? creditLimit,
+    String? invoiceName,
+    String? paymentTerms,
+    String? referrerName,
+    Map<String, dynamic>? extra,
   }) {
     return Customer(
       id: id,
@@ -425,6 +462,10 @@ class Customer {
       creditLimit: creditLimit ?? this.creditLimit,
       tier: tier,
       debt: debt,
+      invoiceName: invoiceName ?? this.invoiceName,
+      paymentTerms: paymentTerms ?? this.paymentTerms,
+      referrerName: referrerName ?? this.referrerName,
+      extra: extra ?? this.extra,
     );
   }
 }

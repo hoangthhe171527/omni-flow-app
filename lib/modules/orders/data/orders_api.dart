@@ -62,11 +62,14 @@ class OrdersApi {
     final summary = data['summary'];
     const holdKinds = {'unit', 'sku', 'lot', 'lot_item'};
     final meta = o.child('metadata');
+    final vatAmount = o.dbl('vat_amount') ?? 0;
     return OrderUnits(
       code: o.str('code') ?? orderId,
       customerName: o.str('customer_name') ?? '',
       value: o.dbl('value') ?? 0,
-      vat: o.dbl('vat_amount') ?? 0,
+      vat: vatAmount,
+      vatMode: o.str('vat_mode') ?? (vatAmount > 0 ? 'custom' : 'none'),
+      vatRate: o.dbl('vat_rate')?.round(),
       paid: o.dbl('paid') ?? 0,
       status: OrderStatus.parse(o['status']),
       payStatus: OrderPayStatus.parse(o['pay_status']),
@@ -80,7 +83,9 @@ class OrdersApi {
       epRequestDefault: readOrderWorkRequestDefault(o),
       deliverOn: o.day('deliver_on'),
       deliveredOn: o.day('delivered_on'),
+      ownerId: o.str('owner_id'),
       ownerName: o.str('owner_name'),
+      shipTo: OrderShipTo.parse(o['ship_to']),
       settlement: CancelSettlement.parse(o['cancel_settlement']),
       plan: o.mapList('payment_plan').map(PlanItem.fromJson).toList(),
       unplanned: o.intOr('unplanned'),
@@ -446,6 +451,13 @@ class OrdersApi {
     DateTime? deliverOn,
     bool clearDeliverOn = false,
     DateTime? holdUntil,
+    String? vatMode,
+    int? vatAmount,
+    int? value,
+    String? ownerId,
+    bool confirmOwnerChange = false,
+    OrderShipTo? shipTo,
+    bool clearShipTo = false,
   }) async {
     await _api.put(
       '/orders/${_e(orderId)}',
@@ -457,6 +469,15 @@ class OrdersApi {
           'deliver_on': null,
         // Giữ hàng đến (Đợt 5, câu 37): ngày không trước hôm nay (422).
         if (holdUntil != null) 'hold_until': InventoryFormat.isoDay(holdUntil),
+        'vat_mode': ?vatMode,
+        'vat_amount': ?vatAmount,
+        'value': ?value,
+        'owner_id': ?ownerId,
+        if (confirmOwnerChange) 'confirm_owner_change': true,
+        if (shipTo != null)
+          'ship_to': shipTo.toJson()
+        else if (clearShipTo)
+          'ship_to': null,
       },
     );
   }

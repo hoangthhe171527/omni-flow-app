@@ -263,8 +263,8 @@ final preordersProvider = FutureProvider.autoDispose<Preorders>((ref) async {
   return ref.watch(ordersApiProvider).preorders();
 });
 
-/// Sửa đơn (`PUT /orders/{id}`: trạng thái, hẹn giao, hạn giữ) rồi báo danh
-/// sách / chi tiết đơn / Kho đọc lại.
+/// Sửa đơn (`PUT /orders/{id}`: trạng thái, hẹn giao, hạn giữ, VAT, Sale, địa chỉ giao)
+/// rồi báo danh sách / chi tiết đơn / Kho đọc lại.
 Future<void> updateOrder(
   WidgetRef ref,
   String orderId, {
@@ -272,6 +272,13 @@ Future<void> updateOrder(
   DateTime? deliverOn,
   bool clearDeliverOn = false,
   DateTime? holdUntil,
+  String? vatMode,
+  int? vatAmount,
+  int? value,
+  String? ownerId,
+  bool confirmOwnerChange = false,
+  OrderShipTo? shipTo,
+  bool clearShipTo = false,
 }) async {
   await ref
       .read(ordersApiProvider)
@@ -281,6 +288,13 @@ Future<void> updateOrder(
         deliverOn: deliverOn,
         clearDeliverOn: clearDeliverOn,
         holdUntil: holdUntil,
+        vatMode: vatMode,
+        vatAmount: vatAmount,
+        value: value,
+        ownerId: ownerId,
+        confirmOwnerChange: confirmOwnerChange,
+        shipTo: shipTo,
+        clearShipTo: clearShipTo,
       );
   bumpOrders(ref);
   if (status != null) ref.read(inventoryRevisionProvider.notifier).state++;

@@ -539,6 +539,25 @@ class _NewsSheetState extends State<_NewsSheet> {
                 },
               ),
             OmniGroupRow(
+              key: const ValueKey('nk-news-cond'),
+              title: 'Tình trạng',
+              value: _r.cond == 'cu'
+                  ? 'Hàng cũ'
+                  : _r.cond == 'moi'
+                  ? 'Hàng mới'
+                  : null,
+              trailing: add(_r.cond == null),
+              onTap: () async {
+                final v = await showInvOptions<String>(
+                  context: context,
+                  title: 'Tình trạng',
+                  options: const [('moi', 'Hàng mới'), ('cu', 'Hàng cũ')],
+                  selected: _r.cond,
+                );
+                if (v != null) _put(_r.copyWith(cond: () => v.value));
+              },
+            ),
+            OmniGroupRow(
               key: const ValueKey('nk-news-qty'),
               title: 'Số lượng',
               value: '${NkFormat.number(_r.qty)} chiếc',
@@ -553,7 +572,7 @@ class _NewsSheetState extends State<_NewsSheet> {
         const SizedBox(height: OmniGroupSection.sheetGap),
         OmniGroupSection(
           children: [
-            if (widget.cost)
+            if (widget.cost) ...[
               OmniGroupRow(
                 key: const ValueKey('nk-news-yen'),
                 title: yenTitle,
@@ -569,6 +588,26 @@ class _NewsSheetState extends State<_NewsSheet> {
                   if (v != null) _put(_r.copyWith(yen: () => v > 0 ? v : null));
                 },
               ),
+              OmniGroupRow(
+                key: const ValueKey('nk-news-invoice-yen'),
+                title: 'Giá invoice / chiếc (${NkFormat.fxSymbol(cur)})',
+                value: _r.invoiceYen == null
+                    ? null
+                    : NkFormat.fx(_r.invoiceYen!, cur),
+                trailing: add(_r.invoiceYen == null),
+                onTap: () async {
+                  final v = await money(
+                    'Giá invoice / chiếc',
+                    _r.invoiceYen,
+                    NkFormat.fxUnit(cur),
+                    FxMoney.exponent(cur),
+                  );
+                  if (v != null) {
+                    _put(_r.copyWith(invoiceYen: () => v > 0 ? v : null));
+                  }
+                },
+              ),
+            ],
             OmniGroupRow(
               key: const ValueKey('nk-news-ws'),
               title: 'Giá sỉ',

@@ -337,6 +337,12 @@ class SalesTodaySection extends ConsumerWidget {
       title: 'Hôm nay · ${Formatters.date(d.date)}',
       dividerIndent: 16,
       children: [
+        if (d.unreadInboxCount != null)
+          OmniGroupRow(
+            key: const ValueKey('sales-today-inbox'),
+            title: 'Hộp thư chưa đọc',
+            value: '${d.unreadInboxCount}',
+          ),
         OmniGroupRow(
           key: const ValueKey('sales-today-orders'),
           title: 'Đơn mới',

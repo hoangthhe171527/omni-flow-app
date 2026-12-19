@@ -116,6 +116,7 @@ class SalesTodayQueue<T> {
 class SalesToday {
   const SalesToday({
     required this.date,
+    this.unreadInboxCount,
     this.ordersToday = 0,
     this.ordersTodayAmount = 0,
     this.collected = 0,
@@ -151,6 +152,9 @@ class SalesToday {
     );
     return SalesToday(
       date: _day(j['date']) ?? DateTime.now(),
+      unreadInboxCount: t['unread_inbox_count'] is num
+          ? (t['unread_inbox_count'] as num).toInt()
+          : null,
       ordersToday: orders.intOr('count'),
       ordersTodayAmount: (orders.dbl('amount') ?? 0).round(),
       collected: (t.dbl('collected') ?? 0).round(),
@@ -235,6 +239,9 @@ class SalesToday {
   }
 
   final DateTime date;
+
+  /// Số hội thoại Hộp thư chưa đọc (`today.unread_inbox_count`, Wave 3); null nếu API cũ.
+  final int? unreadInboxCount;
   final int ordersToday;
   final int ordersTodayAmount;
   final int collected;

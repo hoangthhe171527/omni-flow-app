@@ -75,16 +75,11 @@ const _pianoCatalogs = {
   ],
   'work_requests': [
     {'key': 'dung', 'label': 'Dựng đàn', 'kind': 'ep_refurb'},
-    {
-      'key': 'k2',
-      'label': 'Đóng kiện 2 đầu',
-      'short': 'Kiện 2 đầu',
-      'kind': 'ep_refurb',
-    },
+    {'key': 'k2', 'label': 'Đóng 2 đầu', 'short': '2 đầu', 'kind': 'ep_refurb'},
     {
       'key': 'kall',
-      'label': 'Đóng kiện toàn bộ',
-      'short': 'Kiện toàn bộ',
+      'label': 'Đóng toàn bộ',
+      'short': 'Toàn bộ',
       'kind': 'ep_refurb',
     },
   ],
@@ -141,8 +136,8 @@ void _use(Object? catalogs, {String pack = 'piano'}) {
 
 // ── Chữ cũ chép nguyên văn từ code trước Đợt 3b ──────────────────────────
 
-const _oldRequestLabels = ['Dựng đàn', 'Đóng kiện 2 đầu', 'Đóng kiện toàn bộ'];
-const _oldRequestShort = ['Dựng đàn', 'Kiện 2 đầu', 'Kiện toàn bộ'];
+const _oldRequestLabels = ['Dựng đàn', 'Đóng 2 đầu', 'Đóng toàn bộ'];
+const _oldRequestShort = ['Dựng đàn', '2 đầu', 'Toàn bộ'];
 const _oldMarkLabels = ['Chờ làm', 'Chờ duyệt', 'Lỗi', 'Không thấy'];
 const _oldMarkChoices = ['Chờ làm', 'Đã xong', 'Lỗi', 'Không thấy'];
 const _oldFilterLabels = [
@@ -182,7 +177,7 @@ void _expectPianoChecklist() {
     'mark': {'st': 'ready'},
   });
   expect(k2.request, EpRequest.k2);
-  expect(epColValue(k2, EpCol.request), 'Kiện 2 đầu');
+  expect(epColValue(k2, EpCol.request), '2 đầu');
   expect(epColValue(k2, EpCol.status), 'Chờ duyệt');
   expect(
     EpHistoryEntry.fromJson(const {
@@ -190,7 +185,7 @@ void _expectPianoChecklist() {
       'user_name': 'An',
       'to': 'kall',
     })?.text,
-    'An đổi yêu cầu sang Đóng kiện toàn bộ',
+    'An đổi yêu cầu sang Đóng toàn bộ',
   );
   expect(
     EpHistoryEntry.fromJson(const {
@@ -204,8 +199,8 @@ void _expectPianoChecklist() {
   // Kho → "Đưa vào tân trang".
   expect(khoRefurbRequests, const [
     ('dung', 'Dựng đàn'),
-    ('k2', 'Đóng kiện 2 đầu'),
-    ('kall', 'Đóng kiện toàn bộ'),
+    ('k2', 'Đóng 2 đầu'),
+    ('kall', 'Đóng toàn bộ'),
   ]);
 }
 
@@ -388,10 +383,10 @@ void main() {
       expect(c.checklistDefaultRequest, 'dung');
       expect(c.template('none')?.workflow, isNull);
       expect(c.template('acoustic')?.alloc, 'points');
-      expect(c.workRequestShort('k2'), 'Kiện 2 đầu');
+      expect(c.workRequestShort('k2'), '2 đầu');
       // Không có `short` → `label`.
       expect(c.workRequestShort('dung'), 'Dựng đàn');
-      expect(c.workRequests[1].short, 'Kiện 2 đầu');
+      expect(c.workRequests[1].short, '2 đầu');
       expect(c, IndustryCatalogs.fromJson(_pianoCatalogs));
     });
 

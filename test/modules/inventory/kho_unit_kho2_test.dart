@@ -375,7 +375,7 @@ void main() {
       expect(
         find.text(
           'Đã đưa CASIO AP-470 vào danh sách tân trang đàn điện · '
-          'Đóng kiện 2 đầu.',
+          'Đóng 2 đầu.',
         ),
         findsOneWidget,
       );

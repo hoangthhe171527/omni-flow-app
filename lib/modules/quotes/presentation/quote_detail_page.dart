@@ -178,7 +178,9 @@ class _QuoteDetailPageState extends ConsumerState<QuoteDetailPage> {
           if (q.vatAmount > 0) ...[
             OmniGroupRow(title: 'Tiền hàng', value: QuoteUi.vnd(q.goods)),
             OmniGroupRow(
-              title: q.vatMode == '8' ? 'VAT 8%' : 'VAT',
+              title: RegExp(r'^\d+$').hasMatch(q.vatMode)
+                  ? 'VAT ${q.vatMode}%'
+                  : 'VAT',
               value: QuoteUi.vnd(q.vatAmount),
             ),
           ],

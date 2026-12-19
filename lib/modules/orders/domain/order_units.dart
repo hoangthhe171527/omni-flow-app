@@ -341,6 +341,40 @@ class OrderPendingLine {
   final double? amount;
 }
 
+/// Địa chỉ giao hàng riêng trên đơn (`ship_to`).
+class OrderShipTo {
+  const OrderShipTo({this.name = '', this.phone = '', this.address = ''});
+
+  static OrderShipTo? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final j = raw.cast<String, dynamic>();
+    final s = OrderShipTo(
+      name: j.strOr('name', '').trim(),
+      phone: j.strOr('phone', '').trim(),
+      address: j.strOr('address', '').trim(),
+    );
+    return s.isEmpty ? null : s;
+  }
+
+  final String name;
+  final String phone;
+  final String address;
+
+  bool get isEmpty => name.isEmpty && phone.isEmpty && address.isEmpty;
+
+  String get summary => [
+    if (name.isNotEmpty) name,
+    if (phone.isNotEmpty) phone,
+    if (address.isNotEmpty) address,
+  ].join(' · ');
+
+  Map<String, String> toJson() => {
+    if (name.isNotEmpty) 'name': name,
+    if (phone.isNotEmpty) 'phone': phone,
+    if (address.isNotEmpty) 'address': address,
+  };
+}
+
 /// Đơn + cây của đơn: đủ cho màn Chi tiết đơn (bản mẫu 7LZPEX "App · Đơn hàng").
 class OrderUnits {
   const OrderUnits({
@@ -349,13 +383,17 @@ class OrderUnits {
     required this.units,
     this.value = 0,
     this.vat = 0,
+    this.vatMode = 'none',
+    this.vatRate,
     this.paid = 0,
     this.payments = const [],
     this.status = OrderStatus.newOrder,
     this.payStatus = OrderPayStatus.unpaid,
     this.deliverOn,
     this.deliveredOn,
+    this.ownerId,
     this.ownerName,
+    this.shipTo,
     this.settlement,
     this.plan = const [],
     this.unplanned = 0,
@@ -416,7 +454,21 @@ class OrderUnits {
   /// Tiền hàng, chưa VAT.
   final double value;
   final double vat;
+
+  /// Cách tính VAT của đơn: `none` | `0`/`5`/`8`/`10`/… | `incl` | `custom`.
+  final String vatMode;
+  final int? vatRate;
   final double paid;
+
+  String get vatLabel {
+    if (vatMode == 'none') return 'Không xuất';
+    if (vatMode == 'incl') {
+      return vatRate != null ? 'Đã gồm VAT $vatRate%' : 'Đã gồm VAT';
+    }
+    if (vatMode == 'custom') return 'Tự nhập';
+    if (RegExp(r'^\d+$').hasMatch(vatMode)) return 'VAT $vatMode%';
+    return vat > 0 ? 'VAT' : 'Không xuất';
+  }
 
   /// Tổng khách phải trả: tiền hàng + VAT.
   double get grandTotal => value + vat;
@@ -459,8 +511,12 @@ class OrderUnits {
   final DateTime? deliverOn;
   final DateTime? deliveredOn;
 
-  /// Sale phụ trách (`owner_name`).
+  /// Sale phụ trách (`owner_id` / `owner_name`).
+  final String? ownerId;
   final String? ownerName;
+
+  /// Địa chỉ giao hàng riêng (`ship_to`); null = dùng địa chỉ khách.
+  final OrderShipTo? shipTo;
 
   /// Quyết toán khi huỷ đơn đã thu (`cancel_settlement`).
   final CancelSettlement? settlement;

@@ -437,9 +437,10 @@ class _ValueSheetState extends ConsumerState<_ValueSheet> {
                 onPressed: () => Navigator.of(
                   context,
                 ).pop(widget.query.withValues(_field, const [])),
-                child: const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text('Bỏ lọc cột này', maxLines: 1),
+                child: const Text(
+                  'Bỏ lọc cột này',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
@@ -453,15 +454,12 @@ class _ValueSheetState extends ConsumerState<_ValueSheet> {
                 minimumSize: const Size.fromHeight(52),
               ),
               onPressed: () => Navigator.of(context).pop(_result),
-              // Hai nút một hàng ở khổ 390: chữ co lại thay vì cắt.
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  n > 0
-                      ? 'Áp dụng · ${InventoryFormat.number(n)} ${Vocab.unit}'
-                      : 'Áp dụng',
-                  maxLines: 1,
-                ),
+              child: Text(
+                n > 0
+                    ? 'Áp dụng · ${InventoryFormat.number(n)} ${Vocab.unit}'
+                    : 'Áp dụng',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ),

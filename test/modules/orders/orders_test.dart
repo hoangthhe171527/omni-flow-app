@@ -87,11 +87,24 @@ class _OrdersApi extends OrdersApi {
     DateTime? deliverOn,
     bool clearDeliverOn = false,
     DateTime? holdUntil,
+    String? vatMode,
+    int? vatAmount,
+    int? value,
+    String? ownerId,
+    bool confirmOwnerChange = false,
+    OrderShipTo? shipTo,
+    bool clearShipTo = false,
   }) async {
     updates.add({
       'order': orderId,
       'status': ?status?.wire,
       'deliver_on': ?deliverOn,
+      'vat_mode': ?vatMode,
+      'vat_amount': ?vatAmount,
+      'value': ?value,
+      'owner_id': ?ownerId,
+      if (confirmOwnerChange) 'confirm_owner_change': true,
+      if (shipTo != null) 'ship_to': shipTo.toJson(),
     });
   }
 

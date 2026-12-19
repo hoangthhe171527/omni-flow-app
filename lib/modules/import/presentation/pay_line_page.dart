@@ -85,6 +85,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
   String? _due;
   int? _remind;
   String? _cat;
+  String? _goodsKind;
   int _vi = 0;
   String _alloc = 'yen';
   bool _refund = false;
@@ -124,6 +125,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
       _due = c.dueDate;
       _remind = c.remindDays;
       _cat = c.cat;
+      _goodsKind = c.goodsKind;
       _vi = c.vi;
       _alloc = c.alloc;
       _refund = c.refund;
@@ -224,6 +226,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
     'remind_days': _paid ? _orig?.remindDays : _remind,
     'account_id': _paid ? _accountId : _orig?.accountId,
     'cat': _effectiveCat,
+    if (_yen) 'goods_kind': _goodsKind,
     'vi': _vi,
     'alloc': _yen && _jpy > 0 ? 'yen' : _alloc,
     'refund': _refund,
@@ -240,6 +243,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
     'remind_days': c.remindDays,
     'account_id': c.accountId,
     'cat': nkCatOf(c),
+    if (_yen) 'goods_kind': c.goodsKind,
     'vi': c.vi,
     'alloc': c.alloc,
     'refund': c.refund,
@@ -773,6 +777,38 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
                     enabled: !ro,
                     error: _errors['date'],
                     onPicked: (v) => setState(() => _date = v),
+                  ),
+                if (_yen)
+                  OmniGroupRow(
+                    key: const ValueKey('nk-cost-goods-kind'),
+                    title: 'Loại tiền hàng',
+                    value: _goodsKind == 'invoice'
+                        ? 'Theo invoice'
+                        : _goodsKind == 'outside'
+                        ? 'Ngoài invoice'
+                        : 'Tự động',
+                    onTap: ro
+                        ? null
+                        : () async {
+                            final v = await showInvOptions<String>(
+                              context: context,
+                              title: 'Loại tiền hàng',
+                              options: const [
+                                ('', 'Tự động theo tên khoản'),
+                                ('invoice', 'Theo invoice'),
+                                ('outside', 'Ngoài invoice'),
+                              ],
+                              selected: _goodsKind ?? '',
+                            );
+                            if (v != null && mounted) {
+                              setState(
+                                () => _goodsKind =
+                                    (v.value == null || v.value!.isEmpty)
+                                    ? null
+                                    : v.value,
+                              );
+                            }
+                          },
                   ),
                 if (showVnd)
                   OmniGroupRow(

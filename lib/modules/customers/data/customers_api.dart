@@ -7,6 +7,7 @@ import '../../../core/network/api_envelope.dart';
 import '../../../core/utils/json.dart';
 import '../domain/customer.dart';
 import '../domain/customer_activity.dart';
+import '../domain/customer_field.dart';
 import '../domain/customer_summary.dart';
 
 class DuplicateMatch {
@@ -88,6 +89,21 @@ class CustomersApi {
   Future<CustomerSummary> summary(String id) async {
     final response = await _client.get('$_base/${pathSegment(id)}/summary');
     return CustomerSummary.fromJson(response.object);
+  }
+
+  /// Danh sách trường tuỳ chỉnh của công ty (`GET /crm/customer-field-config`, Wave 2).
+  Future<List<CustomerCustomFieldDef>> customFields() async {
+    final response = await _client.get('/crm/customer-field-config');
+    return CustomerCustomFieldDef.listOf(response.raw['custom_fields']);
+  }
+
+  /// Chuyển người phụ trách khách có ghi audit log (`POST /customers/{id}/transfer-owner`, Wave 2).
+  Future<Customer> transferOwner(String id, {required String ownerId}) async {
+    final response = await _client.post(
+      '$_base/${pathSegment(id)}/transfer-owner',
+      body: {'assigned_sales_rep_id': ownerId},
+    );
+    return Customer.fromJson(response.object);
   }
 
   /// Nhật ký của khách (`GET /interaction-logs?customer_id=`). `VIEW` (tự ghi

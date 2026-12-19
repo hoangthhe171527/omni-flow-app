@@ -14,6 +14,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/network/active_tenant.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/text_search.dart';
+import '../../../security/session/session_controller.dart';
 import '../data/finance_api.dart';
 import '../domain/finance_models.dart';
 import 'finance_ledger_state.dart';
@@ -27,6 +28,20 @@ part 'finance_ledger_edits.dart';
 
 /// Đồng hồ nghiệp vụ cho Sổ chi phí (`null` = giờ thực tế, có thể override trong test).
 final financeClockProvider = Provider<DateTime?>((ref) => null);
+
+/// Trạng thái khoá sổ kỳ + lô chưa chốt giá vốn (`GET /finance/periods`).
+final financePeriodsProvider = FutureProvider.autoDispose<FinancePeriods?>((
+  ref,
+) async {
+  ref.watch(activeTenantIdProvider);
+  final session = ref.watch(sessionProvider);
+  if (!session.apiSupports('finance.periods')) return null;
+  try {
+    return await ref.watch(financeApiProvider).fetchPeriods();
+  } catch (_) {
+    return null;
+  }
+});
 
 final financeLedgerProvider =
     NotifierProvider<FinanceLedgerNotifier, FinanceLedgerState>(

@@ -265,4 +265,11 @@ class FinanceApi {
         : body;
     return ExpenseAttachment.fromJson(item);
   }
+
+  /// Trạng thái khoá sổ các kỳ + danh sách lô về kho chưa chốt giá vốn
+  /// (`GET /finance/periods`, Wave 5 L3).
+  Future<FinancePeriods> fetchPeriods() async {
+    final resp = await _api.get('/finance/periods');
+    return FinancePeriods.fromJson(resp.object);
+  }
 }

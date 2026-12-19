@@ -204,7 +204,7 @@ extension _LotItemsActions on _NkLotItemsPageState {
       case 'file':
         await _pickFile(kinds);
       case 'template':
-        await _template();
+        await _template(kinds);
     }
   }
 
@@ -360,13 +360,17 @@ extension _LotItemsActions on _NkLotItemsPageState {
     }
   }
 
-  Future<void> _template() async {
+  Future<void> _template([NkKinds? kinds]) async {
     try {
       final ok = await ref.read(bytesFileSaverProvider)(
         fileName: nkLotTemplateFile,
         bytes: buildXlsxTable(
           nkLotTemplateSheet,
-          nkTemplateTable(currency: _d.fxCurrency),
+          nkTemplateTable(
+            currency: _d.fxCurrency,
+            unitKindName: kinds?.unit.firstOrNull?.label,
+            qtyKindName: kinds?.qty.firstOrNull?.label,
+          ),
         ),
       );
       if (ok && mounted) showOmniToast(context, 'Đã lưu $nkLotTemplateFile');
@@ -402,7 +406,7 @@ extension _LotItemsActions on _NkLotItemsPageState {
       case 'excel':
         await _source(kinds);
       case 'template':
-        await _template();
+        await _template(kinds);
     }
   }
 

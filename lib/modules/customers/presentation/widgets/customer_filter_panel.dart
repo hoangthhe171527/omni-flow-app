@@ -223,6 +223,12 @@ class CustomerFilterMenuContent extends ConsumerWidget {
         ref.watch(customerAccessProvider).readScope == AccessScope.own;
     final me = ref.watch(sessionProvider.select((s) => s.user?.id));
     final owner = filter.owner;
+    final customFields =
+        ref.watch(customerCustomFieldsProvider).valueOrNull ?? const [];
+    final filterableFields = [
+      for (final f in customFields)
+        if (f.filterable && f.type == 'select' && f.options.isNotEmpty) f,
+    ];
 
     Widget group(String title, List<Widget> pills) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -234,53 +240,93 @@ class CustomerFilterMenuContent extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Wrap(spacing: 8, children: pills),
+          child: Wrap(spacing: 8, runSpacing: 6, children: pills),
         ),
       ],
     );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (tiers.isNotEmpty)
-          group('Hạng', [
-            OmniFilterPill(
-              label: 'Mọi hạng',
-              selected: filter.tier == null,
-              onTap: () => controller.setTier(null),
-            ),
-            for (final t in tiers)
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: 420),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (tiers.isNotEmpty)
+              group('Hạng', [
+                OmniFilterPill(
+                  label: 'Mọi hạng',
+                  selected: filter.tier == null,
+                  onTap: () => controller.setTier(null),
+                ),
+                for (final t in tiers)
+                  OmniFilterPill(
+                    key: ValueKey('customer-filter-tier-${t.code}'),
+                    label: t.name,
+                    selected: filter.tier == t.code,
+                    onTap: () => controller.setTier(t.code),
+                  ),
+              ]),
+            if (!ownOnly)
+              group('Phụ trách', [
+                OmniFilterPill(
+                  label: 'Mọi người',
+                  selected: owner == null,
+                  onTap: () => controller.setOwner(null),
+                ),
+                if (me != null)
+                  OmniFilterPill(
+                    key: const ValueKey('customer-filter-mine'),
+                    label: 'Của tôi',
+                    selected: owner?.id == me,
+                    onTap: () => controller.setOwner((id: me, name: 'Của tôi')),
+                  ),
+                OmniFilterPill(
+                  key: const ValueKey('customer-filter-owner'),
+                  label: owner == null || owner.id == me
+                      ? 'Chọn người…'
+                      : owner.name,
+                  selected: owner != null && owner.id != me,
+                  onTap: () => _pickOwner(context, ref),
+                ),
+              ]),
+            group('Dữ liệu', [
               OmniFilterPill(
-                key: ValueKey('customer-filter-tier-${t.code}'),
-                label: t.name,
-                selected: filter.tier == t.code,
-                onTap: () => controller.setTier(t.code),
+                key: const ValueKey('customer-filter-missing-info'),
+                label: 'Thiếu thông tin',
+                selected: filter.missingInfo,
+                onTap: () => controller.setMissingInfo(!filter.missingInfo),
               ),
-          ]),
-        if (!ownOnly)
-          group('Phụ trách', [
-            OmniFilterPill(
-              label: 'Mọi người',
-              selected: owner == null,
-              onTap: () => controller.setOwner(null),
-            ),
-            if (me != null)
-              OmniFilterPill(
-                key: const ValueKey('customer-filter-mine'),
-                label: 'Của tôi',
-                selected: owner?.id == me,
-                onTap: () => controller.setOwner((id: me, name: 'Của tôi')),
-              ),
-            OmniFilterPill(
-              key: const ValueKey('customer-filter-owner'),
-              label: owner == null || owner.id == me
-                  ? 'Chọn người…'
-                  : owner.name,
-              selected: owner != null && owner.id != me,
-              onTap: () => _pickOwner(context, ref),
-            ),
-          ]),
-      ],
+            ]),
+            group('Sắp xếp', [
+              for (final s in CustomerSort.values)
+                OmniFilterPill(
+                  key: ValueKey('customer-filter-sort-${s.name}'),
+                  label: s.label,
+                  selected: filter.sort == s,
+                  onTap: () => controller.setSort(filter.sort == s ? null : s),
+                ),
+            ]),
+            for (final cf in filterableFields)
+              group(cf.label, [
+                OmniFilterPill(
+                  label: 'Tất cả',
+                  selected: !filter.extraFilters.containsKey(cf.key),
+                  onTap: () => controller.setExtraFilter(cf.key, null),
+                ),
+                for (final opt in cf.options)
+                  OmniFilterPill(
+                    key: ValueKey('customer-filter-extra-${cf.key}-$opt'),
+                    label: opt,
+                    selected: filter.extraFilters[cf.key] == opt,
+                    onTap: () => controller.setExtraFilter(
+                      cf.key,
+                      filter.extraFilters[cf.key] == opt ? null : opt,
+                    ),
+                  ),
+              ]),
+          ],
+        ),
+      ),
     );
   }
 }

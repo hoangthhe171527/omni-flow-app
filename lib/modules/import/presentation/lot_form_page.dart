@@ -674,6 +674,13 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
               children: [
                 for (final (field, label, value, apply) in [
                   (
+                    'invoice_date',
+                    'Ngày invoice',
+                    _d.invoiceDate,
+                    (String? v) =>
+                        _set(_d.copyWith(invoiceDate: () => v), 'invoice_date'),
+                  ),
+                  (
                     'ordered_at',
                     'Ngày đặt',
                     _d.orderedAt,

@@ -228,9 +228,13 @@ class _PersonView extends ConsumerWidget {
           label: 'Doanh thu · ${summary.basisLabel}',
           revenue: p?.revenue ?? 0,
           goal: k?.revenue,
-          meta: k?.revenue == null
-              ? 'Chưa đặt chỉ tiêu · $orders đơn'
-              : 'Chỉ tiêu ${Formatters.money(k!.revenue!.target)}',
+          meta: [
+            k?.revenue == null
+                ? 'Chưa đặt chỉ tiêu · $orders đơn'
+                : 'Chỉ tiêu ${Formatters.money(k!.revenue!.target)}',
+            if ((p?.pendingDeliveryRevenue ?? 0) > 0)
+              '+${Formatters.money(p!.pendingDeliveryRevenue)} đã chốt, chờ giao',
+          ].join(' · '),
         ),
         const SizedBox(height: OmniGroupSection.gap),
         OmniGroupSection(
@@ -324,6 +328,8 @@ class _TeamView extends StatelessWidget {
             else
               'Chưa đặt chỉ tiêu',
             '${team.orders} đơn',
+            if (team.pendingDeliveryRevenue > 0)
+              '+${Formatters.money(team.pendingDeliveryRevenue)} đã chốt, chờ giao',
           ].join(' · '),
         ),
         const SizedBox(height: OmniGroupSection.gap),
@@ -576,9 +582,10 @@ class _RecentGroup extends StatelessWidget {
                   ].join(' · '),
                   if (o.outstanding > 0)
                     'Còn nợ ${Formatters.money(o.outstanding)}',
+                  if (o.costProvisional) 'Giá vốn tạm tính',
                 ].join('\n'),
               ),
-              subtitleMaxLines: 2,
+              subtitleMaxLines: 3,
               status: OmniStatusLabel(
                 label: _status(o.status),
                 tone: _tone(o.status),

@@ -21,6 +21,8 @@ class CustomerOverview extends StatelessWidget {
     required this.onSave,
     required this.onPickOwner,
     required this.onPickTags,
+    this.onTransferOwner,
+    this.customFields = const [],
     this.onEdit,
   });
 
@@ -32,6 +34,8 @@ class CustomerOverview extends StatelessWidget {
   final Future<void> Function(CustomerField, String) onSave;
   final VoidCallback onPickOwner;
   final VoidCallback onPickTags;
+  final VoidCallback? onTransferOwner;
+  final List<CustomerCustomFieldDef> customFields;
 
   /// Mở form sửa đầy đủ — nhóm Bán hàng sửa ở đó; null = không có quyền.
   final VoidCallback? onEdit;
@@ -132,6 +136,12 @@ class CustomerOverview extends StatelessWidget {
                       : 'Không giới hạn',
                 ),
                 ('Mã số thuế', c.taxCode.isEmpty ? '—' : c.taxCode),
+                if (c.invoiceName.isNotEmpty)
+                  ('Tên xuất hoá đơn', c.invoiceName),
+                if (c.paymentTerms.isNotEmpty)
+                  ('Điều khoản thanh toán', c.paymentTerms),
+                if (c.referrerName.isNotEmpty)
+                  ('Người giới thiệu', c.referrerName),
                 ('Tên viết tắt', c.shortName.isEmpty ? '—' : c.shortName),
                 if (c.code.isNotEmpty) ('Mã khách', c.code),
               ])
@@ -164,11 +174,48 @@ class CustomerOverview extends StatelessWidget {
                 onTap: onPickTags,
                 child: _TagsValue(tags: c.tags),
               ),
+              if (canUpdate && onTransferOwner != null && c.ownerId != null)
+                OmniGroupRow(
+                  key: const ValueKey('customer-transfer-owner'),
+                  icon: LucideIcons.arrowRightLeft,
+                  title: 'Chuyển phụ trách',
+                  onTap: onTransferOwner,
+                ),
             ],
           ),
+          if (_extraRows(c).isNotEmpty) ...[
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              key: const ValueKey('customer-extra-fields'),
+              title: 'Thông tin thêm',
+              dividerIndent: 14,
+              children: [
+                for (final (label, value) in _extraRows(c))
+                  OmniGroupRow(title: label, value: value, chevron: false),
+              ],
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  List<(String, String)> _extraRows(Customer c) {
+    if (c.extra.isEmpty) return const [];
+    final labels = {for (final f in customFields) f.key: f.label};
+    final out = <(String, String)>[];
+    for (final entry in c.extra.entries) {
+      final raw = entry.value;
+      if (raw == null) continue;
+      final text = raw is bool
+          ? (raw ? 'Có' : 'Không')
+          : raw is List
+          ? raw.map((e) => '$e').where((s) => s.trim().isNotEmpty).join(', ')
+          : '$raw'.trim();
+      if (text.isEmpty) continue;
+      out.add((labels[entry.key] ?? entry.key, text));
+    }
+    return out;
   }
 }
 

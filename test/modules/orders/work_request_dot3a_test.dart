@@ -24,15 +24,15 @@ import 'empty_notes.dart';
 /// Danh mục gói `piano` đúng như API trả (§1).
 const _pianoWorkRequests = [
   {'key': 'dung', 'label': 'Dựng đàn', 'kind': 'ep_refurb'},
-  {'key': 'k2', 'label': 'Đóng kiện 2 đầu', 'kind': 'ep_refurb'},
-  {'key': 'kall', 'label': 'Đóng kiện toàn bộ', 'kind': 'ep_refurb'},
+  {'key': 'k2', 'label': 'Đóng 2 đầu', 'kind': 'ep_refurb'},
+  {'key': 'kall', 'label': 'Đóng toàn bộ', 'kind': 'ep_refurb'},
 ];
 
 /// Chữ cũ app viết cứng trước Đợt 3a — chép nguyên văn để ghim.
 const _oldOptions = <(String, String)>[
   ('dung', 'Dựng đàn'),
-  ('k2', 'Đóng kiện 2 đầu'),
-  ('kall', 'Đóng kiện toàn bộ'),
+  ('k2', 'Đóng 2 đầu'),
+  ('kall', 'Đóng toàn bộ'),
 ];
 
 void _useCatalog(Object? workRequests, {String pack = 'piano'}) {
@@ -61,14 +61,10 @@ void main() {
       });
       expect(c.workRequests, const [
         IndustryWorkRequest(key: 'dung', label: 'Dựng đàn', kind: 'ep_refurb'),
-        IndustryWorkRequest(
-          key: 'k2',
-          label: 'Đóng kiện 2 đầu',
-          kind: 'ep_refurb',
-        ),
+        IndustryWorkRequest(key: 'k2', label: 'Đóng 2 đầu', kind: 'ep_refurb'),
         IndustryWorkRequest(
           key: 'kall',
-          label: 'Đóng kiện toàn bộ',
+          label: 'Đóng toàn bộ',
           kind: 'ep_refurb',
         ),
       ]);
@@ -137,7 +133,7 @@ void main() {
       expect(orderWorkRequests, _oldOptions);
       expect(parseOrderEpRequest('kall'), 'kall');
       expect(parseOrderEpRequest('lạ'), isNull);
-      expect(orderEpRequestLabel('k2'), 'Đóng kiện 2 đầu');
+      expect(orderEpRequestLabel('k2'), 'Đóng 2 đầu');
       expect(orderEpRequestLabel(null), 'Chưa chọn');
     });
 
@@ -152,7 +148,7 @@ void main() {
           'kall': 3,
           'none': 1,
         })?.text,
-        '2 dựng đàn · 1 đóng kiện 2 đầu · 3 đóng kiện toàn bộ · 1 chưa chọn',
+        '2 dựng đàn · 1 đóng 2 đầu · 3 đóng toàn bộ · 1 chưa chọn',
       );
     });
 
@@ -173,7 +169,7 @@ void main() {
           ('lap', 'Lắp đặt'),
           ('tv', 'TV treo tường'),
           // Nhãn rỗng → chữ dự phòng của mã.
-          ('k2', 'Đóng kiện 2 đầu'),
+          ('k2', 'Đóng 2 đầu'),
         ]);
         expect(parseOrderEpRequest('lap'), 'lap');
         expect(parseOrderEpRequest('dung'), isNull);
@@ -249,7 +245,7 @@ void main() {
       );
       final o = await OrdersApi(ApiClient(_dio(server))).orderUnits('o1');
       expect(o.epRequestDefault, 'kall');
-      expect(o.epSummary?.text, '1 dựng đàn · 2 đóng kiện toàn bộ');
+      expect(o.epSummary?.text, '1 dựng đàn · 2 đóng toàn bộ');
     });
   });
 

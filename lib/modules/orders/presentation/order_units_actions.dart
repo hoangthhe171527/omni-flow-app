@@ -150,6 +150,78 @@ class _OrderActions {
   bool get canPlan =>
       canWrite && !d.dead && (d.remaining > 0 || d.plan.isNotEmpty);
 
+  bool get canEditVat => canWrite && !d.dead;
+
+  Future<void> editVat() async {
+    final done = await openEditOrderVatSheet(
+      context,
+      orderId: orderId,
+      order: d,
+    );
+    if (done != null && context.mounted) InvUi.toast(context, done);
+  }
+
+  bool get canEditShipTo => canWrite && !d.dead;
+
+  Future<void> editShipTo() async {
+    final done = await openEditOrderShipToSheet(
+      context,
+      orderId: orderId,
+      order: d,
+    );
+    if (done != null && context.mounted) InvUi.toast(context, done);
+  }
+
+  /// Đổi Sale phụ trách đơn (`orders.approve`): có xác nhận 2 bước khi chạm
+  /// tháng lương đã chốt (`422 owner_reassignment_confirm_required`).
+  bool get canReassignOwner =>
+      canWrite && !d.dead && ref.read(canApproveOrdersProvider);
+
+  Future<void> reassignOwner() async {
+    final picked = await showOwnerPicker(
+      context,
+      currentId: d.ownerId,
+      currentName: d.ownerName,
+    );
+    final nextId = picked?.id;
+    if (nextId == null || nextId == d.ownerId || !context.mounted) return;
+    final nextName = picked?.name ?? 'Sale mới';
+    try {
+      await updateOrder(ref, orderId, ownerId: nextId);
+      if (context.mounted) InvUi.toast(context, 'Đã đổi Sale sang $nextName.');
+    } on ValidationException catch (e) {
+      if (!context.mounted) return;
+      final needsConfirm =
+          e.reason == 'owner_reassignment_confirm_required' ||
+          e.errors.containsKey('confirm_owner_change');
+      if (!needsConfirm) {
+        InvUi.toast(context, InvUi.error(e));
+        return;
+      }
+      final ok = await showOmniConfirm(
+        context: context,
+        title: 'Xác nhận đổi Sale?',
+        message: e.message.isNotEmpty
+            ? e.message
+            : 'Đơn này liên quan đến kỳ lương đã chốt. Vẫn đổi Sale sang $nextName?',
+        confirmLabel: 'Vẫn đổi Sale',
+        destructive: true,
+      );
+      if (!ok || !context.mounted) return;
+      await _run(
+        () => updateOrder(
+          ref,
+          orderId,
+          ownerId: nextId,
+          confirmOwnerChange: true,
+        ),
+        'Đã đổi Sale sang $nextName.',
+      );
+    } catch (e) {
+      if (context.mounted) InvUi.toast(context, InvUi.error(e));
+    }
+  }
+
   Future<void> editPlan() async {
     final done = await openPaymentPlanSheet(
       context,

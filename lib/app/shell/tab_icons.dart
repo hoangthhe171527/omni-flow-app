@@ -29,6 +29,7 @@ const tabIcons = <String, IconData>{
   'sales.overview': OmniFillIcons.chartLineUp,
   'sales.calendar': OmniFillIcons.calendarDots,
   'sales.activities': OmniFillIcons.clockCounterClockwise,
+  'sales.stock': OmniFillIcons.shapes,
   // Kho (Kho mới `/kho/*`; Kho cũ gỡ 03/12/2026)
   'kho.stock': OmniFillIcons.package,
   'kho.lots': OmniFillIcons.truck,
@@ -57,7 +58,7 @@ const tabIcons = <String, IconData>{
   'kho.catalog': OmniFillIcons.treeStructure,
   'kho.adjust': OmniFillIcons.slidersHorizontal,
   'kho.moves': OmniFillIcons.arrowsLeftRight,
-  'kho.docs': OmniFillIcons.stack,
+  'kho.docs': OmniFillIcons.bookmarkSimple,
   // Nhập hàng (KHO-4).
   'kho.in': OmniFillIcons.trayArrowDown,
   'kho.purchases': OmniFillIcons.shoppingBag,
@@ -122,6 +123,7 @@ const tabIconsLine = <String, IconData>{
   'sales.overview': OmniLineIcons.chartLineUp,
   'sales.calendar': OmniLineIcons.calendarDots,
   'sales.activities': OmniLineIcons.clockCounterClockwise,
+  'sales.stock': OmniLineIcons.shapes,
   // Kho
   'kho.stock': OmniLineIcons.package,
   'kho.lots': OmniLineIcons.truck,
@@ -146,7 +148,7 @@ const tabIconsLine = <String, IconData>{
   'kho.catalog': OmniLineIcons.treeStructure,
   'kho.adjust': OmniLineIcons.slidersHorizontal,
   'kho.moves': OmniLineIcons.arrowsLeftRight,
-  'kho.docs': OmniLineIcons.stack,
+  'kho.docs': OmniLineIcons.bookmarkSimple,
   'kho.in': OmniLineIcons.trayArrowDown,
   'kho.purchases': OmniLineIcons.shoppingBag,
   'kho.warehouses': OmniLineIcons.warehouse,

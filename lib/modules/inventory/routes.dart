@@ -6,6 +6,10 @@ abstract final class InventoryRoutes {
   static const khoStock = 'kho.stock';
   static const khoStockPath = '/kho/stock';
 
+  /// Tra cứu tồn kho từ Bán hàng (chế độ chỉ xem + Thêm vào đơn, ẩn giá vốn / sửa Kho).
+  static const salesStock = 'sales.stock';
+  static const salesStockPath = '/sales/stock';
+
   /// Tồn kho chỉ cây của một lô (lối "Xem cây của lô trong Tồn kho" của Nhập
   /// khẩu) — màn đẩy lên trên, cùng màn Tồn kho với `?lot=` sẵn. Đường
   /// `/kho/stock?lot=<id>` của tab Tồn kho cũng nhận.

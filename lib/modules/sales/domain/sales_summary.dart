@@ -34,6 +34,8 @@ class SalesSummaryPerson {
     this.profitNet = 0,
     this.orders = 0,
     this.oweAmount = 0,
+    this.pendingDeliveryRevenue = 0,
+    this.pendingDeliveryProfit = 0,
     this.todo = (wait: 0, ship: 0, owe: 0, hold: 0),
   });
 
@@ -48,6 +50,8 @@ class SalesSummaryPerson {
         profitNet: _money(j, 'profit_net'),
         orders: j.intOr('orders'),
         oweAmount: _money(j, 'owe_amount'),
+        pendingDeliveryRevenue: _money(j, 'pending_delivery_revenue'),
+        pendingDeliveryProfit: _money(j, 'pending_delivery_profit'),
         todo: _todo(j['todo']),
       );
 
@@ -62,6 +66,8 @@ class SalesSummaryPerson {
   final int profitNet;
   final int orders;
   final int oweAmount;
+  final int pendingDeliveryRevenue;
+  final int pendingDeliveryProfit;
   final SalesSummaryTodo todo;
 
   String get displayName {
@@ -79,6 +85,8 @@ class SalesSummaryTeam {
     this.orders = 0,
     this.oweAmount = 0,
     this.belowCost = 0,
+    this.pendingDeliveryRevenue = 0,
+    this.pendingDeliveryProfit = 0,
     this.todo = (wait: 0, ship: 0, owe: 0, hold: 0),
   });
 
@@ -88,6 +96,8 @@ class SalesSummaryTeam {
     orders: j.intOr('orders'),
     oweAmount: _money(j, 'owe_amount'),
     belowCost: j.intOr('below_cost'),
+    pendingDeliveryRevenue: _money(j, 'pending_delivery_revenue'),
+    pendingDeliveryProfit: _money(j, 'pending_delivery_profit'),
     todo: _todo(j['todo']),
   );
 
@@ -98,6 +108,8 @@ class SalesSummaryTeam {
 
   /// Số đơn bán dưới giá vốn trong tháng.
   final int belowCost;
+  final int pendingDeliveryRevenue;
+  final int pendingDeliveryProfit;
   final SalesSummaryTodo todo;
 }
 
@@ -112,6 +124,7 @@ class SalesSummaryOrder {
     this.total = 0,
     this.outstanding = 0,
     this.createdAt,
+    this.costProvisional = false,
   });
 
   factory SalesSummaryOrder.fromJson(Map<String, dynamic> j) =>
@@ -123,6 +136,7 @@ class SalesSummaryOrder {
         total: _money(j, 'total'),
         outstanding: _money(j, 'outstanding'),
         createdAt: _date(j['closed_at']) ?? _date(j['created_at']),
+        costProvisional: j['cost_provisional'] == true,
       );
 
   final String id;
@@ -132,6 +146,7 @@ class SalesSummaryOrder {
   final int total;
   final int outstanding;
   final DateTime? createdAt;
+  final bool costProvisional;
 }
 
 DateTime? _date(Object? v) =>

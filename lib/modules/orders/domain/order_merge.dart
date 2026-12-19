@@ -53,14 +53,44 @@ class MergeCandidate {
   final String? block;
 }
 
-/// Cách tính VAT của đơn mới khi các đơn cũ tính khác nhau.
+/// Cách tính VAT của đơn mới khi các đơn cũ tính khác nhau. Hỗ trợ mọi mức
+/// thuế suất động theo `sales_policy.vat_rates` (`0|5|8|10|12|15|20`) + `none`.
 enum MergeVat {
+  none('none', 'Không xuất VAT'),
+  zero('0', 'Cộng VAT 0%'),
+  five('5', 'Cộng VAT 5%'),
   eight('8', 'Cộng VAT 8%'),
-  none('none', 'Không xuất VAT');
+  ten('10', 'Cộng VAT 10%'),
+  twelve('12', 'Cộng VAT 12%'),
+  fifteen('15', 'Cộng VAT 15%'),
+  twenty('20', 'Cộng VAT 20%');
 
   const MergeVat(this.wire, this.label);
   final String wire;
   final String label;
+
+  static MergeVat? parse(Object? raw) {
+    final s = raw is num ? raw.toInt().toString() : raw?.toString().trim();
+    if (s == null || s.isEmpty) return null;
+    for (final v in values) {
+      if (v.wire == s) return v;
+    }
+    return null;
+  }
+
+  /// Danh sách lựa chọn theo `sales_policy.vat_rates` (luôn có `none` ở cuối).
+  static List<MergeVat> forRates(List<int> rates) {
+    final out = <MergeVat>[];
+    for (final r in rates) {
+      final matched = parse(r);
+      if (matched != null && matched != none && !out.contains(matched)) {
+        out.add(matched);
+      }
+    }
+    if (out.isEmpty) out.add(eight);
+    out.add(none);
+    return out;
+  }
 }
 
 /// Điều người gộp cần biết về đơn mới (`notices[]`); mã lạ bỏ qua.

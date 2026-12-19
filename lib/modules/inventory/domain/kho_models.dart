@@ -218,26 +218,36 @@ class KhoMeta {
       warehouses.where((w) => w.id == id).firstOrNull?.name;
 }
 
-/// Tình trạng tân trang của cây (việc mới nhất bên Công việc) — nhãn khớp web
-/// `WorkBadge` / `kho.json work.*`.
+/// Tình trạng tân trang của cây (việc mới nhất bên Công việc) — 6 trạng thái
+/// đồng nhất với web `WorkBadge` / `kho.json work.*`.
 enum KhoWork {
   none('Chưa tạo'),
   todo('Chờ làm'),
   doing('Đang làm'),
+  ready('Chờ xác nhận'),
   done('Sẵn sàng'),
   issue('Lỗi');
 
   const KhoWork(this.label);
   final String label;
 
-  /// `work` của dòng Tồn kho (`{state, issue}`) hoặc của chi tiết cây.
+  /// `work` của dòng Tồn kho (`{state, issue, ep}`) hoặc của chi tiết cây.
   static KhoWork of(Map<String, dynamic>? w) {
     if (w == null || w.isEmpty) return none;
     if (w['issue'] == true || (w['issue'] != null && w['issue'] is! bool)) {
       return issue;
     }
-    return switch (w.str('state')) {
-      'done' => done,
+    final state = w.str('state');
+    if (state == 'done') return done;
+    final ep = w.child('ep');
+    final epMark = ep.child('mark').str('st') ?? ep.str('mark');
+    if (state == 'ready' ||
+        state == 'waiting_confirm' ||
+        w['ready'] == true ||
+        (epMark == 'ready' && ep['done'] != true)) {
+      return ready;
+    }
+    return switch (state) {
       'doing' => doing,
       _ => todo,
     };
