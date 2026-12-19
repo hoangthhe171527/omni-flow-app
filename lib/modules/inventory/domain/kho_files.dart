@@ -12,6 +12,7 @@ enum KhoLotFileType {
   invoice('invoice', 'Invoice', 'Invoice'),
   packingList('packing_list', 'Packing List', 'Packing List'),
   billOfLading('bill_of_lading', 'Bill of Lading', 'Bill of Lading'),
+  customs('customs', 'Tờ khai HQ', 'Tờ khai hải quan'),
   other('other', 'Khác', 'Khác');
 
   const KhoLotFileType(this.wire, this.label, this.longLabel);

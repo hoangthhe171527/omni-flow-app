@@ -81,6 +81,15 @@ class InventoryModule extends OmniModule {
       builder: (_, state) =>
           KhoStockPage(lotId: state.uri.queryParameters['lot']),
     ),
+    ModuleRoute(
+      path: InventoryRoutes.salesStockPath,
+      name: InventoryRoutes.salesStock,
+      access: const AccessRequirement.all([KhoReadAccess.read]),
+      builder: (_, state) => KhoStockPage(
+        lotId: state.uri.queryParameters['lot'],
+        readOnlySales: true,
+      ),
+    ),
     // Cây của một lô trong Tồn kho (lối từ lô Nhập khẩu) — màn đẩy lên.
     ModuleRoute(
       path: InventoryRoutes.khoStockLotPath,
@@ -174,8 +183,10 @@ class InventoryModule extends OmniModule {
       name: InventoryRoutes.khoUnit,
       rootNavigator: true,
       access: const AccessRequirement.all([KhoReadAccess.read]),
-      builder: (_, state) =>
-          KhoUnitPage(unitId: state.pathParameters['unitId']!),
+      builder: (_, state) => KhoUnitPage(
+        unitId: state.pathParameters['unitId']!,
+        readOnlySales: state.uri.queryParameters['ro'] == '1',
+      ),
     ),
     ModuleRoute(
       path: InventoryRoutes.khoUnitCardPath,

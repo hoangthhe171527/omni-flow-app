@@ -77,6 +77,24 @@ class FakeNkApi extends NkApi {
   @override
   Future<List<NkLot>> listLots() async => byId.values.toList();
 
+  @override
+  Future<NkLotsPageData> listLotsPage({
+    int page = 1,
+    int perPage = 100,
+    String? status,
+    String? supplierId,
+    String? q,
+  }) async {
+    final lots = await listLots();
+    return NkLotsPageData(
+      lots: lots,
+      total: lots.length,
+      page: page,
+      perPage: perPage,
+      lastPage: 1,
+    );
+  }
+
   /// Cược của mọi lô (tab Chi phí lô › Cược đang giữ).
   NkDepositsPage depositsPage = const NkDepositsPage();
   int depositsCalls = 0;
@@ -354,6 +372,7 @@ class FakeNkApi extends NkApi {
     required String date,
     String? accountId,
     String? reason,
+    List<Map<String, Object?>>? pays,
   }) async {
     _maybeFail();
     returns.add((depositId, returned, date, accountId, reason));

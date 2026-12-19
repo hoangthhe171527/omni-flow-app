@@ -178,6 +178,7 @@ class NkActions {
     required String date,
     String? accountId,
     String? reason,
+    List<Map<String, Object?>>? pays,
   }) => _bump(
     _api.returnDeposit(
       lotId,
@@ -186,6 +187,7 @@ class NkActions {
       date: date,
       accountId: accountId,
       reason: reason,
+      pays: pays,
     ),
   );
 

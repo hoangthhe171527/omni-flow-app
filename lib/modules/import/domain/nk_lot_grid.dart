@@ -31,7 +31,7 @@ class NkItemRow {
     this.serial,
     this.color,
     this.size,
-    this.pedal = '3',
+    this.pedal,
     this.yen,
     this.invoiceYen,
     this.ws,
@@ -154,8 +154,10 @@ class NkNewsRow {
     this.brand,
     this.model = '',
     this.color,
+    this.cond,
     this.qty = 1,
     this.yen,
+    this.invoiceYen,
     this.ws,
     this.rt,
   });
@@ -177,8 +179,14 @@ class NkNewsRow {
   final String? brand;
   final String model;
   final String? color;
+
+  /// Tình trạng hàng theo số lượng (`cu` | `moi`, Wave 1).
+  final String? cond;
   final int qty;
   final int? yen;
+
+  /// Giá invoice / chiếc (đơn vị nhỏ ngoại tệ của lô, Wave 1).
+  final int? invoiceYen;
   final int? ws;
   final int? rt;
 
@@ -193,8 +201,10 @@ class NkNewsRow {
     String? Function()? brand,
     String? model,
     String? Function()? color,
+    String? Function()? cond,
     int? qty,
     int? Function()? yen,
+    int? Function()? invoiceYen,
     int? Function()? ws,
     int? Function()? rt,
   }) => NkNewsRow(
@@ -203,8 +213,10 @@ class NkNewsRow {
     brand: brand == null ? this.brand : brand(),
     model: model ?? this.model,
     color: color == null ? this.color : color(),
+    cond: cond == null ? this.cond : cond(),
     qty: qty ?? this.qty,
     yen: yen == null ? this.yen : yen(),
+    invoiceYen: invoiceYen == null ? this.invoiceYen : invoiceYen(),
     ws: ws == null ? this.ws : ws(),
     rt: rt == null ? this.rt : rt(),
   );
@@ -215,8 +227,10 @@ class NkNewsRow {
     'brand': brand,
     'model': model.trim(),
     'color': color,
+    if (cond != null && cond!.isNotEmpty) 'cond': cond,
     'qty': qty,
     'fx': yen,
+    if (invoiceYen != null) 'invoice_fx': invoiceYen,
     'ws': ws,
     'rt': rt,
   };
@@ -920,40 +934,39 @@ String? nkDuplicateNews(List<NkNewsRow> news) {
   return null;
 }
 
-/// Bảng tệp mẫu: tiêu đề theo [nkLotImportColumns] + ba dòng ví dụ như thiết
-/// kế (web `templateRows`). [currency] = ngoại tệ của lô (nhãn cột giá; JPY
-/// như cũ).
-List<List<Object?>> nkTemplateTable({String? currency}) {
-  const examples = <Map<String, Object>>[
+/// Bảng tệp mẫu: tiêu đề theo [nkLotImportColumns] + dòng ví dụ dựng từ
+/// danh sách loại hàng của công ty (hoặc trung tính khi vắng).
+List<List<Object?>> nkTemplateTable({
+  String? currency,
+  List<KhoKind>? kinds,
+  String? unitKindName,
+  String? qtyKindName,
+}) {
+  final unitKind =
+      unitKindName ??
+      kinds?.where((k) => !k.byQty).firstOrNull?.name ??
+      'Hàng theo mã';
+  final qtyKind =
+      qtyKindName ??
+      kinds?.where((k) => k.byQty).firstOrNull?.name ??
+      'Hàng theo số lượng';
+  final examples = <Map<String, Object>>[
     {
-      'kind': 'Piano Upright cũ',
-      'brand': 'Yamaha',
-      'model': 'U3H',
-      'serial': '2903318',
-      'color': 'Đen bóng',
-      'size': '131',
-      'pedal': '3',
-      'yen': 126000,
+      'kind': unitKind,
+      'brand': 'Hãng A',
+      'model': 'MODEL-01',
+      'serial': 'SN-00001',
+      'color': 'Đen',
+      'yen': 120000,
       'invoice_yen': 100000,
       'ws': 35000000,
       'rt': 41000000,
     },
     {
-      'kind': 'Piano điện cũ',
-      'brand': 'Yamaha',
-      'model': 'CLP430R',
-      'serial': 'D-00501',
-      'color': 'Nâu',
-      'pedal': '3',
-      'yen': 26500,
-      'ws': 7400000,
-      'rt': 8600000,
-    },
-    {
-      'kind': 'Piano điện mới',
-      'brand': 'Casio',
-      'model': 'PX-S1100',
-      'color': 'Đen',
+      'kind': qtyKind,
+      'brand': 'Hãng B',
+      'model': 'MODEL-02',
+      'color': 'Trắng',
       'qty': 20,
       'yen': 52000,
       'ws': 13500000,

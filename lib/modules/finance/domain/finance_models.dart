@@ -542,3 +542,69 @@ String? _asNullableString(Object? value) {
   final trimmed = value.trim();
   return trimmed.isEmpty ? null : trimmed;
 }
+
+/// Lô đã về kho nhưng chưa chốt giá vốn (`GET /finance/periods` → `unclosed_lots[]`).
+@immutable
+class FinanceUnclosedLot {
+  const FinanceUnclosedLot({
+    required this.id,
+    required this.code,
+    this.receivedAt,
+    this.reclose = false,
+  });
+
+  factory FinanceUnclosedLot.fromJson(Map<String, dynamic> json) =>
+      FinanceUnclosedLot(
+        id: '${json['id'] ?? ''}',
+        code: '${json['code'] ?? ''}',
+        receivedAt: _asNullableString(json['received_at']),
+        reclose: json['reclose'] == true,
+      );
+
+  final String id;
+  final String code;
+  final String? receivedAt;
+  final bool reclose;
+}
+
+/// Trạng thái khoá sổ kỳ tài chính (`GET /finance/periods`, Wave 5 L3).
+@immutable
+class FinancePeriods {
+  const FinancePeriods({
+    this.locked = const [],
+    this.last,
+    this.next,
+    this.unclosedLots = const [],
+  });
+
+  factory FinancePeriods.fromJson(Map<String, dynamic> json) {
+    final rawLocked = json['locked'];
+    final locked = rawLocked is List
+        ? rawLocked
+              .whereType<Map>()
+              .map((e) => '${e['month'] ?? ''}')
+              .where((m) => m.isNotEmpty)
+              .toList()
+        : const <String>[];
+    final rawLots = json['unclosed_lots'];
+    final unclosedLots = rawLots is List
+        ? rawLots
+              .whereType<Map>()
+              .map(
+                (e) => FinanceUnclosedLot.fromJson(e.cast<String, dynamic>()),
+              )
+              .toList()
+        : const <FinanceUnclosedLot>[];
+    return FinancePeriods(
+      locked: locked,
+      last: _asNullableString(json['last']),
+      next: _asNullableString(json['next']),
+      unclosedLots: unclosedLots,
+    );
+  }
+
+  final List<String> locked;
+  final String? last;
+  final String? next;
+  final List<FinanceUnclosedLot> unclosedLots;
+}

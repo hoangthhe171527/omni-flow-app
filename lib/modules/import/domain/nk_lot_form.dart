@@ -46,6 +46,7 @@ class NkLotDraft {
     this.code = '',
     this.supplierId,
     this.invoice = '',
+    this.invoiceDate,
     this.invoiceYen,
     this.orderedAt,
     this.deliveredAt,
@@ -88,6 +89,7 @@ class NkLotDraft {
   final String code;
   final String? supplierId;
   final String invoice;
+  final String? invoiceDate;
   final int? invoiceYen;
   final String? orderedAt;
   final String? deliveredAt;
@@ -116,6 +118,7 @@ class NkLotDraft {
     String? code,
     String? supplierId,
     String? invoice,
+    String? Function()? invoiceDate,
     int? Function()? invoiceYen,
     String? Function()? orderedAt,
     String? Function()? deliveredAt,
@@ -133,6 +136,7 @@ class NkLotDraft {
     code: code ?? this.code,
     supplierId: supplierId ?? this.supplierId,
     invoice: invoice ?? this.invoice,
+    invoiceDate: invoiceDate == null ? this.invoiceDate : invoiceDate(),
     invoiceYen: invoiceYen == null ? this.invoiceYen : invoiceYen(),
     orderedAt: orderedAt == null ? this.orderedAt : orderedAt(),
     deliveredAt: deliveredAt == null ? this.deliveredAt : deliveredAt(),
@@ -168,6 +172,7 @@ class NkLotDraft {
       code: code,
       supplierId: s.id,
       invoice: invoice,
+      invoiceDate: invoiceDate,
       invoiceYen: invoiceYen,
       orderedAt: orderedAt,
       deliveredAt: deliveredAt,
@@ -262,6 +267,7 @@ Map<String, Object?> nkLotBody(
   'code': d.code.trim(),
   'supplier_id': d.supplierId,
   'invoice': _blankNull(d.invoice),
+  if (d.invoiceDate != null) 'invoice_date': d.invoiceDate,
   'ordered_at': d.orderedAt,
   'delivered_at': d.deliveredAt,
   'eta': d.eta,

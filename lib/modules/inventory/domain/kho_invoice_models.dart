@@ -14,11 +14,12 @@ const khoVatRates = <(String, String)>[
 String khoVatRateLabel(String? vr) =>
     khoVatRates.where((r) => r.$1 == vr).firstOrNull?.$2 ?? '';
 
-/// Tình trạng hóa đơn (`none` · `created` · `issued`, nhãn web `vat.status`).
+/// Tình trạng hóa đơn (`none` · `created` · `issued` · `not_required`, nhãn web `vat.status`).
 const khoInvoiceStatuses = <(String, String)>[
   ('none', 'Chưa xuất'),
   ('created', 'Đã tạo'),
   ('issued', 'Đã xuất'),
+  ('not_required', 'Không xuất'),
 ];
 
 /// Phạm vi "Hàng" của màn VAT (`scope`).
@@ -250,7 +251,7 @@ class KhoInvoiceDraft {
   /// Tỉ giá như người dùng gõ (`parseDecimalInput` đọc khi lưu).
   final String rate;
 
-  bool get on => status != 'none';
+  bool get on => status == 'created' || status == 'issued';
 
   KhoInvoiceDraft copyWith({
     String? status,

@@ -19,6 +19,7 @@ import 'deposit_sheets.dart';
 import 'forwarders_page.dart';
 import 'fx_page.dart';
 import 'lots_page.dart';
+import 'shipping_page.dart';
 import 'supplier_report_page.dart';
 import 'suppliers_page.dart';
 import 'track_page.dart' show NkLotRow;
@@ -168,6 +169,7 @@ class _NkLotsBoardState extends ConsumerState<_NkLotsBoard> {
     }
     final units = open.fold<int>(0, (s, l) => s + l.units);
     final waiting = all.where((l) => l.awaitingClose).length;
+    final latestRec = ref.watch(nkLotsPageProvider).valueOrNull?.latestReceived;
     final found = _found(all);
     final rows = [
       ...[
@@ -211,6 +213,12 @@ class _NkLotsBoardState extends ConsumerState<_NkLotsBoard> {
               label: 'Chờ chốt',
               warning: waiting > 0,
             ),
+            if (latestRec != null)
+              OmniTotalStat(
+                key: const ValueKey('nk-lots-latest'),
+                value: latestRec.code,
+                label: 'Về gần nhất',
+              ),
           ],
         ),
         const SizedBox(height: OmniGroupSection.gap),
@@ -763,9 +771,10 @@ class NkPartnersPage extends StatelessWidget {
 const _reportSegs = [
   NkSeg('suppliers', 'Phân tích NCC'),
   NkSeg('fx', 'Tỉ giá yên'),
+  NkSeg('shipping', 'Vận tải'),
 ];
 
-/// Báo cáo: Phân tích NCC · Tỉ giá yên. Lô của một lần trả mở dưới `lots/`
+/// Báo cáo: Phân tích NCC · Tỉ giá yên · Vận tải. Lô của một lần trả mở dưới `lots/`
 /// (không giành `:supplierId` với hồ sơ NCC của Phân tích).
 class NkReportsPage extends StatelessWidget {
   const NkReportsPage({super.key, this.seg});
@@ -782,7 +791,11 @@ class NkReportsPage extends StatelessWidget {
       tabRoute: ImportRoutes.reports,
       subPrefix: i == 1 ? lotsPrefix : '',
       seg: NkSegBar(segs: _reportSegs, index: i),
-      child: i == 0 ? const NkSupplierReportPage() : const NkFxPage(),
+      child: switch (i) {
+        0 => const NkSupplierReportPage(),
+        1 => const NkFxPage(),
+        _ => const NkShippingPage(),
+      },
     );
   }
 }

@@ -372,6 +372,24 @@ class _ExpenseSummaryPageState extends ConsumerState<ExpenseSummaryPage> {
                           ),
                         )
                       else ...[
+                        if (ref.watch(financePeriodsProvider).valueOrNull
+                            case final fp?
+                            when fp.unclosedLots.isNotEmpty) ...[
+                          OmniBanner(
+                            key: const ValueKey(
+                              'finance-unclosed-lots-warning',
+                            ),
+                            tone: OmniBannerTone.warning,
+                            icon: LucideIcons.triangleAlert,
+                            title:
+                                'Chưa chốt giá vốn ${fp.unclosedLots.length} lô '
+                                '(${fp.unclosedLots.take(3).map((l) => l.code).join(', ')}'
+                                '${fp.unclosedLots.length > 3 ? ' +${fp.unclosedLots.length - 3}' : ''})',
+                            message:
+                                'Hoàn tất chốt giá vốn các lô đã về kho tại Nhập khẩu › Chi phí lô trước khi khoá kỳ.',
+                          ),
+                          const SizedBox(height: 10),
+                        ],
                         // KHỐI 2: Thẻ Hero Tổng hợp Kỳ
                         _buildHeroSummaryCard(p, state, periodMonths),
                         const SizedBox(height: 10),

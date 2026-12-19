@@ -150,6 +150,38 @@ mixin _KhoUnitCalls on _KhoApiBase {
     body: {if (reason.trim().isNotEmpty) 'reason': reason.trim()},
   );
 
+  /// Đưa nhiều cây vào tân trang hàng loạt (`POST /tasks/refurb/batch`, Wave 2).
+  Future<({int created, int skipped})> batchRefurb({
+    required List<String> unitIds,
+    String? request,
+    String? assigneeId,
+    String? dueDate,
+    String? note,
+  }) async {
+    final o = await _write('POST', '/tasks/refurb/batch', {
+      'unit_ids': unitIds,
+      if (request != null && request.isNotEmpty) 'request': request,
+      if (assigneeId != null && assigneeId.isNotEmpty) 'assignee_id': assigneeId,
+      if (dueDate != null && dueDate.isNotEmpty) 'due_date': dueDate,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    });
+    return (created: o.intOr('created'), skipped: o.intOr('skipped'));
+  }
+
+  /// Mở / đổi chế độ bán trước hàng loạt nhiều lô (`POST /kho/lots/presale-batch`, Wave 2).
+  Future<int> presaleBatch({
+    required List<String> lotIds,
+    required String presaleMode,
+    List<String>? presaleSales,
+  }) async {
+    final o = await _write('POST', '/kho/lots/presale-batch', {
+      'lot_ids': lotIds,
+      'presale_mode': presaleMode,
+      'presale_sales': ?presaleSales,
+    });
+    return o.intOr('updated', lotIds.length);
+  }
+
   // ---------------- tạo việc lẻ gắn cây (KHO-2, parity 101) ----------------
 
   /// Kế hoạch hệ thống "Việc lẻ" (`GET /tasks/loose/project`) — id để tạo việc.

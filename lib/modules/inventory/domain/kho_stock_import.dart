@@ -106,21 +106,25 @@ class KhoImportTemplate {
     return [...khoStockGridKeys.take(i), ...attrs, ...khoStockGridKeys.skip(i)];
   }
 
-  /// Bảng tệp mẫu: tiêu đề (cột bắt buộc có `*`) + hai dòng ví dụ của máy chủ
-  /// (`KhoImportController::EXAMPLE`), theo thứ tự cột.
-  List<List<Object?>> table() {
-    const example = <String, List<Object?>>{
-      'kind': ['Piano Upright cũ', 'Piano điện mới'],
-      'brand': ['Yamaha', 'Casio'],
-      'model': ['U3H', 'PX-S1100'],
-      'serial': ['2903318', null],
-      'color': ['Đen bóng', 'Đen'],
-      'size': ['131', null],
-      'pedal': ['3', null],
+  /// Bảng tệp mẫu: tiêu đề (cột bắt buộc có `*`) + hai dòng ví dụ trung lập
+  /// (một dòng theo mã/serial, một dòng theo số lượng), theo thứ tự cột.
+  List<List<Object?>> table({List<KhoKind> kinds = const []}) {
+    final unitKind =
+        kinds.where((k) => !k.byQty).firstOrNull?.name ?? 'Hàng theo mã';
+    final qtyKind =
+        kinds.where((k) => k.byQty).firstOrNull?.name ?? 'Hàng theo số lượng';
+    final example = <String, List<Object?>>{
+      'kind': [unitKind, qtyKind],
+      'brand': ['Hãng A', 'Hãng B'],
+      'model': ['MD-01', 'PK-01'],
+      'serial': ['SN-0001', null],
+      'color': ['Đen', 'Trắng'],
+      'size': [null, null],
+      'pedal': [null, null],
       'qty': [null, 20],
       'warehouse': ['Kho chính', null],
       'received_at': ['15/10/2026', null],
-      'lot': ['Ep 60', null],
+      'lot': ['LO-01', null],
       'source': ['Nhập khẩu', 'Trong nước'],
       'yen': [126000, null],
       'cost': [23900000, 12000000],

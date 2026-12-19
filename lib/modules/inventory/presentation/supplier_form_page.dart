@@ -486,7 +486,7 @@ class _KhoSupplierFormPageState extends ConsumerState<KhoSupplierFormPage> {
                     'Tên nhà cung cấp',
                     _name,
                     max: KhoSupplierLimits.name,
-                    hint: 'Ví dụ: Epco',
+                    hint: 'Nhập tên nhà cung cấp',
                     required: true,
                     caps: TextCapitalization.words,
                   ),

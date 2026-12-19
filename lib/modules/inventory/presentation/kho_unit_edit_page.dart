@@ -78,6 +78,7 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
 
   bool _saving = false;
   bool _deleting = false;
+  bool _forceIdentityEdit = false;
   Map<String, String> _errors = const {};
 
   KhoUnit get _u => widget.unit;
@@ -110,6 +111,33 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
   /// Cây đang giữ cho đơn: nút gạt "Dành bán lẻ" khoá (KH-22, D:282 · D:1369;
   /// API 422 `retail_only`).
   bool get _retailLocked => _u.sale == KhoSale.reserved;
+
+  /// Danh tính bị khoá tuyệt đối (cây đã giao) hoặc khoá theo lô (khi chưa mở khoá).
+  bool get _identityLocked =>
+      _u.identityLocked || (_u.lotIdentityLocked && !_forceIdentityEdit);
+
+  Future<void> _toggleForceIdentity(bool enable) async {
+    if (!enable) {
+      setState(() {
+        _forceIdentityEdit = false;
+        _brand.text = _u.brand;
+        _model.text = _u.model;
+        _serial.text = _u.serial;
+      });
+      return;
+    }
+    final ok = await showOmniConfirm(
+      context: context,
+      title: 'Mở khoá sửa danh tính theo lô?',
+      message:
+          'Cây nhập từ lô${_u.lotText == null ? '' : ' ${_u.lotText}'}. '
+          'Chỉ sửa hãng / model / serial khi thực sự nhập sai lúc nhận lô.',
+      confirmLabel: 'Mở khoá',
+    );
+    if (ok && mounted) {
+      setState(() => _forceIdentityEdit = true);
+    }
+  }
 
   List<TextEditingController> get _all => [
     _brand,
@@ -183,10 +211,17 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
     }
 
     if (_kindId.isNotEmpty && _kindId != _u.kindId) m['kind_id'] = _kindId;
-    if (!_u.identityLocked) {
+    if (!_identityLocked) {
       text('brand', _brand, _u.brand);
       text('model', _model, _u.model);
       text('serial', _serial, _u.serial);
+      if (_u.lotIdentityLocked &&
+          _forceIdentityEdit &&
+          (m.containsKey('brand') ||
+              m.containsKey('model') ||
+              m.containsKey('serial'))) {
+        m['force_identity_edit'] = true;
+      }
     }
     // Mọi thuộc tính (cả màu · cao · pedal) gửi qua `attrs` (Đợt 3c §3).
     final defs = _defs;
@@ -507,8 +542,10 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
   @override
   Widget build(BuildContext context) {
     final u = _u;
-    final lock = u.identityLocked;
-    final showCost = ref.watch(khoPermsProvider).cost;
+    final perms = ref.watch(khoPermsProvider);
+    final lock = _identityLocked;
+    final showCost = perms.cost;
+    final canForce = u.lotIdentityLocked && perms.close;
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final unitKinds = [
       for (final k in meta.kinds)
@@ -530,7 +567,13 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
         key: const ValueKey('kho-edit-group-info'),
         title: 'Thông tin',
         dividerIndent: 14,
-        footer: lock ? 'Đã giao: không sửa hãng, model, serial.' : null,
+        footer: u.identityLocked
+            ? 'Đã giao: không sửa hãng, model, serial.'
+            : u.lotIdentityLocked && !_forceIdentityEdit
+            ? canForce
+                  ? 'Cây nhập theo lô — bật mở khoá để sửa hãng, model, serial.'
+                  : 'Cây nhập theo lô — chỉ quản trị viên có quyền chốt lô mới sửa được hãng, model, serial.'
+            : null,
         children: [
           OmniGroupRow(
             key: const ValueKey('kho-edit-kind'),
@@ -541,6 +584,17 @@ class _KhoUnitEditPageState extends ConsumerState<KhoUnitEditPage> {
                 ? null
                 : () => _pickKind(unitKinds),
           ),
+          if (canForce)
+            OmniGroupRow(
+              key: const ValueKey('kho-edit-force-identity'),
+              title: 'Mở khoá sửa hãng / model / serial',
+              subtitle: 'Ghi nhận điều chỉnh danh tính cây theo lô',
+              trailing: Switch.adaptive(
+                key: const ValueKey('kho-edit-force-identity-switch'),
+                value: _forceIdentityEdit,
+                onChanged: busy ? null : _toggleForceIdentity,
+              ),
+            ),
           _field('brand', 'Hãng', _brand, locked: lock),
           _field('model', 'Model', _model, locked: lock),
           _field('serial', 'Serial', _serial, locked: lock),

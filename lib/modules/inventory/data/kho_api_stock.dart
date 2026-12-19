@@ -258,4 +258,40 @@ mixin _KhoStockCalls on _KhoApiBase {
     '/kho/catalog-pull',
     body: {'keys': keys},
   )).object.intOr('created');
+
+  /// Cây cần gấp (`GET /kho/units/urgent`, Wave 2): đã giữ cho đơn sắp giao
+  /// nhưng chưa tân trang xong. Trả rỗng nếu API cũ chưa hỗ trợ.
+  Future<List<KhoUrgentUnit>> urgentUnits() async {
+    try {
+      final res = await _api.get('/kho/units/urgent');
+      return res.list.map(KhoUrgentUnit.fromJson).toList();
+    } on Object {
+      return const [];
+    }
+  }
+
+  /// Gom theo mã phía server (`GET /kho/units/grouped`, Wave 2 G-K11).
+  /// Trả `null` nếu API cũ chưa hỗ trợ để UI tự gom trang hiện tại.
+  Future<({List<KhoStockGroup> items, int total})?> stockUnitsGrouped(
+    KhoStockQuery query, {
+    int page = 1,
+    int perPage = 50,
+  }) async {
+    try {
+      final res = await _api.get(
+        '/kho/units/grouped',
+        query: {
+          'tab': query.tab.wire,
+          ...query.filterParams(),
+          'page': page,
+          'per_page': perPage,
+        },
+      );
+      if (res.raw['data'] is! List) return null;
+      final items = res.list.map(KhoStockGroup.fromServerJson).toList();
+      return (items: items, total: _total(res.raw, items.length));
+    } on Object {
+      return null;
+    }
+  }
 }

@@ -308,9 +308,11 @@ extension _KhoStockSlivers on _KhoStockPageState {
           });
           return;
         }
-        GoRouter.maybeOf(
-          context,
-        )?.pushNamed(InventoryRoutes.khoUnit, pathParameters: {'unitId': u.id});
+        GoRouter.maybeOf(context)?.pushNamed(
+          InventoryRoutes.khoUnit,
+          pathParameters: {'unitId': u.id},
+          queryParameters: widget.readOnlySales ? const {'ro': '1'} : const {},
+        );
       },
       onLongPress: _selecting ? null : () => _startSelect(u.id),
     );
@@ -387,7 +389,8 @@ extension _KhoStockSlivers on _KhoStockPageState {
     KhoMeta meta,
     KhoPerms perms,
   ) {
-    final groups = khoGroupUnits(state.items);
+    final serverGrouped = ref.watch(khoGroupedUnitsProvider(_q)).valueOrNull;
+    final groups = serverGrouped?.items ?? khoGroupUnits(state.items);
     final order = {for (final (i, k) in meta.kinds.indexed) k.id: i};
     final byKind = <String, List<KhoStockGroup>>{};
     for (final g in groups) {
@@ -396,16 +399,19 @@ extension _KhoStockSlivers on _KhoStockPageState {
     final keys = byKind.keys.toList()
       ..sort((a, b) => (order[a] ?? 999).compareTo(order[b] ?? 999));
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    final caption = serverGrouped != null
+        ? 'Đang gom theo máy chủ: ${serverGrouped.total} mã khớp lọc.'
+        : [
+            'Đang gom ${state.items.length} ${Vocab.unit} thành ${groups.length} mã.',
+            if (state.total > state.items.length)
+              'Tính trên các ${Vocab.unit} đã tải (${state.total} ${Vocab.unit} khớp lọc).',
+          ].join(' ');
     return [
       SliverToBoxAdapter(
         child: Padding(
           padding: const EdgeInsets.only(bottom: OmniSpacing.sm),
           child: Text(
-            [
-              'Đang gom ${state.items.length} ${Vocab.unit} thành ${groups.length} mã.',
-              if (state.total > state.items.length)
-                'Tính trên các ${Vocab.unit} đã tải (${state.total} ${Vocab.unit} khớp lọc).',
-            ].join(' '),
+            caption,
             key: const ValueKey('kho-group-caption'),
             style: OmniType.caption.copyWith(color: muted),
           ),

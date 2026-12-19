@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
@@ -121,6 +123,71 @@ class NkProc {
   final List<NkProcItem> items;
 }
 
+/// Lô về gần nhất từ `meta.summary.latest_received_lot` (`GET /kho/lots`).
+@immutable
+class NkLatestReceivedLot {
+  const NkLatestReceivedLot({
+    required this.id,
+    required this.code,
+    this.receivedAt,
+    this.units,
+  });
+
+  factory NkLatestReceivedLot.fromJson(Map<String, dynamic> j) {
+    final raw = j.str('received_at');
+    return NkLatestReceivedLot(
+      id: j.strOr('id', ''),
+      code: j.strOr('code', ''),
+      receivedAt: raw == null || raw.length < 10 ? raw : raw.substring(0, 10),
+      units: j['units'] is num ? (j['units'] as num).toInt() : null,
+    );
+  }
+
+  final String id;
+  final String code;
+  final String? receivedAt;
+  final int? units;
+}
+
+/// Trang danh sách lô (`GET /kho/lots?page=&per_page=`, Wave 2).
+@immutable
+class NkLotsPageData {
+  const NkLotsPageData({
+    this.lots = const [],
+    this.total = 0,
+    this.page = 1,
+    this.perPage = 100,
+    this.lastPage = 1,
+    this.latestReceived,
+  });
+
+  factory NkLotsPageData.fromResponse(List<Map<String, dynamic>> list, Object? meta) {
+    final lots = list.map(NkLot.fromJson).toList();
+    final m = meta is Map ? Map<String, dynamic>.from(meta) : const <String, dynamic>{};
+    final sum = m['summary'] is Map
+        ? Map<String, dynamic>.from(m['summary'] as Map)
+        : const <String, dynamic>{};
+    final latestRaw = sum['latest_received_lot'];
+    return NkLotsPageData(
+      lots: lots,
+      total: m['total'] is num ? (m['total'] as num).toInt() : lots.length,
+      page: m['page'] is num ? (m['page'] as num).toInt() : 1,
+      perPage: m['per_page'] is num ? (m['per_page'] as num).toInt() : 100,
+      lastPage: m['last_page'] is num ? (m['last_page'] as num).toInt() : 1,
+      latestReceived: latestRaw is Map
+          ? NkLatestReceivedLot.fromJson(Map<String, dynamic>.from(latestRaw))
+          : null,
+    );
+  }
+
+  final List<NkLot> lots;
+  final int total;
+  final int page;
+  final int perPage;
+  final int lastPage;
+  final NkLatestReceivedLot? latestReceived;
+}
+
 /// Lô theo góc nhìn Nhập khẩu: phần hành trình của `GET /kho/lots`.
 class NkLot {
   const NkLot({
@@ -154,6 +221,7 @@ class NkLot {
     this.note,
     this.shipLog = const [],
     this.orderedAt,
+    this.invoiceDate,
     this.reclose,
     this.invoiceYen,
     this.payRows = const [],
@@ -225,6 +293,7 @@ class NkLot {
             (stage: NkStage.of(st), at: e.strOr('at', '')),
       ],
       orderedAt: _day(j.str('ordered_at')),
+      invoiceDate: _day(j.str('invoice_date')),
       reclose: j['reclose'] is Map
           ? NkReclose.fromJson(Map<String, dynamic>.from(j['reclose'] as Map))
           : null,
@@ -305,6 +374,9 @@ class NkLot {
 
   /// Ngày đặt hàng `YYYY-MM-DD`.
   final String? orderedAt;
+
+  /// Ngày invoice `YYYY-MM-DD` (Wave 2).
+  final String? invoiceDate;
 
   /// "Lô cần chốt lại giá vốn" (API NK-08): lô đã chốt bị mở chốt.
   final NkReclose? reclose;
@@ -566,6 +638,7 @@ class NkCost {
     this.alloc = 'yen',
     this.fxExponent = 0,
     this.pays = const [],
+    this.goodsKind,
   });
 
   /// [fxExponent] = exponent ngoại tệ của lô chứa khoản (JPY 0).
@@ -599,6 +672,9 @@ class NkCost {
         alloc: j.str('alloc') == 'per_unit' ? 'per_unit' : 'yen',
         fxExponent: fxExponent,
         pays: j.mapList('pays').map(NkPaySrc.fromJson).toList(),
+        goodsKind: j.str('goods_kind') == 'invoice' || j.str('goods_kind') == 'outside'
+            ? j.str('goods_kind')
+            : null,
       );
 
   final String cid;
@@ -642,6 +718,9 @@ class NkCost {
 
   /// Các lần trả (Bản Chính đợt 5): > 1 = trả từ nhiều tài khoản.
   final List<NkPaySrc> pays;
+
+  /// Loại tiền hàng NCC (`invoice` = theo invoice | `outside` = ngoài invoice, Wave 2).
+  final String? goodsKind;
 
   bool get yen => jpy > 0 || cat == 'goods';
   bool get paid => status == NkCostStatus.paid;

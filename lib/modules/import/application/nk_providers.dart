@@ -139,18 +139,19 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
   final lotsRead = on && s.policy.can('kho.read');
   final read = lotsRead && s.policy.can(NkPermissions.read);
   final write = read && s.policy.can(NkPermissions.write);
+  final finExp = s.policy.can('finance.expenses');
   return NkPerms(
     read: read,
     write: write,
-    money: write && s.policy.can('kho.cost'),
+    money: read && s.policy.can('kho.cost') && (write || finExp),
     createLot: lotsRead && s.policy.can('kho.write'),
     payEdit:
         read &&
         s.policy.can('kho.cost') &&
-        (s.policy.can('kho.write') || s.policy.can('finance.expenses')),
+        (s.policy.can('kho.write') || finExp),
     files:
         read &&
-        (write || s.policy.can('kho.write') || s.policy.can('kho.adjust')),
+        (write || s.policy.can('kho.write') || s.policy.can('kho.adjust') || finExp),
     cost: lotsRead && s.policy.can('kho.cost'),
     audit:
         s.policy.can('authorization.permissions.read') ||
@@ -162,10 +163,7 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
     invoiceYen:
         lotsRead && s.policy.can('kho.cost') && s.apiSupports('nk.dot4'),
     close: lotsRead && s.policy.can('kho.close'),
-    deposit:
-        read &&
-        s.policy.can('kho.cost') &&
-        (write || s.policy.can('finance.expenses')),
+    deposit: read && s.policy.can('kho.cost') && (write || finExp),
     preEdit:
         lotsRead &&
         s.policy.can('orders.write') &&
@@ -173,7 +171,7 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
     lotFiles:
         lotsRead &&
         s.apiSupports('nk.dot4') &&
-        (s.policy.can('kho.write') || s.policy.can(NkPermissions.write)),
+        (s.policy.can('kho.write') || s.policy.can(NkPermissions.write) || finExp),
     fwdDelete: read && s.policy.can(NkPermissions.settings),
     vin: s.apiSupports('finance.input-invoices'),
   );
@@ -268,10 +266,15 @@ final nkDepositsProvider = FutureProvider.autoDispose<NkDepositsPage>((
   return ref.watch(nkApiProvider).listDeposits();
 });
 
-final nkLotsProvider = FutureProvider.autoDispose<List<NkLot>>((ref) async {
+final nkLotsPageProvider = FutureProvider.autoDispose<NkLotsPageData>((ref) async {
   ref.watch(nkRevisionProvider);
-  if (!ref.watch(nkPermsProvider).read) return const [];
-  return ref.watch(nkApiProvider).listLots();
+  if (!ref.watch(nkPermsProvider).read) return const NkLotsPageData();
+  return ref.watch(nkApiProvider).listLotsPage();
+});
+
+final nkLotsProvider = FutureProvider.autoDispose<List<NkLot>>((ref) async {
+  final page = await ref.watch(nkLotsPageProvider.future);
+  return page.lots;
 });
 
 /// Một lô đủ dữ liệu cho màn Chi tiết lô.

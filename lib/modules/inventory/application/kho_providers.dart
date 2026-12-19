@@ -110,6 +110,27 @@ final khoStockSummaryProvider = FutureProvider.autoDispose
       return ref.watch(khoApiProvider).stockSummary(q);
     });
 
+/// Cây cần gấp (`GET /kho/units/urgent`, Wave 2): đã giữ cho đơn sắp giao
+/// nhưng chưa tân trang xong.
+final khoUrgentUnitsProvider =
+    FutureProvider.autoDispose<List<KhoUrgentUnit>>((ref) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoPermsProvider).read) return const [];
+      return ref.watch(khoApiProvider).urgentUnits();
+    });
+
+/// Gom theo mã phía server (`GET /kho/units/grouped`, Wave 2). Trả null khi
+/// API chưa hỗ trợ để UI tự gom trang đã tải.
+final khoGroupedUnitsProvider = FutureProvider.autoDispose
+    .family<({List<KhoStockGroup> items, int total})?, KhoStockQuery>((
+      ref,
+      q,
+    ) async {
+      watchInventoryUnits(ref);
+      if (!ref.watch(khoPermsProvider).read) return null;
+      return ref.watch(khoApiProvider).stockUnitsGrouped(q);
+    });
+
 /// Cây đã tải của một truy vấn Tồn kho (tải thêm khi cuộn tới cuối).
 @immutable
 class KhoUnitsState {
@@ -248,6 +269,40 @@ class KhoStockActions {
   /// Dành bán lẻ / bỏ cho các cây (≤ [khoRetailMax]); trả số cây đã đổi.
   Future<int> setRetail(List<String> ids, bool on) async {
     final n = await _api.setRetail(ids, on);
+    _bump();
+    return n;
+  }
+
+  /// Đưa nhiều cây vào tân trang hàng loạt (`POST /tasks/refurb/batch`, Wave 2).
+  Future<({int created, int skipped})> batchRefurb({
+    required List<String> unitIds,
+    String? request,
+    String? assigneeId,
+    String? dueDate,
+    String? note,
+  }) async {
+    final res = await _api.batchRefurb(
+      unitIds: unitIds,
+      request: request,
+      assigneeId: assigneeId,
+      dueDate: dueDate,
+      note: note,
+    );
+    _bump();
+    return res;
+  }
+
+  /// Mở / đổi bán trước hàng loạt nhiều lô (`POST /kho/lots/presale-batch`, Wave 2).
+  Future<int> presaleBatch({
+    required List<String> lotIds,
+    required String presaleMode,
+    List<String>? presaleSales,
+  }) async {
+    final n = await _api.presaleBatch(
+      lotIds: lotIds,
+      presaleMode: presaleMode,
+      presaleSales: presaleSales,
+    );
     _bump();
     return n;
   }

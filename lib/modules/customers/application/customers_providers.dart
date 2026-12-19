@@ -10,6 +10,7 @@ import '../../../security/session/session_controller.dart';
 import '../data/customers_api.dart';
 import '../domain/customer.dart';
 import '../domain/customer_activity.dart';
+import '../domain/customer_field.dart';
 import '../domain/customer_summary.dart';
 import '../domain/customer_permissions.dart';
 
@@ -76,12 +77,30 @@ enum CustomerQuickFilter {
   final String label;
 }
 
+/// 7 chế độ sắp xếp danh sách khách hàng phía máy chủ (Bản Chính 19/12).
+enum CustomerSort {
+  revenue12mDesc('revenue_12m_desc', 'Mua 12 tháng cao nhất'),
+  debtDesc('debt_desc', 'Đang nợ nhiều nhất'),
+  revenueTotalDesc('revenue_total_desc', 'Tổng mua cao nhất'),
+  lastOrderDesc('last_order_desc', 'Mua gần nhất'),
+  idleDesc('idle_desc', 'Lâu chưa mua nhất'),
+  nameAsc('name_asc', 'Tên A → Z'),
+  createdDesc('created_desc', 'Mới tạo gần nhất');
+
+  const CustomerSort(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
 class CustomerFilter {
   const CustomerFilter({
     this.quick = CustomerQuickFilter.all,
     this.tier,
     this.owner,
     this.search = '',
+    this.missingInfo = false,
+    this.sort,
+    this.extraFilters = const {},
   });
 
   final CustomerQuickFilter quick;
@@ -93,20 +112,40 @@ class CustomerFilter {
   final ({String id, String name})? owner;
   final String search;
 
+  /// Lọc khách thiếu thông tin (thiếu SĐT hoặc thiếu tỉnh + địa chỉ).
+  final bool missingInfo;
+
+  /// Chế độ sắp xếp người dùng chọn; null = tự động theo tab.
+  final CustomerSort? sort;
+
+  /// Lọc theo trường tuỳ chỉnh (`extra[<key>]=<val>`).
+  final Map<String, String> extraFilters;
+
   CustomerFilter copyWith({
     CustomerQuickFilter? quick,
     String? Function()? tier,
     ({String id, String name})? Function()? owner,
     String? search,
+    bool? missingInfo,
+    CustomerSort? Function()? sort,
+    Map<String, String>? extraFilters,
   }) => CustomerFilter(
     quick: quick ?? this.quick,
     tier: tier == null ? this.tier : tier(),
     owner: owner == null ? this.owner : owner(),
     search: search ?? this.search,
+    missingInfo: missingInfo ?? this.missingInfo,
+    sort: sort == null ? this.sort : sort(),
+    extraFilters: extraFilters ?? this.extraFilters,
   );
 
   /// Số điều kiện đang bật trong menu lọc (viên lọc tự hiện, không tính).
-  int get menuCount => (tier == null ? 0 : 1) + (owner == null ? 0 : 1);
+  int get menuCount =>
+      (tier == null ? 0 : 1) +
+      (owner == null ? 0 : 1) +
+      (missingInfo ? 1 : 0) +
+      (sort == null ? 0 : 1) +
+      extraFilters.values.where((v) => v.trim().isNotEmpty).length;
 
   bool get isFiltered =>
       quick != CustomerQuickFilter.all || menuCount > 0 || search.isNotEmpty;
@@ -116,21 +155,27 @@ class CustomerFilter {
     if (search.isNotEmpty) 'search': search,
     'tier': ?tier,
     'sale': ?owner?.id,
+    if (missingInfo) 'missing_info': 1,
+    for (final e in extraFilters.entries)
+      if (e.value.trim().isNotEmpty) 'extra[${e.key}]': e.value.trim(),
   };
 
   Map<String, dynamic> toQuery() => {
     ...scopeQuery,
     if (quick != CustomerQuickFilter.all) 'tab': quick.wire,
-    ...switch (quick) {
-      // Máy chủ tự xếp nợ giảm dần theo số nợ lúc mở.
-      CustomerQuickFilter.debt => const {},
-      CustomerQuickFilter.overLimit => const {'sort': 'debt'},
-      CustomerQuickFilter.fresh => const {
-        'sort': 'created',
-        'sort_dir': 'desc',
+    if (sort != null)
+      'sort': sort!.wire
+    else
+      ...switch (quick) {
+        // Máy chủ tự xếp nợ giảm dần theo số nợ lúc mở.
+        CustomerQuickFilter.debt => const {},
+        CustomerQuickFilter.overLimit => const {'sort': 'debt'},
+        CustomerQuickFilter.fresh => const {
+          'sort': 'created',
+          'sort_dir': 'desc',
+        },
+        _ => const {'sort': 'sales_12m'},
       },
-      _ => const {'sort': 'sales_12m'},
-    },
   };
 
   @override
@@ -139,10 +184,31 @@ class CustomerFilter {
       other.quick == quick &&
       other.tier == tier &&
       other.owner == owner &&
-      other.search == search;
+      other.search == search &&
+      other.missingInfo == missingInfo &&
+      other.sort == sort &&
+      _mapEquals(other.extraFilters, extraFilters);
 
   @override
-  int get hashCode => Object.hash(quick, tier, owner, search);
+  int get hashCode => Object.hash(
+    quick,
+    tier,
+    owner,
+    search,
+    missingInfo,
+    sort,
+    Object.hashAllUnordered(
+      extraFilters.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
+  );
+
+  static bool _mapEquals(Map<String, String> a, Map<String, String> b) {
+    if (a.length != b.length) return false;
+    for (final e in a.entries) {
+      if (b[e.key] != e.value) return false;
+    }
+    return true;
+  }
 }
 
 class CustomerFilterController extends Notifier<CustomerFilter> {
@@ -157,11 +223,42 @@ class CustomerFilterController extends Notifier<CustomerFilter> {
   void setOwner(({String id, String name})? owner) =>
       state = state.copyWith(owner: () => owner);
 
-  void clearMenu() =>
-      state = state.copyWith(tier: () => null, owner: () => null);
+  void setMissingInfo(bool value) =>
+      state = state.copyWith(missingInfo: value);
+
+  void setSort(CustomerSort? sort) => state = state.copyWith(sort: () => sort);
+
+  void setExtraFilter(String key, String? value) {
+    final next = Map<String, String>.from(state.extraFilters);
+    if (value == null || value.trim().isEmpty) {
+      next.remove(key);
+    } else {
+      next[key] = value.trim();
+    }
+    state = state.copyWith(extraFilters: next);
+  }
+
+  void clearMenu() => state = state.copyWith(
+    tier: () => null,
+    owner: () => null,
+    missingInfo: false,
+    sort: () => null,
+    extraFilters: const {},
+  );
 
   void setSearch(String search) => state = state.copyWith(search: search);
 }
+
+/// Cấu hình trường tuỳ chỉnh của khách hàng (`GET /crm/customer-field-config`).
+final customerCustomFieldsProvider =
+    FutureProvider<List<CustomerCustomFieldDef>>((ref) async {
+      ref.watch(activeTenantIdProvider);
+      try {
+        return await ref.watch(customersApiProvider).customFields();
+      } catch (_) {
+        return const [];
+      }
+    });
 
 final customerFilterProvider =
     NotifierProvider<CustomerFilterController, CustomerFilter>(

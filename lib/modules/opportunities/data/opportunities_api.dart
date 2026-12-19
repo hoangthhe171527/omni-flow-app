@@ -177,6 +177,15 @@ class OpportunitiesApi {
     return parseWin(response.object);
   }
 
+  /// Nạp cơ hội vào giỏ Tạo đơn (`POST /sales-opportunities/{id}/to-draft`, Wave 2).
+  /// Nếu giỏ đang có hàng, server trả 409 — gửi lại với `replace: true` để thay.
+  Future<void> toOrderDraft(String id, {bool replace = false}) async {
+    await _client.post(
+      '$_base/${pathSegment(id)}/to-draft',
+      body: {if (replace) 'replace': true},
+    );
+  }
+
   /// `{opportunity, order_id, order_created, overrides_ignored}`.
   @visibleForTesting
   static WinResult parseWin(Map<String, dynamic> data) {

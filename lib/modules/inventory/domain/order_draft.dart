@@ -11,18 +11,93 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/json.dart';
 
-enum DraftVat {
-  none('none', 'Không xuất'),
-  plus8('8', 'Cộng VAT 8%'),
-  incl('incl', 'Giá đã gồm VAT 8%'),
-  custom('custom', 'Tự nhập');
+/// Chế độ VAT của đơn đang soạn (Wave 1–5 dynamic `vat_mode`: `none`, `0|5|8|10|12|15|20`,
+/// `incl`, `incl:<rate>`, `custom`). Giữ nguyên `wire` lạ từ Web để không mất VAT khi mở giỏ chung.
+@immutable
+final class DraftVat {
+  const DraftVat._(this.wire, this.label);
 
-  const DraftVat(this.wire, this.label);
+  static const none = DraftVat._('none', 'Không xuất');
+  static const plus8 = DraftVat._('8', 'Cộng VAT 8%');
+  static const incl = DraftVat._('incl', 'Giá đã gồm VAT 8%');
+  static const custom = DraftVat._('custom', 'Tự nhập');
+
+  /// Bộ mặc định tương thích ngược khi chưa có `salesPolicy.vatRates`.
+  static const values = <DraftVat>[none, plus8, incl, custom];
+
   final String wire;
   final String label;
 
-  static DraftVat parse(Object? raw) =>
-      values.where((v) => v.wire == raw).firstOrNull ?? none;
+  bool get isIncl => wire == 'incl' || wire.startsWith('incl:');
+
+  bool get isNone => wire == 'none';
+
+  bool get isCustom => wire == 'custom';
+
+  /// Tỉ lệ % của chế độ đã gồm VAT (`incl` = 8, `incl:10` = 10); null nếu không phải `incl`.
+  double? get inclRatePct {
+    if (wire == 'incl') return 8;
+    if (wire.startsWith('incl:')) return double.tryParse(wire.substring(5));
+    return null;
+  }
+
+  /// Tạo lựa chọn cộng VAT theo % (`0`, `5`, `8`, `10`…).
+  static DraftVat rate(num pct) {
+    final w = pct == pct.roundToDouble() ? '${pct.round()}' : '$pct';
+    if (w == '8') return plus8;
+    return DraftVat._(w, 'Cộng VAT $w%');
+  }
+
+  /// Tạo lựa chọn giá đã gồm VAT theo % (`incl` / `incl:10`).
+  static DraftVat inclRate(num? pct) {
+    if (pct == null || pct == 8) return incl;
+    final w = pct == pct.roundToDouble() ? '${pct.round()}' : '$pct';
+    return DraftVat._('incl:$w', 'Giá đã gồm VAT $w%');
+  }
+
+  /// Danh sách lựa chọn theo `vat_rates` của công ty (Wave 1–5); trống thì giữ bộ mặc định.
+  static List<DraftVat> optionsFor(List<num>? rates, {DraftVat? current}) {
+    final list = <DraftVat>[
+      none,
+      if (rates != null && rates.isNotEmpty)
+        for (final r in rates) rate(r)
+      else
+        plus8,
+      incl,
+      custom,
+    ];
+    if (current != null && !list.contains(current)) {
+      list.insert(list.length - 1, current);
+    }
+    return list;
+  }
+
+  static DraftVat parse(Object? raw) {
+    final s = raw?.toString().trim() ?? '';
+    if (s.isEmpty || s == 'none') return none;
+    if (s == '8') return plus8;
+    if (s == 'incl') return incl;
+    if (s == 'custom') return custom;
+    if (s.startsWith('incl:')) {
+      final r = s.substring(5).trim();
+      return r.isEmpty ? incl : DraftVat._('incl:$r', 'Giá đã gồm VAT $r%');
+    }
+    final numRate = double.tryParse(s);
+    if (numRate != null && numRate >= 0 && numRate <= 100) {
+      return DraftVat._(s, 'Cộng VAT $s%');
+    }
+    // Giữ nguyên wire chưa biết thay vì âm thầm xoá về `none`.
+    return DraftVat._(s, 'VAT ($s)');
+  }
+
+  @override
+  bool operator ==(Object other) => other is DraftVat && other.wire == wire;
+
+  @override
+  int get hashCode => wire.hashCode;
+
+  @override
+  String toString() => 'DraftVat($wire)';
 }
 
 /// Bảng giá của đơn (`price_mode`); [custom] là báo giá có giá gõ tay.

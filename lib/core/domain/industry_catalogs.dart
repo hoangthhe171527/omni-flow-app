@@ -273,15 +273,15 @@ final class IndustryCatalogs {
     IndustryWorkRequest(key: 'dung', label: 'Dựng đàn', kind: 'ep_refurb'),
     IndustryWorkRequest(
       key: 'k2',
-      label: 'Đóng kiện 2 đầu',
+      label: 'Đóng 2 đầu',
       kind: 'ep_refurb',
-      short: 'Kiện 2 đầu',
+      short: '2 đầu',
     ),
     IndustryWorkRequest(
       key: 'kall',
-      label: 'Đóng kiện toàn bộ',
+      label: 'Đóng toàn bộ',
       kind: 'ep_refurb',
-      short: 'Kiện toàn bộ',
+      short: 'Toàn bộ',
     ),
   ];
 

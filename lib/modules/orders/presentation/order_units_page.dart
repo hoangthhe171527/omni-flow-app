@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
+import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
@@ -41,6 +42,7 @@ import 'widgets/order_docs_sheet.dart';
 import 'widgets/order_hold_sheet.dart';
 import 'widgets/order_notes_section.dart';
 import 'widgets/order_ui.dart';
+import 'widgets/order_vat_ship_sheets.dart';
 import 'widgets/payment_plan_sheet.dart';
 import 'widgets/record_payment_sheet.dart';
 
@@ -601,10 +603,35 @@ class OrderUnitsPage extends ConsumerWidget {
                       !ref.watch(salesPolicyProvider).unlimited)))
             _holdRow(ref, d, actions),
           OmniGroupRow(
+            key: const ValueKey('order-vat'),
+            title: 'Thuế VAT',
+            value: d.vat > 0
+                ? '${d.vatLabel} · ${OrderUi.vnd(d.vat)}'
+                : d.vatLabel,
+            onTap: actions != null && actions.canEditVat
+                ? actions.editVat
+                : null,
+          ),
+          OmniGroupRow(
             key: const ValueKey('order-owner'),
             title: 'Sale',
             value: d.ownerName ?? '—',
+            onTap: actions != null && actions.canReassignOwner
+                ? actions.reassignOwner
+                : null,
           ),
+          if ((d.shipTo != null && !d.shipTo!.isEmpty) ||
+              (actions != null && actions.canEditShipTo))
+            OmniGroupRow(
+              key: const ValueKey('order-ship-to'),
+              title: 'Giao đến',
+              value: d.shipTo == null || d.shipTo!.isEmpty
+                  ? 'Thêm địa chỉ'
+                  : d.shipTo!.summary,
+              onTap: actions != null && actions.canEditShipTo
+                  ? actions.editShipTo
+                  : null,
+            ),
           if (d.approvedByName case final by?)
             OmniGroupRow(
               key: const ValueKey('order-approved-by'),

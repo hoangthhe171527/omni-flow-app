@@ -101,7 +101,7 @@ class _NkLotPageState extends ConsumerState<NkLotPage> {
           ('rcvdate', LucideIcons.calendarDays, 'Sửa ngày nhận', false),
         if (perms.closeCost && kho.closed)
           ('reopen', LucideIcons.lockOpen, 'Mở chốt giá vốn', false),
-        if (perms.close)
+        if (perms.close && !kho.closed)
           ('unreceive', LucideIcons.packageX, 'Bỏ nhập kho', true),
       ],
     ];

@@ -573,19 +573,19 @@ enum KhoCatalogCol {
   bool get required => this == model || this == kind;
 }
 
-/// Mẫu một dòng (web `catalogExcel.sample.*`).
+/// Mẫu một dòng trung lập theo gói ngành (không ghim tên sản phẩm ngành cụ thể).
 const _sample = <KhoCatalogCol, String>{
-  KhoCatalogCol.kind: 'Piano Upright cũ',
-  KhoCatalogCol.brand: 'Yamaha',
-  KhoCatalogCol.model: 'U3H',
-  KhoCatalogCol.name: 'Piano Yamaha U3H',
+  KhoCatalogCol.kind: 'Hàng theo mã',
+  KhoCatalogCol.brand: 'Hãng mẫu',
+  KhoCatalogCol.model: 'MD-01',
+  KhoCatalogCol.name: 'Sản phẩm mẫu MD-01',
   KhoCatalogCol.rt: '41000000',
   KhoCatalogCol.ws: '35000000',
   KhoCatalogCol.floor: '33000000',
-  KhoCatalogCol.size: '131',
-  KhoCatalogCol.keys: '88',
-  KhoCatalogCol.pedal: '3',
-  KhoCatalogCol.tpl: 'Piano cơ · 10 việc',
+  KhoCatalogCol.size: '',
+  KhoCatalogCol.keys: '',
+  KhoCatalogCol.pedal: '',
+  KhoCatalogCol.tpl: '',
 };
 
 const khoCatalogTemplateFile = 'mau-danh-muc-hang.xlsx';
@@ -593,11 +593,21 @@ const khoCatalogSheet = 'Danh mục hàng';
 
 String khoCatalogExportFile(String isoDay) => 'danh-muc-hang-$isoDay.xlsx';
 
-/// Tệp mẫu: dòng tiêu đề + một dòng mẫu.
-List<List<Object?>> khoCatalogTemplateTable() => [
-  [for (final c in KhoCatalogCol.values) c.label],
-  [for (final c in KhoCatalogCol.values) _sample[c] ?? ''],
-];
+/// Tệp mẫu: dòng tiêu đề + một dòng mẫu (tự điền tên loại của công ty khi có [kinds]).
+List<List<Object?>> khoCatalogTemplateTable({
+  List<KhoKind> kinds = const [],
+}) {
+  final firstKind = kinds.firstOrNull?.name;
+  return [
+    [for (final c in KhoCatalogCol.values) c.label],
+    [
+      for (final c in KhoCatalogCol.values)
+        c == KhoCatalogCol.kind && firstKind != null
+            ? firstKind
+            : (_sample[c] ?? ''),
+    ],
+  ];
+}
 
 /// Cột Excel cũ của thuộc tính mã hàng (Cao · Số phím · Số pedal) theo khoá.
 const _rootCol = {

@@ -680,6 +680,71 @@ class KhoStockGroup {
   String get name => [brand, model].where((s) => s.isNotEmpty).join(' ');
 
   double? get avgCost => costed == 0 ? null : costSum / costed;
+
+  /// Đọc dòng gom từ `GET /kho/units/grouped` (Wave 2, G-K11).
+  factory KhoStockGroup.fromServerJson(Map<String, dynamic> j) {
+    final brand = (j['brand'] ?? '').toString();
+    final model = (j['model'] ?? '').toString();
+    final kindId = (j['kind_id'] ?? '').toString();
+    final units = (j['count'] as num?)?.toInt() ?? (j['units'] as num?)?.toInt() ?? 0;
+    final avgCost = (j['avg_cost'] as num?)?.toDouble();
+    final costSum = (j['cost_sum'] as num?)?.toDouble() ??
+        (avgCost != null ? avgCost * units : 0);
+    final costed = (j['costed'] as num?)?.toInt() ?? (avgCost != null ? units : 0);
+    return KhoStockGroup(
+      key: (j['key'] ?? '$brand|$model').toString().toLowerCase().replaceAll(RegExp(r'\s+'), ''),
+      kindId: kindId,
+      brand: brand,
+      model: model,
+      units: units,
+      available: (j['available'] as num?)?.toInt() ?? 0,
+      reserved: (j['reserved'] as num?)?.toInt() ?? 0,
+      ready: (j['ready'] as num?)?.toInt() ?? 0,
+      costSum: costSum,
+      costed: costed,
+      oldest: (j['oldest'] as num?)?.toInt() ?? (j['max_days'] as num?)?.toInt(),
+    );
+  }
+}
+
+/// Cây sắp tới hạn giao hàng nhưng chưa tân trang xong (`GET /kho/units/urgent`, Wave 2).
+@immutable
+class KhoUrgentUnit {
+  const KhoUrgentUnit({
+    required this.id,
+    this.brand = '',
+    this.model = '',
+    this.serial = '',
+    this.orderId,
+    this.orderCode,
+    this.customerName,
+    this.deliverOn,
+    this.daysLeft,
+  });
+
+  factory KhoUrgentUnit.fromJson(Map<String, dynamic> j) => KhoUrgentUnit(
+    id: (j['id'] ?? j['unit_id'] ?? '').toString(),
+    brand: (j['brand'] ?? '').toString(),
+    model: (j['model'] ?? '').toString(),
+    serial: (j['serial'] ?? '').toString(),
+    orderId: j['order_id']?.toString(),
+    orderCode: j['order_code']?.toString(),
+    customerName: j['customer_name']?.toString(),
+    deliverOn: j['deliver_on']?.toString(),
+    daysLeft: (j['days_left'] as num?)?.toInt(),
+  );
+
+  final String id;
+  final String brand;
+  final String model;
+  final String serial;
+  final String? orderId;
+  final String? orderCode;
+  final String? customerName;
+  final String? deliverOn;
+  final int? daysLeft;
+
+  String get name => [brand, model].where((s) => s.isNotEmpty).join(' ');
 }
 
 /// Khoá gom (web `groupKey`): hãng + model, bỏ hoa thường và khoảng trắng.

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
+import '../../../../security/session/sales_policy.dart';
 import '../../../inventory/inventory.dart';
 import '../../application/orders_providers.dart';
 import '../../domain/order_list.dart';
@@ -30,7 +31,9 @@ MergeDraft watchMergeDraft(WidgetRef ref, List<String> ids, MergeVat? picked) {
       ready: first.hasValue && !first.isLoading && !first.hasError,
     );
   }
-  final MergeQuery q = (ids: plain.ids, vat: picked ?? MergeVat.eight);
+  final policy = ref.watch(salesPolicyProvider);
+  final defaultVat = MergeVat.parse(policy.defaultVat) ?? MergeVat.eight;
+  final MergeQuery q = (ids: plain.ids, vat: picked ?? defaultVat);
   final res = ref.watch(mergePreviewProvider(q));
   return (
     query: q,
@@ -88,7 +91,9 @@ class MergePreviewView extends ConsumerWidget {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final v in MergeVat.values)
+            for (final v in MergeVat.forRates(
+              ref.watch(salesPolicyProvider).vatRates,
+            ))
               OmniChoicePill(
                 key: ValueKey('merge-vat-${v.name}'),
                 label: v.label,

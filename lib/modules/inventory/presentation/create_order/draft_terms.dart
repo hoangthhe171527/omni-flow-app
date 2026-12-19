@@ -331,10 +331,14 @@ class DraftTerms extends ConsumerWidget {
               title: 'Xuất hoá đơn',
               value: f.vat.label,
               onTap: () async {
+                final vatOptions = DraftVat.optionsFor(
+                  policy.vatRates,
+                  current: f.vat,
+                );
                 final r = await showInvOptions<DraftVat>(
                   context: context,
                   title: 'Xuất hoá đơn',
-                  options: [for (final v in DraftVat.values) (v, v.label)],
+                  options: [for (final v in vatOptions) (v, v.label)],
                   selected: f.vat,
                 );
                 if (r?.value case final v?) {

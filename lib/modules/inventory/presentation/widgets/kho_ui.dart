@@ -78,11 +78,12 @@ abstract final class KhoUi {
     return '${iso.substring(8, 10)}/${iso.substring(5, 7)}';
   }
 
-  /// Nhãn tân trang: Chờ làm / Chưa tạo xám, Đang làm xanh, Sẵn sàng xanh lá,
-  /// Lỗi đỏ (artifact `.pill gray|blue|grn|red`).
+  /// Nhãn tân trang: Chờ làm / Chưa tạo xám, Đang làm xanh, Chờ xác nhận vàng,
+  /// Sẵn sàng xanh lá, Lỗi đỏ (artifact `.pill gray|blue|warn|grn|red`).
   static OmniTone workTone(KhoWork w) => switch (w) {
     KhoWork.none || KhoWork.todo => OmniTone.neutral,
     KhoWork.doing => OmniTone.info,
+    KhoWork.ready => OmniTone.warning,
     KhoWork.done => OmniTone.success,
     KhoWork.issue => OmniTone.danger,
   };

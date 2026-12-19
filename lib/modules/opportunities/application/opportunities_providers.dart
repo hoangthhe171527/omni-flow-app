@@ -406,6 +406,11 @@ class OpportunityActions {
     return result;
   }
 
+  Future<void> toOrderDraft(
+    String id, {
+    bool replace = false,
+  }) => _ref.read(opportunitiesApiProvider).toOrderDraft(id, replace: replace);
+
   /// The old API maps `won`/`lost` onto a pipeline's own Win/Loss stage
   /// (`da_mua`) — that is a move, just under another code.
   static bool _landedOn(Opportunity updated, String asked) {

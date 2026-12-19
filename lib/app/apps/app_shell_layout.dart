@@ -203,9 +203,9 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.history,
     selectedIcon: LucideIcons.history,
   ),
-  // Tra cứu kho của Bán hàng mở Tồn kho (như web `/sales/stock`).
+  // Tra cứu kho của Bán hàng mở Tồn kho chế độ chỉ xem để bán (không hiện giá vốn / thao tác sửa Kho).
   'sales_stock': AppItemSpec(
-    'kho.stock',
+    'sales.stock',
     label: 'Tồn kho',
     icon: LucideIcons.package,
     selectedIcon: LucideIcons.package,

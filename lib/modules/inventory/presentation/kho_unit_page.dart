@@ -37,8 +37,16 @@ import 'widgets/kho_unit_sheets.dart';
 /// đàn · Chuyển kho · Dành bán lẻ · Lập phiếu điều chỉnh · Tạo việc (· Khách
 /// báo lỗi với cây đàn điện đã giao). Xoá cây ở cuối Sửa thông tin.
 class KhoUnitPage extends ConsumerWidget {
-  const KhoUnitPage({super.key, required this.unitId});
+  const KhoUnitPage({
+    super.key,
+    required this.unitId,
+    this.readOnlySales = false,
+  });
   final String unitId;
+
+  /// Mở từ Bán hàng › Tồn kho (Artifact L6775-6789 `kcro`): chỉ xem để bán,
+  /// ẩn menu sửa/điều chỉnh và giá vốn, giữ nút Thêm vào đơn.
+  final bool readOnlySales;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -60,7 +68,7 @@ class KhoUnitPage extends ConsumerWidget {
         u.sale == KhoSale.delivered &&
         (d?.tasks.any((t) => t.electricDone) ?? false) &&
         access.can(TaskPermissions.manageAllProjects);
-    final more = d == null
+    final more = d == null || readOnlySales
         ? null
         : _UnitMore(
             context,
@@ -197,7 +205,7 @@ class KhoUnitPage extends ConsumerWidget {
   ) {
     final u = d.unit;
     final perms = ref.watch(khoPermsProvider);
-    final showCost = perms.cost && u.cost != null;
+    final showCost = !readOnlySales && perms.cost && u.cost != null;
     // Thuộc tính cây của loại (Đợt 3c); piano: "Đen · 121 · 3 pedal".
     final looks = khoAttrSpec(
       meta.attrsOf(u.kindId, KhoAttrOn.unit),
@@ -267,7 +275,8 @@ class KhoUnitPage extends ConsumerWidget {
           title: 'Đang lỗi',
           message: f,
           actionLabel:
-              perms.adjust &&
+              !readOnlySales &&
+                  perms.adjust &&
                   u.sale != KhoSale.delivered &&
                   u.sale != KhoSale.writtenOff
               ? 'Đã sửa xong'

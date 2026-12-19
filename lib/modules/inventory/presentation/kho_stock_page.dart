@@ -47,11 +47,21 @@ part 'kho_stock_slivers.dart';
 /// [q]: tìm sẵn (lối "Xem N cây" của Danh mục hàng, KHO-3); [allTabs]: mở ở
 /// phân đoạn Tất cả.
 class KhoStockPage extends ConsumerStatefulWidget {
-  const KhoStockPage({super.key, this.lotId, this.q, this.allTabs = false});
+  const KhoStockPage({
+    super.key,
+    this.lotId,
+    this.q,
+    this.allTabs = false,
+    this.readOnlySales = false,
+  });
 
   final String? lotId;
   final String? q;
   final bool allTabs;
+
+  /// Mở từ Bán hàng › Tồn kho (Artifact L6775-6789): chỉ xem để bán, ẩn giá vốn
+  /// và thao tác sửa/nhập Kho, ưu tiên 1 chạm Thêm vào đơn.
+  final bool readOnlySales;
 
   @override
   ConsumerState<KhoStockPage> createState() => _KhoStockPageState();
@@ -131,7 +141,10 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
 
   @override
   Widget build(BuildContext context) {
-    final perms = ref.watch(khoPermsProvider);
+    final rawPerms = ref.watch(khoPermsProvider);
+    final perms = widget.readOnlySales
+        ? KhoPerms(read: rawPerms.read)
+        : rawPerms;
     if (!perms.read) {
       return const Scaffold(
         appBar: OmniAppBar(title: 'Tồn kho'),
@@ -147,10 +160,35 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final summary = ref.watch(khoStockSummaryProvider(_q.summaryKey));
     final s = summary.valueOrNull;
-    final pending = ref.watch(khoAdjustPendingCountProvider);
+    final pending = widget.readOnlySales
+        ? 0
+        : ref.watch(khoAdjustPendingCountProvider);
+    final urgent = widget.readOnlySales || _selecting
+        ? const <KhoUrgentUnit>[]
+        : (ref.watch(khoUrgentUnitsProvider).valueOrNull ?? const []);
     final held = _selecting ? khoHeldCount(_pickedUnits) : 0;
 
     final slivers = <Widget>[
+      if (urgent.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: OmniBanner(
+            key: const ValueKey('kho-stock-urgent'),
+            tone: OmniBannerTone.warning,
+            title: '${urgent.length} ${Vocab.unit} cần tân trang gấp',
+            message: [
+              urgent.first.name,
+              if (urgent.first.orderCode != null) urgent.first.orderCode!,
+              if (urgent.length > 1) 'và ${urgent.length - 1} ${Vocab.unit} khác',
+            ].join(' · '),
+            actionLabel: 'Xem',
+            onAction: () => GoRouter.maybeOf(context)?.pushNamed(
+              InventoryRoutes.khoUnit,
+              pathParameters: {'unitId': urgent.first.id},
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
+      ],
       if (pending > 0 && !_selecting) ...[
         SliverToBoxAdapter(child: _pendingBanner(pending)),
         const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
@@ -219,7 +257,7 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     // Nút + "Nhập hàng" (artifact kho-stock, KHO-4): menu năm cách nhập như
     // khay Nhập kho; ẩn khi đang chọn nhiều hoặc không có quyền nhập nào.
     final inbound = ref.watch(khoInboundPermsProvider);
-    final fab = !_selecting && inbound.canInbound
+    final fab = !_selecting && !widget.readOnlySales && inbound.canInbound
         ? OmniLiquidFab(
             key: const ValueKey('kho-stock-inbound'),
             tooltip: 'Nhập hàng',

@@ -18,9 +18,9 @@ import 'widgets/kho_files_ui.dart' show KhoGroupAction;
 import 'widgets/kho_invoice_sheet.dart';
 import 'widgets/kho_ui.dart';
 
-/// Tab của màn VAT theo thứ tự artifact kho-vat: Chưa xuất · Đã tạo · Đã xuất
-/// · Tất cả (null).
-const _tabs = <String?>['none', 'created', 'issued', null];
+/// Tab của màn VAT theo thứ tự artifact kho-vat + Wave 2 (`not_required`):
+/// Chưa xuất · Đã tạo · Đã xuất · Không xuất · Tất cả (null).
+const _tabs = <String?>['none', 'created', 'issued', 'not_required', null];
 
 /// Xuất hóa đơn VAT (KHO-6, artifact kho-vat · kho-vat-select · kho-vat-rate;
 /// web `vat-page.tsx`, `invoice-dialog.tsx`; API `KhoSalesInvoices`): mỗi

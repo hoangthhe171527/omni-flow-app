@@ -171,6 +171,72 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
     );
   }
 
+  Future<void> _transferOwner(
+    Customer c, {
+    required bool activity,
+    required bool opps,
+  }) async {
+    setState(() => _editing = null);
+    final picked = await showOwnerPicker(
+      context,
+      currentId: c.ownerId,
+      currentName: c.ownerName,
+    );
+    final targetId = picked?.id;
+    if (targetId == null || targetId == c.ownerId || !mounted) return;
+    final targetName = picked?.name ?? 'người mới';
+    final confirmed = await showOmniConfirm(
+      context: context,
+      title: 'Chuyển phụ trách?',
+      message:
+          'Chuyển khách sang $targetName. Các đơn hàng đã tạo trước đây vẫn tính cho người phụ trách cũ.',
+      confirmLabel: 'Chuyển phụ trách',
+    );
+    if (!confirmed || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final router = GoRouter.of(context);
+    final container = ProviderScope.containerOf(context);
+    try {
+      final saved = await container
+          .read(customerEditorProvider)
+          .transferOwner(c.id, ownerId: targetId);
+      final me = container.read(sessionProvider).user?.id;
+      final ownScope =
+          container.read(customerAccessProvider).readScope == AccessScope.own;
+      if (ownScope && saved.ownerId != me) {
+        if (router.canPop()) {
+          router.pop();
+        } else {
+          router.go('/customers');
+        }
+        showOmniToast(
+          null,
+          'Đã chuyển khách cho ${saved.ownerName ?? targetName}.',
+          messenger: messenger,
+        );
+        return;
+      }
+      if (activity) container.invalidate(customerActivityProvider(c.id));
+      if (opps) {
+        container
+            .read(customerOpportunitiesSectionProvider)
+            ?.invalidate(container, c.id);
+      }
+      if (mounted) {
+        setState(() {
+          _saved = saved;
+          _savedBase = _lastLoaded;
+        });
+        showOmniToast(
+          context,
+          'Đã chuyển phụ trách sang ${saved.ownerName ?? targetName}.',
+        );
+      }
+    } catch (_) {
+      showOmniToast(null, 'Không chuyển phụ trách được.', messenger: messenger);
+    }
+  }
+
   Future<void> _pickTags(
     Customer c, {
     required bool activity,
@@ -311,7 +377,15 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                         onEndEdit: _endEdit,
                         onSave: save,
                         onEdit: edit,
+                        customFields:
+                            ref.watch(customerCustomFieldsProvider).valueOrNull ??
+                            const [],
                         onPickOwner: () => _pickOwner(
+                          data,
+                          activity: activityOn,
+                          opps: oppsOn,
+                        ),
+                        onTransferOwner: () => _transferOwner(
                           data,
                           activity: activityOn,
                           opps: oppsOn,

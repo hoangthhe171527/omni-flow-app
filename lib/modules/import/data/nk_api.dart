@@ -55,10 +55,28 @@ class NkApi {
         return NkLot.fromJson(res.object);
       });
 
-  Future<List<NkLot>> listLots() async {
-    final res = await _api.get('/kho/lots');
-    return res.list.map(NkLot.fromJson).toList();
+  Future<NkLotsPageData> listLotsPage({
+    int page = 1,
+    int perPage = 100,
+    String? status,
+    String? supplierId,
+    String? q,
+  }) async {
+    final res = await _api.get(
+      '/kho/lots',
+      query: {
+        'page': page,
+        'per_page': perPage.clamp(1, 100),
+        if (status != null && status.isNotEmpty) 'status': status,
+        if (supplierId != null && supplierId.isNotEmpty)
+          'supplier_id': supplierId,
+        if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+      },
+    );
+    return NkLotsPageData.fromResponse(res.list, res.raw['meta']);
   }
+
+  Future<List<NkLot>> listLots() async => (await listLotsPage()).lots;
 
   /// Một lô đủ dữ liệu (cược, tờ khai, khoản chi) — `GET /kho/lots/{id}`.
   Future<NkLot> lot(String id) async {
@@ -325,12 +343,14 @@ class NkApi {
     required String date,
     String? accountId,
     String? reason,
+    List<Map<String, Object?>>? pays,
   }) =>
       _write('POST', '/nk/lots/${_e(lotId)}/deposits/${_e(depositId)}/return', {
         'returned': returned,
         'date': date,
         'account_id': ?accountId,
         'reason': ?reason,
+        'pays': ?pays,
       });
 
   Future<NkLot> deleteDeposit(String lotId, String depositId) =>

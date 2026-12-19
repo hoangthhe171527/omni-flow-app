@@ -295,19 +295,65 @@ class OpportunityDetailPage extends ConsumerWidget {
               if (canUpdate) const SizedBox(height: 7),
               FilledButton(
                 key: const ValueKey('opp-create-order'),
-                onPressed: () => context.pushNamed(
-                  InventoryRoutes.createOrder,
-                  queryParameters: {
-                    'customer': customerId,
-                    'opportunity': opportunityId,
-                  },
-                ),
+                onPressed: () =>
+                    _createOrderFromOpportunity(context, ref, customerId),
                 child: const Text('Tạo đơn'),
               ),
             ],
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _createOrderFromOpportunity(
+    BuildContext context,
+    WidgetRef ref,
+    String customerId,
+  ) async {
+    HapticFeedback.selectionClick();
+    final actions = ref.read(opportunityActionsProvider);
+    try {
+      await actions.toOrderDraft(opportunityId);
+    } on RequestRejectedException catch (error) {
+      if (!context.mounted) return;
+      if (error.code == '409') {
+        final replace = await showOmniConfirm(
+          context: context,
+          title: 'Ghi đè đơn đang soạn?',
+          message: error.message.isNotEmpty
+              ? error.message
+              : 'Bạn đang có đơn soạn dở trong giỏ. Thay thế bằng đơn từ cơ hội này?',
+          confirmLabel: 'Thay thế',
+          destructive: true,
+        );
+        if (!replace || !context.mounted) return;
+        try {
+          await actions.toOrderDraft(opportunityId, replace: true);
+        } on AppException catch (retryError) {
+          if (!context.mounted) return;
+          showOmniToast(context, retryError.message);
+          return;
+        }
+      } else {
+        showOmniToast(context, error.message);
+        return;
+      }
+    } on NotFoundException catch (error) {
+      if (!error.routeMissing) {
+        if (context.mounted) showOmniToast(context, error.message);
+        return;
+      }
+      // API cũ chưa có `/to-draft`: rơi về mở Tạo đơn trực tiếp như trước.
+    } on AppException catch (error) {
+      if (!context.mounted) return;
+      showOmniToast(context, error.message);
+      return;
+    }
+    if (!context.mounted) return;
+    await context.pushNamed(
+      InventoryRoutes.createOrder,
+      queryParameters: {'customer': customerId, 'opportunity': opportunityId},
     );
   }
 

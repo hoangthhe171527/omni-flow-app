@@ -46,8 +46,12 @@ extension _KhoStockActions on _KhoStockPageState {
   /// Danh mục hàng mở màn KHO-3; Nhập từ Excel (KHO-4) chỉ khi API có
   /// `kho.nhap-ton` và người dùng có `kho.adjust` (như web).
   Future<void> _more(BuildContext anchor, KhoMeta meta) async {
-    final perms = ref.read(khoPermsProvider);
-    final canImport = ref.read(khoInboundPermsProvider).import;
+    final rawPerms = ref.read(khoPermsProvider);
+    final perms = widget.readOnlySales
+        ? KhoPerms(read: rawPerms.read)
+        : rawPerms;
+    final canImport =
+        !widget.readOnlySales && ref.read(khoInboundPermsProvider).import;
     final total = ref.read(khoUnitsProvider(_listQuery)).valueOrNull?.total;
     final pick = await _menu(
       anchor,
@@ -97,7 +101,10 @@ extension _KhoStockActions on _KhoStockPageState {
   /// Thao tác của các cây đã chọn (artifact kho-stock-select). Mỗi mục chỉ
   /// hiện khi đủ quyền API.
   Future<void> _actions(BuildContext anchor, KhoMeta meta) async {
-    final perms = ref.read(khoPermsProvider);
+    final rawPerms = ref.read(khoPermsProvider);
+    final perms = widget.readOnlySales
+        ? KhoPerms(read: rawPerms.read)
+        : rawPerms;
     final canSell = ref.read(inventoryPermsProvider).sell;
     final picked = _pickedUnits;
     final held = khoHeldCount(picked);
@@ -132,16 +139,22 @@ extension _KhoStockActions on _KhoStockPageState {
           ),
         if (perms.adjust && picked.length == 1)
           _item('edit', LucideIcons.pencil, 'Sửa nhanh'),
-        // Đưa vào xưởng (artifact viec-dua-xuong, VIEC-1): mỗi cây một việc
-        // trong kế hoạch + nhóm việc đã chọn (`POST /tasks/from-units`).
-        if (ref.read(taskAccessProvider).canCreate)
+        if (!widget.readOnlySales && ref.read(taskAccessProvider).canCreate) ...[
           _item(
             'workshop',
             LucideIcons.hammer,
             'Đưa vào xưởng',
             note: KhoUi.units(picked.length),
           ),
-        _item('export', LucideIcons.fileDown, 'Xuất Excel', enabled: !_busy),
+          _item(
+            'batchRefurb',
+            LucideIcons.wrench,
+            'Tân trang hàng loạt',
+            note: KhoUi.units(picked.length),
+          ),
+        ],
+        if (!widget.readOnlySales)
+          _item('export', LucideIcons.fileDown, 'Xuất Excel', enabled: !_busy),
       ],
       menuKey: const Key('kho-stock-actions-menu'),
       label: 'Thao tác với ${Vocab.unit} đã chọn',
@@ -180,14 +193,39 @@ extension _KhoStockActions on _KhoStockPageState {
                 busy: const {
                   KhoWork.todo,
                   KhoWork.doing,
+                  KhoWork.ready,
                   KhoWork.issue,
                 }.contains(u.work),
               ),
           ],
         );
         if (ok && mounted) _exitSelect();
+      case 'batchRefurb':
+        await _batchRefurb(picked);
       case 'export':
         await _export(picked, meta);
+    }
+  }
+
+  Future<void> _batchRefurb(List<KhoUnit> picked) async {
+    if (_busy || picked.isEmpty) return;
+    _setState(() => _busy = true);
+    try {
+      final res = await ref.read(khoStockActionsProvider).batchRefurb(
+        unitIds: [for (final u in picked) u.id],
+      );
+      if (!mounted) return;
+      showOmniToast(
+        context,
+        res.skipped > 0
+            ? 'Đã đưa ${res.created} ${Vocab.unit} vào tân trang · bỏ qua ${res.skipped}.'
+            : 'Đã đưa ${res.created} ${Vocab.unit} vào tân trang.',
+      );
+      _exitSelect();
+    } on Object catch (e) {
+      if (mounted) showOmniToast(context, InvUi.error(e));
+    } finally {
+      if (mounted) _setState(() => _busy = false);
     }
   }
 

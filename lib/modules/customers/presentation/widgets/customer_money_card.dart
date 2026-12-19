@@ -29,14 +29,18 @@ class CustomerMoneyCard extends StatelessWidget {
         trailingLabel: used == null ? null : '${(used * 100).round()}% hạn mức',
         stats: [
           OmniTotalStat(
-            value: Formatters.vnd(s.sales12m),
-            label: 'Doanh số 12 tháng',
+            value: Formatters.vnd(s.revenueYtd > 0 ? s.revenueYtd : s.sales12m),
+            label: s.revenueYtd > 0
+                ? 'Mua năm ${DateTime.now().year} · 12T ${Formatters.vnd(s.sales12m)}'
+                : 'Doanh số 12 tháng',
           ),
           OmniTotalStat(
             value: s.lastOrderAt == null
                 ? 'Chưa mua'
                 : Formatters.date(s.lastOrderAt),
-            label: 'Mua gần nhất, ${s.ordersCount} đơn',
+            label: s.avgOrderIntervalDays != null
+                ? '${s.ordersCount} đơn · TB ${s.avgOrderIntervalDays} ngày/đơn'
+                : 'Mua gần nhất, ${s.ordersCount} đơn',
           ),
         ],
         child: used == null

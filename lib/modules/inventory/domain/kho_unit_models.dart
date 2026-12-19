@@ -213,9 +213,13 @@ class KhoUnit {
     return epDone ?? work == KhoWork.done;
   }
 
-  /// Cây đã giao: hãng, model, serial khoá (API 422
+  /// Cây đã giao: hãng, model, serial khoá tuyệt đối (API 422
   /// `kho.unit_identity_locked`, treo D #52).
   bool get identityLocked => sale == KhoSale.delivered;
+
+  /// Cây nhập từ lô chưa giao (`lockL`, Wave 2): mặc định khoá hãng / model /
+  /// serial; chỉ người có `kho.close` mới mở khoá kèm `force_identity_edit: true`.
+  bool get lotIdentityLocked => lotId != null && sale != KhoSale.delivered;
 
   /// Giá vốn tính theo lô chưa chốt: không sửa tay (API `kho.cost_from_lot`).
   bool get costFromLot => lotId != null && !costFinal;
@@ -280,6 +284,7 @@ class KhoUnitInvoice {
     status: switch (j.str('status')) {
       'created' => 'created',
       'issued' => 'issued',
+      'not_required' => 'not_required',
       _ => 'none',
     },
     no: j.str('no'),
@@ -292,7 +297,7 @@ class KhoUnitInvoice {
 
   static const none = KhoUnitInvoice();
 
-  /// `none` · `created` · `issued`.
+  /// `none` · `created` · `issued` · `not_required`.
   final String status;
   final String? no;
   final String? date;
@@ -308,6 +313,7 @@ class KhoUnitInvoice {
   String get label => switch (status) {
     'created' => 'Đã tạo',
     'issued' => 'Đã xuất',
+    'not_required' => 'Không xuất',
     _ => 'Chưa xuất',
   };
 }
