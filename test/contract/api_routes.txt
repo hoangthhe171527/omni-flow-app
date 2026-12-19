@@ -255,7 +255,9 @@ GET /kho/stats
 GET /kho/suppliers
 GET /kho/suppliers/{id}
 GET /kho/units
+GET /kho/units/grouped
 GET /kho/units/summary
+GET /kho/units/urgent
 GET /kho/units/values
 GET /kho/units/work-summary
 GET /kho/units/{id}
@@ -458,6 +460,7 @@ POST /crm/reminders/{id}/complete
 POST /crm/reminders/{id}/notified
 POST /crm/reminders/{id}/snooze
 POST /customers
+POST /customers/{id}/transfer-owner
 POST /customers/{id}/view
 POST /desktop-build
 POST /desktop-build/presign
@@ -550,6 +553,7 @@ POST /kho/imports/{id}/undo
 POST /kho/items
 POST /kho/kinds
 POST /kho/lots
+POST /kho/lots/presale-batch
 POST /kho/lots/{id}/close
 POST /kho/lots/{id}/costs
 POST /kho/lots/{id}/drop
@@ -663,6 +667,7 @@ POST /quotes/{id}/reject
 POST /quotes/{id}/to-draft
 POST /sales-opportunities
 POST /sales-opportunities/move-stage
+POST /sales-opportunities/{id}/to-draft
 POST /sales-opportunities/{id}/win
 POST /system-options
 POST /system-options/reorder
@@ -679,6 +684,7 @@ POST /tasks/ep/confirm
 POST /tasks/ep/defect
 POST /tasks/ep/from-units
 POST /tasks/from-units
+POST /tasks/refurb/batch
 POST /tasks/{id}/ap/reopen
 POST /tasks/{id}/attachments
 POST /tasks/{id}/checklist

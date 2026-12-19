@@ -305,7 +305,9 @@ class _EditOrderShipToSheetState extends ConsumerState<_EditOrderShipToSheet> {
                 textCapitalization: TextCapitalization.words,
                 style: OmniType.body,
                 decoration: omniBareDecoration(
-                  const InputDecoration(hintText: 'Để trống nếu dùng tên khách'),
+                  const InputDecoration(
+                    hintText: 'Để trống nếu dùng tên khách',
+                  ),
                 ),
               ),
             ),
@@ -331,7 +333,9 @@ class _EditOrderShipToSheetState extends ConsumerState<_EditOrderShipToSheet> {
                 textCapitalization: TextCapitalization.sentences,
                 style: OmniType.body,
                 decoration: omniBareDecoration(
-                  const InputDecoration(hintText: 'Số nhà, đường, phường/xã, quận/huyện'),
+                  const InputDecoration(
+                    hintText: 'Số nhà, đường, phường/xã, quận/huyện',
+                  ),
                 ),
               ),
             ),

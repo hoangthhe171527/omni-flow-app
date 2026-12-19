@@ -57,7 +57,7 @@ void main() {
       expect(parseOrderEpRequest('kall'), 'kall');
       expect(parseOrderEpRequest('lạ'), isNull);
       expect(parseOrderEpRequest(null), isNull);
-      expect(orderEpRequestLabel('k2'), 'Đóng kiện 2 đầu');
+      expect(orderEpRequestLabel('k2'), 'Đóng 2 đầu');
       expect(orderEpRequestLabel(null), 'Chưa chọn');
     },
   );
@@ -100,14 +100,14 @@ void main() {
     expect(find.text('Yêu cầu đàn điện'), findsOneWidget);
     expect(find.text('1 dựng đàn · 1 chưa chọn'), findsOneWidget);
     expect(find.text('Chưa chọn'), findsOneWidget);
-    await choose(t, 'Đóng kiện toàn bộ');
+    await choose(t, 'Đóng toàn bộ');
     expect(api.sent, [('o1', 'kall')]);
-    expect(find.text('Đã đặt cả đơn: Đóng kiện toàn bộ.'), findsOneWidget);
+    expect(find.text('Đã đặt cả đơn: Đóng toàn bộ.'), findsOneWidget);
   });
 
   testWidgets('bỏ mặc định: chọn "Chưa chọn" gửi null', (t) async {
     final api = await pump(t, _order(def: 'k2'));
-    expect(find.text('Đóng kiện 2 đầu'), findsOneWidget);
+    expect(find.text('Đóng 2 đầu'), findsOneWidget);
     await choose(t, 'Chưa chọn');
     expect(api.sent, [('o1', null)]);
   });

@@ -594,9 +594,7 @@ const khoCatalogSheet = 'Danh mục hàng';
 String khoCatalogExportFile(String isoDay) => 'danh-muc-hang-$isoDay.xlsx';
 
 /// Tệp mẫu: dòng tiêu đề + một dòng mẫu (tự điền tên loại của công ty khi có [kinds]).
-List<List<Object?>> khoCatalogTemplateTable({
-  List<KhoKind> kinds = const [],
-}) {
+List<List<Object?>> khoCatalogTemplateTable({List<KhoKind> kinds = const []}) {
   final firstKind = kinds.firstOrNull?.name;
   return [
     [for (final c in KhoCatalogCol.values) c.label],

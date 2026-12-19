@@ -161,7 +161,8 @@ mixin _KhoUnitCalls on _KhoApiBase {
     final o = await _write('POST', '/tasks/refurb/batch', {
       'unit_ids': unitIds,
       if (request != null && request.isNotEmpty) 'request': request,
-      if (assigneeId != null && assigneeId.isNotEmpty) 'assignee_id': assigneeId,
+      if (assigneeId != null && assigneeId.isNotEmpty)
+        'assignee_id': assigneeId,
       if (dueDate != null && dueDate.isNotEmpty) 'due_date': dueDate,
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
     });

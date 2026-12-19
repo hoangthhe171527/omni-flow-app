@@ -380,7 +380,7 @@ class _DepositReturnSheetState extends ConsumerState<_DepositReturnSheet>
     final d = widget.deposit;
     final paysErr = _returned > 0
         ? (_errors['pays'] ??
-            (_multi == null ? null : nkPaySourcesProblem(_multi!, _returned)))
+              (_multi == null ? null : nkPaySourcesProblem(_multi!, _returned)))
         : null;
     final needAccount = _returned > 0 && _multi == null && accountMissing;
     final ok =

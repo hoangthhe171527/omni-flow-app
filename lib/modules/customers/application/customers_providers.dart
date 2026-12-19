@@ -223,8 +223,7 @@ class CustomerFilterController extends Notifier<CustomerFilter> {
   void setOwner(({String id, String name})? owner) =>
       state = state.copyWith(owner: () => owner);
 
-  void setMissingInfo(bool value) =>
-      state = state.copyWith(missingInfo: value);
+  void setMissingInfo(bool value) => state = state.copyWith(missingInfo: value);
 
   void setSort(CustomerSort? sort) => state = state.copyWith(sort: () => sort);
 

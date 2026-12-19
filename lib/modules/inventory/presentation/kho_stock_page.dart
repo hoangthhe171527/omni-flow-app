@@ -178,7 +178,8 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
             message: [
               urgent.first.name,
               if (urgent.first.orderCode != null) urgent.first.orderCode!,
-              if (urgent.length > 1) 'và ${urgent.length - 1} ${Vocab.unit} khác',
+              if (urgent.length > 1)
+                'và ${urgent.length - 1} ${Vocab.unit} khác',
             ].join(' · '),
             actionLabel: 'Xem',
             onAction: () => GoRouter.maybeOf(context)?.pushNamed(

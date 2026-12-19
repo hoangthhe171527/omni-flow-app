@@ -146,6 +146,9 @@ class _Sales implements SalesApi {
   @override
   Future<SalesSummary> summary(String month, {String? userId}) =>
       throw UnimplementedError();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
 class _Tasks implements TasksApi {

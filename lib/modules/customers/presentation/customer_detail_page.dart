@@ -378,7 +378,9 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                         onSave: save,
                         onEdit: edit,
                         customFields:
-                            ref.watch(customerCustomFieldsProvider).valueOrNull ??
+                            ref
+                                .watch(customerCustomFieldsProvider)
+                                .valueOrNull ??
                             const [],
                         onPickOwner: () => _pickOwner(
                           data,

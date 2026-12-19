@@ -136,8 +136,11 @@ class SalesPolicy {
     return fallback;
   }
 
-  static String _parseOneOf(Object? raw, List<String> allowed, String fallback) =>
-      raw is String && allowed.contains(raw) ? raw : fallback;
+  static String _parseOneOf(
+    Object? raw,
+    List<String> allowed,
+    String fallback,
+  ) => raw is String && allowed.contains(raw) ? raw : fallback;
 
   static List<int> _parseVatRates(Object? raw) {
     if (raw is! List || raw.isEmpty) return defaultVatRates;
@@ -167,21 +170,18 @@ class SalesPolicy {
       1,
       3650,
     );
-    final approvalMode = _parseOneOf(
-      raw['approval_mode'],
-      const ['all', 'cond'],
-      defaultApprovalMode,
-    );
-    final belowFloorAction = _parseOneOf(
-      raw['below_floor_action'],
-      const ['approve', 'block'],
-      defaultViolationAction,
-    );
-    final belowCostAction = _parseOneOf(
-      raw['below_cost_action'],
-      const ['approve', 'block'],
-      defaultViolationAction,
-    );
+    final approvalMode = _parseOneOf(raw['approval_mode'], const [
+      'all',
+      'cond',
+    ], defaultApprovalMode);
+    final belowFloorAction = _parseOneOf(raw['below_floor_action'], const [
+      'approve',
+      'block',
+    ], defaultViolationAction);
+    final belowCostAction = _parseOneOf(raw['below_cost_action'], const [
+      'approve',
+      'block',
+    ], defaultViolationAction);
     final minDepositPct = _parseInt(raw['min_deposit_pct'], 0, 0, 100);
     final minDepositVnd = _parseInt(raw['min_deposit_vnd'], 0, 0, 1 << 50);
     final blockDuplicatePhone = raw['block_duplicate_phone'] == true;

@@ -199,42 +199,39 @@ void main() {
       expect(t.unreadInboxCount, 7);
     });
 
-    test(
-      'SalesSummary parses pending_delivery_revenue & cost_provisional',
-      () {
-        final s = SalesSummary.fromJson({
-          'basis': 'delivered',
-          'team': {
+    test('SalesSummary parses pending_delivery_revenue & cost_provisional', () {
+      final s = SalesSummary.fromJson({
+        'basis': 'delivered',
+        'team': {
+          'revenue': 100000000,
+          'profit': 20000000,
+          'pending_delivery_revenue': 35000000,
+          'pending_delivery_profit': 7000000,
+        },
+        'people': [
+          {
+            'user_id': 'u-1',
+            'name': 'Minh',
             'revenue': 100000000,
             'profit': 20000000,
             'pending_delivery_revenue': 35000000,
             'pending_delivery_profit': 7000000,
           },
-          'people': [
-            {
-              'user_id': 'u-1',
-              'name': 'Minh',
-              'revenue': 100000000,
-              'profit': 20000000,
-              'pending_delivery_revenue': 35000000,
-              'pending_delivery_profit': 7000000,
-            },
-          ],
-          'recent_orders': [
-            {
-              'id': 'o-1',
-              'code': 'DH-101',
-              'customer_name': 'Khách A',
-              'value': 50000000,
-              'cost_provisional': true,
-            },
-          ],
-        });
-        expect(s.team.pendingDeliveryRevenue, 35000000);
-        expect(s.team.pendingDeliveryProfit, 7000000);
-        expect(s.people.single.pendingDeliveryRevenue, 35000000);
-        expect(s.recentOrders.single.costProvisional, isTrue);
-      },
-    );
+        ],
+        'recent_orders': [
+          {
+            'id': 'o-1',
+            'code': 'DH-101',
+            'customer_name': 'Khách A',
+            'value': 50000000,
+            'cost_provisional': true,
+          },
+        ],
+      });
+      expect(s.team.pendingDeliveryRevenue, 35000000);
+      expect(s.team.pendingDeliveryProfit, 7000000);
+      expect(s.people.single.pendingDeliveryRevenue, 35000000);
+      expect(s.recentOrders.single.costProvisional, isTrue);
+    });
   });
 }

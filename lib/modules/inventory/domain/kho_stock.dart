@@ -682,17 +682,31 @@ class KhoStockGroup {
   double? get avgCost => costed == 0 ? null : costSum / costed;
 
   /// Đọc dòng gom từ `GET /kho/units/grouped` (Wave 2, G-K11).
+  /// Khớp payload server: `total`, `available`, `reserved`, `total_cost`, `avg_days`
+  /// (và giữ tương thích ngược với `count`/`units`, `cost_sum`/`avg_cost`, `oldest`/`max_days`).
   factory KhoStockGroup.fromServerJson(Map<String, dynamic> j) {
     final brand = (j['brand'] ?? '').toString();
     final model = (j['model'] ?? '').toString();
     final kindId = (j['kind_id'] ?? '').toString();
-    final units = (j['count'] as num?)?.toInt() ?? (j['units'] as num?)?.toInt() ?? 0;
+    final units =
+        (j['total'] as num?)?.toInt() ??
+        (j['count'] as num?)?.toInt() ??
+        (j['units'] as num?)?.toInt() ??
+        0;
     final avgCost = (j['avg_cost'] as num?)?.toDouble();
-    final costSum = (j['cost_sum'] as num?)?.toDouble() ??
+    final totalCost = (j['total_cost'] as num?)?.toDouble();
+    final costSum =
+        totalCost ??
+        (j['cost_sum'] as num?)?.toDouble() ??
         (avgCost != null ? avgCost * units : 0);
-    final costed = (j['costed'] as num?)?.toInt() ?? (avgCost != null ? units : 0);
+    final costed =
+        (j['costed'] as num?)?.toInt() ??
+        ((totalCost != null && totalCost > 0) || avgCost != null ? units : 0);
     return KhoStockGroup(
-      key: (j['key'] ?? '$brand|$model').toString().toLowerCase().replaceAll(RegExp(r'\s+'), ''),
+      key: (j['key'] ?? '$brand|$model').toString().toLowerCase().replaceAll(
+        RegExp(r'\s+'),
+        '',
+      ),
       kindId: kindId,
       brand: brand,
       model: model,
@@ -702,7 +716,10 @@ class KhoStockGroup {
       ready: (j['ready'] as num?)?.toInt() ?? 0,
       costSum: costSum,
       costed: costed,
-      oldest: (j['oldest'] as num?)?.toInt() ?? (j['max_days'] as num?)?.toInt(),
+      oldest:
+          (j['oldest'] as num?)?.toInt() ??
+          (j['max_days'] as num?)?.toInt() ??
+          (j['avg_days'] as num?)?.toInt(),
     );
   }
 }

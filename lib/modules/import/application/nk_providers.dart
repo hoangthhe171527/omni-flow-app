@@ -151,7 +151,10 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
         (s.policy.can('kho.write') || finExp),
     files:
         read &&
-        (write || s.policy.can('kho.write') || s.policy.can('kho.adjust') || finExp),
+        (write ||
+            s.policy.can('kho.write') ||
+            s.policy.can('kho.adjust') ||
+            finExp),
     cost: lotsRead && s.policy.can('kho.cost'),
     audit:
         s.policy.can('authorization.permissions.read') ||
@@ -171,7 +174,9 @@ final nkPermsProvider = Provider<NkPerms>((ref) {
     lotFiles:
         lotsRead &&
         s.apiSupports('nk.dot4') &&
-        (s.policy.can('kho.write') || s.policy.can(NkPermissions.write) || finExp),
+        (s.policy.can('kho.write') ||
+            s.policy.can(NkPermissions.write) ||
+            finExp),
     fwdDelete: read && s.policy.can(NkPermissions.settings),
     vin: s.apiSupports('finance.input-invoices'),
   );
@@ -266,7 +271,9 @@ final nkDepositsProvider = FutureProvider.autoDispose<NkDepositsPage>((
   return ref.watch(nkApiProvider).listDeposits();
 });
 
-final nkLotsPageProvider = FutureProvider.autoDispose<NkLotsPageData>((ref) async {
+final nkLotsPageProvider = FutureProvider.autoDispose<NkLotsPageData>((
+  ref,
+) async {
   ref.watch(nkRevisionProvider);
   if (!ref.watch(nkPermsProvider).read) return const NkLotsPageData();
   return ref.watch(nkApiProvider).listLotsPage();

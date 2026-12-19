@@ -373,8 +373,7 @@ class _ExpenseSummaryPageState extends ConsumerState<ExpenseSummaryPage> {
                         )
                       else ...[
                         if (ref.watch(financePeriodsProvider).valueOrNull
-                            case final fp?
-                            when fp.unclosedLots.isNotEmpty) ...[
+                            case final fp? when fp.unclosedLots.isNotEmpty) ...[
                           OmniBanner(
                             key: const ValueKey(
                               'finance-unclosed-lots-warning',

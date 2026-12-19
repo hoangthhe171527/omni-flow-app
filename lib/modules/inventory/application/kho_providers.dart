@@ -112,12 +112,13 @@ final khoStockSummaryProvider = FutureProvider.autoDispose
 
 /// Cây cần gấp (`GET /kho/units/urgent`, Wave 2): đã giữ cho đơn sắp giao
 /// nhưng chưa tân trang xong.
-final khoUrgentUnitsProvider =
-    FutureProvider.autoDispose<List<KhoUrgentUnit>>((ref) async {
-      watchInventoryUnits(ref);
-      if (!ref.watch(khoPermsProvider).read) return const [];
-      return ref.watch(khoApiProvider).urgentUnits();
-    });
+final khoUrgentUnitsProvider = FutureProvider.autoDispose<List<KhoUrgentUnit>>((
+  ref,
+) async {
+  watchInventoryUnits(ref);
+  if (!ref.watch(khoPermsProvider).read) return const [];
+  return ref.watch(khoApiProvider).urgentUnits();
+});
 
 /// Gom theo mã phía server (`GET /kho/units/grouped`, Wave 2). Trả null khi
 /// API chưa hỗ trợ để UI tự gom trang đã tải.

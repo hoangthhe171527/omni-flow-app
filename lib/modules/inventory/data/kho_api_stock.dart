@@ -261,9 +261,20 @@ mixin _KhoStockCalls on _KhoApiBase {
 
   /// Cây cần gấp (`GET /kho/units/urgent`, Wave 2): đã giữ cho đơn sắp giao
   /// nhưng chưa tân trang xong. Trả rỗng nếu API cũ chưa hỗ trợ.
+  /// Server trả `{"data": {"due_soon_unready": [...]}}` (cũng nhận list trực tiếp).
   Future<List<KhoUrgentUnit>> urgentUnits() async {
     try {
       final res = await _api.get('/kho/units/urgent');
+      final raw = res.raw['data'];
+      if (raw is Map) {
+        final dueSoon = raw['due_soon_unready'];
+        if (dueSoon is List) {
+          return dueSoon
+              .whereType<Map>()
+              .map((e) => KhoUrgentUnit.fromJson(e.cast<String, dynamic>()))
+              .toList();
+        }
+      }
       return res.list.map(KhoUrgentUnit.fromJson).toList();
     } on Object {
       return const [];

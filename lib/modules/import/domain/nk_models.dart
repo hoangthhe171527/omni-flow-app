@@ -161,9 +161,14 @@ class NkLotsPageData {
     this.latestReceived,
   });
 
-  factory NkLotsPageData.fromResponse(List<Map<String, dynamic>> list, Object? meta) {
+  factory NkLotsPageData.fromResponse(
+    List<Map<String, dynamic>> list,
+    Object? meta,
+  ) {
     final lots = list.map(NkLot.fromJson).toList();
-    final m = meta is Map ? Map<String, dynamic>.from(meta) : const <String, dynamic>{};
+    final m = meta is Map
+        ? Map<String, dynamic>.from(meta)
+        : const <String, dynamic>{};
     final sum = m['summary'] is Map
         ? Map<String, dynamic>.from(m['summary'] as Map)
         : const <String, dynamic>{};
@@ -672,7 +677,8 @@ class NkCost {
         alloc: j.str('alloc') == 'per_unit' ? 'per_unit' : 'yen',
         fxExponent: fxExponent,
         pays: j.mapList('pays').map(NkPaySrc.fromJson).toList(),
-        goodsKind: j.str('goods_kind') == 'invoice' || j.str('goods_kind') == 'outside'
+        goodsKind:
+            j.str('goods_kind') == 'invoice' || j.str('goods_kind') == 'outside'
             ? j.str('goods_kind')
             : null,
       );

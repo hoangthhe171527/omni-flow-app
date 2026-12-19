@@ -344,7 +344,7 @@ void main() {
       final table = t.table();
       expect(table.first.take(3), ['Loại hàng*', 'Hãng', 'Model*']);
       expect(table, hasLength(3));
-      expect(table[1][2], 'U3H');
+      expect(table[1][2], 'MD-01');
       final rows = khoNotImportedRows(
         [(line: 4, model: 'U1H', serial: '4410023', message: 'Đã có')],
         {

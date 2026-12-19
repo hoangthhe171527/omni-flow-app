@@ -11,34 +11,37 @@ import 'package:omni_app/security/session/session_controller.dart';
 
 void main() {
   group('Accountant RBAC (finance.expenses)', () {
-    test('finance.expenses + kho.cost unlocks money, customsEdit, bills, files, lotFiles', () {
-      const session = Session(
-        status: SessionStatus.authenticated,
-        policy: AccessPolicy({
-          'kho.read',
-          'kho.cost',
-          'nk.read',
-          'finance.expenses',
-        }),
-        features: {'nhap_khau': true},
-        apiCapabilities: {'nhap_khau', 'nk.dot4'},
-      );
-      final container = ProviderContainer(
-        overrides: [sessionProvider.overrideWithValue(session)],
-      );
-      addTearDown(container.dispose);
+    test(
+      'finance.expenses + kho.cost unlocks money, customsEdit, bills, files, lotFiles',
+      () {
+        const session = Session(
+          status: SessionStatus.authenticated,
+          policy: AccessPolicy({
+            'kho.read',
+            'kho.cost',
+            'nk.read',
+            'finance.expenses',
+          }),
+          features: {'nhap_khau': true},
+          apiCapabilities: {'nhap_khau', 'nk.dot4'},
+        );
+        final container = ProviderContainer(
+          overrides: [sessionProvider.overrideWithValue(session)],
+        );
+        addTearDown(container.dispose);
 
-      final perms = container.read(nkPermsProvider);
-      expect(perms.read, isTrue);
-      expect(perms.write, isFalse);
-      expect(perms.money, isTrue);
-      expect(perms.customsEdit, isTrue);
-      expect(perms.bills, isTrue);
-      expect(perms.payEdit, isTrue);
-      expect(perms.deposit, isTrue);
-      expect(perms.files, isTrue);
-      expect(perms.lotFiles, isTrue);
-    });
+        final perms = container.read(nkPermsProvider);
+        expect(perms.read, isTrue);
+        expect(perms.write, isFalse);
+        expect(perms.money, isTrue);
+        expect(perms.customsEdit, isTrue);
+        expect(perms.bills, isTrue);
+        expect(perms.payEdit, isTrue);
+        expect(perms.deposit, isTrue);
+        expect(perms.files, isTrue);
+        expect(perms.lotFiles, isTrue);
+      },
+    );
   });
 
   group('KhoLotFileType.customs', () {
@@ -105,33 +108,41 @@ void main() {
   });
 
   group('NkLotsPageData & NkCost Wave 2 fields', () {
-    test('NkLotsPageData parses meta.summary.latest_received_lot and pagination', () {
-      final page = NkLotsPageData.fromResponse(
-        const [
-          {'id': 'l1', 'code': 'LOT-9', 'stage': 'received', 'invoice_date': '2026-12-01'},
-        ],
-        const {
-          'total': 42,
-          'page': 1,
-          'per_page': 20,
-          'last_page': 3,
-          'summary': {
-            'latest_received_lot': {
+    test(
+      'NkLotsPageData parses meta.summary.latest_received_lot and pagination',
+      () {
+        final page = NkLotsPageData.fromResponse(
+          const [
+            {
               'id': 'l1',
               'code': 'LOT-9',
-              'received_at': '2026-12-15',
-              'units': 18,
+              'stage': 'received',
+              'invoice_date': '2026-12-01',
+            },
+          ],
+          const {
+            'total': 42,
+            'page': 1,
+            'per_page': 20,
+            'last_page': 3,
+            'summary': {
+              'latest_received_lot': {
+                'id': 'l1',
+                'code': 'LOT-9',
+                'received_at': '2026-12-15',
+                'units': 18,
+              },
             },
           },
-        },
-      );
-      expect(page.total, 42);
-      expect(page.lastPage, 3);
-      expect(page.lots.single.invoiceDate, '2026-12-01');
-      expect(page.latestReceived?.code, 'LOT-9');
-      expect(page.latestReceived?.receivedAt, '2026-12-15');
-      expect(page.latestReceived?.units, 18);
-    });
+        );
+        expect(page.total, 42);
+        expect(page.lastPage, 3);
+        expect(page.lots.single.invoiceDate, '2026-12-01');
+        expect(page.latestReceived?.code, 'LOT-9');
+        expect(page.latestReceived?.receivedAt, '2026-12-15');
+        expect(page.latestReceived?.units, 18);
+      },
+    );
 
     test('NkCost parses goods_kind invoice/outside', () {
       final inv = NkCost.fromJson(const {'cid': 'c1', 'goods_kind': 'invoice'});

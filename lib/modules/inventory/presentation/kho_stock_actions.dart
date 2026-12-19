@@ -139,7 +139,8 @@ extension _KhoStockActions on _KhoStockPageState {
           ),
         if (perms.adjust && picked.length == 1)
           _item('edit', LucideIcons.pencil, 'Sửa nhanh'),
-        if (!widget.readOnlySales && ref.read(taskAccessProvider).canCreate) ...[
+        if (!widget.readOnlySales &&
+            ref.read(taskAccessProvider).canCreate) ...[
           _item(
             'workshop',
             LucideIcons.hammer,
@@ -211,9 +212,9 @@ extension _KhoStockActions on _KhoStockPageState {
     if (_busy || picked.isEmpty) return;
     _setState(() => _busy = true);
     try {
-      final res = await ref.read(khoStockActionsProvider).batchRefurb(
-        unitIds: [for (final u in picked) u.id],
-      );
+      final res = await ref
+          .read(khoStockActionsProvider)
+          .batchRefurb(unitIds: [for (final u in picked) u.id]);
       if (!mounted) return;
       showOmniToast(
         context,
