@@ -152,6 +152,9 @@ class KpiReward {
     this.mode = 'percent',
     this.metric,
     this.n = 0,
+    this.grossN = 0,
+    this.pointsDeducted = 0,
+    this.goldBonus = 0,
     this.gross = 0,
     this.next,
     this.nextTier,
@@ -171,6 +174,11 @@ class KpiReward {
       mode: _s(result['mode']) ?? _s(c['mode']) ?? 'percent',
       metric: _s(c['metric']),
       n: _d(result['n']),
+      grossN: result['gross_n'] == null
+          ? _d(result['n'])
+          : _d(result['gross_n']),
+      pointsDeducted: _d(result['points_deducted']),
+      goldBonus: _i(result['gold_bonus']),
       gross: _i(result['gross']),
       next: KpiStep.fromJson(result['next']),
       nextTier: KpiStep.fromJson(result['next_tier']),
@@ -189,6 +197,9 @@ class KpiReward {
 
   /// Giá trị đang so với mốc (% hoặc số của [metric]).
   final double n;
+  final double grossN;
+  final double pointsDeducted;
+  final int goldBonus;
   final int gross;
   final KpiStep? next;
   final KpiStep? nextTier;
@@ -509,10 +520,12 @@ class KpiAdjustment {
     required this.planId,
     required this.kind,
     this.amount,
+    this.points,
     this.note,
     this.occurredAt,
     this.refType,
     this.refId,
+    this.refLabel,
     this.routedFrom,
   });
 
@@ -521,10 +534,12 @@ class KpiAdjustment {
     planId: _s(j['plan_id']) ?? '',
     kind: _s(j['kind']) ?? 'penalty',
     amount: _iOrNull(j['amount']),
+    points: j['points'] is num ? (j['points'] as num).toDouble() : null,
     note: _s(j['note']),
     occurredAt: _t(j['occurred_at']),
     refType: _s(j['ref_type']),
     refId: _s(j['ref_id']),
+    refLabel: _s(j['ref_label']),
     routedFrom: _s(j['routed_from']),
   );
 
@@ -536,10 +551,12 @@ class KpiAdjustment {
 
   /// Null = theo danh mục phạt của chỉ tiêu.
   final int? amount;
+  final double? points;
   final String? note;
   final DateTime? occurredAt;
   final String? refType;
   final String? refId;
+  final String? refLabel;
   final String? routedFrom;
 
   bool get isBonus => kind == 'bonus';
@@ -585,6 +602,7 @@ class KpiPlanDetail {
     this.closedAt,
     this.closed = false,
     this.deducted = 0,
+    this.pointsDeducted = 0,
     this.bonus = 0,
     this.pool = 0,
     this.payouts = const [],
@@ -617,6 +635,7 @@ class KpiPlanDetail {
       score: _d(result['score']),
       reward: KpiReward.fromJson(_m(result['reward']), _m(plan['reward'])),
       deducted: _i(_m(result['deductions'])['deducted']),
+      pointsDeducted: _d(_m(result['deductions'])['points_deducted']),
       bonus: _i(result['bonus']),
       pool: _i(result['pool']),
       payouts: [for (final p in _l(result['payouts'])) KpiPayout.fromJson(p)],
@@ -644,6 +663,7 @@ class KpiPlanDetail {
   final double score;
   final KpiReward reward;
   final int deducted;
+  final double pointsDeducted;
   final int bonus;
   final int pool;
   final List<KpiPayout> payouts;

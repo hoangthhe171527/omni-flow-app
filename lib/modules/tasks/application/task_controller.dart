@@ -668,6 +668,22 @@ class TaskController
   Future<void> deleteAttachment(String attachmentId) =>
       _apply((api) => api.deleteAttachment(arg, attachmentId));
 
+  /// Đính ảnh/tệp vào việc con (`checklist_item_id`) và nạp lại chi tiết.
+  Future<void> attachToSubtask(
+    String itemId,
+    String filePath, {
+    String? filename,
+  }) async {
+    final api = ref.read(tasksApiProvider);
+    await api.attach(
+      arg,
+      filePath,
+      filename: filename,
+      checklistItemId: itemId,
+    );
+    await refresh();
+  }
+
   Future<void> deleteComment(String commentId) =>
       _apply((api) => api.deleteComment(arg, commentId));
 

@@ -55,6 +55,12 @@ class WorkshopKpiSection extends ConsumerWidget {
                   canEdit: access.manage,
                 ),
               OmniGroupRow(
+                key: const ValueKey('wk-settlement'),
+                icon: LucideIcons.award,
+                title: 'Chốt thưởng tháng',
+                onTap: () => context.pushNamed(KpiRoutes.workshopSettlement),
+              ),
+              OmniGroupRow(
                 key: const ValueKey('wk-months'),
                 icon: LucideIcons.calendarDays,
                 title: 'KPI đội thợ theo tháng',

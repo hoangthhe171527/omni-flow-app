@@ -130,7 +130,9 @@ class _TierSheetState extends State<_TierSheet> {
                     () => _t = KpiTierCfg(
                       at: v.toDouble(),
                       amount: _t.amount,
-                      ramp: _t.ramp,
+                      ramp: false,
+                      isGold: _t.isGold,
+                      goldBonus: _t.goldBonus,
                     ),
                   );
                 }
@@ -144,25 +146,61 @@ class _TierSheetState extends State<_TierSheet> {
                 final v = await _keypad(context, 'Mức $n: thưởng', _t.amount);
                 if (v != null && mounted) {
                   setState(
-                    () => _t = KpiTierCfg(at: _t.at, amount: v, ramp: _t.ramp),
+                    () => _t = KpiTierCfg(
+                      at: _t.at,
+                      amount: v,
+                      ramp: false,
+                      isGold: _t.isGold,
+                      goldBonus: _t.goldBonus,
+                    ),
                   );
                 }
               },
             ),
             OmniGroupRow(
-              key: const ValueKey('wt-ramp'),
-              title: 'Tăng đều',
-              subtitle: _t.ramp
-                  ? 'Thưởng tăng theo từng cây từ mức trước'
-                  : 'Đủ mức mới được thưởng',
+              key: const ValueKey('wt-gold'),
+              title: 'Mốc thưởng vàng',
+              subtitle: _t.isGold
+                  ? 'Cộng thêm ${KpiFormat.money(_t.goldBonus)} khi đạt mốc này'
+                  : 'Bật để cộng thêm tiền thưởng mốc vàng',
               chevron: false,
               trailing: Switch.adaptive(
-                value: _t.ramp,
+                value: _t.isGold,
                 onChanged: (v) => setState(
-                  () => _t = KpiTierCfg(at: _t.at, amount: _t.amount, ramp: v),
+                  () => _t = KpiTierCfg(
+                    at: _t.at,
+                    amount: _t.amount,
+                    ramp: false,
+                    isGold: v,
+                    goldBonus: v ? _t.goldBonus : 0,
+                  ),
                 ),
               ),
             ),
+            if (_t.isGold)
+              OmniGroupRow(
+                key: const ValueKey('wt-gold-bonus'),
+                title: 'Tiền cộng thêm (+ đ)',
+                value: KpiFormat.money(_t.goldBonus),
+                onTap: () async {
+                  final v = await _keypad(
+                    context,
+                    'Mức $n: thưởng mốc vàng',
+                    _t.goldBonus,
+                  );
+                  if (v != null && mounted) {
+                    setState(
+                      () => _t = KpiTierCfg(
+                        at: _t.at,
+                        amount: _t.amount,
+                        ramp: false,
+                        isGold: true,
+                        goldBonus: v,
+                      ),
+                    );
+                  }
+                },
+              ),
           ],
         ),
         const SizedBox(height: OmniGroupSection.gap),
@@ -715,6 +753,7 @@ const kpiPerLabels = {
   'tree': 'đ / cây',
   'time': 'đ / lần',
   'pct': '% thưởng đội',
+  'points': 'điểm / cây',
 };
 
 /// Tên hiện của một mục trừ: tên tự đặt, không thì nhãn loại có sẵn.
@@ -724,9 +763,11 @@ String kpiRuleName(KpiPenaltyRuleCfg r) => (r.name ?? '').trim().isNotEmpty
 
 const _perUnit = {'error': 'lỗi', 'tree': 'cây', 'time': 'lần'};
 
-/// Mức trừ đọc được, tiền đủ số: "500.000đ / lỗi", "5% thưởng đội".
+/// Mức trừ đọc được, tiền đủ số: "500.000đ / lỗi", "5% thưởng đội", "10 điểm / cây".
 String kpiRuleAmount(KpiPenaltyRuleCfg r) => r.per == 'pct'
     ? '${KpiFormat.number(r.amount)}% thưởng đội'
+    : r.per == 'points'
+    ? '${KpiFormat.number(r.amount)} điểm / cây'
     : '${KpiFormat.money(r.amount)} / ${_perUnit[r.per] ?? 'lỗi'}';
 
 /// Trừ chất lượng (artifact Đợt C, 15/12/2026; web "4 Trừ chất lượng"): danh
@@ -879,11 +920,20 @@ class _PenaltyRulePageState extends State<_PenaltyRulePage> {
 
   Future<void> _editAmount() async {
     final pct = _per == 'pct';
+    final pts = _per == 'points';
     final v = await _keypad(
       context,
-      pct ? 'Mức trừ (% thưởng đội)' : 'Mức trừ (${kpiPerLabels[_per]})',
+      pct
+          ? 'Mức trừ (% thưởng đội)'
+          : pts
+          ? 'Điểm trừ mỗi cây'
+          : 'Mức trừ (${kpiPerLabels[_per]})',
       _amount,
-      unit: pct ? '%' : 'đ',
+      unit: pct
+          ? '%'
+          : pts
+          ? 'điểm'
+          : 'đ',
       requirePositive: true,
     );
     if (v != null && mounted) {
@@ -902,6 +952,8 @@ class _PenaltyRulePageState extends State<_PenaltyRulePage> {
         ? 'Nhập mức trừ lớn hơn 0.'
         : _per == 'pct' && amount > 100
         ? 'Trừ theo % thưởng đội không quá 100.'
+        : _per == 'points' && amount > 10000
+        ? 'Số điểm trừ không quá 10.000.'
         : null;
     if (error != null) {
       setState(() => _error = error);
@@ -969,6 +1021,8 @@ class _PenaltyRulePageState extends State<_PenaltyRulePage> {
                       ? 'Chưa nhập'
                       : _per == 'pct'
                       ? '${KpiFormat.number(amount)}%'
+                      : _per == 'points'
+                      ? '${KpiFormat.number(amount)} điểm'
                       : KpiFormat.money(amount),
                   onTap: _editAmount,
                 ),
@@ -987,8 +1041,14 @@ class _PenaltyRulePageState extends State<_PenaltyRulePage> {
                     selected: _per == per,
                     chevron: false,
                     onTap: () => setState(() {
-                      // Đổi giữa tiền và % thưởng đội: đơn vị khác, nhập lại.
-                      if ((per == 'pct') != (_per == 'pct')) _amount = null;
+                      // Đổi giữa tiền, % và điểm: đơn vị khác, nhập lại.
+                      if (per != _per &&
+                          (per == 'pct' ||
+                              _per == 'pct' ||
+                              per == 'points' ||
+                              _per == 'points')) {
+                        _amount = null;
+                      }
                       _per = per;
                       _error = null;
                     }),

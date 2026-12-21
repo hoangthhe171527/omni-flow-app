@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../../../core/error/app_exception.dart';
@@ -213,6 +214,10 @@ class SubtasksCard extends ConsumerWidget {
     final known = s.assigneeId == null ? null : byId[s.assigneeId!];
     final canTickThis = _canTickThis(s, currentUserId);
     final canAssignThis = _canAssignThis(s, currentUserId);
+    final itemPhotos = [
+      for (final a in task.attachments)
+        if (a.isImage && a.checklistItemId == s.id) a,
+    ];
 
     return SubtaskRow(
       key: ValueKey(s.id),
@@ -224,6 +229,12 @@ class SubtasksCard extends ConsumerWidget {
       enabled: canTickThis,
       assigneeName: s.assigneeName ?? known?.name,
       assigneeAvatar: s.assigneeAvatar ?? known?.avatarUrl,
+      photos: itemPhotos,
+      photoRequired: task.subtaskPhotoRequired,
+      onAddPhoto: canTickThis ? () => _pickSubtaskPhoto(context, s) : null,
+      onDeletePhoto: canTickThis
+          ? (att) => _deleteSubtaskPhoto(context, att)
+          : null,
       onToggle: (value) => controller.toggleSubtask(s.id, done: value),
       onRetry: () => controller.toggleSubtask(
         s.id,
@@ -243,6 +254,62 @@ class SubtasksCard extends ConsumerWidget {
       // Cùng cổng với "Đổi tên" trong ⋮.
       onRename: canEdit ? (next) => controller.renameSubtask(s.id, next) : null,
     );
+  }
+
+  Future<void> _pickSubtaskPhoto(BuildContext context, Subtask s) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final source = await showOmniSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => OmniSheetBody(
+        header: const OmniSheetHeader(title: 'Đính ảnh việc con'),
+        children: [
+          OmniGroupSection(
+            dividerIndent: 14,
+            children: [
+              OmniGroupRow(
+                icon: LucideIcons.camera,
+                title: 'Chụp ảnh',
+                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+              ),
+              OmniGroupRow(
+                icon: LucideIcons.image,
+                title: 'Chọn từ thư viện',
+                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (source == null) return;
+    final picked = await ImagePicker().pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1920,
+    );
+    if (picked == null) return;
+    try {
+      await controller.attachToSubtask(
+        s.id,
+        picked.path,
+        filename: picked.name,
+      );
+      showOmniToast(null, 'Đã đính ảnh việc con.', messenger: messenger);
+    } on AppException catch (e) {
+      showOmniToast(null, e.message, messenger: messenger);
+    }
+  }
+
+  Future<void> _deleteSubtaskPhoto(
+    BuildContext context,
+    TaskAttachment att,
+  ) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await controller.deleteAttachment(att.id);
+    } on AppException catch (e) {
+      showOmniToast(null, e.message, messenger: messenger);
+    }
   }
 
   /// Sheet "Việc con mới". Tạo (`POST checklist {title}`), rồi giao người nếu

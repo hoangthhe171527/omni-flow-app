@@ -43,22 +43,61 @@ class KpiApi {
     String planId, {
     required String kind,
     int? amount,
+    num? points,
     String? note,
     String? refType,
     String? refId,
+    String? refLabel,
   }) async => KpiAdjustResult.fromJson(
     (await _client.post(
       '/kpi/plans/${Uri.encodeComponent(planId)}/adjustments',
       body: {
         'kind': kind,
         'amount': amount,
+        'points': ?points,
         'note': note,
         'occurred_at': null,
         'ref_type': refType,
         'ref_id': refId,
+        if (refLabel != null && refLabel.isNotEmpty) 'ref_label': refLabel,
       },
     )).object,
   );
+
+  /// Chốt thưởng tháng (chỉ người có `kpi.close`).
+  Future<KpiPlanDetail> close(String planId, {bool early = false}) async =>
+      KpiPlanDetail.fromJson(
+        (await _client.post(
+          '/kpi/plans/${Uri.encodeComponent(planId)}/close',
+          body: early ? {'early': true} : null,
+        )).object,
+      );
+
+  /// Mở chốt thưởng tháng (chỉ người có `kpi.close`).
+  Future<KpiPlanDetail> voidClose(
+    String planId, {
+    required String reason,
+  }) async => KpiPlanDetail.fromJson(
+    (await _client.post(
+      '/kpi/plans/${Uri.encodeComponent(planId)}/void-close',
+      body: {'reason': reason},
+    )).object,
+  );
+
+  /// Cây / việc đã xác nhận để chọn khi ghi nhận cây lỗi (S1: gọi `/projects/{id}/approved`).
+  Future<List<Map<String, dynamic>>> approvedByProject(
+    String projectId, {
+    String? q,
+    int page = 1,
+    int perPage = 50,
+  }) async => (await _client.get(
+    '/projects/${Uri.encodeComponent(projectId)}/approved',
+    query: {
+      if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+      'page': page,
+      'per_page': perPage.clamp(1, 100),
+    },
+  )).list;
 
   /// Huỷ một lần thưởng / phạt (đánh dấu, không xoá). API bắt `reason`.
   Future<void> voidAdjustment(

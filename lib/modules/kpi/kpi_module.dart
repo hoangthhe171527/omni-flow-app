@@ -17,6 +17,7 @@ import 'presentation/sales_targets_page.dart';
 import 'presentation/workshop_assign_page.dart';
 import 'presentation/workshop_kpi_section.dart';
 import 'presentation/workshop_plan_page.dart';
+import 'presentation/workshop_settlement_page.dart';
 import 'routes.dart';
 
 /// **KPI dùng chung** trên app (omni-flow-docs/api/kpi-chung/00 §4, K6): KPI của tôi, bằng
@@ -115,6 +116,13 @@ class KpiModule extends OmniModule {
       access: _view,
       rootNavigator: true,
       builder: (_, _) => const WorkshopKpiPage(),
+    ),
+    ModuleRoute(
+      path: KpiRoutes.workshopSettlementPath,
+      name: KpiRoutes.workshopSettlement,
+      access: _team,
+      rootNavigator: true,
+      builder: (_, _) => const WorkshopSettlementPage(),
     ),
     ModuleRoute(
       path: KpiRoutes.workshopAssignPath,
