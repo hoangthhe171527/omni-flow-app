@@ -419,19 +419,26 @@ void main() {
         area: NavArea.work,
       ),
     );
-    final rail = railEntriesOf(
+    final workRail = railEntriesOf(
       ShellApp(
         key: 'work',
         name: 'Công việc',
         icon: LucideIcons.circle,
-        items: [item('archived_tasks'), item('documents')],
+        items: [item('archived_tasks')],
       ),
     );
-    expect(rail.single.label, 'Lưu trữ và tài liệu');
-    expect(rail.single.items.map((i) => i.key), [
-      'archived_tasks',
-      'documents',
-    ]);
+    final salesRail = railEntriesOf(
+      ShellApp(
+        key: 'sales',
+        name: 'Bán hàng',
+        icon: LucideIcons.circle,
+        items: [item('documents')],
+      ),
+    );
+    expect(workRail.single.heading, 'Lưu trữ');
+    expect(workRail.single.single.key, 'archived_tasks');
+    expect(salesRail.single.heading, 'Tài liệu');
+    expect(salesRail.single.single.key, 'documents');
   });
 }
 

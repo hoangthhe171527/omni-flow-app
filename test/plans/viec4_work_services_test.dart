@@ -522,27 +522,30 @@ void main() {
         area: NavArea.work,
       ),
     );
-    final rail = railEntriesOf(
+    final workRail = railEntriesOf(
       ShellApp(
         key: 'work',
         name: 'Công việc',
         icon: LucideIcons.circle,
-        items: [
-          item('ap_refurb'),
-          item('ep_refurb'),
-          item('loose_tasks'),
-          item('work_services'),
-          item('work_deliveries'),
-        ],
+        items: [item('ap_refurb'), item('ep_refurb'), item('loose_tasks')],
       ),
     );
-    expect(rail.map((e) => e.label), ['Tân trang', 'Dịch vụ']);
-    expect(rail.first.items.map((i) => i.key), [
+    final stockRail = railEntriesOf(
+      ShellApp(
+        key: 'stock',
+        name: 'Kho',
+        icon: LucideIcons.circle,
+        items: [item('work_services'), item('work_deliveries')],
+      ),
+    );
+    expect(workRail.map((e) => e.label), ['Tân trang']);
+    expect(workRail.first.items.map((i) => i.key), [
       'ap_refurb',
       'ep_refurb',
       'loose_tasks',
     ]);
-    expect(rail.last.items.map((i) => i.key), [
+    expect(stockRail.map((e) => e.label), ['Dịch vụ']);
+    expect(stockRail.first.items.map((i) => i.key), [
       'work_services',
       'work_deliveries',
     ]);
