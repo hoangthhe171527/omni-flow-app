@@ -151,6 +151,15 @@ final khoSellerWarehousesProvider =
       return ref.watch(khoApiProvider).sellerWarehouses();
     });
 
+/// Cài đặt Kho đầy đủ (`GET /kho/settings`); chỉ người có `kho.settings`.
+final khoSettingsProvider = FutureProvider.autoDispose<KhoSettings>((
+  ref,
+) async {
+  watchInventoryUnits(ref);
+  if (!ref.watch(khoSettingsPermProvider)) return const KhoSettings();
+  return ref.watch(khoApiProvider).settings();
+});
+
 /// Cài đặt "Chuyển kho cần kho đến xác nhận" (Bản Chính 5B-2); chỉ người có
 /// `kho.settings`.
 final khoTransferConfirmProvider = FutureProvider.autoDispose<bool>((
@@ -158,7 +167,7 @@ final khoTransferConfirmProvider = FutureProvider.autoDispose<bool>((
 ) async {
   watchInventoryUnits(ref);
   if (!ref.watch(khoSettingsPermProvider)) return false;
-  return ref.watch(khoApiProvider).transferConfirm();
+  return (await ref.watch(khoSettingsProvider.future)).transferConfirm;
 });
 
 class KhoWarehouseActions {
@@ -172,16 +181,34 @@ class KhoWarehouseActions {
     return out;
   }
 
-  Future<KhoWarehouse> create({required String name, String? addr}) =>
-      _bump(_ref.read(khoApiProvider).createWarehouse(name: name, addr: addr));
+  Future<KhoWarehouse> create({
+    required String name,
+    String? addr,
+    String warehouseType = 'physical',
+  }) => _bump(
+    _ref
+        .read(khoApiProvider)
+        .createWarehouse(name: name, addr: addr, warehouseType: warehouseType),
+  );
 
   Future<KhoWarehouse> rename(
     String id, {
     required String name,
     String? addr,
+    String? warehouseType,
   }) => _bump(
-    _ref.read(khoApiProvider).updateWarehouse(id, {'name': name, 'addr': addr}),
+    _ref.read(khoApiProvider).updateWarehouse(id, {
+      'name': name,
+      'addr': addr,
+      'warehouse_type': ?warehouseType,
+    }),
   );
+
+  Future<void> saveSettings(Map<String, Object?> changes) async {
+    await _ref.read(khoApiProvider).saveSettings(changes);
+    _ref.invalidate(khoSettingsProvider);
+    _ref.invalidate(khoTransferConfirmProvider);
+  }
 
   Future<KhoWarehouse> setOff(String id, {required bool off}) =>
       _bump(_ref.read(khoApiProvider).updateWarehouse(id, {'off': off}));

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' show Color;
 
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -10,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../design/tokens/omni_colors.dart';
 import '../../../security/session/session.dart';
 import '../../chat/chat.dart'
     show
@@ -34,7 +34,7 @@ const _androidChannelId = 'inbox_messages_v4';
 
 /// Màu nhuộm icon nhỏ của thông báo; khớp `@color/notification_accent` mà
 /// thông báo FCM dùng khi app đóng.
-const _androidAccent = Color(0xFF0159DB);
+const _androidAccent = OmniColors.primary;
 const _tokenRefreshGenerationKey = 'fcm_token_refresh_generation';
 // Bump when a release must rebind the installation. This repairs devices that
 // kept an FCM token locally while its server-side row was removed/invalidated.

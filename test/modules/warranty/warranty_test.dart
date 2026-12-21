@@ -254,7 +254,8 @@ void main() {
       await tap(t, key('claim-do-complete'));
       await tap(t, key('claim-save'));
       expect(find.text('Nhập kết quả sửa.'), findsOneWidget);
-      expect(key('claim-charge'), findsNothing);
+      expect(key('claim-charge'), findsOneWidget);
+      expect(key('claim-out-reason'), findsNothing);
 
       await t.enterText(key('claim-result'), 'Thay nỉ');
       await typeMoney(t, 'claim-fee', '300000');
@@ -447,7 +448,8 @@ void main() {
       );
       await tap(t, key('warranty-unit-u1'));
       await tap(t, key('warranty-unit-create'));
-      expect(key('claim-create-charge'), findsNothing);
+      expect(key('claim-create-charge'), findsOneWidget);
+      expect(key('claim-create-out-reason'), findsNothing);
       await t.enterText(key('claim-create-fault'), 'Kêu');
       await tap(t, key('claim-create-save'));
       expect(s.writes.single.$2.containsKey('customer_charge'), isFalse);

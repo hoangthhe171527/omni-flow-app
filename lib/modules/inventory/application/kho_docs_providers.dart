@@ -34,3 +34,28 @@ final khoDocTodoProvider =
           .watch(khoApiProvider)
           .docList(const KhoDocsQuery(), todo: true, perPage: 50);
     });
+
+/// Thao tác lập phiếu Ký gửi (KG) và Trả hàng NCC (RTV).
+class KhoVendorActions {
+  KhoVendorActions(this._ref);
+  final Ref _ref;
+
+  Future<KhoDocRow> _bump(Future<KhoDocRow> f) async {
+    final doc = await f;
+    _ref.read(inventoryRevisionProvider.notifier).state++;
+    return doc;
+  }
+
+  Future<KhoDocRow> sendConsignment(Map<String, Object?> body) =>
+      _bump(_ref.read(khoApiProvider).sendConsignment(body));
+
+  Future<KhoDocRow> returnConsignment(Map<String, Object?> body) =>
+      _bump(_ref.read(khoApiProvider).returnConsignment(body));
+
+  Future<KhoDocRow> createVendorReturn(Map<String, Object?> body) =>
+      _bump(_ref.read(khoApiProvider).createVendorReturn(body));
+}
+
+final khoVendorActionsProvider = Provider<KhoVendorActions>(
+  KhoVendorActions.new,
+);

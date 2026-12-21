@@ -219,6 +219,7 @@ class WarrantyClaim {
       dueOn = j.day('due_on'),
       charge = j.intOr('customer_charge'),
       chargeDue = j.intOr('charge_due'),
+      outOfScopeReason = j.str('out_of_scope_reason'),
       result = j.str('result'),
       rejectReason = j.str('reject_reason'),
       closedOn = j.day('closed_on'),
@@ -255,6 +256,7 @@ class WarrantyClaim {
 
   /// Số tiền khách còn phải trả; 0 = không còn.
   final int chargeDue;
+  final String? outOfScopeReason;
   final String? result;
   final String? rejectReason;
   final DateTime? closedOn;

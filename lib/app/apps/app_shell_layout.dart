@@ -322,6 +322,13 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.building2,
     capabilities: [_kho],
   ),
+  'kho_settings': AppItemSpec(
+    'kho.settings',
+    label: 'Cài đặt kho',
+    icon: LucideIcons.settings2,
+    selectedIcon: LucideIcons.settings2,
+    capabilities: [_kho],
+  ),
   // Báo cáo kho (KHO-7, nhóm "Báo cáo kho" như web): Nhập–xuất–tồn, Thẻ kho,
   // Tồn lâu, Luồng hàng — đọc `kho.read`, tiền theo `kho.cost`.
   'kho_nxt': AppItemSpec(
@@ -538,6 +545,7 @@ const tabLabels = <String, String>{
   'import.suppliers': 'NCC',
   'kho.adjust': 'Chỉnh kho',
   'kho.moves': 'Chuyển',
+  'kho.settings': 'Cài đặt',
   'kho.catalog': 'Danh mục',
   'kho.purchases': 'Mua hàng',
   'kho.warehouses': 'Các kho',
@@ -615,6 +623,7 @@ String _flowTabLabel(String flow, String label) {
 /// khoản lương. Mục cài đặt khác chỉ ở web.
 const settingsInAppMenu = {
   'kho_warehouses',
+  'kho_settings',
   'work_settings',
   'sales_settings',
   'hr_settings',
@@ -655,11 +664,15 @@ class ShellApp {
     required this.items,
     this.reports = const [],
     this.tabGroups = const [],
+    this.sections,
   });
 
   final String key;
   final String name;
   final IconData icon;
+
+  /// Nhóm menu từ API (`GET /api/v1/apps`); `null` = dùng fallback cục bộ.
+  final List<ManifestSection>? sections;
 
   /// Màn có thẻ (Bản Chính đợt 6D): mỗi nhóm là mục chủ (nằm trong [items] /
   /// [reports]) rồi các mục thẻ của nó ([AppItemSpec.tabOf]); mục thẻ không
@@ -972,6 +985,7 @@ AppShellLayout buildAppShellLayout({
       icon: appIconOf(app.key),
       items: menuItems,
       reports: menuReports,
+      sections: app.sections,
       // Theo thứ tự mục chủ trong menu.
       tabGroups: [
         for (final h in [...menuItems, ...menuReports])

@@ -135,6 +135,10 @@ abstract final class InventoryRoutes {
   static const khoWarehouses = 'kho.warehouses';
   static const khoWarehousesPath = '/kho/warehouses';
 
+  /// Cài đặt Kho (web `/kho/settings`, quyền `kho.settings`).
+  static const khoSettings = 'kho.settings';
+  static const khoSettingsPath = '/kho/settings';
+
   /// Hàng đã giao (phiếu xuất XK — web `/kho/out`).
   static const khoOut = 'kho.out';
   static const khoOutPath = '/kho/out';

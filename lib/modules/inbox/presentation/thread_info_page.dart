@@ -12,9 +12,11 @@ import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
 import '../../customers/customers.dart';
 import '../../opportunities/opportunities.dart';
+import '../../orders/routes.dart';
 import '../../tasks/domain/task_permissions.dart';
 import '../../tasks/routes.dart';
 import '../../tasks/tasks.dart';
+import '../../warranty/routes.dart';
 import '../application/inbox_providers.dart';
 import '../domain/conversation.dart';
 import '../inbox_routes.dart';
@@ -210,6 +212,20 @@ class _InfoBody extends ConsumerWidget {
                 customer: customer,
                 canCreate: canCreateOpportunity,
               ),
+            if (c.isLinkedToCustomer && canOpenCustomer)
+              _CustomerContextCards(
+                conversationId: c.id,
+                canReadOrders: policy.canAny(const [
+                  'orders.read',
+                  'orders.read.all',
+                  'orders.read.own',
+                ]),
+                canReadWarranty: policy.canAny(const [
+                  'warranty.read',
+                  'warranty.write',
+                  'warranty.manage',
+                ]),
+              ),
             const SizedBox(height: 16),
             _Rise(
               index: 3,
@@ -309,6 +325,104 @@ TextStyle _valueStyle(BuildContext context) => OmniType.body.copyWith(
   fontWeight: FontWeight.w600,
   color: Theme.of(context).colorScheme.onSurface,
 );
+
+/// Ba khối bối cảnh khách trên màn Thông tin hội thoại: Công nợ, Đơn gần đây,
+/// Bảo hành đang mở. Tự ẩn hoàn toàn khi rỗng.
+class _CustomerContextCards extends ConsumerWidget {
+  const _CustomerContextCards({
+    required this.conversationId,
+    required this.canReadOrders,
+    required this.canReadWarranty,
+  });
+
+  final String conversationId;
+  final bool canReadOrders;
+  final bool canReadWarranty;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ctx = ref
+        .watch(conversationContextProvider(conversationId))
+        .valueOrNull;
+    if (ctx == null) return const SizedBox.shrink();
+    final hasDebt = ctx.debtTotal > 0;
+    final hasOrders = ctx.orders.isNotEmpty;
+    final hasWarranty = ctx.warrantyClaims.isNotEmpty;
+    if (!hasDebt && !hasOrders && !hasWarranty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (hasDebt) ...[
+          const SizedBox(height: 16),
+          _Section(
+            title: 'Công nợ khách',
+            children: [
+              _InfoRow(
+                icon: LucideIcons.wallet,
+                label: 'Đang nợ',
+                value: Text(
+                  Formatters.vnd(ctx.debtTotal),
+                  style: _valueStyle(context).copyWith(
+                    color: OmniColors.warningTextOf(context),
+                    fontFeatures: OmniType.tabular,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (hasOrders) ...[
+          const SizedBox(height: 16),
+          _Section(
+            title: 'Đơn hàng gần đây',
+            children: [
+              for (final o in ctx.orders)
+                _InfoRow(
+                  icon: LucideIcons.receiptText,
+                  label: o.code,
+                  plainLabel: true,
+                  onTap: canReadOrders && o.id.isNotEmpty
+                      ? () => context.pushNamed(
+                          OrdersRoutes.detail,
+                          pathParameters: {'orderId': o.id},
+                        )
+                      : null,
+                  value: Text(
+                    Formatters.vnd(o.value),
+                    style: _valueStyle(
+                      context,
+                    ).copyWith(fontFeatures: OmniType.tabular),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        if (hasWarranty) ...[
+          const SizedBox(height: 16),
+          _Section(
+            title: 'Bảo hành đang mở',
+            children: [
+              for (final w in ctx.warrantyClaims)
+                _InfoRow(
+                  icon: LucideIcons.shieldAlert,
+                  label: w.label.isNotEmpty ? '${w.code} · ${w.label}' : w.code,
+                  plainLabel: true,
+                  onTap: canReadWarranty && w.id.isNotEmpty
+                      ? () => context.pushNamed(
+                          WarrantyRoutes.claim,
+                          pathParameters: {'claimId': w.id},
+                        )
+                      : null,
+                  value: Text(w.status, style: _valueStyle(context)),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
 
 Color _muted(BuildContext context) => OmniColors.byBrightness(
   context,

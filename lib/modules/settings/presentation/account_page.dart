@@ -121,6 +121,16 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 const SizedBox(height: OmniGroupSection.gap),
                 _Rise(delay: 115, child: _buildFeedbackGroup()),
               ],
+              // Từ điển thuật ngữ (KG, RTV, CBM, QC…) — dùng chung Web & App.
+              const SizedBox(height: OmniGroupSection.gap),
+              _Rise(
+                delay: 120,
+                child: OmniGlossaryLinkRow(
+                  key: const ValueKey('account-glossary'),
+                  label: 'Từ điển thuật ngữ',
+                  subtitle: 'KG, RTV, CBM, QC và các mã phiếu',
+                ),
+              ),
               // Khung ứng dụng: Cài đặt ứng dụng, Trợ giúp (không còn "Tất cả").
               if (AccountExtrasSlot.maybeOf(context) case final extras?) ...[
                 const SizedBox(height: OmniGroupSection.gap),

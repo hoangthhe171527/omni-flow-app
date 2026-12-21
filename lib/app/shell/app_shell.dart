@@ -278,39 +278,58 @@ class AppShell extends ConsumerWidget {
           );
         }
 
+        final drawerOpen = appMode && ref.watch(appDrawerOpenProvider);
+        final motionOn = OmniMotion.enabled(context);
+        final scale = (drawerOpen && motionOn) ? 0.945 : 1.0;
+        final radius = (drawerOpen && motionOn) ? 24.0 : 0.0;
+        Widget depthWrap(Widget child) => ColoredBox(
+          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+          child: AnimatedScale(
+            scale: scale,
+            duration: OmniMotion.of(context).slow,
+            curve: OmniCurves.sheet,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(radius),
+              child: child,
+            ),
+          ),
+        );
+
         // Thanh tab ẩn: không phủ gì lên đáy — nút + và khay đáy tự hạ xuống
         // sát vùng an toàn (`ShellBarInset.of` = 0).
-        if (hideTabs) return Scaffold(body: body);
+        if (hideTabs) return depthWrap(Scaffold(body: body));
 
         final bottomSafe = MediaQuery.viewPaddingOf(context).bottom;
         return ShellBarInset(
           height:
               ShellBarInset.pillHeight + (bottomSafe > 12 ? bottomSafe : 12),
-          child: Scaffold(
-            // Body vẽ dưới thanh kính mờ; màn danh sách tự chừa chỗ ở đáy.
-            extendBody: true,
-            body: body,
-            // Đang tìm (ô tìm của thanh trên có focus): thanh tab trượt xuống
-            // ẩn, chỉ còn ô tìm và kết quả — như Thư viện ứng dụng iOS.
-            bottomNavigationBar: IgnorePointer(
-              ignoring: searching,
-              // Chỉ trượt, không mờ dần: AnimatedOpacity bọc viên kính làm
-              // mờ = thêm một lớp vẽ (saveLayer) chứa BackdropFilter suốt lúc
-              // ẩn/hiện; thanh trượt hẳn khỏi màn nên mờ dần là thừa.
-              // RepaintBoundary: thấu kính trượt khi đổi tab chỉ vẽ lại thanh.
-              child: AnimatedSlide(
-                offset: searching ? const Offset(0, 1.4) : Offset.zero,
-                duration: OmniMotion.of(context).base,
-                curve: OmniCurves.standard,
-                child: RepaintBoundary(
-                  child: _ShellNavBar(
-                    tabs: tabs,
-                    more: more,
-                    selectedIndex: selectedIndex,
-                    onSelected: select,
-                    // Nhấn giữ ô cuối ("Thêm" / "Tất cả") → Chọn ứng dụng.
-                    // "Sửa menu" là nút trong màn "Tất cả".
-                    onLongPressLast: multiApp ? openPicker : null,
+          child: depthWrap(
+            Scaffold(
+              // Body vẽ dưới thanh kính mờ; màn danh sách tự chừa chỗ ở đáy.
+              extendBody: true,
+              body: body,
+              // Đang tìm (ô tìm của thanh trên có focus): thanh tab trượt xuống
+              // ẩn, chỉ còn ô tìm và kết quả — như Thư viện ứng dụng iOS.
+              bottomNavigationBar: IgnorePointer(
+                ignoring: searching,
+                // Chỉ trượt, không mờ dần: AnimatedOpacity bọc viên kính làm
+                // mờ = thêm một lớp vẽ (saveLayer) chứa BackdropFilter suốt lúc
+                // ẩn/hiện; thanh trượt hẳn khỏi màn nên mờ dần là thừa.
+                // RepaintBoundary: thấu kính trượt khi đổi tab chỉ vẽ lại thanh.
+                child: AnimatedSlide(
+                  offset: searching ? const Offset(0, 1.4) : Offset.zero,
+                  duration: OmniMotion.of(context).base,
+                  curve: OmniCurves.standard,
+                  child: RepaintBoundary(
+                    child: _ShellNavBar(
+                      tabs: tabs,
+                      more: more,
+                      selectedIndex: selectedIndex,
+                      onSelected: select,
+                      // Nhấn giữ ô cuối ("Thêm" / "Tất cả") → Chọn ứng dụng.
+                      // "Sửa menu" là nút trong màn "Tất cả".
+                      onLongPressLast: multiApp ? openPicker : null,
+                    ),
                   ),
                 ),
               ),

@@ -22,6 +22,8 @@ export 'omni_day_picker.dart';
 export 'omni_feedback.dart';
 export 'omni_filter_sheet.dart';
 export 'omni_glass.dart';
+export 'omni_glossary.dart';
+export 'omni_glossary_data.dart';
 export 'omni_group.dart';
 export 'omni_image_viewer.dart';
 export 'omni_liquid_fab.dart';

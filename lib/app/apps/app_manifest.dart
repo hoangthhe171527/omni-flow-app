@@ -34,6 +34,20 @@ class ManifestItem {
   bool get isSettings => group == 'settings';
 }
 
+class ManifestSection {
+  const ManifestSection({
+    required this.id,
+    required this.label,
+    required this.keys,
+    this.catchReports = false,
+  });
+
+  final String id;
+  final String label;
+  final List<String> keys;
+  final bool catchReports;
+}
+
 class ManifestApp {
   const ManifestApp({
     required this.key,
@@ -41,6 +55,7 @@ class ManifestApp {
     required this.order,
     required this.enabled,
     required this.items,
+    this.sections,
   });
 
   final String key;
@@ -50,6 +65,9 @@ class ManifestApp {
   /// Công ty bật ứng dụng này (cờ `app_*`).
   final bool enabled;
   final List<ManifestItem> items;
+
+  /// Nhóm menu từ API (`sections`); `null` = API cũ chưa gửi, `[]` = phẳng.
+  final List<ManifestSection>? sections;
 }
 
 /// Bản khai báo ứng dụng (`omni-flow-api` `AppManifest::forFeatures`):
@@ -102,6 +120,26 @@ class AppManifest {
               name: a['name'] is String ? a['name'] as String : '',
               order: a['order'] is num ? (a['order'] as num).toInt() : i,
               enabled: a['enabled'] != false,
+              sections: a['sections'] is List
+                  ? [
+                      for (final s in maps(a['sections']))
+                        if (s['id'] is String && (s['id'] as String).isNotEmpty)
+                          ManifestSection(
+                            id: s['id'] as String,
+                            label: s['label'] is String
+                                ? s['label'] as String
+                                : s['id'] as String,
+                            keys: [
+                              for (final k
+                                  in (s['keys'] is List
+                                      ? s['keys'] as List
+                                      : const []))
+                                if (k is String) k,
+                            ],
+                            catchReports: s['catch_reports'] == true,
+                          ),
+                    ]
+                  : null,
               items: [
                 for (final item in maps(a['items']))
                   if (item['key'] is String)

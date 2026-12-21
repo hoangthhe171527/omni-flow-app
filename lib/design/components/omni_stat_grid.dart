@@ -105,18 +105,14 @@ class _Tile extends StatelessWidget {
               style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
             ),
             const SizedBox(height: OmniSpacing.xxs),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                stat.value,
-                maxLines: 1,
-                softWrap: false,
-                style: OmniType.section.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: OmniType.tabular,
-                ),
+            Text(
+              stat.value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: OmniType.section.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontFeatures: OmniType.tabular,
               ),
             ),
             if (stat.hint case final hint?) ...[

@@ -305,6 +305,8 @@ class KhoLotTotals {
     this.invoiceTargetYen,
     this.outsideTargetYen,
     this.dueYen,
+    this.missingYen,
+    this.netDueYen,
     this.costBasisVnd,
     this.vatDeductibleVnd,
     this.vatIntoCost = false,
@@ -338,6 +340,8 @@ class KhoLotTotals {
     invoiceTargetYen: j.dbl('invoice_target_fx'),
     outsideTargetYen: j.dbl('outside_target_fx'),
     dueYen: j.dbl('due_fx'),
+    missingYen: j.dbl('missing_fx') ?? j.dbl('missing_yen'),
+    netDueYen: j.dbl('net_due_fx') ?? j.dbl('net_due_yen'),
     costBasisVnd: j.dbl('cost_basis_vnd'),
     vatDeductibleVnd: j.dbl('vat_deductible_vnd'),
     vatIntoCost: j.flag('vat_into_cost'),
@@ -383,6 +387,12 @@ class KhoLotTotals {
 
   /// Còn trả NCC (¥): > 0 còn nợ, < 0 trả trước, 0 đã trả đủ (#10).
   final double? dueYen;
+
+  /// Giá trị hàng báo thiếu theo ngoại tệ lô (Đợt 3 ERP).
+  final double? missingYen;
+
+  /// Công nợ ròng sau khi trừ phần hàng báo thiếu.
+  final double? netDueYen;
   final double? costBasisVnd;
   final double? vatDeductibleVnd;
   final bool vatIntoCost;

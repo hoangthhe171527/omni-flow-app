@@ -843,12 +843,11 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
               ],
             ),
             const SizedBox(height: OmniGroupSection.gap),
-            // VAT nhập khẩu theo công ty (Bản Chính: mặc định vào giá vốn);
-            // không còn công tắc theo lô — lô cũ giữ giá trị đã lưu (không gửi).
-            if (!_received)
-              OmniGroupSection(
-                title: 'Mở bán',
-                children: [
+            OmniGroupSection(
+              title: 'Cài đặt lô',
+              dividerIndent: 16,
+              children: [
+                if (!_received)
                   OmniGroupRow(
                     key: const ValueKey('nk-lot-presale'),
                     title: 'Mở bán trước',
@@ -856,8 +855,37 @@ class _NkLotFormPageState extends ConsumerState<NkLotFormPage> {
                     error: _errors['presale_mode'],
                     onTap: ro ? null : _pickPresale,
                   ),
-                ],
-              ),
+                OmniGroupRow(
+                  key: const ValueKey('nk-lot-vat-into-cost'),
+                  title: 'VAT nhập khẩu vào giá vốn',
+                  value: switch (_d.vatIntoCost) {
+                    true => 'Tính vào giá vốn',
+                    false => 'Khấu trừ riêng',
+                    null => 'Theo công ty',
+                  },
+                  error: _errors['vat_into_cost'],
+                  onTap: ro
+                      ? null
+                      : () async {
+                          final r = await showInvOptions<bool>(
+                            context: context,
+                            title: 'VAT nhập khẩu',
+                            allLabel: 'Theo cài đặt công ty',
+                            options: const [
+                              (true, 'Tính vào giá vốn'),
+                              (false, 'Khấu trừ riêng'),
+                            ],
+                            selected: _d.vatIntoCost,
+                          );
+                          if (r == null || !mounted) return;
+                          _set(
+                            _d.copyWith(vatIntoCost: () => r.value),
+                            'vat_into_cost',
+                          );
+                        },
+                ),
+              ],
+            ),
           ],
           if (!_isNew && !_received && perms.settings) ...[
             const SizedBox(height: OmniSpacing.sm),

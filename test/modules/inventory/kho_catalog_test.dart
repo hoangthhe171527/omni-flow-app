@@ -395,6 +395,7 @@ void main() {
         'color': 'Đen',
         'ws': 1200000,
         'rt': 1600000,
+        'min_qty': 0,
         'photo': null,
       });
     });

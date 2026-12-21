@@ -183,10 +183,11 @@ class KhoWarehousesPage extends ConsumerWidget {
   }
 }
 
-/// Số cây · số chiếc · địa chỉ của một kho.
+/// Số cây · số chiếc · loại kho · địa chỉ của một kho.
 String _statLine(KhoWarehouse w, KhoWarehouseStat? s) => [
   KhoUi.units(s?.units ?? 0),
   KhoUi.pieces(s?.items ?? 0),
+  if (w.warehouseType != 'physical') w.warehouseTypeLabel,
   if (w.addr != null && w.addr!.trim().isNotEmpty) w.addr!.trim(),
 ].join(' · ');
 
@@ -329,8 +330,21 @@ class _WarehouseEditSheetState extends ConsumerState<_WarehouseEditSheet> {
     text: widget.warehouse?.name ?? 'Kho mới',
   );
   late final _addr = TextEditingController(text: widget.warehouse?.addr ?? '');
+  late String _warehouseType = widget.warehouse?.warehouseType ?? 'physical';
   Map<String, String> _errors = const {};
   bool _saving = false;
+
+  Future<void> _pickType() async {
+    final r = await showInvOptions<String>(
+      context: context,
+      title: 'Loại kho',
+      options: [for (final t in khoWarehouseTypes) (t.value, t.label)],
+      selected: _warehouseType,
+    );
+    if (r?.value case final v? when mounted) {
+      setState(() => _warehouseType = v);
+    }
+  }
 
   @override
   void dispose() {
@@ -351,9 +365,18 @@ class _WarehouseEditSheetState extends ConsumerState<_WarehouseEditSheet> {
     final w = widget.warehouse;
     try {
       if (w == null) {
-        await actions.create(name: name, addr: addr);
+        await actions.create(
+          name: name,
+          addr: addr,
+          warehouseType: _warehouseType,
+        );
       } else {
-        await actions.rename(w.id, name: name, addr: addr);
+        await actions.rename(
+          w.id,
+          name: name,
+          addr: addr,
+          warehouseType: _warehouseType,
+        );
       }
       if (!mounted) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
@@ -401,6 +424,12 @@ class _WarehouseEditSheetState extends ConsumerState<_WarehouseEditSheet> {
               fieldKey: const ValueKey('kho-wh-addr'),
               error: _errors['addr'],
               maxLength: 160,
+            ),
+            OmniGroupRow(
+              key: const ValueKey('kho-wh-type'),
+              title: 'Loại kho',
+              value: khoWarehouseTypeLabel(_warehouseType),
+              onTap: _saving ? null : _pickType,
             ),
           ],
         ),

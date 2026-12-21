@@ -38,6 +38,7 @@ class CreateClaimSheet extends ConsumerStatefulWidget {
 class _CreateClaimSheetState extends ConsumerState<CreateClaimSheet> {
   late WarrantyUnit? _unit = widget.unit;
   final _fault = TextEditingController();
+  final _outReason = TextEditingController();
   final List<KhoFile> _files = [];
   int _charge = 0;
   bool _uploading = false;
@@ -48,6 +49,7 @@ class _CreateClaimSheetState extends ConsumerState<CreateClaimSheet> {
   @override
   void dispose() {
     _fault.dispose();
+    _outReason.dispose();
     super.dispose();
   }
 
@@ -84,11 +86,20 @@ class _CreateClaimSheetState extends ConsumerState<CreateClaimSheet> {
   Future<void> _save() async {
     final unit = _unit;
     final fault = _fault.text.trim();
+    final reason = _outReason.text.trim();
+    final inTermCharge = unit != null && !unit.state.charged && _charge > 0;
     setState(() {
       _unitError = unit == null ? 'Chọn ${Vocab.unit} cần bảo hành.' : null;
       _faultError = fault.isEmpty ? 'Nhập mô tả lỗi.' : null;
     });
     if (unit == null || fault.isEmpty || _saving) return;
+    if (inTermCharge && reason.isEmpty) {
+      InvUi.toast(
+        context,
+        'Nhập lý do ngoài phạm vi bảo hành khi thu phí khách.',
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       final c = await openClaim(
@@ -96,7 +107,8 @@ class _CreateClaimSheetState extends ConsumerState<CreateClaimSheet> {
         unitId: unit.id,
         description: fault,
         files: _files,
-        charge: unit.state.charged ? _charge : null,
+        charge: unit.state.charged || _charge > 0 ? _charge : null,
+        outOfScopeReason: inTermCharge ? reason : null,
       );
       if (!mounted) return;
       InvUi.toast(context, 'Đã tạo ${c.code}');
@@ -184,13 +196,24 @@ class _CreateClaimSheetState extends ConsumerState<CreateClaimSheet> {
                   maxLength: 2000,
                   error: _faultError,
                 ),
-                if (u != null && u.state.charged)
+                if (u != null) ...[
                   OmniGroupRow(
                     key: const ValueKey('claim-create-charge'),
-                    title: 'Báo giá khách',
+                    title: u.state.charged
+                        ? 'Báo giá khách'
+                        : 'Phí ngoài phạm vi (nếu có)',
                     value: InvUi.vnd(_charge),
                     onTap: _editCharge,
                   ),
+                  if (!u.state.charged && _charge > 0)
+                    WarrantyTextField(
+                      label: 'Lý do ngoài phạm vi bảo hành',
+                      controller: _outReason,
+                      fieldKey: const ValueKey('claim-create-out-reason'),
+                      hint: 'Ví dụ: Rơi vỡ, vào nước, tác động ngoại lực',
+                      maxLength: 300,
+                    ),
+                ],
                 for (final f in _files)
                   OmniGroupRow(
                     icon: f.isImage ? LucideIcons.image : LucideIcons.video,
