@@ -9,9 +9,7 @@ import '../../../design/tokens/tokens.dart';
 import '../../kpi/kpi.dart';
 import '../../tasks/tasks.dart';
 import '../application/ep_refurb_providers.dart';
-import '../application/plans_providers.dart';
 import '../domain/ep_refurb.dart';
-import '../domain/plan.dart';
 import '../routes.dart';
 import 'widgets/ep_sheets.dart';
 import 'widgets/no_workflow_page.dart';
@@ -69,27 +67,12 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
     ref.read(epRowShowProvider.notifier).set(picked.show);
   }
 
-  /// Sheet KPI tháng ↔ Giao KPI (dùng chung). Giai đoạn đọc từ kế hoạch hệ
-  /// thống; mặc định giai đoạn "tính KPI" của bảng, không có thì cột cuối.
-  Future<void> _openKpi(String projectId, {bool assign = false}) async {
-    List<PlanSection> sections = const [];
-    try {
-      sections = (await ref.read(planProvider(projectId).future)).sections;
-    } on Object {
-      // Không đọc được kế hoạch: vẫn mở được KPI tháng, Giao KPI báo thiếu
-      // giai đoạn.
-    }
-    if (!mounted) return;
+  /// Sheet KPI tháng (chỉ xem). Giao / sửa KPI chỉ ở Cài đặt xưởng.
+  Future<void> _openKpi(String projectId) async {
     await showBoardKpiSheet(
       context,
       projectId: projectId,
       boardName: epScreenTitle,
-      stages: [for (final s in sections) (id: s.id, name: s.name)],
-      defaultStageId:
-          sections.where((s) => s.countsForKpi).firstOrNull?.id ??
-          sections.lastOrNull?.id ??
-          '',
-      assign: assign,
     );
   }
 
@@ -273,8 +256,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
               sliver: SliverToBoxAdapter(
                 child: BoardKpiBar(
                   projectId: projectId,
-                  onOpen: ({bool assign = false}) =>
-                      _openKpi(projectId, assign: assign),
+                  onOpen: () => _openKpi(projectId),
                 ),
               ),
             ),
@@ -384,7 +366,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                 ],
                 bottom: OmniSearchBottom(
                   fieldKey: const ValueKey('ep-search'),
-                  hint: 'Tìm ${Vocab.unit}, serial, khách, đơn',
+                  hint: 'Tìm hãng, model, serial, khách…',
                   debounce: const Duration(milliseconds: 200),
                   onChanged: (v) => setState(() => _q = v),
                   filterKey: const ValueKey('ep-col-filter'),
@@ -453,11 +435,10 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
             final due = dueInfo(r.dueDate, today);
             final needPhoto =
                 !r.done && r.mark == EpMark.ready && r.photoCount == 0;
-            final sub = [
-              r.request.short,
-              r.customerName == null
-                  ? 'Hàng chưa bán'
-                  : shortCustomerName(r.customerName),
+            final customerText = r.customerName == null
+                ? 'Hàng chưa bán'
+                : shortCustomerName(r.customerName);
+            final restParts = [
               if (due != null)
                 due.label == null || r.done
                     ? due.date
@@ -466,14 +447,36 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
               if (show.markBy && r.markByName != null) r.markByName!,
               // Lý do thợ báo Lỗi / Không thấy (ghi chú) hiện lại trên dòng.
               if (r.flagged && r.note.trim().isNotEmpty) r.note.trim(),
-            ].join(' · ');
+            ];
+            final sub = [r.request.short, customerText, ...restParts].join(' · ');
+            final subtitleWidget = Text.rich(
+              TextSpan(
+                style: OmniType.caption.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+                children: [
+                  TextSpan(text: '${r.request.short} · '),
+                  TextSpan(
+                    text: customerText,
+                    style: r.customerName != null
+                        ? TextStyle(
+                            color: scheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : null,
+                  ),
+                  if (restParts.isNotEmpty)
+                    TextSpan(text: ' · ${restParts.join(' · ')}'),
+                ],
+              ),
+            );
             final selected = _sel.contains(r.id);
             final row = OmniGroupRow(
               key: ValueKey('ep-${r.id}'),
               icon: _selecting ? null : LucideIcons.keyboard,
               leading: _selecting ? OmniCheckMark(checked: selected) : null,
               title: r.name,
-              subtitle: sub,
+              subtitleWidget: subtitleWidget,
               error: _selecting && needPhoto ? '0 ảnh · cần ảnh' : null,
               chevron: false,
               selected: _selecting && selected,

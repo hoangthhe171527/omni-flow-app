@@ -401,7 +401,7 @@ void registerAuthDemo(DemoRoutes r) {
         },
         {
           'key': 'work',
-          'name': 'Công việc',
+          'name': 'Xưởng',
           'order': 2,
           'enabled': true,
           'items': [
@@ -417,7 +417,6 @@ void registerAuthDemo(DemoRoutes r) {
             {'key': 'drive'},
             {'key': 'work_reports', 'group': 'reports'},
             {'key': 'work_productivity', 'group': 'reports'},
-            {'key': 'work_allocation', 'group': 'reports'},
             {'key': 'work_settings', 'group': 'settings'},
           ],
         },

@@ -193,6 +193,7 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
     final plan = ref.watch(planProvider(widget.planId)).valueOrNull;
     final rights = ref.watch(planPermissionsProvider);
     final canEdit = plan != null && rights.canEditTasks(plan);
+    final canManage = plan != null && rights.canManage(plan);
     final canConfirm = ref.watch(taskAccessProvider).isAssigner;
     final board = ref.watch(apBoardProvider);
     final data = board.valueOrNull;
@@ -226,7 +227,7 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
           )
         : bar;
 
-    final fab = canEdit
+    final fab = canManage
         ? OmniLiquidFab(
             key: const Key('ap-create'),
             tooltip: 'Tạo việc',
@@ -275,7 +276,7 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                             child: OmniSearchField(
                               fieldKey: const Key('ap-search'),
                               value: _filter.query,
-                              hint: 'Tìm mẫu đàn, serial, khách…',
+                              hint: 'Tìm hãng, model, serial, khách…',
                               debounce: Duration.zero,
                               onCover: true,
                               onChanged: (v) => setState(
@@ -768,7 +769,15 @@ class ApRowTile extends StatelessWidget {
                     Text.rich(
                       TextSpan(
                         children: [
-                          ..._hlSpans(customer ?? 'Chưa có khách', null),
+                          ..._hlSpans(
+                            customer ?? 'Chưa có khách',
+                            customer != null
+                                ? TextStyle(
+                                    color: scheme.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  )
+                                : null,
+                          ),
                           if (late > 0)
                             TextSpan(
                               text: ' · Trễ $late ngày',

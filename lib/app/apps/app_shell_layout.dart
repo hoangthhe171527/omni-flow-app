@@ -125,8 +125,6 @@ const _khoSuppliers = AppItemSpec(
   capabilities: [_kho],
 );
 
-String _allocationLabel() => 'Phân bổ chi phí ${Vocab.refurb}';
-
 /// Tên hai mục quy trình theo gói: piano "Đàn cơ" / "Đàn điện" (như cũ).
 String _boardLabel() => Vocab.boardName;
 String _checklistLabel() => Vocab.checklistName;
@@ -478,16 +476,9 @@ const appItemSpecs = <String, AppItemSpec>{
     selectedIcon: LucideIcons.gauge,
     capabilities: ['kho.productivity'],
   ),
-  'work_allocation': AppItemSpec(
-    'plans.allocation',
-    labelOf: _allocationLabel,
-    icon: LucideIcons.scale,
-    selectedIcon: LucideIcons.scale,
-    capabilities: ['kho.allocation'],
-  ),
   'work_settings': AppItemSpec(
     'plans.workSettings',
-    label: 'Cài đặt công việc',
+    label: 'Cài đặt xưởng',
     icon: LucideIcons.cog,
     selectedIcon: LucideIcons.cog,
   ),

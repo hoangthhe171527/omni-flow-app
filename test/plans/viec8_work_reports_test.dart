@@ -257,13 +257,13 @@ void main() {
 
   // ------------------------------------------------------------------ menu
 
-  test('menu Công việc: không Tiến độ; Báo cáo 2 trang; Cài đặt cuối', () {
+  test('menu Xưởng: không Tiến độ / Phân bổ; Báo cáo 1 trang; Cài đặt cuối', () {
     // Bản khai báo cũ còn `work_reports`: không spec nên không vẽ.
     expect(appItemSpecs.containsKey('work_reports'), isFalse);
+    expect(appItemSpecs.containsKey('work_allocation'), isFalse);
     expect(appItemSpecs['work_productivity']?.capabilities, [
       'kho.productivity',
     ]);
-    expect(appItemSpecs['work_allocation']?.capabilities, ['kho.allocation']);
     expect(appItemSpecs['work_settings']?.routeName, PlanRoutes.workSettings);
     expect(settingsInAppMenu, contains('work_settings'));
     ShellItem item(String key) => ShellItem(
@@ -280,20 +280,17 @@ void main() {
     final rail = railEntriesOf(
       ShellApp(
         key: 'work',
-        name: 'Công việc',
+        name: 'Xưởng',
         icon: LucideIcons.circle,
         items: [item('ap_refurb'), item('work_settings'), item('documents')],
-        reports: [item('work_productivity'), item('work_allocation')],
+        reports: [item('work_productivity')],
       ),
     );
     expect(
       [for (final e in rail) e.label],
-      ['Đàn cơ', 'Tài liệu', 'Báo cáo', 'Cài đặt công việc'],
+      ['Đàn cơ', 'Tài liệu', 'Năng suất xưởng', 'Cài đặt xưởng'],
     );
-    expect(rail[2].items.map((i) => i.entry.label), [
-      'Năng suất xưởng',
-      'Phân bổ chi phí tân trang',
-    ]);
+    expect(rail[2].items.map((i) => i.entry.label), ['Năng suất xưởng']);
     expect(rail.last.divider, isTrue);
   });
 }
