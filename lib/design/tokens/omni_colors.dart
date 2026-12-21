@@ -340,15 +340,10 @@ abstract final class OmniColors {
   /// table, not a chat. So the inbox and the thread borrow Zalo's blue, its flat
   /// white rows and its pale blue-grey thread canvas. The CRM palette still owns
   /// every other module — this is a deliberate, contained exception.
-  static const chatPrimary = Color(0xFF0068FF);
 
   /// Thread canvas. Bubbles must read as raised against it, which they cannot do
   /// on white — the reason the old thread felt flat.
   static const chatCanvas = Color(0xFFE7EBF0);
-
-  /// Outgoing bubble: pale blue with DARK text. Zalo does not invert to white
-  /// text, and dark-on-pale keeps long messages comfortable to read.
-  static const chatOutbound = Color(0xFFCFE9FF);
 
   /// Incoming bubble.
   static const chatInbound = Color(0xFFFFFFFF);
@@ -367,7 +362,6 @@ abstract final class OmniColors {
   /// its outgoing bubble is a MUTED blue-grey rather than a saturated blue —
   /// a bright bubble is exhausting to read a long thread on a black canvas.
   static const chatCanvasDark = Color(0xFF000000);
-  static const chatOutboundDark = Color(0xFF3A4A5C);
   static const chatInboundDark = Color(0xFF2A2A2C);
   static const chatMetaDark = Color(0xFF8E8E93);
   static const chatDividerDark = Color(0xFF1C1C1E);

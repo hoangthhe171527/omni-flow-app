@@ -22,6 +22,7 @@ class CustomerOverview extends StatelessWidget {
     required this.onPickOwner,
     required this.onPickTags,
     this.onTransferOwner,
+    this.onMergeCustomer,
     this.customFields = const [],
     this.onEdit,
   });
@@ -35,6 +36,7 @@ class CustomerOverview extends StatelessWidget {
   final VoidCallback onPickOwner;
   final VoidCallback onPickTags;
   final VoidCallback? onTransferOwner;
+  final VoidCallback? onMergeCustomer;
   final List<CustomerCustomFieldDef> customFields;
 
   /// Mở form sửa đầy đủ — nhóm Bán hàng sửa ở đó; null = không có quyền.
@@ -180,6 +182,14 @@ class CustomerOverview extends StatelessWidget {
                   icon: LucideIcons.arrowRightLeft,
                   title: 'Chuyển phụ trách',
                   onTap: onTransferOwner,
+                ),
+              if (onMergeCustomer != null)
+                OmniGroupRow(
+                  key: const ValueKey('customer-merge-open'),
+                  icon: LucideIcons.merge,
+                  title: 'Gộp khách trùng',
+                  destructive: true,
+                  onTap: onMergeCustomer,
                 ),
             ],
           ),

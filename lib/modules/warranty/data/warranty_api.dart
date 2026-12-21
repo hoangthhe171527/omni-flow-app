@@ -87,11 +87,14 @@ class WarrantyApi {
     required String description,
     List<KhoFile> files = const [],
     int? charge,
+    String? outOfScopeReason,
   }) => _once('$_base/claims', {
     'unit_id': unitId,
     'description': description,
     'files': [for (final f in files) f.toJson()],
     'customer_charge': ?charge,
+    if (outOfScopeReason != null && outOfScopeReason.trim().isNotEmpty)
+      'out_of_scope_reason': outOfScopeReason.trim(),
   });
 
   /// Lệnh trên một yêu cầu: [action] là `assign`, `complete`, `reject`,

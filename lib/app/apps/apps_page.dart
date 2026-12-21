@@ -126,12 +126,15 @@ class _AppsPageState extends ConsumerState<AppsPage>
     }
     final showGrid = ready && entries.length > 1 && resumeApp == null;
 
-    // Bàn làm việc là ô ĐẦU của lưới (bản duyệt giống web).
+    // Bàn làm việc là ô ĐẦU của lưới (bản duyệt giống web). Hệ thống tách xuống
+    // thanh riêng bên dưới lưới vận hành (khớp Web AppsPage.tsx).
     final apps = [
       ...entries.where((a) => a.key == homeAppKey),
       ...entries.where((a) => a.key != homeAppKey),
     ];
-    if (showGrid) _enter(apps.length);
+    final opsApps = apps.where((a) => a.key != 'system').toList();
+    final systemApp = apps.where((a) => a.key == 'system').firstOrNull;
+    if (showGrid) _enter(opsApps.length);
     // Giảm chuyển động: mọi thứ hiện ngay, không chờ nhịp.
     final Animation<double> entrance = OmniMotion.enabled(context)
         ? _entrance
@@ -195,10 +198,26 @@ class _AppsPageState extends ConsumerState<AppsPage>
                                             ),
                                           ),
                                           _AppGrid(
-                                            apps: apps,
+                                            apps: opsApps,
                                             onOpen: _open,
                                             entrance: entrance,
                                           ),
+                                          if (systemApp != null) ...[
+                                            const SizedBox(
+                                              height: OmniSpacing.lg,
+                                            ),
+                                            _Rise(
+                                              animation: entrance,
+                                              interval: _Entrance.at(
+                                                _Entrance._tileStartMs,
+                                                opsApps.length,
+                                              ),
+                                              child: _SystemStrip(
+                                                app: systemApp,
+                                                onTap: () => _open(systemApp),
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ],
                                     ),
@@ -394,20 +413,8 @@ class _CompanyButton extends StatelessWidget {
   final String name;
   final VoidCallback? onTap;
 
-  /// "Công ty Sao Mai" → "SM": bỏ tiền tố loại hình, lấy chữ đầu hai từ.
-  static String initials(String name) {
-    var words = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((w) => w.isNotEmpty)
-        .toList();
-    if (words.length > 2 &&
-        words[0].toLowerCase() == 'công' &&
-        words[1].toLowerCase() == 'ty') {
-      words = words.sublist(2);
-    }
-    return words.take(2).map((w) => w.characters.first).join().toUpperCase();
-  }
+  /// "Công ty Sao Mai" → "SM": dùng chung từ [companyInitials].
+  static String initials(String name) => companyInitials(name);
 
   @override
   Widget build(BuildContext context) {
@@ -544,6 +551,7 @@ IconData _iconOf(String key) => switch (key) {
   homeAppKey => LucideIcons.monitor,
   'sales' => LucideIcons.shoppingBag,
   'stock' => LucideIcons.package,
+  'import' => LucideIcons.ship,
   'work' => LucideIcons.squareKanban,
   'finance' => LucideIcons.wallet,
   'hr' => LucideIcons.users,
@@ -555,10 +563,11 @@ String _descOf(ShellApp app) => switch (app.key) {
   homeAppKey => 'Việc cần làm, lịch nhắc',
   'sales' => 'Hộp thư, khách, đơn hàng',
   'stock' => 'Lô, tồn kho, kiểm kê',
+  'import' => 'Lô nhập, chi phí, đối tác',
   'work' => 'Đàn cơ, đàn điện, việc lẻ',
   'finance' => 'Chi phí, tiền hàng lô',
   'hr' => 'Công tháng, đơn từ, thưởng đội',
-  'system' => 'Kênh, cấu hình',
+  'system' => 'Kênh, cấu hình, nhật ký',
   _ => app.all.take(3).map((i) => i.entry.label).join(', '),
 };
 
@@ -736,6 +745,53 @@ class _AppTileState extends ConsumerState<_AppTile> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Dải ngang "Quản trị hệ thống" dưới lưới vận hành (khớp Web AppsPage.tsx).
+class _SystemStrip extends ConsumerWidget {
+  const _SystemStrip({required this.app, required this.onTap});
+
+  final ShellApp app;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = Theme.of(context).colorScheme;
+    final (alert, unread) = _badgeOf(ref, app);
+    return OmniGroupSection(
+      title: 'Quản trị hệ thống',
+      children: [
+        OmniGroupRow(
+          key: const ValueKey('app-tile-system'),
+          leading: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              AppSolidIcon(appKey: app.key, size: 40),
+              if (alert > 0 || unread)
+                const Positioned(
+                  top: -2,
+                  right: -2,
+                  child: OmniUnreadDot(size: 10, excludeSemantics: true),
+                ),
+            ],
+          ),
+          title: app.name,
+          subtitle: _descOf(app),
+          semanticsLabel: alert > 0
+              ? '${app.name}, $alert'
+              : unread
+              ? '${app.name}, có mục mới'
+              : app.name,
+          trailing: Icon(
+            LucideIcons.chevronRight,
+            size: OmniIconSize.sm,
+            color: scheme.onSurfaceVariant,
+          ),
+          onTap: onTap,
+        ),
+      ],
     );
   }
 }

@@ -84,12 +84,17 @@ mixin _KhoReportCalls on _KhoApiBase {
   )).list.map(KhoWarehouse.fromJson).toList();
 
   /// Thêm kho (`POST /kho/warehouses`): tên ≤ 60, duy nhất (422 `name`);
-  /// địa chỉ ≤ 160.
+  /// địa chỉ ≤ 160; loại kho `physical|showroom|workshop|consignment`.
   Future<KhoWarehouse> createWarehouse({
     required String name,
     String? addr,
+    String warehouseType = 'physical',
   }) async => KhoWarehouse.fromJson(
-    await _write('POST', '/kho/warehouses', {'name': name, 'addr': addr}),
+    await _write('POST', '/kho/warehouses', {
+      'name': name,
+      'addr': addr,
+      'warehouse_type': warehouseType,
+    }),
   );
 
   /// Sửa tên / địa chỉ, ngừng / dùng lại (`PUT /kho/warehouses/{id}`): 422
@@ -111,25 +116,22 @@ mixin _KhoReportCalls on _KhoApiBase {
     );
   }
 
+  /// Cài đặt Kho đầy đủ (`GET /kho/settings`, `kho.settings`).
+  Future<KhoSettings> settings() async =>
+      KhoSettings.fromJson((await _api.get('/kho/settings')).object);
+
+  /// Lưu cài đặt Kho (`PUT /kho/settings`).
+  Future<void> saveSettings(Map<String, Object?> changes) =>
+      _write('PUT', '/kho/settings', changes);
+
   /// Cài đặt Kho (`GET /kho/settings`, `kho.settings`): kho người bán được
   /// bán (`seller_warehouses`: membership → id kho).
-  Future<Map<String, List<String>>> sellerWarehouses() async {
-    final o = (await _api.get('/kho/settings')).object;
-    final raw = o['seller_warehouses'];
-    return {
-      if (raw is Map)
-        for (final MapEntry(:key, :value) in raw.entries)
-          '$key': [
-            if (value is List)
-              for (final v in value) '$v',
-          ],
-    };
-  }
+  Future<Map<String, List<String>>> sellerWarehouses() async =>
+      (await settings()).sellerWarehouses;
 
   /// Chuyển kho cần kho đến bấm Nhận hàng (`transfer_confirm`, Bản Chính
   /// 5B-2). API cũ không có → tắt.
-  Future<bool> transferConfirm() async =>
-      (await _api.get('/kho/settings')).object['transfer_confirm'] == true;
+  Future<bool> transferConfirm() async => (await settings()).transferConfirm;
 
   Future<void> saveTransferConfirm(bool on) =>
       _write('PUT', '/kho/settings', {'transfer_confirm': on});

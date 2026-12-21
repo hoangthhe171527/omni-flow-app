@@ -15,6 +15,8 @@ class KhoItem {
     this.qty = 0,
     this.held = 0,
     this.available = 0,
+    this.minQty = 0,
+    this.lowStock = false,
     this.incoming = 0,
     this.value,
     this.avgCost,
@@ -39,6 +41,8 @@ class KhoItem {
     qty: j.intOr('qty'),
     held: j.intOr('held'),
     available: j.intOr('available'),
+    minQty: j.intOr('min_qty'),
+    lowStock: j.flag('low_stock'),
     incoming: j.intOr('incoming'),
     value: j.dbl('value'),
     avgCost: j.dbl('avg_cost'),
@@ -74,6 +78,12 @@ class KhoItem {
 
   /// Còn bán = tồn − đã giữ.
   final int available;
+
+  /// Định mức tối thiểu (0 = không cảnh báo).
+  final int minQty;
+
+  /// Tồn còn bán ≤ định mức tối thiểu (khi `minQty > 0`).
+  final bool lowStock;
   final int incoming;
   final double? value;
 

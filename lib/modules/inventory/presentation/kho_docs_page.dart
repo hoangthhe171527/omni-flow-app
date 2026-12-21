@@ -14,6 +14,7 @@ import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_doc_prices_sheet.dart';
 import 'widgets/kho_ui.dart';
+import 'widgets/kho_vendor_consignment_sheets.dart';
 import 'widgets/kho_void_ui.dart';
 
 /// Sổ (thẻ) giữ việc riêng của từng loại phiếu: nhận hàng chuyển kho, duyệt
@@ -190,76 +191,135 @@ class _KhoDocsPageState extends ConsumerState<KhoDocsPage> {
           activeFilters: _status == null ? 0 : 1,
         ),
       ),
-      body: RefreshIndicator(
-        onRefresh: () {
-          ref.invalidate(khoDocTodoProvider);
-          return ref.refresh(khoDocListProvider((_query, _page)).future);
-        },
-        child: ListView(
-          key: const ValueKey('kho-docs-list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: EdgeInsets.fromLTRB(
-            OmniSpacing.lg,
-            OmniSpacing.sm,
-            OmniSpacing.lg,
-            OmniFabLayer.listBottom(context, hasFab: false),
-          ),
-          children: [
-            if (todo != null && todo.items.isNotEmpty) ...[
-              OmniGroupSection(
-                key: const ValueKey('kho-docs-todo'),
-                title: 'CẦN XỬ LÝ',
-                trailingTitle: Text(
-                  '${InventoryFormat.number(todo.total)} phiếu',
-                  style: OmniType.caption.copyWith(
-                    fontFeatures: OmniType.tabular,
-                  ),
-                ),
-                dividerIndent: 16,
-                children: [
-                  for (final x in todo.items)
-                    _DocRow(
-                      key: ValueKey('kho-todo-${x.code}'),
-                      doc: x,
-                      meta: meta,
-                      cost: false,
-                      onTap: () => _todoAction(context, x, perms),
+      body: Stack(
+        children: [
+          RefreshIndicator(
+            onRefresh: () {
+              ref.invalidate(khoDocTodoProvider);
+              return ref.refresh(khoDocListProvider((_query, _page)).future);
+            },
+            child: ListView(
+              key: const ValueKey('kho-docs-list'),
+              physics: const AlwaysScrollableScrollPhysics(),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                OmniSpacing.lg,
+                OmniSpacing.sm,
+                OmniSpacing.lg,
+                OmniFabLayer.listBottom(context, hasFab: perms.write),
+              ),
+              children: [
+                if (todo != null && todo.items.isNotEmpty) ...[
+                  OmniGroupSection(
+                    key: const ValueKey('kho-docs-todo'),
+                    title: 'CẦN XỬ LÝ',
+                    trailingTitle: Text(
+                      '${InventoryFormat.number(todo.total)} phiếu',
+                      style: OmniType.caption.copyWith(
+                        fontFeatures: OmniType.tabular,
+                      ),
                     ),
-                ],
-              ),
-              const SizedBox(height: OmniGroupSection.gap),
-            ],
-            if (statusLabel != null)
-              OmniActiveFilterRow(
-                padding: EdgeInsets.zero,
-                filters: [
-                  (
-                    label: statusLabel,
-                    key: const ValueKey('kho-docs-active-status'),
-                    onRemove: () => setState(() {
-                      _status = null;
-                      _page = 1;
-                    }),
+                    dividerIndent: 16,
+                    children: [
+                      for (final x in todo.items)
+                        _DocRow(
+                          key: ValueKey('kho-todo-${x.code}'),
+                          doc: x,
+                          meta: meta,
+                          cost: false,
+                          onTap: () => _todoAction(context, x, perms),
+                        ),
+                    ],
                   ),
+                  const SizedBox(height: OmniGroupSection.gap),
                 ],
-              ),
-            ...list.when(
-              skipLoadingOnReload: true,
-              loading: () => const [InvSkeleton(count: 4, height: 64)],
-              error: (e, _) => [
-                OmniErrorView(
-                  error: e,
-                  onRetry: () =>
-                      ref.invalidate(khoDocListProvider((_query, _page))),
+                const OmniGlossaryLinkRow(
+                  key: ValueKey('kho-docs-glossary'),
+                  label: 'Giải thích mã phiếu (KG, RTV, NK…)',
+                  category: 'phieu_kho',
+                ),
+                const SizedBox(height: OmniGroupSection.gap),
+                if (statusLabel != null)
+                  OmniActiveFilterRow(
+                    padding: EdgeInsets.zero,
+                    filters: [
+                      (
+                        label: statusLabel,
+                        key: const ValueKey('kho-docs-active-status'),
+                        onRemove: () => setState(() {
+                          _status = null;
+                          _page = 1;
+                        }),
+                      ),
+                    ],
+                  ),
+                ...list.when(
+                  skipLoadingOnReload: true,
+                  loading: () => const [InvSkeleton(count: 4, height: 64)],
+                  error: (e, _) => [
+                    OmniErrorView(
+                      error: e,
+                      onRetry: () =>
+                          ref.invalidate(khoDocListProvider((_query, _page))),
+                    ),
+                  ],
+                  data: content,
                 ),
               ],
-              data: content,
             ),
-          ],
-        ),
+          ),
+          if (perms.write)
+            Positioned(
+              right: OmniSpacing.lg,
+              bottom: OmniSpacing.lg + MediaQuery.paddingOf(context).bottom,
+              child: OmniLiquidFab(
+                key: const ValueKey('kho-docs-fab'),
+                tooltip: 'Lập phiếu ký gửi / trả NCC',
+                onPressed: (_) => _openVendorActions(),
+              ),
+            ),
+        ],
       ),
     );
+  }
+
+  Future<void> _openVendorActions() async {
+    final mode = await showOmniSheet<KhoVendorSheetMode>(
+      context: context,
+      builder: (ctx) => OmniSheetBody(
+        header: const OmniSheetHeader(title: 'Lập phiếu mới'),
+        children: [
+          OmniGroupSection(
+            dividerIndent: 16,
+            children: [
+              OmniGroupRow(
+                key: const ValueKey('kho-docs-action-kg-send'),
+                icon: LucideIcons.arrowUpRight,
+                title: 'Xuất ký gửi (KG)',
+                onTap: () =>
+                    Navigator.of(ctx).pop(KhoVendorSheetMode.sendConsignment),
+              ),
+              OmniGroupRow(
+                key: const ValueKey('kho-docs-action-kg-return'),
+                icon: LucideIcons.arrowDownLeft,
+                title: 'Nhận lại ký gửi (KG)',
+                onTap: () =>
+                    Navigator.of(ctx).pop(KhoVendorSheetMode.returnConsignment),
+              ),
+              OmniGroupRow(
+                key: const ValueKey('kho-docs-action-rtv'),
+                icon: LucideIcons.undo2,
+                title: 'Trả hàng nhà cung cấp (RTV)',
+                onTap: () =>
+                    Navigator.of(ctx).pop(KhoVendorSheetMode.vendorReturn),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (mode == null || !mounted) return;
+    await showKhoVendorSheet(context, mode: mode);
   }
 
   /// Dòng Cần xử lý: phiếu chờ giá mở thẳng sheet giá nhập (người có
@@ -371,6 +431,7 @@ class _DocSheet extends ConsumerWidget {
           ?d.byName,
           khoDocStatusLabel(d.status),
         ].join(' · '),
+        trailing: OmniTermTip(code: d.type),
       ),
       children: [
         OmniGroupSection(

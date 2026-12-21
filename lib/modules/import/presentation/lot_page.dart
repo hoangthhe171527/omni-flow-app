@@ -697,6 +697,21 @@ class _Body extends ConsumerWidget {
             value: fx(d.abs()),
             chevron: false,
           ),
+        if ((t.missingYen ?? 0) > 0) ...[
+          OmniGroupRow(
+            key: const ValueKey('nk-lot-missing-fx'),
+            title: 'Hàng báo thiếu',
+            value: fx(t.missingYen!),
+            chevron: false,
+          ),
+          if (t.netDueYen case final nd?)
+            OmniGroupRow(
+              key: const ValueKey('nk-lot-net-due-fx'),
+              title: 'Còn nợ ròng',
+              value: fx(nd),
+              chevron: false,
+            ),
+        ],
         if (t.costBasisVnd case final v?)
           OmniGroupRow(
             title: 'Chi phí vào giá vốn',

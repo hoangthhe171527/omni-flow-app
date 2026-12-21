@@ -127,12 +127,34 @@ final techniciansProvider = FutureProvider.autoDispose<List<Technician>>((ref) {
   return ref.watch(warrantyApiProvider).technicians();
 });
 
+/// Lựa chọn phiếu bảo hành gọn cho module khác (vd xuất vật tư xưởng).
+typedef WarrantyClaimOption = ({String id, String label});
+
+/// Các yêu cầu bảo hành đang mở; rỗng khi thiếu `warranty.read`.
+final openWarrantyClaimOptionsProvider =
+    FutureProvider.autoDispose<List<WarrantyClaimOption>>((ref) async {
+      if (!ref.watch(warrantyAccessProvider).read) return const [];
+      _watch(ref);
+      final page = await ref
+          .watch(warrantyApiProvider)
+          .claims(tab: ClaimTab.all, perPage: 100);
+      return [
+        for (final c in page.items)
+          if (c.status.open)
+            (
+              id: c.id,
+              label: [c.code, c.unitLabel, ?c.customerName].join(' · '),
+            ),
+      ];
+    });
+
 Future<WarrantyClaimDetail> openClaim(
   WidgetRef ref, {
   required String unitId,
   required String description,
   List<KhoFile> files = const [],
   int? charge,
+  String? outOfScopeReason,
 }) => _write(
   ref,
   (api) => api.open(
@@ -140,6 +162,7 @@ Future<WarrantyClaimDetail> openClaim(
     description: description,
     files: files,
     charge: charge,
+    outOfScopeReason: outOfScopeReason,
   ),
 );
 

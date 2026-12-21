@@ -123,6 +123,7 @@ class KhoWarehouse {
     this.isDefault = false,
     this.addr,
     this.off = false,
+    this.warehouseType = 'physical',
   });
 
   factory KhoWarehouse.fromJson(Map<String, dynamic> j) => KhoWarehouse(
@@ -131,6 +132,7 @@ class KhoWarehouse {
     isDefault: j.flag('is_default'),
     addr: j.str('addr'),
     off: j.flag('off'),
+    warehouseType: normalizeWarehouseType(j.str('warehouse_type')),
   );
 
   final String id;
@@ -142,6 +144,75 @@ class KhoWarehouse {
 
   /// Kho đã ngừng dùng: không chọn làm kho đích.
   final bool off;
+
+  /// Loại kho (`physical` | `showroom` | `workshop` | `consignment`).
+  final String warehouseType;
+
+  String get warehouseTypeLabel => khoWarehouseTypeLabel(warehouseType);
+}
+
+const khoWarehouseTypes = <({String value, String label})>[
+  (value: 'physical', label: 'Kho thường'),
+  (value: 'showroom', label: 'Showroom'),
+  (value: 'workshop', label: 'Xưởng'),
+  (value: 'consignment', label: 'Ký gửi'),
+];
+
+String normalizeWarehouseType(String? raw) => switch (raw) {
+  'showroom' || 'workshop' || 'consignment' => raw!,
+  _ => 'physical',
+};
+
+String khoWarehouseTypeLabel(String? raw) => switch (raw) {
+  'showroom' => 'Showroom',
+  'workshop' => 'Xưởng',
+  'consignment' => 'Ký gửi',
+  _ => 'Kho thường',
+};
+
+/// Cài đặt Kho (`GET/PUT /kho/settings`, quyền `kho.settings`).
+@immutable
+class KhoSettings {
+  const KhoSettings({
+    this.transferConfirm = false,
+    this.periodLockMode = 'standard',
+    this.qcGateBeforeShip = 'off',
+    this.vatDeductibleImport = false,
+    this.holdExpiryDays = 0,
+    this.sellerWarehouses = const {},
+  });
+
+  factory KhoSettings.fromJson(Map<String, dynamic> j) {
+    final raw = j['seller_warehouses'];
+    return KhoSettings(
+      transferConfirm: j['transfer_confirm'] == true,
+      periodLockMode: j.str('period_lock_mode') == 'strict_all_stock'
+          ? 'strict_all_stock'
+          : 'standard',
+      qcGateBeforeShip: switch (j.str('qc_gate_before_ship')) {
+        'warn' => 'warn',
+        'block' => 'block',
+        _ => 'off',
+      },
+      vatDeductibleImport: j['vat_deductible_import'] == true,
+      holdExpiryDays: (j.intOr('hold_expiry_days')).clamp(0, 90),
+      sellerWarehouses: {
+        if (raw is Map)
+          for (final MapEntry(:key, :value) in raw.entries)
+            '$key': [
+              if (value is List)
+                for (final v in value) '$v',
+            ],
+      },
+    );
+  }
+
+  final bool transferConfirm;
+  final String periodLockMode;
+  final String qcGateBeforeShip;
+  final bool vatDeductibleImport;
+  final int holdExpiryDays;
+  final Map<String, List<String>> sellerWarehouses;
 }
 
 /// `GET /kho/meta`: kho, loại hàng, quyền của người gọi.

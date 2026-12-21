@@ -9,6 +9,8 @@ import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../tasks/tasks.dart';
+import '../../warranty/warranty.dart'
+    show WarrantyClaimOption, openWarrantyClaimOptionsProvider;
 import '../application/work_materials_providers.dart';
 import '../application/work_services_providers.dart';
 import '../domain/work_materials.dart';
@@ -61,6 +63,7 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
   MaterialUse _use = MaterialUse.unit;
   TaskUnitOption? _unitPick;
   String? _serviceId;
+  String? _warrantyClaimId;
 
   bool _busy = false;
   Map<String, String> _errors = const {};
@@ -209,6 +212,22 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
     });
   }
 
+  Future<void> _pickWarranty(List<WarrantyClaimOption> claims) async {
+    final picked = await showWorkPicker<String>(
+      context,
+      title: 'Yêu cầu bảo hành',
+      options: [for (final c in claims) WorkOption(c.id, c.label)],
+      selected: _warrantyClaimId,
+      searchable: claims.length > 8,
+    );
+    final v = picked?.value;
+    if (v == null || !mounted) return;
+    setState(() {
+      _warrantyClaimId = v;
+      _clear(['warranty_claim_id']);
+    });
+  }
+
   Future<void> _submit(WorkMaterialsData d, bool money) async {
     final material = d.byId(_materialId);
     final local = _isIn
@@ -223,6 +242,7 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
             use: _use,
             unitId: _unitPick?.id,
             serviceId: _serviceId,
+            warrantyClaimId: _warrantyClaimId,
           );
     if (local.isNotEmpty) {
       setState(() {
@@ -267,6 +287,7 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
             use: _use,
             unitId: _unitPick?.id,
             serviceId: _serviceId,
+            warrantyClaimId: _warrantyClaimId,
             note: _note.text,
           ),
         );
@@ -651,14 +672,24 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
     required Widget noteField,
   }) {
     final services = data.services;
-    // Web chỉ cho chọn Phiếu dịch vụ khi có phiếu (người có `work.services`).
+    final warranties =
+        ref.watch(openWarrantyClaimOptionsProvider).valueOrNull ??
+        const <WarrantyClaimOption>[];
+    // Web chỉ cho chọn Phiếu dịch vụ khi có phiếu (người có `work.services`),
+    // và chọn Bảo hành khi có yêu cầu bảo hành đang mở.
     final uses = [
       for (final u in MaterialUse.values)
-        if (u != MaterialUse.service || services.isNotEmpty) u,
+        if ((u != MaterialUse.service || services.isNotEmpty) &&
+            (u != MaterialUse.warranty || warranties.isNotEmpty))
+          u,
     ];
     final serviceLabel = services
         .where((s) => s.id == _serviceId)
         .map((s) => s.label)
+        .firstOrNull;
+    final warrantyLabel = warranties
+        .where((c) => c.id == _warrantyClaimId)
+        .map((c) => c.label)
         .firstOrNull;
     return [
       OmniGroupSection(
@@ -680,7 +711,7 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
                   ? null
                   : () => setState(() {
                       _use = u;
-                      _clear(['unit_id', 'service_id']);
+                      _clear(['unit_id', 'service_id', 'warranty_claim_id']);
                     }),
             ),
         ],
@@ -706,6 +737,15 @@ class _WorkMaterialMovePageState extends ConsumerState<WorkMaterialMovePage> {
               value: serviceLabel ?? 'Chọn',
               error: _errors['service_id'],
               onTap: _busy ? null : () => _pickService(services),
+            ),
+          if (_use == MaterialUse.warranty)
+            OmniGroupRow(
+              key: const ValueKey('mat-f-warranty'),
+              icon: LucideIcons.shieldCheck,
+              title: 'Yêu cầu bảo hành',
+              value: warrantyLabel ?? 'Chọn',
+              error: _errors['warranty_claim_id'],
+              onTap: _busy ? null : () => _pickWarranty(warranties),
             ),
           noteField,
         ],

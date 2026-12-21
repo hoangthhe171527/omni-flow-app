@@ -224,6 +224,7 @@ void main() {
           'use': 'service',
           'unit_id': null,
           'service_id': 'svc-1',
+          'warranty_claim_id': null,
           'note': null,
         },
       );

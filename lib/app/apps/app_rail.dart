@@ -80,10 +80,28 @@ class _Group {
 
 String _refurbLabel() => Vocab.refurbCap;
 
-/// Nhóm theo ứng dụng. Kho chép `STOCK_GROUPS` của web.
+/// Nhóm theo ứng dụng (fallback khi API chưa gửi `sections`).
 const _groupsByApp = <String, List<_Group>>{
   // Nhập khẩu (Bản Chính 14/12/2026): bốn mục phẳng, không nhóm.
   'import': [],
+  'sales': [
+    _Group('customers', 'Khách hàng', LucideIcons.users, [
+      'customers',
+      'leads',
+      'opportunities',
+      'inbox',
+    ]),
+    _Group('selling', 'Bán hàng', LucideIcons.shoppingBag, [
+      'sales_stock',
+      'sales_soon',
+      'quotes',
+      'orders',
+      'sales_preorders',
+      'sales_warranty',
+      'sales_process',
+    ]),
+    _Group('docs', 'Tài liệu', LucideIcons.fileText, ['documents', 'drive']),
+  ],
   'stock': [
     _Group('inbound', 'Nhập hàng', LucideIcons.arrowDownToLine, [
       'kho_in',
@@ -107,29 +125,22 @@ const _groupsByApp = <String, List<_Group>>{
       'kho_returns',
       'kho_vat',
     ]),
+    _Group('services', 'Dịch vụ', LucideIcons.wrench, [
+      'work_services',
+      'work_deliveries',
+    ]),
+    _Group('materials', 'Vật tư', LucideIcons.box, ['work_materials']),
     // Danh mục (Bản Chính đợt 6D): một mục, thẻ Hàng · Kho ở đầu màn — ô
     // thường, không nhóm.
   ],
-  // Công việc (artifact viec-menu): chép `APP_MENU_GROUPS.work` của web —
-  // Tân trang · Dịch vụ · Vật tư · Lưu trữ và tài liệu; Báo cáo (Tiến độ ·
-  // Năng suất xưởng · Phân bổ chi phí tân trang) rồi Cài đặt công việc vẽ ở
-  // cuối. Mục không thấy được tự rơi khỏi nhóm.
+  // Dọn Công việc 15/12/2026: chỉ còn Tân trang và Lưu trữ (+ Báo cáo).
   'work': [
     _Group.vocab('refurb', _refurbLabel, LucideIcons.hammer, [
       'ap_refurb',
       'ep_refurb',
       'loose_tasks',
     ]),
-    _Group('services', 'Dịch vụ', LucideIcons.settings2, [
-      'work_services',
-      'work_deliveries',
-    ]),
-    _Group('materials', 'Vật tư', LucideIcons.box, ['work_materials']),
-    _Group('archive', 'Lưu trữ và tài liệu', LucideIcons.fileText, [
-      'archived_tasks',
-      'documents',
-      'drive',
-    ]),
+    _Group('archive', 'Lưu trữ', LucideIcons.archive, ['archived_tasks']),
   ],
   'hr': [
     _Group('mine', 'Của tôi', LucideIcons.userRound, [
@@ -150,6 +161,30 @@ const _groupsByApp = <String, List<_Group>>{
   ],
 };
 
+IconData _iconForSection(String id) => switch (id) {
+  'customers' => LucideIcons.users,
+  'selling' => LucideIcons.shoppingBag,
+  'docs' => LucideIcons.fileText,
+  'inbound' => LucideIcons.arrowDownToLine,
+  'stock' => LucideIcons.package,
+  'outbound' => LucideIcons.arrowUpFromLine,
+  'services' => LucideIcons.wrench,
+  'materials' => LucideIcons.box,
+  'catalog' => LucideIcons.layers,
+  'refurb' => LucideIcons.hammer,
+  'archive' => LucideIcons.archive,
+  'cash' => LucideIcons.wallet,
+  'debts' => LucideIcons.receiptText,
+  'expenses' => LucideIcons.creditCard,
+  'assets' => LucideIcons.fileSpreadsheet,
+  'users' => LucideIcons.users,
+  'config' => LucideIcons.settings,
+  'data' => LucideIcons.database,
+  'support' => LucideIcons.lifeBuoy,
+  'reports' => LucideIcons.chartColumn,
+  _ => LucideIcons.folder,
+};
+
 /// Tên nhóm Báo cáo theo ứng dụng (web `nav.grp.stockReports`); mặc định
 /// "Báo cáo".
 const _reportsLabel = <String, String>{'stock': 'Báo cáo kho'};
@@ -165,7 +200,24 @@ bool _matches(ShellItem item, String key) {
 
 /// Các ô của cột nhóm cho [app], theo thứ tự bản khai báo.
 List<RailEntry> railEntriesOf(ShellApp app) {
-  final groups = _groupsByApp[app.key] ?? const <_Group>[];
+  final apiSections = app.sections;
+  final List<_Group> groups;
+  if (apiSections != null && app.key != 'hr') {
+    groups = [
+      for (final sec in apiSections)
+        if (!sec.catchReports)
+          sec.id == 'refurb'
+              ? _Group.vocab(
+                  sec.id,
+                  _refurbLabel,
+                  _iconForSection(sec.id),
+                  sec.keys,
+                )
+              : _Group(sec.id, sec.label, _iconForSection(sec.id), sec.keys),
+    ];
+  } else {
+    groups = _groupsByApp[app.key] ?? const <_Group>[];
+  }
   final out = <RailEntry>[];
   final placed = <String>{};
   // Cài đặt riêng của ứng dụng (Cài đặt công việc): ô cuối, sau Báo cáo.
@@ -228,7 +280,12 @@ List<RailEntry> railEntriesOf(ShellApp app) {
 
 /// Mục cài đặt của ứng dụng vẽ ở cuối cột nhóm, có vạch kẻ (artifact
 /// viec-menu: "Báo cáo" rồi "Cài đặt công việc").
-const _trailingSettings = {'work_settings', 'sales_settings', 'hr_settings'};
+const _trailingSettings = {
+  'kho_settings',
+  'work_settings',
+  'sales_settings',
+  'hr_settings',
+};
 
 RailEntry _single(ShellItem item, {bool divider = false, String? heading}) =>
     RailEntry(

@@ -446,4 +446,4 @@ const double _avatarGap = 8;
 
 /// Nền tin khách ở chế độ sáng (bản duyệt 26/11/2026, kiểu iMessage). Tối
 /// dùng [OmniColors.darkMuted] #2C2C2E.
-const _inboundLight = Color(0xFFEDEFF3);
+const _inboundLight = OmniColors.muted;

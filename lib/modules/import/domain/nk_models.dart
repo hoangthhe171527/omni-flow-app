@@ -674,7 +674,11 @@ class NkCost {
         remindDays: j['remind_days'] is num
             ? (j['remind_days'] as num).toInt()
             : null,
-        alloc: j.str('alloc') == 'per_unit' ? 'per_unit' : 'yen',
+        alloc: switch (j.str('alloc')) {
+          'per_unit' => 'per_unit',
+          'cbm' => 'cbm',
+          _ => 'yen',
+        },
         fxExponent: fxExponent,
         pays: j.mapList('pays').map(NkPaySrc.fromJson).toList(),
         goodsKind:

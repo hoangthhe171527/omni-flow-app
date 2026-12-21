@@ -158,7 +158,7 @@ class _OmniLiquidFabState extends State<OmniLiquidFab>
               scaleY: _sy.transform(_squish.value),
               child: child,
             ),
-            child: body,
+            child: SizedBox.square(dimension: 56, child: Center(child: body)),
           ),
         ),
       ),

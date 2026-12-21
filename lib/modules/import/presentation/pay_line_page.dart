@@ -526,6 +526,7 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
       options: [
         ('yen', 'Theo giá ${NkFormat.fxSymbol(_cur)}'),
         ('per_unit', 'Chia đều theo ${Vocab.unit}'),
+        ('cbm', 'Theo thể tích (CBM)'),
       ],
       selected: _alloc,
     );
@@ -888,6 +889,8 @@ class _NkPayLinePageState extends ConsumerState<NkPayLinePage> {
                     : null,
                 value: _yen && _jpy > 0 || _alloc == 'yen'
                     ? 'Theo giá $sym'
+                    : _alloc == 'cbm'
+                    ? 'Theo thể tích (CBM)'
                     : 'Chia đều theo ${Vocab.unit}',
                 error: _errors['alloc'],
                 chevron: !(ro || (_yen && _jpy > 0)),

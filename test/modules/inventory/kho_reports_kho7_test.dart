@@ -379,7 +379,11 @@ void main() {
       );
       await t.pump();
       await tapKey(t, 'kho-wh-save');
-      expect(server.bodies.last, {'name': 'Kho Thủ Đức', 'addr': null});
+      expect(server.bodies.last, {
+        'name': 'Kho Thủ Đức',
+        'addr': null,
+        'warehouse_type': 'physical',
+      });
       expect(find.text('Kho Thủ Đức'), findsOneWidget);
     });
 

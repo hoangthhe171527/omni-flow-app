@@ -158,6 +158,7 @@ void main() {
     // Mục cài đặt khác của bản khai báo vẫn không vào menu app.
     expect(settingsInAppMenu, {
       'kho_warehouses',
+      'kho_settings',
       'work_settings',
       'sales_settings',
       'hr_settings',
@@ -338,6 +339,71 @@ void main() {
       expect(flat.map((e) => e.heading), [null, null]);
     },
   );
+
+  test('sections từ API điều khiển nhóm và thứ tự (ưu tiên hơn fallback)', () {
+    final sales = ShellApp(
+      key: 'sales',
+      name: 'Bán hàng',
+      icon: LucideIcons.shoppingBag,
+      sections: const [
+        ManifestSection(
+          id: 'selling',
+          label: 'Bán hàng',
+          keys: ['quotes', 'orders'],
+        ),
+        ManifestSection(
+          id: 'customers',
+          label: 'Khách hàng',
+          keys: ['customers', 'inbox'],
+        ),
+      ],
+      items: [
+        _item('customers'),
+        _item('inbox'),
+        _item('quotes'),
+        _item('orders'),
+      ],
+    );
+    final rail = railEntriesOf(sales);
+    expect(_keys(rail), [
+      'group:customers=customers+inbox',
+      'group:selling=quotes+orders',
+    ]);
+    expect(rail.map((e) => e.label), ['Khách hàng', 'Bán hàng']);
+  });
+
+  test('fallback sales có 3 nhóm (Khách hàng, Bán hàng, Tài liệu)', () {
+    final rail = railEntriesOf(
+      _app('sales', [
+        _item('customers'),
+        _item('inbox'),
+        _item('quotes'),
+        _item('orders'),
+        _item('documents'),
+        _item('drive'),
+      ]),
+    );
+    expect(_keys(rail), [
+      'group:customers=customers+inbox',
+      'group:selling=quotes+orders',
+      'group:docs=documents+drive',
+    ]);
+  });
+
+  test('fallback stock có nhóm Dịch vụ và Vật tư', () {
+    final rail = railEntriesOf(
+      _app('stock', [
+        _item('work_services'),
+        _item('work_deliveries'),
+        _item('work_materials'),
+      ]),
+    );
+    expect(_keys(rail), [
+      'group:services=work_services+work_deliveries',
+      'work_materials',
+    ]);
+    expect(rail.last.heading, 'Vật tư');
+  });
 }
 
 /// Kho đúng bản khai báo `modules/FeatureFlag/config/apps.php` của API: bốn

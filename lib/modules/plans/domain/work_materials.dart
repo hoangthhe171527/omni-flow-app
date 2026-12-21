@@ -84,6 +84,7 @@ class WorkMaterial {
 enum MaterialUse {
   unit('unit'),
   service('service'),
+  warranty('warranty'),
   other('other');
 
   const MaterialUse(this.wire);
@@ -94,6 +95,7 @@ enum MaterialUse {
   String get label => switch (this) {
     unit => Vocab.unitNounCap,
     service => 'Phiếu dịch vụ',
+    warranty => 'Bảo hành',
     other => 'Việc khác',
   };
 
@@ -378,6 +380,7 @@ Map<String, String> materialOutErrors({
   required MaterialUse use,
   String? unitId,
   String? serviceId,
+  String? warrantyClaimId,
 }) => {
   if (material == null) 'material_id': 'Chọn vật tư.',
   if (qty <= 0)
@@ -390,6 +393,8 @@ Map<String, String> materialOutErrors({
     'unit_id': 'Chọn ${Vocab.unitNoun} trong kho.',
   if (use == MaterialUse.service && serviceId == null)
     'service_id': 'Chọn phiếu dịch vụ.',
+  if (use == MaterialUse.warranty && warrantyClaimId == null)
+    'warranty_claim_id': 'Chọn yêu cầu bảo hành.',
 };
 
 /// Thân `POST /kho/materials/out`.
@@ -400,6 +405,7 @@ Map<String, Object?> materialOutBody({
   required MaterialUse use,
   String? unitId,
   String? serviceId,
+  String? warrantyClaimId,
   String note = '',
 }) => {
   'material_id': materialId,
@@ -408,6 +414,7 @@ Map<String, Object?> materialOutBody({
   'use': use.wire,
   'unit_id': use == MaterialUse.unit ? unitId : null,
   'service_id': use == MaterialUse.service ? serviceId : null,
+  'warranty_claim_id': use == MaterialUse.warranty ? warrantyClaimId : null,
   'note': note.trim().isEmpty ? null : note.trim(),
 };
 

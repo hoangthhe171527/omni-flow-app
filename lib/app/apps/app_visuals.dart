@@ -12,6 +12,7 @@ OmniHue appHueOf(String key) => switch (key) {
   homeAppKey => OmniHue.blue,
   'sales' => OmniHue.red,
   'stock' => OmniHue.orange,
+  'import' => OmniHue.blue,
   'work' => OmniHue.violet,
   'finance' => OmniHue.teal,
   // Nhân sự chưa từng được khai: rơi vào mặc định (lưới 4 ô, xanh) trông như
@@ -26,12 +27,28 @@ IconData appGlyphOf(String key) => switch (key) {
   homeAppKey => OmniFillIcons.desktop,
   'sales' => OmniFillIcons.shoppingBag,
   'stock' => OmniFillIcons.package,
+  'import' => OmniFillIcons.boat,
   'work' => OmniFillIcons.kanban,
   'finance' => OmniFillIcons.wallet,
   'hr' => OmniFillIcons.usersThree,
   'system' => OmniFillIcons.gearSix,
   _ => OmniFillIcons.squaresFour,
 };
+
+/// "Công ty Sao Mai" → "SM": bỏ tiền tố loại hình, lấy chữ đầu hai từ.
+String companyInitials(String name) {
+  var words = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .toList();
+  if (words.length > 2 &&
+      words[0].toLowerCase() == 'công' &&
+      words[1].toLowerCase() == 'ty') {
+    words = words.sublist(2);
+  }
+  return words.take(2).map((w) => w.characters.first).join().toUpperCase();
+}
 
 /// Ô ứng dụng kiểu màn hình chính iOS: nền màu ĐẶC dải trên → dưới theo tông,
 /// lớp sáng mảnh ở nửa trên, icon đặc trắng. Tương phản cao: thêm viền mực.

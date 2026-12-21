@@ -17,10 +17,71 @@ class ConversationContext {
   const ConversationContext({
     this.opportunities = const [],
     this.timeline = const [],
+    this.orders = const [],
+    this.debtTotal = 0,
+    this.warrantyClaims = const [],
   });
 
   final List<ContextOpportunity> opportunities;
   final List<TimelineEntry> timeline;
+  final List<ContextOrder> orders;
+  final int debtTotal;
+  final List<ContextWarrantyClaim> warrantyClaims;
+}
+
+class ContextOrder {
+  const ContextOrder({
+    required this.id,
+    required this.code,
+    this.status = '',
+    this.value = 0,
+    this.paid = 0,
+    this.createdAt,
+  });
+
+  factory ContextOrder.fromJson(Map<String, dynamic> json) => ContextOrder(
+    id: json.strOr('id', ''),
+    code: json.strOr('code', ''),
+    status: json.strOr('status', ''),
+    value: json.intOr('value'),
+    paid: json.intOr('paid'),
+    createdAt: DateUtilsX.parse(json['created_at']),
+  );
+
+  final String id;
+  final String code;
+  final String status;
+  final int value;
+  final int paid;
+  final DateTime? createdAt;
+}
+
+class ContextWarrantyClaim {
+  const ContextWarrantyClaim({
+    required this.id,
+    required this.code,
+    this.kind = '',
+    this.status = '',
+    this.label = '',
+    this.openedOn,
+  });
+
+  factory ContextWarrantyClaim.fromJson(Map<String, dynamic> json) =>
+      ContextWarrantyClaim(
+        id: json.strOr('id', ''),
+        code: json.strOr('code', ''),
+        kind: json.strOr('kind', ''),
+        status: json.strOr('status', ''),
+        label: json.strOr('label', ''),
+        openedOn: json.str('opened_on'),
+      );
+
+  final String id;
+  final String code;
+  final String kind;
+  final String status;
+  final String label;
+  final String? openedOn;
 }
 
 class ContextOpportunity {
@@ -566,6 +627,12 @@ class InboxApi {
           .map(ContextOpportunity.fromJson)
           .toList(),
       timeline: json.mapList('timeline').map(TimelineEntry.fromJson).toList(),
+      orders: json.mapList('orders').map(ContextOrder.fromJson).toList(),
+      debtTotal: json.child('debt_summary').intOr('debt_total'),
+      warrantyClaims: json
+          .mapList('warranty_claims')
+          .map(ContextWarrantyClaim.fromJson)
+          .toList(),
     );
   }
 

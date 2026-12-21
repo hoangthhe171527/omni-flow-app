@@ -54,7 +54,10 @@ class MessageFileAttachments extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final tileBg = onPrimary
         ? Colors.white.withValues(alpha: 0.16)
-        : scheme.onSurface.withValues(alpha: 0.06);
+        : scheme.surfaceContainerLow;
+    final tileBorder = onPrimary
+        ? null
+        : Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6));
     // Icon tệp không bấm riêng (cả ô mới bấm): chữ phụ, không màu nhấn (C4).
     final iconColor = onPrimary ? Colors.white : scheme.onSurfaceVariant;
     final textColor = onPrimary ? Colors.white : scheme.onSurface;
@@ -68,44 +71,50 @@ class MessageFileAttachments extends StatelessWidget {
         for (final attachment in attachments)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Material(
-              color: tileBg,
-              borderRadius: BorderRadius.circular(10),
-              child: InkWell(
-                onTap: () => _open(attachment.url),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        LucideIcons.file,
-                        size: OmniIconSize.md,
-                        color: iconColor,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          attachment.name ?? 'Tệp đính kèm',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: OmniType.caption.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: textColor,
+                border: tileBorder,
+              ),
+              child: Material(
+                color: tileBg,
+                borderRadius: BorderRadius.circular(10),
+                child: InkWell(
+                  onTap: () => _open(attachment.url),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          LucideIcons.file,
+                          size: OmniIconSize.md,
+                          color: iconColor,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            attachment.name ?? 'Tệp đính kèm',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: OmniType.caption.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: textColor,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 7),
-                      Icon(
-                        LucideIcons.download,
-                        size: OmniIconSize.md,
-                        color: trailingColor,
-                      ),
-                    ],
+                        const SizedBox(width: 7),
+                        Icon(
+                          LucideIcons.download,
+                          size: OmniIconSize.md,
+                          color: trailingColor,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -392,7 +401,7 @@ class _InlineVideoState extends State<_InlineVideo>
             controller,
             allowScrubbing: true,
             colors: VideoProgressColors(
-              playedColor: OmniColors.chatPrimary,
+              playedColor: scheme.primary,
               bufferedColor: Colors.white54,
               backgroundColor: Colors.black38,
             ),

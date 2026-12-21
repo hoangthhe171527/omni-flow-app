@@ -278,8 +278,15 @@ class _NoComposerBar extends StatelessWidget {
         // cho điều hướng).
         child: Container(
           decoration: BoxDecoration(
-            color: scheme.surface,
+            color: OmniColors.byBrightness(
+              context,
+              OmniColors.card,
+              scheme.surfaceContainerHigh,
+            ),
             borderRadius: OmniRadius.xxlAll,
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.6),
+            ),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(

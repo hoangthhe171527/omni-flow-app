@@ -230,12 +230,16 @@ class _CompleteSheet extends ConsumerStatefulWidget {
 class _CompleteSheetState extends ConsumerState<_CompleteSheet>
     with _ClaimRun<_CompleteSheet> {
   final _result = TextEditingController();
+  late final _outReason = TextEditingController(
+    text: widget.claim.outOfScopeReason ?? '',
+  );
   late int _fee = widget.claim.fee ?? 0;
   late int _charge = widget.claim.charge;
 
   @override
   void dispose() {
     _result.dispose();
+    _outReason.dispose();
     super.dispose();
   }
 
@@ -251,10 +255,18 @@ class _CompleteSheetState extends ConsumerState<_CompleteSheet>
   void _save() {
     final result = _result.text.trim();
     if (result.isEmpty) return fail({'result': 'Nhập kết quả sửa.'});
+    final reason = _outReason.text.trim();
+    final inTermCharge = widget.claim.inWarranty && _charge > 0;
+    if (inTermCharge && reason.isEmpty) {
+      return fail({
+        'out_of_scope_reason': 'Nhập lý do ngoài phạm vi bảo hành khi thu phí.',
+      });
+    }
     run(widget.claim, 'complete', {
       'result': result,
       'technician_fee': _fee,
-      if (!widget.claim.inWarranty) 'customer_charge': _charge,
+      if (!widget.claim.inWarranty || _charge > 0) 'customer_charge': _charge,
+      if (inTermCharge) 'out_of_scope_reason': reason,
     }, done: 'Đã hoàn tất');
   }
 
@@ -292,18 +304,23 @@ class _CompleteSheetState extends ConsumerState<_CompleteSheet>
               error: errors['technician_fee'],
               onTap: () => _money('Phí trả thợ', _fee, (v) => _fee = v),
             ),
-            if (widget.claim.inWarranty)
-              const OmniGroupRow(
-                title: 'Thu khách',
-                value: 'Không thu, còn bảo hành',
-              )
-            else
-              OmniGroupRow(
-                key: const ValueKey('claim-charge'),
-                title: 'Thu khách',
-                value: InvUi.vnd(_charge),
-                error: errors['customer_charge'],
-                onTap: () => _money('Thu khách', _charge, (v) => _charge = v),
+            OmniGroupRow(
+              key: const ValueKey('claim-charge'),
+              title: widget.claim.inWarranty
+                  ? 'Thu khách ngoài phạm vi'
+                  : 'Thu khách',
+              value: InvUi.vnd(_charge),
+              error: errors['customer_charge'],
+              onTap: () => _money('Thu khách', _charge, (v) => _charge = v),
+            ),
+            if (widget.claim.inWarranty && _charge > 0)
+              WarrantyTextField(
+                label: 'Lý do ngoài phạm vi bảo hành',
+                controller: _outReason,
+                fieldKey: const ValueKey('claim-out-reason'),
+                hint: 'Ví dụ: Rơi vỡ, vào nước, tác động ngoại lực',
+                maxLength: 300,
+                error: errors['out_of_scope_reason'],
               ),
           ],
         ),

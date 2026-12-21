@@ -57,6 +57,7 @@ class NkLotDraft {
     this.container = '',
     this.seal = '',
     this.presaleMode = 'none',
+    this.vatIntoCost,
     this.items = const [],
     this.news = const [],
     this.fxCurrency = FxMoney.legacy,
@@ -81,6 +82,7 @@ class NkLotDraft {
     presaleMode: nkPresaleModes.containsKey(l.presaleMode)
         ? l.presaleMode!
         : 'none',
+    vatIntoCost: l.vatIntoCost,
     items: [for (final i in l.items) NkItemRow.of(i)],
     news: [for (final n in l.news) NkNewsRow.of(n)],
     fxCurrency: l.fxCurrency,
@@ -101,6 +103,7 @@ class NkLotDraft {
   final String seal;
 
   final String presaleMode;
+  final bool? vatIntoCost;
   final List<NkItemRow> items;
   final List<NkNewsRow> news;
 
@@ -129,6 +132,7 @@ class NkLotDraft {
     String? container,
     String? seal,
     String? presaleMode,
+    bool? Function()? vatIntoCost,
     List<NkItemRow>? items,
     List<NkNewsRow>? news,
     String? fxCurrency,
@@ -147,6 +151,7 @@ class NkLotDraft {
     container: container ?? this.container,
     seal: seal ?? this.seal,
     presaleMode: presaleMode ?? this.presaleMode,
+    vatIntoCost: vatIntoCost == null ? this.vatIntoCost : vatIntoCost(),
     items: items ?? this.items,
     news: news ?? this.news,
     fxCurrency: fxCurrency ?? this.fxCurrency,
@@ -183,6 +188,7 @@ class NkLotDraft {
       container: container,
       seal: seal,
       presaleMode: presaleMode,
+      vatIntoCost: vatIntoCost,
       items: items,
       news: news,
       fxCurrency: cur,
@@ -277,6 +283,7 @@ Map<String, Object?> nkLotBody(
   'container': _blankNull(d.container),
   'seal': _blankNull(d.seal),
   if (d.presaleMode != (origPresale ?? 'none')) 'presale_mode': d.presaleMode,
+  if (d.vatIntoCost != null) 'vat_into_cost': d.vatIntoCost,
   if (origCurrency == null || d.fxCurrency != origCurrency)
     'fx_currency': d.fxCurrency,
   if (withInvoiceYen) 'invoice_fx': d.invoiceYen,

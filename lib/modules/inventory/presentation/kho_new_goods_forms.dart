@@ -543,13 +543,23 @@ class _KhoItemEditPageState extends ConsumerState<KhoItemEditPage> {
   late final _color = TextEditingController(text: _i.color);
   late final _ws = TextEditingController(text: khoMoneyText(_i.ws));
   late final _rt = TextEditingController(text: khoMoneyText(_i.rt));
+  late final _minQty = TextEditingController(
+    text: _i.minQty > 0 ? '${_i.minQty}' : '',
+  );
   late String _kindId = _i.kindId;
   late String? _photo = _i.photo;
   bool _saving = false;
   bool _deleting = false;
   Map<String, String> _errors = const {};
 
-  List<TextEditingController> get _all => [_brand, _model, _color, _ws, _rt];
+  List<TextEditingController> get _all => [
+    _brand,
+    _model,
+    _color,
+    _ws,
+    _rt,
+    _minQty,
+  ];
 
   @override
   void initState() {
@@ -578,6 +588,7 @@ class _KhoItemEditPageState extends ConsumerState<KhoItemEditPage> {
       _color.text.trim() != _i.color ||
       khoParseInt(_ws.text) != _i.ws?.round() ||
       khoParseInt(_rt.text) != _i.rt?.round() ||
+      (khoParseInt(_minQty.text) ?? 0) != _i.minQty ||
       (_photo ?? '') != (_i.photo ?? '');
 
   bool get _canDelete => _i.qty == 0 && _i.held == 0;
@@ -600,6 +611,7 @@ class _KhoItemEditPageState extends ConsumerState<KhoItemEditPage> {
         'color': _color.text.trim(),
         'ws': khoParseInt(_ws.text),
         'rt': khoParseInt(_rt.text),
+        'min_qty': khoParseInt(_minQty.text) ?? 0,
         'photo': _photo,
       });
       if (!mounted) return;
@@ -613,7 +625,16 @@ class _KhoItemEditPageState extends ConsumerState<KhoItemEditPage> {
         _saving = false;
         _errors = f;
       });
-      const known = {'kind_id', 'brand', 'model', 'color', 'ws', 'rt', 'photo'};
+      const known = {
+        'kind_id',
+        'brand',
+        'model',
+        'color',
+        'ws',
+        'rt',
+        'min_qty',
+        'photo',
+      };
       final rest = f.entries.where((x) => !known.contains(x.key));
       if (f.isEmpty || rest.isNotEmpty) {
         InvUi.toast(context, rest.firstOrNull?.value ?? e.message);
@@ -741,6 +762,14 @@ class _KhoItemEditPageState extends ConsumerState<KhoItemEditPage> {
             controller: _rt,
             fieldKey: const ValueKey('kho-ie-rt'),
             error: _errors['rt'],
+            money: true,
+            enabled: !busy,
+          ),
+          KhoTextField(
+            label: 'Định mức tối thiểu (cảnh báo sắp hết)',
+            controller: _minQty,
+            fieldKey: const ValueKey('kho-ie-min-qty'),
+            error: _errors['min_qty'],
             money: true,
             enabled: !busy,
           ),

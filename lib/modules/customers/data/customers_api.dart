@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/net/idempotency.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_path.dart';
 import '../../../core/network/api_envelope.dart';
@@ -28,11 +29,13 @@ class DuplicateMatch {
 }
 
 class CustomersApi {
-  CustomersApi(this._client);
+  CustomersApi(this._client, [IdempotencyKeys? keys])
+    : _keys = keys ?? IdempotencyKeys();
 
   static const _base = '/customers';
 
   final ApiClient _client;
+  final IdempotencyKeys _keys;
 
   Future<Paged<Customer>> list({
     Map<String, dynamic> query = const {},
@@ -104,6 +107,16 @@ class CustomersApi {
       body: {'assigned_sales_rep_id': ownerId},
     );
     return Customer.fromJson(response.object);
+  }
+
+  /// Gộp khách hàng trùng [sourceId] vào khách chính [targetId] (`POST /customers/{id}/merge`).
+  Future<void> merge(String targetId, {required String sourceId}) {
+    final path = '$_base/${pathSegment(targetId)}/merge';
+    final body = {'source_id': sourceId};
+    return _keys.run(
+      IdempotencyKeys.signature('POST', path, body),
+      (headers) => _client.send('POST', path, body: body, headers: headers),
+    );
   }
 
   /// Nhật ký của khách (`GET /interaction-logs?customer_id=`). `VIEW` (tự ghi
@@ -195,5 +208,8 @@ class CustomersApi {
 }
 
 final customersApiProvider = Provider<CustomersApi>((ref) {
-  return CustomersApi(ref.watch(apiClientProvider));
+  return CustomersApi(
+    ref.watch(apiClientProvider),
+    ref.watch(idempotencyKeysProvider),
+  );
 });

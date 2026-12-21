@@ -7,10 +7,9 @@ import '../../design/components/components.dart';
 import '../../design/tokens/tokens.dart';
 import 'app_visuals.dart';
 
-/// Đầu thanh trên của màn gốc trong một ứng dụng (khung ứng dụng), header
-/// gọn duyệt 09/12/2026: MỘT nút = ô màu của ứng dụng + tên chức năng (một
-/// dòng) + ⌄. Chạm mở ngăn chức năng ([onOpen]). Không còn nút ☰ riêng và
-/// dòng tên ứng dụng — ô màu đã nói ứng dụng nào, tên ứng dụng ở đầu ngăn.
+/// Đầu thanh trên của màn gốc trong một ứng dụng (Option A đã duyệt):
+/// viên nút `[26px AppSolidIcon + PanelLeft]` (+ chấm đỏ ở góc khi có mục cần
+/// xử lý) tách bạch khỏi tiêu đề màn hình 20/700 (không còn mũi tên ⌄).
 class AppTitleLeading extends ConsumerWidget {
   const AppTitleLeading({
     super.key,
@@ -28,9 +27,8 @@ class AppTitleLeading extends ConsumerWidget {
   /// `null` = chỉ chữ (không có ngăn để mở).
   final VoidCallback? onOpen;
 
-  /// Số "cần xử lý" của các mục trong ngăn: có mục > 0 thì ô màu mang chấm
-  /// đỏ (thay chấm của nút ☰ cũ). Trống khi thanh tab dưới đang bật — chấm
-  /// đã ở từng tab.
+  /// Số "cần xử lý" của các mục trong ngăn: có mục > 0 thì viên nút mang chấm
+  /// đỏ. Trống khi thanh tab dưới đang bật — chấm đã ở từng tab.
   final List<ProviderListenable<int>> alerts;
 
   @override
@@ -41,24 +39,50 @@ class AppTitleLeading extends ConsumerWidget {
     final t = title;
     final name = t != null && t.isNotEmpty ? t : appName;
 
+    final pill = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(OmniRadius.md),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.7),
+              width: 0.5,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(3, 3, 7, 3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppSolidIcon(appKey: appKey, size: 26),
+                const SizedBox(width: 5),
+                Icon(
+                  LucideIcons.panelLeft,
+                  size: OmniIconSize.sm,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (alert)
+          const Positioned(
+            top: -2,
+            right: -2,
+            child: OmniUnreadDot(
+              key: ValueKey('shell-menu-dot'),
+              excludeSemantics: true,
+            ),
+          ),
+      ],
+    );
+
     final content = Row(
       children: [
         if (onOpen != null) ...[
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              AppSolidIcon(appKey: appKey, size: AppSolidIcon.lead),
-              if (alert)
-                const Positioned(
-                  top: -3,
-                  right: -3,
-                  child: OmniUnreadDot(
-                    key: ValueKey('shell-menu-dot'),
-                    excludeSemantics: true,
-                  ),
-                ),
-            ],
-          ),
+          pill,
           const SizedBox(width: OmniSpacing.sm + 2),
         ],
         // Một dòng, chữ phóng tối đa 1.3× như tiêu đề thanh điều hướng iOS.
@@ -81,14 +105,6 @@ class AppTitleLeading extends ConsumerWidget {
             ),
           ),
         ),
-        if (onOpen != null) ...[
-          const SizedBox(width: OmniSpacing.xxs),
-          Icon(
-            LucideIcons.chevronDown,
-            size: OmniIconSize.sm,
-            color: scheme.onSurfaceVariant,
-          ),
-        ],
       ],
     );
     if (onOpen == null) return content;

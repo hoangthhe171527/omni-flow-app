@@ -360,7 +360,9 @@ class _ItemRow extends ConsumerWidget {
       amountColor: i.soldOut ? OmniColors.dangerTextOf(context) : null,
       subtitle: Text(sub),
       subtitleMaxLines: 2,
-      status: retail
+      status: i.lowStock
+          ? const OmniStatusLabel(label: 'Sắp hết', tone: OmniTone.danger)
+          : retail
           ? OmniStatusLabel(
               label: 'Bán lẻ ${InventoryFormat.number(i.retailQty)}',
             )

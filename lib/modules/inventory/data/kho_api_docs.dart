@@ -490,4 +490,20 @@ mixin _KhoDocCalls on _KhoApiBase {
   /// Bỏ phiếu kiểm kê (`DELETE /kho/counts/{id}`): kết quả đã quét mất.
   Future<void> deleteCount(String countId) =>
       _write('DELETE', '/kho/counts/${_e(countId)}');
+
+  // ---------------- Ký gửi (KG) & Trả hàng NCC (RTV) ----------------
+
+  /// Xuất ký gửi / cho mượn (`POST /kho/consignments/send`, `kho.write`).
+  Future<KhoDocRow> sendConsignment(Map<String, Object?> body) async =>
+      KhoDocRow.fromJson(await _write('POST', '/kho/consignments/send', body));
+
+  /// Nhận lại hàng ký gửi (`POST /kho/consignments/return`, `kho.write`).
+  Future<KhoDocRow> returnConsignment(Map<String, Object?> body) async =>
+      KhoDocRow.fromJson(
+        await _write('POST', '/kho/consignments/return', body),
+      );
+
+  /// Trả hàng lại NCC (`POST /kho/vendor-returns`, `kho.write`).
+  Future<KhoDocRow> createVendorReturn(Map<String, Object?> body) async =>
+      KhoDocRow.fromJson(await _write('POST', '/kho/vendor-returns', body));
 }

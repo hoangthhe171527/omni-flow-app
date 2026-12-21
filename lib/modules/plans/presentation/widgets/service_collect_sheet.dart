@@ -150,14 +150,12 @@ class _CollectSheetState extends ConsumerState<_CollectSheet> {
           padding: const EdgeInsets.symmetric(vertical: OmniSpacing.sm),
           child: Column(
             children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  Formatters.vnd(t.fee),
-                  key: const ValueKey('svc-collect-amount'),
-                  maxLines: 1,
-                  style: OmniType.moneyHero.copyWith(color: scheme.onSurface),
-                ),
+              Text(
+                Formatters.vnd(t.fee),
+                key: const ValueKey('svc-collect-amount'),
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                style: OmniType.moneyHero.copyWith(color: scheme.onSurface),
               ),
               Text(
                 'thu đủ một lần',

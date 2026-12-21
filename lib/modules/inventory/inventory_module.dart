@@ -28,6 +28,7 @@ import 'presentation/kho_new_goods_page.dart';
 import 'presentation/kho_nxt_page.dart';
 import 'presentation/kho_out_page.dart';
 import 'presentation/kho_returns_page.dart';
+import 'presentation/kho_settings_page.dart';
 import 'presentation/kho_stock_page.dart';
 import 'presentation/kho_vat_page.dart';
 import 'presentation/kho_stock_scan_page.dart';
@@ -249,6 +250,13 @@ class InventoryModule extends OmniModule {
       rootNavigator: true,
       access: const AccessRequirement.all([KhoReadAccess.read]),
       builder: (_, _) => const KhoWarehousesPage(),
+    ),
+    ModuleRoute(
+      path: InventoryRoutes.khoSettingsPath,
+      name: InventoryRoutes.khoSettings,
+      rootNavigator: true,
+      access: const AccessRequirement.all([KhoReadAccess.read, 'kho.settings']),
+      builder: (_, _) => const KhoSettingsPage(),
     ),
     // Kiểm kê (KHO-5): một phiếu là màn con — mở tương đối, giữ tab.
     ModuleRoute(

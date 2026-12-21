@@ -7,7 +7,7 @@ import 'kho_void.dart';
 /// Trang Phiếu kho chung (Bản Chính 6E, artifact A4 `kho/phieu`, web
 /// `/kho/docs`): mọi phiếu trừ kiểm kê — KK có màn riêng. Phiếu giá vốn GV / SV
 /// máy chủ tự ẩn với người không có `kho.cost`.
-const khoDocListTypes = 'LO,NK,NL,TD,PM,CK,DC,GV,SV,XK,TH';
+const khoDocListTypes = 'LO,NK,NL,TD,PM,CK,DC,GV,SV,XK,TH,KG,RTV';
 
 /// Lọc trạng thái của thiết kế: một lựa chọn có thể gồm nhiều trạng thái máy
 /// chủ (gửi `status` nối dấu phẩy, API #353).
@@ -46,6 +46,8 @@ String khoDocTypeLabel(String type) => switch (type) {
   'GV' => 'Chốt giá vốn',
   'SV' => 'Sửa giá vốn',
   'TD' => 'Nhập tồn đầu',
+  'KG' => 'Ký gửi',
+  'RTV' => 'Trả NCC',
   _ => type,
 };
 
@@ -98,6 +100,7 @@ class KhoDocRow {
       party:
           meta.child('seller').str('name') ??
           meta.str('supplier_name') ??
+          meta.str('partner_name') ??
           meta.str('customer_name') ??
           j.child('ref').str('lot_code'),
       note: j.str('note'),

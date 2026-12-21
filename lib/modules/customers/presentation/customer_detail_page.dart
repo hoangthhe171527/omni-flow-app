@@ -21,6 +21,7 @@ import 'widgets/customer_head.dart';
 import 'widgets/customer_money_card.dart';
 import 'widgets/customer_overview.dart';
 import 'widgets/customer_tier_section.dart';
+import 'widgets/merge_customer_sheet.dart';
 import 'widgets/owner_picker_sheet.dart';
 import 'widgets/tag_picker_sheet.dart';
 
@@ -392,6 +393,32 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                           activity: activityOn,
                           opps: oppsOn,
                         ),
+                        onMergeCustomer: policy.can('crm.customers.delete')
+                            ? () async {
+                                final messenger = ScaffoldMessenger.maybeOf(
+                                  context,
+                                );
+                                final merged = await showMergeCustomerSheet(
+                                  context,
+                                  target: data,
+                                );
+                                if (!merged || !mounted) return;
+                                ref
+                                    .read(
+                                      customerRealtimeSignalProvider.notifier,
+                                    )
+                                    .bump();
+                                _invalidateDetail(
+                                  activity: activityOn,
+                                  opps: oppsOn,
+                                );
+                                showOmniToast(
+                                  null,
+                                  'Đã gộp khách vào ${data.name}.',
+                                  messenger: messenger,
+                                );
+                              }
+                            : null,
                         onPickTags: () =>
                             _pickTags(data, activity: activityOn, opps: oppsOn),
                       ),

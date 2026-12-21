@@ -285,11 +285,8 @@ void main() {
       await settle(tester);
       expect(find.text('page Hàng mới'), findsOneWidget);
 
-      // Nút ứng dụng mở ngăn; "Đổi ứng dụng" → "Tất cả ứng dụng" về màn Chọn
-      // ứng dụng đầy đủ.
+      // Nút ứng dụng mở ngăn; "Tất cả ứng dụng" neo ở đáy cột phải.
       await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
-      await settle(tester);
-      await tester.tap(find.byKey(const ValueKey('app-drawer-switch')));
       await settle(tester);
       await tester.tap(find.byKey(const ValueKey('app-drawer-all-apps')));
       await settle(tester);
@@ -309,8 +306,6 @@ void main() {
 
         // Chủ động mở màn Ứng dụng từ ngăn: hiện lưới, không tự nhảy lại.
         await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
-        await settle(tester);
-        await tester.tap(find.byKey(const ValueKey('app-drawer-switch')));
         await settle(tester);
         await tester.tap(find.byKey(const ValueKey('app-drawer-all-apps')));
         await settle(tester);
@@ -504,7 +499,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('app-drawer-button')));
       await settle(tester);
       expect(find.byKey(const ValueKey('app-drawer')), findsOneWidget);
-      expect(find.byKey(const ValueKey('app-drawer-switch')), findsNothing);
+      expect(find.byKey(const ValueKey('app-drawer-all-apps')), findsNothing);
     });
 
     testWidgets('cờ tắt: như cũ — vào tab đầu, có "Tất cả"', (tester) async {
