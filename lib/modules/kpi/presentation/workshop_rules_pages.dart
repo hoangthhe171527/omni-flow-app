@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../../../core/error/app_exception.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/kpi_settings.dart';
@@ -185,27 +184,22 @@ class _TierSheetState extends State<_TierSheet> {
 
 // ── Chia trong nhóm ──────────────────────────────────────────────────────────
 
-/// Kiểu chia, nhân ngày công, công chuẩn, làm tròn; với chỉ tiêu tháng: quỹ
-/// đội và phần từng người (tạm tính theo bản đang sửa).
+/// Kiểu chia và làm tròn; với chỉ tiêu tháng: quỹ đội và phần từng người
+/// (tạm tính theo bản đang sửa, không tính theo ngày công).
 class WorkshopSplitPage extends StatelessWidget {
   const WorkshopSplitPage({
     super.key,
     required this.rules,
     required this.ctx,
     required this.onChanged,
-    this.onWorkdays,
     this.readOnly = false,
   });
 
   final ValueListenable<KpiRules> rules;
 
-  /// Chỉ tiêu tháng (người, ngày công, quỹ); `null` = mẫu.
+  /// Chỉ tiêu tháng (người, quỹ); `null` = mẫu.
   final ValueListenable<KpiPlanConfig?> ctx;
   final ValueChanged<KpiRules> onChanged;
-
-  /// Lưu ngày công một người (cần lý do); `null` = không sửa được.
-  final Future<void> Function(String membershipId, double days, String reason)?
-  onWorkdays;
   final bool readOnly;
 
   void _set(KpiSplitCfg s) => onChanged(rules.value.withSplit(s));
@@ -272,7 +266,7 @@ class WorkshopSplitPage extends StatelessWidget {
     rules,
     ctx,
     builder: (context, r, plan) {
-      final s = r.split ?? const KpiSplitCfg();
+      final s = (r.split ?? const KpiSplitCfg()).copyWith(workday: false);
       final modes = s.modes;
       final names = <String, String>{
         for (final m in plan?.members ?? const <({String id, String name})>[])
@@ -280,7 +274,7 @@ class WorkshopSplitPage extends StatelessWidget {
       };
       final preview = plan == null
           ? null
-          : kpiSplitPreview(s, plan.pool, plan.workdays);
+          : kpiSplitPreview(s, plan.pool, const {});
       final ro = readOnly;
       return _page(
         title: 'Chia thưởng',
@@ -297,44 +291,6 @@ class WorkshopSplitPage extends StatelessWidget {
           OmniGroupSection(
             dividerIndent: 14,
             children: [
-              OmniGroupRow(
-                key: const ValueKey('ws-workday'),
-                title: 'Nhân ngày công',
-                chevron: false,
-                trailing: Switch.adaptive(
-                  value: s.workday,
-                  onChanged: ro ? null : (v) => _set(s.copyWith(workday: v)),
-                ),
-              ),
-              OmniGroupRow(
-                key: const ValueKey('ws-std'),
-                title: 'Công chuẩn',
-                value: '${_dec.format(s.stdDays)} ngày',
-                onTap: ro
-                    ? null
-                    : () async {
-                        final v = await _keypad(
-                          context,
-                          'Công chuẩn (ngày)',
-                          s.stdDays,
-                          unit: 'ngày',
-                          requirePositive: true,
-                        );
-                        if (v == null) return;
-                        if (v > 31) {
-                          if (context.mounted) {
-                            showOmniToast(
-                              context,
-                              'Công chuẩn từ 1 đến 31 ngày.',
-                            );
-                          }
-                          return;
-                        }
-                        _set(
-                          rules.value.split!.copyWith(stdDays: v.toDouble()),
-                        );
-                      },
-              ),
               OmniGroupRow(
                 key: const ValueKey('ws-round'),
                 title: 'Làm tròn',
@@ -455,7 +411,6 @@ class WorkshopSplitPage extends StatelessWidget {
                           rules: rules,
                           ctx: ctx,
                           onChanged: onChanged,
-                          onWorkdays: onWorkdays,
                           readOnly: readOnly,
                         ),
                       ),
@@ -620,11 +575,10 @@ String _weightLine(KpiSplitCfg s, double base) => switch (s.mode) {
 
 String _personLine(KpiSplitCfg s, KpiShareRow r) => [
   _weightLine(s, r.base),
-  if (s.workday) '${_dec.format(r.workdays)}/${_dec.format(s.stdDays)} công',
   _pct(r.share),
 ].join(' · ');
 
-/// Sửa một người: hệ số / tỉ lệ (vào bản nháp) và ngày công (lưu ngay).
+/// Sửa một người: hệ số / tỉ lệ (vào bản nháp).
 class _PersonSheet extends StatefulWidget {
   const _PersonSheet({
     required this.membershipId,
@@ -632,7 +586,6 @@ class _PersonSheet extends StatefulWidget {
     required this.rules,
     required this.ctx,
     required this.onChanged,
-    required this.onWorkdays,
     required this.readOnly,
   });
 
@@ -641,8 +594,6 @@ class _PersonSheet extends StatefulWidget {
   final ValueListenable<KpiRules> rules;
   final ValueListenable<KpiPlanConfig?> ctx;
   final ValueChanged<KpiRules> onChanged;
-  final Future<void> Function(String membershipId, double days, String reason)?
-  onWorkdays;
   final bool readOnly;
 
   @override
@@ -650,8 +601,6 @@ class _PersonSheet extends StatefulWidget {
 }
 
 class _PersonSheetState extends State<_PersonSheet> {
-  bool _busy = false;
-
   Future<void> _editWeight(KpiSplitCfg s, double base) async {
     final percent = s.mode == 'percent';
     final v = await _keypad(
@@ -669,57 +618,22 @@ class _PersonSheetState extends State<_PersonSheet> {
     );
   }
 
-  Future<void> _editDays(double current) async {
-    final save = widget.onWorkdays!;
-    final v = await _keypad(
-      context,
-      'Ngày công của ${widget.name}',
-      current,
-      unit: 'ngày',
-      decimals: 1,
-    );
-    if (v == null || !mounted) return;
-    final days = v / 10;
-    if (days > 31) {
-      showOmniToast(context, 'Ngày công từ 0 đến 31.');
-      return;
-    }
-    final reason = await showOmniPrompt(
-      context: context,
-      title: 'Lý do sửa ngày công',
-      message: '${widget.name}: ${_dec.format(days)} ngày',
-      hintText: 'Vd: nghỉ phép 2 ngày',
-      confirmLabel: 'Lưu',
-      maxLength: 500,
-      fieldKey: const ValueKey('ws-days-reason'),
-    );
-    if (reason == null || reason.isEmpty || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await save(widget.membershipId, days, reason);
-    } on AppException catch (e) {
-      if (mounted) showOmniToast(context, e.message);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) => ValueListenableBuilder2(
     widget.rules,
     widget.ctx,
     builder: (context, r, plan) {
-      final s = r.split ?? const KpiSplitCfg();
+      final s = (r.split ?? const KpiSplitCfg()).copyWith(workday: false);
       final preview = kpiSplitPreview(
         s,
         plan?.pool ?? 0,
-        plan?.workdays ?? const {},
+        const {},
       );
       final row = preview.rows
           .where((x) => x.membershipId == widget.membershipId)
           .firstOrNull;
       if (row == null) return const SizedBox.shrink();
-      final ro = widget.readOnly || _busy;
+      final ro = widget.readOnly;
       final percent = s.mode == 'percent';
       return OmniSheetBody(
         semanticsLabel: 'Chia thưởng của ${widget.name}',
@@ -747,19 +661,6 @@ class _PersonSheetState extends State<_PersonSheet> {
                     ? null
                     : () => _editWeight(s, row.base),
               ),
-              if (s.workday)
-                OmniGroupRow(
-                  key: const ValueKey('ws-days'),
-                  title: 'Ngày công',
-                  subtitle: widget.onWorkdays == null
-                      ? null
-                      : 'Sửa cần lý do · lưu ngay',
-                  value: _busy ? 'Đang lưu…' : _dec.format(row.workdays),
-                  chevron: widget.onWorkdays != null && !ro,
-                  onTap: widget.onWorkdays == null || ro
-                      ? null
-                      : () => _editDays(row.workdays),
-                ),
             ],
           ),
           const SizedBox(height: OmniGroupSection.gap),
@@ -769,11 +670,7 @@ class _PersonSheetState extends State<_PersonSheet> {
                 key: const ValueKey('ws-share'),
                 title: 'Phần được chia',
                 subtitle: [
-                  if (s.workday)
-                    '${percent ? _pct(row.base) : _dec.format(row.base)} × '
-                        '${_dec.format(row.workdays)} công'
-                  else
-                    percent ? _pct(row.base) : 'Hệ số ${_dec.format(row.base)}',
+                  percent ? _pct(row.base) : 'Hệ số ${_dec.format(row.base)}',
                   '= ${_pct(row.share)} quỹ đội',
                 ].join(' '),
                 value: KpiFormat.money(row.amount),
