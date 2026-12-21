@@ -142,35 +142,15 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
     );
   }
 
-  /// Ngày công lưu ngay (không chờ Lưu): cập nhật quỹ / ngày công của màn.
-  Future<void> _saveWorkdays(
-    String membershipId,
-    double days,
-    String reason,
-  ) async {
-    final plan = _plan!;
-    final res = await ref
-        .read(kpiSettingsActionsProvider)
-        .setWorkdays(plan.id, membershipId, days: days, reason: reason);
-    if (!mounted) return;
-    if (res.routedFrom == null) {
-      _ctx.value = res.plan;
-      showOmniToast(context, 'Đã lưu ngày công.');
-    } else {
-      showOmniToast(
-        context,
-        '${KpiFormat.monthLabel(res.routedFrom!)} đã chốt: ghi sang '
-        '${KpiFormat.monthLabel(res.plan.period).toLowerCase()}.',
-      );
-    }
-  }
-
   Future<void> _push(Widget page) => Navigator.of(
     context,
   ).push(omniPageRoute<void>(context: context, builder: (_) => page));
 
   Future<void> _save() async {
-    final rules = _rules.value;
+    final rawRules = _rules.value;
+    final rules = rawRules.split == null
+        ? rawRules
+        : rawRules.withSplit(rawRules.split!.copyWith(workday: false));
     final p = rules.problem;
     if (p != null) {
       setState(() => _error = p);
@@ -442,7 +422,6 @@ class _WorkshopPlanPageState extends ConsumerState<WorkshopPlanPage> {
                           ctx: _ctx,
                           readOnly: ro,
                           onChanged: _edit,
-                          onWorkdays: plan == null || ro ? null : _saveWorkdays,
                         ),
                       ),
                     ),
@@ -522,12 +501,9 @@ class _MonthHead extends StatelessWidget {
   }
 }
 
-/// Dòng phụ "Chia thưởng": kiểu chia (× ngày công) · số người.
+/// Dòng phụ "Chia thưởng": kiểu chia · số người.
 @visibleForTesting
 String workshopSplitSummary(KpiSplitCfg s) {
   final mode = splitModeShort[s.mode] ?? s.mode;
-  return [
-    s.workday ? '$mode × ngày công' : mode,
-    '${s.members.length} người',
-  ].join(' · ');
+  return [mode, '${s.members.length} người'].join(' · ');
 }

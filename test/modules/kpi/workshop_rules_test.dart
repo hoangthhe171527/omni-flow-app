@@ -127,7 +127,7 @@ void main() {
     await _open(t, _routes(), WorkshopPlanPage(planId: _planId));
     expect(find.text('Đội đàn điện'), findsOneWidget);
     expect(rich('Nhảy bậc'), findsNWidgets(3));
-    expect(rich('Hệ số × ngày công · 4 người'), findsOneWidget);
+    expect(rich('Hệ số · 4 người'), findsOneWidget);
     expect(rich('3 mục trừ · trừ tối đa 30%'), findsOneWidget);
     // Tháng này tự chép tháng trước rồi sửa riêng (API #327).
     expect(rich('Đã sửa cho tháng'), findsOneWidget);
@@ -135,41 +135,20 @@ void main() {
     expect(find.text('Sửa trên web'), findsNothing);
   });
 
-  testWidgets('chia trong nhóm: tổng khớp quỹ; ngày công cần lý do, lưu ngay', (
+  testWidgets('chia trong nhóm: tổng khớp quỹ, không còn ngày công', (
     t,
   ) async {
     final routes = _routes();
     await _open(t, routes, WorkshopPlanPage(planId: _planId));
     await _tap(t, find.byKey(const ValueKey('wp-split-row')));
     expect(find.byKey(const ValueKey('ws-p-m-nam')), findsOneWidget);
-    expect(rich('Hệ số 1,2 · 26/26 công'), findsOneWidget);
-    expect(rich('24/26 công'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ws-workday')), findsNothing);
+    expect(find.byKey(const ValueKey('ws-std')), findsNothing);
+    expect(rich('Hệ số 1,2'), findsOneWidget);
     expect(_money(t, 'ws-total'), _money(t, 'ws-pool-total'));
-
-    // Huỷ ở bước lý do → không ghi gì.
     await _tap(t, find.byKey(const ValueKey('ws-p-m-bao')));
-    await _tap(t, find.byKey(const ValueKey('ws-days')));
-    await _type(t, '255', clear: 3);
-    expect(find.text('Lý do sửa ngày công'), findsOneWidget);
-    await _tap(t, find.text('Huỷ').last);
-    expect(find.text('Đã lưu ngày công.'), findsNothing);
-
-    // Có lý do → lưu ngay, màn hiện số mới từ máy chủ.
-    await _tap(t, find.byKey(const ValueKey('ws-days')));
-    await _type(t, '255', clear: 3);
-    await t.enterText(
-      find.byKey(const ValueKey('ws-days-reason')),
-      'Nghỉ nửa ngày',
-    );
-    await _tap(t, find.text('Lưu').last);
-    await settle(t, frames: 20);
-    expect(find.text('Đã lưu ngày công.'), findsOneWidget);
-    expect(rich('25,5 công'), findsOneWidget);
-
-    // Phiên mới, cùng máy chủ: đọc lại đúng số đã lưu.
-    await _open(t, routes, WorkshopPlanPage(planId: _planId));
-    await _tap(t, find.byKey(const ValueKey('wp-split-row')));
-    expect(rich('25,5/26 công'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ws-days')), findsNothing);
+    await _tap(t, find.text('Xong'));
   });
 
   testWidgets('cột đếm thiếu kế hoạch → không lưu, báo ngay', (t) async {
@@ -244,7 +223,7 @@ void main() {
     expect(find.byKey(const ValueKey('open')), findsOneWidget);
 
     await _open(t, routes, WorkshopPlanPage(planId: _planId));
-    expect(rich('% cố định × ngày công · 4 người'), findsOneWidget);
+    expect(rich('% cố định · 4 người'), findsOneWidget);
     expect(rich('4 mục trừ'), findsOneWidget);
     // Đọc lại: tên + cách tính không bị nuốt khi lưu.
     await _tap(t, find.byKey(const ValueKey('wp-penalty-row')));
@@ -315,7 +294,7 @@ void main() {
     await _back(t);
     expect(rich('Lê Hoàng Nam, Đặng Văn Hùng'), findsOneWidget);
     expect(find.text('Hệ số 1,5'), findsOneWidget);
-    expect(rich('Hệ số 1,5 · 26/26 công · 50%'), findsNWidgets(2));
+    expect(rich('Hệ số 1,5 · 50%'), findsNWidgets(2));
     await _back(t);
     await _tap(t, find.byKey(const ValueKey('wp-save')));
     await settle(t, frames: 20);
