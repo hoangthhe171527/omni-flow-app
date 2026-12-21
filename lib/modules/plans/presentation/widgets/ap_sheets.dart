@@ -295,6 +295,8 @@ class ApOlderBlock extends ConsumerStatefulWidget {
     required this.days,
     required this.match,
     required this.onOpen,
+    this.highlightQuery = '',
+    this.autoLoad = false,
   });
 
   final int days;
@@ -302,6 +304,12 @@ class ApOlderBlock extends ConsumerStatefulWidget {
   /// Tìm / lọc chung của bảng (áp cả cây cũ đã tải).
   final bool Function(ApRow) match;
   final ValueChanged<ApRow> onOpen;
+
+  /// Từ khoá tìm kiếm để tô sáng khớp trong cây cũ.
+  final String highlightQuery;
+
+  /// Tự động tải trang đầu khi người dùng bấm "Tìm thêm trong N cây cũ".
+  final bool autoLoad;
 
   @override
   ConsumerState<ApOlderBlock> createState() => _ApOlderBlockState();
@@ -313,6 +321,26 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
   int _total = -1;
   bool _loading = false;
   Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoLoad) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _page == 0 && !_loading) _load();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ApOlderBlock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.autoLoad && !oldWidget.autoLoad && _page == 0 && !_loading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _page == 0 && !_loading) _load();
+      });
+    }
+  }
 
   bool get _more => _total < 0 || _rows.length < _total;
 
@@ -361,6 +389,7 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
             key: Key('ap-older-${r.id}'),
             row: r,
             today: today,
+            highlightQuery: widget.highlightQuery,
             onTap: () => widget.onOpen(r),
           ),
           Divider(

@@ -157,6 +157,63 @@ void main() {
     expect(cleared.lateOnly, isTrue);
   });
 
+  test(
+    'ApFilter: tìm không dấu theo tên đàn, serial, khách, nhiều từ khoá AND',
+    () {
+      final today = DateTime.utc(2026, 12, 14);
+      final rows = [
+        ApRow.fromJson(
+          row(
+            'a',
+            title: 'Tân trang phòng khách',
+            customer: 'Đặng Hoài Bảo',
+            unit: {
+              'id': 'u1',
+              'maker': 'YAMAHA',
+              'model': 'U3H',
+              'serial': '1842319',
+            },
+          ),
+        ),
+        ApRow.fromJson(
+          row('b', title: 'KAWAI BL51 K101294', customer: 'Nguyễn Nam'),
+        ),
+      ];
+      expect(const ApFilter(query: 'u3h').apply(rows, today).map((r) => r.id), [
+        'a',
+      ]);
+      expect(
+        const ApFilter(query: '1842').apply(rows, today).map((r) => r.id),
+        ['a'],
+      );
+      expect(
+        const ApFilter(query: 'dang bao').apply(rows, today).map((r) => r.id),
+        ['a'],
+      );
+      expect(
+        const ApFilter(query: 'kawai nam').apply(rows, today).map((r) => r.id),
+        ['b'],
+      );
+      expect(const ApFilter(query: 'u3h nam').apply(rows, today), isEmpty);
+      expect(const ApFilter(query: 'u3h').sheetCount, 0);
+      expect(const ApFilter(query: 'u3h').active, isTrue);
+    },
+  );
+
+  test(
+    'apHighlightSegments: tô sáng không dấu, giữ nguyên dấu gốc tiếng Việt',
+    () {
+      expect(apHighlightSegments('Đặng Hoài Bảo', 'dang bao'), [
+        (text: 'Đặng', hit: true),
+        (text: ' Hoài ', hit: false),
+        (text: 'Bảo', hit: true),
+      ]);
+      expect(apHighlightSegments('YAMAHA U3H', ''), [
+        (text: 'YAMAHA U3H', hit: false),
+      ]);
+    },
+  );
+
   test('apColumns: kế hoạch chưa có nhóm → năm chặng API tính', () {
     final rows = [
       ApRow.fromJson(row('a', stage: 'todo', done: 0)),
