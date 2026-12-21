@@ -515,19 +515,19 @@ void main() {
     );
     final rail = railEntriesOf(
       ShellApp(
-        key: 'work',
-        name: 'Công việc',
+        key: 'stock',
+        name: 'Kho',
         icon: LucideIcons.circle,
         items: [
           item('work_services'),
           item('work_deliveries'),
           item('work_materials'),
-          item('documents'),
         ],
       ),
     );
-    expect(rail.map((e) => e.label), ['Dịch vụ', 'Vật tư xưởng', 'Tài liệu']);
+    expect(rail.map((e) => e.label), ['Dịch vụ', 'Vật tư xưởng']);
     expect(rail[1].isGroup, isFalse);
+    expect(rail[1].heading, 'Vật tư');
     expect(rail[1].single.key, 'work_materials');
   });
 }

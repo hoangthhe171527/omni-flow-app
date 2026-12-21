@@ -10,6 +10,7 @@ import 'package:omni_app/core/network/api_envelope.dart';
 import 'package:omni_app/core/realtime/realtime_client.dart';
 import 'package:omni_app/design/components/components.dart';
 import 'package:omni_app/design/theme/omni_theme.dart';
+import 'package:omni_app/design/tokens/tokens.dart';
 import 'package:omni_app/modules/customers/application/customers_providers.dart';
 import 'package:omni_app/modules/customers/domain/customer.dart';
 import 'package:omni_app/modules/inbox/data/inbox_api.dart';
@@ -235,7 +236,7 @@ void main() {
 
       final scheme = OmniTheme.light(TargetPlatform.android).colorScheme;
       expect(box('Mình đáp').color, scheme.primary);
-      expect(box('Khách hỏi').color, const Color(0xFFEDEFF3));
+      expect(box('Khách hỏi').color, OmniColors.muted);
       // Khối giới thiệu có avatar 64 của khách; cột tin thì không có avatar.
       expect(
         find.descendant(

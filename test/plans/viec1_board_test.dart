@@ -861,15 +861,11 @@ void main() {
         key: 'work',
         name: 'Công việc',
         icon: LucideIcons.circle,
-        items: [
-          item('ap_refurb'),
-          item('ep_refurb'),
-          item('archived_tasks'),
-          item('documents'),
-        ],
+        items: [item('ap_refurb'), item('ep_refurb'), item('archived_tasks')],
       ),
     );
-    expect(rail.map((e) => e.label), ['Tân trang', 'Lưu trữ và tài liệu']);
+    expect(rail.map((e) => e.label), ['Tân trang', 'archived_tasks']);
+    expect(rail.last.heading, 'Lưu trữ');
     expect(rail.first.items.map((i) => i.key), ['ap_refurb', 'ep_refurb']);
   });
 }

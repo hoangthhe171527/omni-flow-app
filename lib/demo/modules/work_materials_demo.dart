@@ -69,6 +69,16 @@ class _WorkMaterialsDemo {
       note: 'Thay chốt cây trưng bày',
     ),
     _mv(
+      'mv-3b',
+      'mt-6',
+      'out',
+      1,
+      180000,
+      _ymd(-2),
+      use: 'warranty',
+      note: 'Bảo hành keo dán thùng đàn',
+    ),
+    _mv(
       'mv-2',
       'mt-1',
       'in',
