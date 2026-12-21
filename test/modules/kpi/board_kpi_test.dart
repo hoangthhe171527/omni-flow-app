@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/demo/demo_backend.dart';
-import 'package:omni_app/demo/modules/kpi_demo.dart';
 import 'package:omni_app/modules/kpi/domain/board_kpi.dart';
 import 'package:omni_app/modules/kpi/kpi.dart';
 
@@ -188,7 +187,6 @@ void main() {
       String projectId, {
       DemoRoutes? routes,
       Set<String>? caps,
-      bool editAssigned = false,
     }) => kpiApp(
       routes: routes,
       caps: caps ?? _caps,
@@ -198,14 +196,10 @@ void main() {
             padding: const EdgeInsets.all(16),
             child: BoardKpiBar(
               projectId: projectId,
-              onOpen: ({bool assign = false}) => showBoardKpiSheet(
+              onOpen: () => showBoardKpiSheet(
                 context,
                 projectId: projectId,
                 boardName: 'Bảng thử',
-                stages: _stages,
-                defaultStageId: 's5',
-                defaultUnit: BoardUnit.points,
-                assign: assign || editAssigned,
               ),
             ),
           ),
@@ -270,118 +264,32 @@ void main() {
       expect(find.byKey(const Key('board-kpi-assign')), findsNothing);
     });
 
-    testWidgets('chưa giao, quản lý: Giao KPI → tạo chỉ tiêu đội theo điểm', (
+    testWidgets('chưa giao, kể cả quản lý: ẩn hẳn thanh KPI (chỉ giao ở Cài đặt xưởng)', (
       t,
     ) async {
       phone(t);
-      final posted = <Map<String, dynamic>>[];
       final routes = DemoRoutes()
         ..get(
-          '/org-units',
+          '/projects/{id}/kpi',
           (req) => DemoResponse(200, {
             'success': true,
-            'data': [
-              {'id': 'team-1', 'name': 'Tổ hoàn thiện', 'status': 'active'},
-            ],
+            'data': {
+              'period': thisMonth,
+              'plan_id': null,
+              'unit': 'trees',
+              'achieved': 0,
+              'today': 0,
+              'target': 0,
+              'closed': false,
+              'tiers': const <Object>[],
+              'can_manage': true,
+            },
           }),
-        )
-        ..post('/kpi/plans', (req) {
-          posted.add(req.json);
-          return DemoResponse(201, {'success': true, 'data': req.json});
-        });
-      registerKpiDemo(routes);
+        );
       await t.pumpWidget(bar('p-ep', routes: routes));
       await settle(t);
-      await t.tap(find.byKey(const Key('board-kpi-bar')));
-      await settle(t);
-      expect(find.text('Giao KPI'), findsWidgets);
-
-      // Lưu khi thiếu: báo lỗi tại chỗ, không gửi.
-      await t.tap(find.byKey(const Key('board-kpi-save')));
-      await settle(t);
-      expect(find.text('Chọn đội nhận.'), findsOneWidget);
-      expect(posted, isEmpty);
-
-      await t.tap(find.byKey(const Key('board-kpi-team')));
-      await settle(t);
-      await t.tap(find.text('Tổ hoàn thiện').last);
-      await settle(t);
-      await t.enterText(find.byKey(const Key('board-kpi-target')), '50');
-      await t.tap(find.byKey(const Key('board-kpi-add-kind')));
-      await settle(t);
-      await t.enterText(
-        find.byKey(const Key('board-kpi-kind-name-0')),
-        'Loại lớn',
-      );
-      await t.enterText(find.byKey(const Key('board-kpi-kind-points-0')), '15');
-      await t.ensureVisible(find.byKey(const Key('board-kpi-add-tier')));
-      await t.tap(find.byKey(const Key('board-kpi-add-tier')));
-      await settle(t);
-      await t.enterText(
-        find.byKey(const Key('board-kpi-tier-amount-0')),
-        '3000000',
-      );
-      await t.tap(find.byKey(const Key('board-kpi-save')));
-      await settle(t);
-
-      expect(posted, hasLength(1));
-      final body = posted.single;
-      expect(body['subject'], {'type': 'team', 'id': 'team-1'});
-      expect(body['period'], thisMonth);
-      final counting = body['counting'] as Map;
-      expect(counting['project_ids'], ['p-ep']);
-      expect(counting['section_ids'], ['s5']);
-      expect(counting['unit'], 'points');
-      expect(counting['kinds'], [
-        {'name': 'Loại lớn', 'points': 15},
-      ]);
-      expect((body['goals'] as List).single['target'], 50);
-      expect((body['reward'] as Map)['tiers'], [
-        {'at': 50, 'amount': 3000000, 'ramp': false},
-      ]);
-      expect(find.text('Đã lưu KPI tháng'), findsOneWidget);
-    });
-
-    testWidgets('đã giao: Giao KPI nạp chỉ tiêu, PUT giữ bảng khác + phiên '
-        'bản', (t) async {
-      phone(t);
-      final put = <Map<String, dynamic>>[];
-      final routes = DemoRoutes()
-        ..put('/kpi/plans/{id}', (req) {
-          put.add(req.json);
-          return DemoResponse(200, {'success': true, 'data': req.json});
-        });
-      registerKpiDemo(routes);
-      await t.pumpWidget(bar(_acoustic, routes: routes, editAssigned: true));
-      await settle(t);
-      await t.tap(find.byKey(const Key('board-kpi-bar')));
-      await settle(t);
-      expect(find.byKey(const Key('board-kpi-copy')), findsNothing);
-      // Nạp từ chỉ tiêu: theo điểm, loại hàng, mục tiêu 60.
-      expect(find.text('Piano upright'), findsOneWidget);
-      await t.enterText(find.byKey(const Key('board-kpi-target')), '64');
-      await t.tap(find.byKey(const Key('board-kpi-save')));
-      await settle(t);
-      expect(put, hasLength(1));
-      expect(put.single['version'], 3);
-      expect((put.single['goals'] as List).single['target'], 64);
-      final counting = put.single['counting'] as Map;
-      expect(counting['project_ids'], [_acoustic]);
-      expect(counting['default_points'], 20);
-      // Tổ của chia thưởng giữ nguyên (có tổ nên "theo tổ" không bị đổi).
-      expect((put.single['split'] as Map)['mode'], 'squad');
-      // Mục trừ có sẵn giữ tên / cách tính (API #327) khi sửa tiền.
-      final rules = (put.single['penalties'] as Map)['rules'] as List;
-      expect(
-        rules.firstWhere((r) => (r as Map)['kind'] == 'qc_error'),
-        containsPair('name', 'Lỗi QC sau hoàn thiện'),
-      );
-      expect(
-        rules.firstWhere((r) => (r as Map)['kind'] == 'c_phanhoi1'),
-        containsPair('per', 'pct'),
-      );
-      // Lưu xong về mặt KPI tháng.
-      expect(find.byKey(const Key('board-kpi-tier-40')), findsOneWidget);
+      expect(find.byKey(const Key('board-kpi-bar')), findsNothing);
+      expect(find.byKey(const Key('board-kpi-assign')), findsNothing);
     });
   });
 }

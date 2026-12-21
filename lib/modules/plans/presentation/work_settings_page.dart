@@ -13,7 +13,7 @@ import '../../kpi/kpi.dart';
 class WorkSettingsPage extends ConsumerWidget {
   const WorkSettingsPage({super.key});
 
-  static const title = 'Cài đặt công việc';
+  static const title = 'Cài đặt xưởng';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

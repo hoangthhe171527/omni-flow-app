@@ -669,7 +669,7 @@ class _ApCreateSheetState extends ConsumerState<_ApCreateSheet> {
               dividerIndent: 16,
               footer: points < 1
                   ? null
-                  : 'Điền sẵn theo loại đàn (Cài đặt KPI đội thợ).',
+                  : 'Điền sẵn theo loại đàn.',
               children: [
                 OmniGroupRow(
                   key: const Key('ap-create-points'),

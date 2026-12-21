@@ -285,6 +285,7 @@ class OmniGroupRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.subtitleWidget,
     this.icon,
     this.leading,
     this.value,
@@ -307,6 +308,7 @@ class OmniGroupRow extends StatelessWidget {
     this.icon = LucideIcons.plus,
     this.semanticsLabel,
   }) : subtitle = null,
+       subtitleWidget = null,
        leading = null,
        value = null,
        trailing = null,
@@ -319,6 +321,7 @@ class OmniGroupRow extends StatelessWidget {
 
   final String title;
   final String? subtitle;
+  final Widget? subtitleWidget;
   final IconData? icon;
 
   /// Đầu dòng tuỳ ý (avatar, chấm màu) thay cho [icon].
@@ -395,7 +398,9 @@ class OmniGroupRow extends StatelessWidget {
                         color: fg,
                       ),
                     ),
-                    if (subtitle case final sub? when sub.isNotEmpty)
+                    if (subtitleWidget case final sw?)
+                      Padding(padding: const EdgeInsets.only(top: 1), child: sw)
+                    else if (subtitle case final sub? when sub.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 1),
                         child: Text(
