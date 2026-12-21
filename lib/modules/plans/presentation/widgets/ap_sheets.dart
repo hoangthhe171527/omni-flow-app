@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -321,10 +323,13 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
   int _total = -1;
   bool _loading = false;
   Object? _error;
+  Timer? _queryDebounce;
+  String _loadedQuery = '';
 
   @override
   void initState() {
     super.initState();
+    _loadedQuery = widget.highlightQuery.trim();
     if (widget.autoLoad) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _page == 0 && !_loading) _load();
@@ -335,17 +340,42 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
   @override
   void didUpdateWidget(covariant ApOlderBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final nextQuery = widget.highlightQuery.trim();
     if (widget.autoLoad && !oldWidget.autoLoad && _page == 0 && !_loading) {
+      _loadedQuery = nextQuery;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _page == 0 && !_loading) _load();
       });
+      return;
     }
+    if (_page > 0 && nextQuery != _loadedQuery) {
+      _queryDebounce?.cancel();
+      _queryDebounce = Timer(const Duration(milliseconds: 250), () {
+        if (!mounted) return;
+        setState(() {
+          _loadedQuery = nextQuery;
+          _rows.clear();
+          _page = 0;
+          _total = -1;
+          _error = null;
+        });
+        _load();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _queryDebounce?.cancel();
+    super.dispose();
   }
 
   bool get _more => _total < 0 || _rows.length < _total;
 
   Future<void> _load() async {
     if (_loading) return;
+    final reqQuery = widget.highlightQuery.trim();
+    _loadedQuery = reqQuery;
     setState(() {
       _loading = true;
       _error = null;
@@ -353,8 +383,8 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
     try {
       final res = await ref
           .read(apRefurbActionsProvider)
-          .older(page: _page + 1);
-      if (!mounted) return;
+          .older(page: _page + 1, query: reqQuery);
+      if (!mounted || reqQuery != _loadedQuery) return;
       setState(() {
         _page++;
         _total = res.total;
@@ -362,9 +392,9 @@ class _ApOlderBlockState extends ConsumerState<ApOlderBlock> {
         if (res.rows.isEmpty) _total = _rows.length;
       });
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && reqQuery == _loadedQuery) setState(() => _error = e);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && reqQuery == _loadedQuery) setState(() => _loading = false);
     }
   }
 

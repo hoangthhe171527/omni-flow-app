@@ -63,9 +63,11 @@ class ApRefurbActions {
     }
   }
 
-  /// Một trang cây đã xác nhận cũ hơn 30 ngày (khối "Xem cũ hơn").
-  Future<({List<ApRow> rows, int total})> older({int page = 1}) =>
-      _api.older(page: page);
+  /// Một trang cây đã xác nhận cũ hơn 30 ngày (khối "Xem cũ hơn", hỗ trợ `q`).
+  Future<({List<ApRow> rows, int total})> older({
+    int page = 1,
+    String query = '',
+  }) => _api.older(page: page, query: query);
 
   /// Tick / bỏ tick một việc con — API tính lại chặng; trả việc mới.
   Future<Task> setStep(
