@@ -21,11 +21,15 @@ class ApRefurbApi {
     return ApBoard.fromJson(res.raw);
   }
 
-  /// `GET /tasks/ap/older?page=` — cây xác nhận cũ hơn 30 ngày, theo trang.
-  Future<({List<ApRow> rows, int total})> older({int page = 1}) async {
+  /// `GET /tasks/ap/older?page=&q=` — cây xác nhận cũ hơn 30 ngày, theo trang.
+  Future<({List<ApRow> rows, int total})> older({
+    int page = 1,
+    String query = '',
+  }) async {
+    final q = query.trim();
     final res = await _client.get(
       '/tasks/ap/older',
-      query: {'page': page, 'per_page': 50},
+      query: {'page': page, 'per_page': 50, if (q.isNotEmpty) 'q': q},
     );
     final meta = res.raw['meta'];
     return (

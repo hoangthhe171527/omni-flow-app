@@ -289,6 +289,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.olderPages, [1]);
+    expect(api.olderQueries, ['1013576']);
     expect(find.byKey(const Key('ap-older-old1')), findsOneWidget);
   });
 
@@ -558,6 +559,7 @@ void main() {
     await tester.tap(find.byKey(const Key('ap-older')));
     await tester.pumpAndSettle();
     expect(api.olderPages, [1]);
+    expect(api.olderQueries, ['']);
     expect(find.byKey(const Key('ap-older-old1')), findsOneWidget);
     expect(find.text('Đã hết cây cũ'), findsOneWidget);
   });
@@ -601,6 +603,7 @@ class _FakeApi implements ApRefurbApi {
   final createdPoints = <int?>[];
   final customerSets = <(String, String?)>[];
   final olderPages = <int>[];
+  final olderQueries = <String>[];
 
   @override
   Future<ApBoard> board() async => data;
@@ -631,8 +634,12 @@ class _FakeApi implements ApRefurbApi {
   }
 
   @override
-  Future<({List<ApRow> rows, int total})> older({int page = 1}) async {
+  Future<({List<ApRow> rows, int total})> older({
+    int page = 1,
+    String query = '',
+  }) async {
     olderPages.add(page);
+    olderQueries.add(query);
     return (
       rows: [
         ApRow.fromJson({
