@@ -1012,7 +1012,7 @@ String? _subtitleOf(String key, String? declared) {
     'nk_partners' => 'Nhà cung cấp và đại lý hải quan',
     'nk_reports' => 'Phân tích NCC và tỉ giá',
     'ap_refurb' => 'Bảng việc tân trang đàn cơ',
-    'ep_refurb' => 'Danh sách kiểm tra đàn điện',
+    'ep_refurb' => 'Danh sách kiểm tra tân trang đàn điện',
     'loose_tasks' => 'Sự vụ xưởng và việc phát sinh',
     'archived_tasks' => 'Công việc đã hoàn tất',
     'settings' => 'Công ty, vai trò và phân quyền',

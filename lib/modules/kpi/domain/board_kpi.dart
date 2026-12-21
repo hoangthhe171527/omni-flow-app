@@ -58,6 +58,9 @@ class BoardKpi {
     this.teamName,
     this.unit = BoardUnit.trees,
     this.achieved = 0,
+    this.grossAchieved = 0,
+    this.pointsDeducted = 0,
+    this.goldBonus = 0,
     this.today = 0,
     this.target = 0,
     this.closed = false,
@@ -84,6 +87,11 @@ class BoardKpi {
       teamName: team == null ? null : _s(team['name']),
       unit: BoardUnit.of(j['unit']),
       achieved: _d(j['achieved']),
+      grossAchieved: j['gross_achieved'] == null
+          ? _d(j['achieved'])
+          : _d(j['gross_achieved']),
+      pointsDeducted: _d(j['points_deducted']),
+      goldBonus: _i(j['gold_bonus']),
       today: _d(j['today']),
       target: _d(j['target']),
       closed: j['closed'] == true,
@@ -118,6 +126,9 @@ class BoardKpi {
   final String? teamName;
   final BoardUnit unit;
   final double achieved;
+  final double grossAchieved;
+  final double pointsDeducted;
+  final int goldBonus;
   final double today;
   final double target;
   final bool closed;

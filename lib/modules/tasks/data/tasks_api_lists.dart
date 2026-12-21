@@ -342,11 +342,37 @@ mixin _TaskListCalls on _TasksApiBase {
     return TaskLabel.fromJson(response.object);
   }
 
-  Future<void> attach(String taskId, String filePath, {String? filename}) =>
-      _client.upload(
-        '$_base/${pathSegment(taskId)}/attachments',
-        field: 'file',
-        filePath: filePath,
-        filename: filename,
-      );
+  Future<void> attach(
+    String taskId,
+    String filePath, {
+    String? filename,
+    String? checklistItemId,
+  }) => _client.upload(
+    '$_base/${pathSegment(taskId)}/attachments',
+    field: 'file',
+    filePath: filePath,
+    filename: filename,
+    fields: checklistItemId != null && checklistItemId.isNotEmpty
+        ? {'checklist_item_id': checklistItemId}
+        : const {},
+  );
+
+  /// Cây / công việc đã xác nhận hoặc hoàn thành của kế hoạch — cho bộ chọn
+  /// của màn Chốt thưởng tháng (chỉ chọn, không nhập tay).
+  Future<List<Map<String, dynamic>>> approvedByProject(
+    String projectId, {
+    String? q,
+    int page = 1,
+    int perPage = 50,
+  }) async {
+    final response = await _client.get(
+      '/projects/${pathSegment(projectId)}/approved',
+      query: {
+        if (q != null && q.trim().isNotEmpty) 'q': q.trim(),
+        'page': page,
+        'per_page': perPage.clamp(1, 100),
+      },
+    );
+    return response.list;
+  }
 }

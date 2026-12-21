@@ -366,7 +366,7 @@ class KpiShareRow {
 // ── Danh mục lỗi ─────────────────────────────────────────────────────────────
 
 /// Cách tính một mục trừ (`penalties.rules[].per`, API #327).
-const kpiPenaltyPers = ['error', 'tree', 'time', 'pct'];
+const kpiPenaltyPers = ['error', 'tree', 'time', 'pct', 'points'];
 
 /// Một mục trừ chất lượng (`penalties.rules[]`): loại có sẵn
 /// ([kpiPenaltyKinds]) hoặc mã tự đặt `c_…` kèm [name]. [per] = `error` |

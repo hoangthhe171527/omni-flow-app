@@ -422,6 +422,13 @@ const appItemSpecs = <String, AppItemSpec>{
     icon: LucideIcons.keyboard,
     selectedIcon: LucideIcons.keyboard,
   ),
+  // Chốt thưởng tháng của xưởng (tổng quan điểm ghi nhận, cây lỗi/trả về, chốt thưởng).
+  'work_settlement': AppItemSpec(
+    'kpi.workshopSettlement',
+    label: 'Chốt thưởng tháng',
+    icon: LucideIcons.award,
+    selectedIcon: LucideIcons.award,
+  ),
   // Việc lẻ · Phiếu dịch vụ · Giao hàng và lắp đặt (VIEC-4). Hai mục Dịch vụ
   // cần capability của API như bản khai báo (`kho.services`,
   // `kho.deliveries`); quyền lấy từ route (`work.services`,
@@ -555,9 +562,10 @@ const tabLabels = <String, String>{
   'channels.list': 'Kênh',
   'feedback.list': 'Góp ý',
   'tasks.list': 'Việc',
-  'plans.acoustic': 'Đàn cơ',
+  'plans.acoustic': 'Tân trang đàn cơ',
   'plans.archived': 'Lưu trữ',
-  'plans.electric': 'Đàn điện',
+  'plans.electric': 'Tân trang đàn điện',
+  'kpi.workshopSettlement': 'Chốt thưởng',
   'plans.loose': 'Việc lẻ',
   'plans.services': 'Dịch vụ',
   'plans.deliveries': 'Giao lắp',

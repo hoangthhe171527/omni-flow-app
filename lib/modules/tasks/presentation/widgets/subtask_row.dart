@@ -42,11 +42,27 @@ class SubtaskRow extends StatelessWidget {
     this.onSetDue,
     this.dragHandle,
     this.onRename,
+    this.photos = const [],
+    this.photoRequired = false,
+    this.onAddPhoto,
+    this.onDeletePhoto,
   });
 
   /// Có thì chạm vào tên việc con là sửa tại chỗ (bug sheet 12/11/2026).
   /// Ấn giữ vẫn là kéo — chạm và ấn giữ không tranh nhau.
   final Future<void> Function(String next)? onRename;
+
+  /// Ảnh đã đính kèm riêng cho việc con này (`attachment.checklist_item_id`).
+  final List<TaskAttachment> photos;
+
+  /// Bắt buộc có ≥ 1 ảnh trước khi tích hoàn thành (tính theo cấu hình công ty).
+  final bool photoRequired;
+
+  /// Chụp / chọn ảnh gắn vào việc con này. Null = không cho đính ảnh.
+  final VoidCallback? onAddPhoto;
+
+  /// Xoá ảnh gắn vào việc con này.
+  final ValueChanged<TaskAttachment>? onDeletePhoto;
 
   /// Vùng chạm tối thiểu của mỗi nút trong dòng.
   static const double tapSize = 44;
@@ -160,6 +176,16 @@ class SubtaskRow extends StatelessWidget {
               failed: _failed,
               onTap: enabled
                   ? () {
+                      final missing =
+                          photoRequired && !subtask.done && photos.isEmpty;
+                      if (missing) {
+                        HapticFeedback.heavyImpact();
+                        showOmniToast(
+                          context,
+                          'Cần đính ít nhất 1 ảnh cho việc con này trước khi tích.',
+                        );
+                        return;
+                      }
                       // Rung trước, để người dùng cảm thấy ngay lúc chạm chứ
                       // không phải sau khi mạng quyết định.
                       HapticFeedback.selectionClick();
@@ -205,6 +231,108 @@ class SubtaskRow extends StatelessWidget {
                         note,
                         key: const ValueKey('subtask-note'),
                         style: OmniType.caption.copyWith(color: secondary),
+                      ),
+                    ),
+                  if (photos.isNotEmpty || (photoRequired && !subtask.done && onAddPhoto != null))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 2),
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          for (final p in photos)
+                            Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(6),
+                                  child: Image.network(
+                                    p.url,
+                                    width: 40,
+                                    height: 40,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Container(
+                                      width: 40,
+                                      height: 40,
+                                      color: scheme.surfaceContainerHighest,
+                                      child: const Icon(
+                                        LucideIcons.image,
+                                        size: 16,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (onDeletePhoto != null)
+                                  Positioned(
+                                    top: -6,
+                                    right: -6,
+                                    child: GestureDetector(
+                                      onTap: () => onDeletePhoto!(p),
+                                      child: Container(
+                                        width: 18,
+                                        height: 18,
+                                        decoration: BoxDecoration(
+                                          color: scheme.error,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(
+                                          LucideIcons.x,
+                                          size: 12,
+                                          color: scheme.onError,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          if (onAddPhoto != null)
+                            InkWell(
+                              onTap: onAddPhoto,
+                              borderRadius: BorderRadius.circular(6),
+                              child: Container(
+                                constraints: const BoxConstraints(
+                                  minWidth: tapSize,
+                                  minHeight: tapSize,
+                                ),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: photoRequired && photos.isEmpty
+                                        ? Colors.amber.shade600
+                                        : scheme.outlineVariant,
+                                  ),
+                                  color: photoRequired && photos.isEmpty
+                                      ? Colors.amber.withValues(alpha: 0.12)
+                                      : null,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      LucideIcons.camera,
+                                      size: 15,
+                                      color: photoRequired && photos.isEmpty
+                                          ? Colors.amber.shade800
+                                          : secondary,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      'Ảnh',
+                                      style: OmniType.caption.copyWith(
+                                        color: photoRequired && photos.isEmpty
+                                            ? Colors.amber.shade900
+                                            : secondary,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   if (who != null ||

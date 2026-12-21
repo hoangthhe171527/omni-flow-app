@@ -36,25 +36,37 @@ List<Map<String, dynamic>> _l(Object? v) => v is List
 num _n(double v) => v == v.roundToDouble() ? v.round() : v;
 
 /// Một mốc của thang thưởng: đạt [at] thì tổng thưởng [amount]; [ramp] = tăng
-/// đều từ mốc trước.
+/// đều từ mốc trước; [isGold] + [goldBonus] = mốc thưởng vàng cộng thêm.
 @immutable
 class KpiTierCfg {
-  const KpiTierCfg({required this.at, required this.amount, this.ramp = false});
+  const KpiTierCfg({
+    required this.at,
+    required this.amount,
+    this.ramp = false,
+    this.isGold = false,
+    this.goldBonus = 0,
+  });
 
   factory KpiTierCfg.fromJson(Map<String, dynamic> j) => KpiTierCfg(
     at: _d(j['at']),
     amount: _i(j['amount']),
     ramp: j['ramp'] == true,
+    isGold: j['is_gold'] == true,
+    goldBonus: j['is_gold'] == true ? _i(j['gold_bonus']) : 0,
   );
 
   final double at;
   final int amount;
   final bool ramp;
+  final bool isGold;
+  final int goldBonus;
 
   Map<String, dynamic> toJson() => {
     'at': _n(at),
     'amount': amount,
     'ramp': ramp,
+    'is_gold': isGold,
+    'gold_bonus': isGold ? goldBonus : 0,
   };
 
   @override
@@ -62,10 +74,12 @@ class KpiTierCfg {
       other is KpiTierCfg &&
       other.at == at &&
       other.amount == amount &&
-      other.ramp == ramp;
+      other.ramp == ramp &&
+      other.isGold == isGold &&
+      other.goldBonus == goldBonus;
 
   @override
-  int get hashCode => Object.hash(at, amount, ramp);
+  int get hashCode => Object.hash(at, amount, ramp, isGold, goldBonus);
 }
 
 /// Cấu hình thưởng đang lưu (`reward` của chỉ tiêu / mẫu, `reward_rule` của

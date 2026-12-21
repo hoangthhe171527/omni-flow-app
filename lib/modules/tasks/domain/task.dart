@@ -197,6 +197,7 @@ class TaskAttachment {
     required this.name,
     required this.type,
     this.userId,
+    this.checklistItemId,
   });
 
   factory TaskAttachment.fromJson(Map<String, dynamic> json) => TaskAttachment(
@@ -207,6 +208,7 @@ class TaskAttachment {
     // khoá này thì coi là tệp: hiện cái tên còn hơn hiện một ô ảnh vỡ.
     type: json.strOr('type', 'file'),
     userId: json.str('user_id'),
+    checklistItemId: json.str('checklist_item_id'),
   );
 
   final String id;
@@ -216,6 +218,9 @@ class TaskAttachment {
 
   /// Người tải lên (gỡ tệp kèm bình luận: người tải hoặc quản lý).
   final String? userId;
+
+  /// Id việc con nếu ảnh/tệp này gắn vào một việc con.
+  final String? checklistItemId;
 
   bool get isImage => type == 'image';
 }
@@ -262,6 +267,7 @@ class Task {
     this.customFields = const {},
     this.attachments = const [],
     this.attachmentCount = 0,
+    this.subtaskPhotoRequired = false,
     this.commentCount = 0,
     this.rating = 0,
     this.viewers = const [],
@@ -344,6 +350,7 @@ class Task {
     attachmentCount: json.containsKey('attachments_count')
         ? json.intOr('attachments_count')
         : json.mapList('attachments').length,
+    subtaskPhotoRequired: json.flag('subtask_photo_required'),
     commentCount: json.intOr('comments_count'),
     rating: json.intOr('rating'),
     viewers: json.mapList('viewers').map(TaskViewer.fromJson).toList(),
@@ -458,6 +465,8 @@ class Task {
   final List<TaskAttachment> attachments;
 
   final int attachmentCount;
+  /// Tính từ cấu hình công ty: bắt buộc có ≥ 1 ảnh cho việc con trước khi tích.
+  final bool subtaskPhotoRequired;
   final int commentCount;
 
   /// Điểm QC, 0–5 sao. 0 = chưa chấm (§4, §B3).
