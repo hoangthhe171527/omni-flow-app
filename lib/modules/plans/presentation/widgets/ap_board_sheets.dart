@@ -72,7 +72,7 @@ class _ApFilterSheetState extends State<_ApFilterSheet> {
           key: const Key('ap-filter-reset'),
           label: 'Đặt lại',
           onPressed: _f.sheetCount > 0 || _f.sort != ApSort.late
-              ? () => setState(() => _f = const ApFilter())
+              ? () => setState(() => _f = ApFilter(query: _f.query))
               : null,
         ),
       ),

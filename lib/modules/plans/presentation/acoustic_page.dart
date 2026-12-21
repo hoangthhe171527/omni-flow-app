@@ -84,6 +84,7 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
   late final _pager = PageController(initialPage: _page);
   late final _position = ValueNotifier<double>(_page.toDouble());
   ApFilter _filter = const ApFilter();
+  bool _autoLoadOlder = false;
 
   /// Bộ lọc của lượt dựng trước — đổi lọc thì đưa trang khớp vào tầm nhìn.
   ApFilter? _seen;
@@ -234,6 +235,18 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
         : null;
 
     final customer = _filter.customer;
+    final allRows = data?.rows ?? const <ApRow>[];
+    final totalCount = allRows.length;
+    final matchedCount = shown.fold<int>(0, (sum, list) => sum + list.length);
+    final approvalIdx = columns.indexWhere((c) => c.section.approval);
+    final olderCount = data?.confirmedOlder ?? 0;
+    final recentDays = data?.recentDays ?? 30;
+    void searchOlder() {
+      if (approvalIdx < 0) return;
+      setState(() => _autoLoadOlder = true);
+      _go(approvalIdx);
+    }
+
     final body = OmniFabLayer(
       fab: fab,
       body: OmniTopBarOverlap.wrap(
@@ -242,15 +255,13 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: OmniTopBarOverlap.of(context)),
-              // Đầu bảng trên ảnh bìa: theme tối để viên / thanh KPI đọc rõ.
+              // Đầu bảng trên ảnh bìa: theme tối để viên / ô tìm đọc rõ.
               Theme(
                 data: OmniTheme.dark(Theme.of(context).platform),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Một hàng mảnh (artifact Đợt C, duyệt 15/12/2026): nút
-                    // icon lọc theo khách + vạch tiến độ "x/y cây". Thẻ KPI,
-                    // nút cài đặt bảng chuyển vào Công việc › Cài đặt.
+                    // Hàng 1 (D21 besideSearch): ô tìm không dấu + nút lọc khách.
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                         OmniSpacing.lg,
@@ -260,6 +271,19 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                       ),
                       child: Row(
                         children: [
+                          Expanded(
+                            child: OmniSearchField(
+                              fieldKey: const Key('ap-search'),
+                              value: _filter.query,
+                              hint: 'Tìm mẫu đàn, serial, khách…',
+                              debounce: Duration.zero,
+                              onCover: true,
+                              onChanged: (v) => setState(
+                                () => _filter = _filter.copyWith(query: v),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: OmniSpacing.sm),
                           ApCustomerFilterButton(
                             key: const Key('ap-filter'),
                             active: _filter.sheetCount > 0,
@@ -267,12 +291,57 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                                 ? null
                                 : () => _openFilter(data.rows, today),
                           ),
-                          const SizedBox(width: OmniSpacing.md),
-                          Expanded(
-                            child: ApTreeProgress(rows: data?.rows ?? const []),
-                          ),
                         ],
                       ),
+                    ),
+                    // Hàng 2: tiến độ "x/y cây" hoặc tóm tắt số khớp + Xoá lọc.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        OmniSpacing.lg,
+                        0,
+                        OmniSpacing.lg,
+                        OmniSpacing.xs,
+                      ),
+                      child: filtering
+                          ? Builder(
+                              builder: (context) {
+                                final darkScheme = Theme.of(
+                                  context,
+                                ).colorScheme;
+                                return Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Khớp $matchedCount/$totalCount cây',
+                                        key: const Key('ap-filter-hits'),
+                                        style: OmniType.bodySm.copyWith(
+                                          color: darkScheme.onSurfaceVariant,
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: OmniType.tabular,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      key: const Key('ap-filter-clear'),
+                                      onPressed: () => setState(() {
+                                        _filter = ApFilter(sort: _filter.sort);
+                                        _autoLoadOlder = false;
+                                      }),
+                                      style: TextButton.styleFrom(
+                                        minimumSize: const Size(0, 32),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: OmniSpacing.sm,
+                                        ),
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.padded,
+                                      ),
+                                      child: const Text('Xoá lọc'),
+                                    ),
+                                  ],
+                                );
+                              },
+                            )
+                          : ApTreeProgress(rows: allRows),
                     ),
                     OmniActiveFilterRow(
                       filters: [
@@ -336,15 +405,21 @@ class _ApBoardPageState extends ConsumerState<ApBoardPage> {
                         filtering: filtering,
                         board: board,
                         filter: _filter,
+                        highlightQuery: _filter.query,
+                        autoLoadOlder: _autoLoadOlder,
+                        olderCount: olderCount,
+                        recentDays: recentDays,
+                        onSearchOlder: approvalIdx >= 0 ? searchOlder : null,
                         today: today,
                         hasFab: fab != null,
                         canConfirm: canConfirm,
                         onOpen: (r) =>
                             _open(r, canEdit: canEdit, canConfirm: canConfirm),
                         onConfirm: _confirm,
-                        onClearFilter: () => setState(
-                          () => _filter = ApFilter(sort: _filter.sort),
-                        ),
+                        onClearFilter: () => setState(() {
+                          _filter = ApFilter(sort: _filter.sort);
+                          _autoLoadOlder = false;
+                        }),
                       ),
                   ],
                 ),
@@ -397,6 +472,11 @@ class _StagePage extends ConsumerWidget {
     required this.filtering,
     required this.board,
     required this.filter,
+    this.highlightQuery = '',
+    this.autoLoadOlder = false,
+    this.olderCount = 0,
+    this.recentDays = 30,
+    this.onSearchOlder,
     required this.today,
     required this.hasFab,
     required this.canConfirm,
@@ -420,6 +500,11 @@ class _StagePage extends ConsumerWidget {
   final bool filtering;
   final AsyncValue<ApBoard> board;
   final ApFilter filter;
+  final String highlightQuery;
+  final bool autoLoadOlder;
+  final int olderCount;
+  final int recentDays;
+  final VoidCallback? onSearchOlder;
   final DateTime today;
   final bool hasFab;
   final bool canConfirm;
@@ -487,12 +572,28 @@ class _StagePage extends ConsumerWidget {
                   ),
                   if (filtering) ...[
                     const SizedBox(height: 8),
-                    Center(
-                      child: TextButton(
-                        key: const Key('ap-empty-clear'),
-                        onPressed: onClearFilter,
-                        child: const Text('Bỏ lọc'),
-                      ),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: OmniSpacing.sm,
+                      runSpacing: OmniSpacing.xs,
+                      children: [
+                        TextButton(
+                          key: const Key('ap-empty-clear'),
+                          onPressed: onClearFilter,
+                          child: const Text('Bỏ lọc'),
+                        ),
+                        if (filter.query.trim().isNotEmpty &&
+                            !section.approval &&
+                            olderCount > 0 &&
+                            onSearchOlder != null)
+                          TextButton(
+                            key: const Key('ap-search-older'),
+                            onPressed: onSearchOlder,
+                            child: Text(
+                              'Tìm thêm trong $olderCount cây cũ hơn $recentDays ngày',
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ],
@@ -516,6 +617,8 @@ class _StagePage extends ConsumerWidget {
                     return ApOlderBlock(
                       days: data.recentDays,
                       match: (r) => filter.accepts(r, today),
+                      highlightQuery: highlightQuery,
+                      autoLoad: autoLoadOlder,
                       onOpen: onOpen,
                     );
                   }
@@ -524,6 +627,7 @@ class _StagePage extends ConsumerWidget {
                     key: Key('ap-row-${r.id}'),
                     row: r,
                     today: today,
+                    highlightQuery: highlightQuery,
                     // Điểm đúng như KPI đội đang tính (theo loại / riêng);
                     // API cũ chưa có `ap.points` thì như trước.
                     points:
@@ -576,6 +680,7 @@ class ApRowTile extends StatelessWidget {
     required this.onTap,
     this.onConfirm,
     this.points = 0,
+    this.highlightQuery = '',
   });
 
   final ApRow row;
@@ -586,6 +691,28 @@ class ApRowTile extends StatelessWidget {
   /// Điểm KPI của cây (điểm riêng ?? mặc định kế hoạch — web
   /// `effectiveTaskPoints`); 0 = không hiện.
   final int points;
+
+  /// Từ khoá đang tìm để tô sáng khớp (nền [OmniColors.searchMark]).
+  final String highlightQuery;
+
+  List<InlineSpan> _hlSpans(String text, TextStyle? base) {
+    final segs = apHighlightSegments(text, highlightQuery);
+    if (segs.length <= 1 && (segs.isEmpty || !segs.first.hit)) {
+      return [TextSpan(text: text, style: base)];
+    }
+    return [
+      for (final s in segs)
+        TextSpan(
+          text: s.text,
+          style: s.hit
+              ? (base ?? const TextStyle()).copyWith(
+                  backgroundColor: OmniColors.searchMark,
+                  color: OmniColors.searchMarkForeground,
+                )
+              : base,
+        ),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -610,16 +737,24 @@ class ApRowTile extends StatelessWidget {
                   children: [
                     Text.rich(
                       TextSpan(
-                        text: p.name,
                         children: [
-                          if (p.serial != null && p.serial!.isNotEmpty)
+                          ..._hlSpans(p.name, null),
+                          if (p.serial != null && p.serial!.isNotEmpty) ...[
                             TextSpan(
-                              text: '  ${p.serial}',
+                              text: '  ',
                               style: TextStyle(
                                 color: scheme.onSurfaceVariant,
                                 fontWeight: FontWeight.w400,
                               ),
                             ),
+                            ..._hlSpans(
+                              p.serial!,
+                              TextStyle(
+                                color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                       // Tối đa 2 dòng: serial không bị cắt khi có nút Xác nhận.
@@ -632,8 +767,8 @@ class ApRowTile extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text.rich(
                       TextSpan(
-                        text: customer ?? 'Chưa có khách',
                         children: [
+                          ..._hlSpans(customer ?? 'Chưa có khách', null),
                           if (late > 0)
                             TextSpan(
                               text: ' · Trễ $late ngày',

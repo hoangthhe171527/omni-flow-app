@@ -1,3 +1,4 @@
+import '../../../core/utils/text_search.dart';
 import '../../tasks/tasks_domain.dart';
 import 'plan.dart';
 import 'progress_board.dart';
@@ -233,11 +234,11 @@ enum ApSort {
   final String label;
 }
 
-/// Lọc CHUNG cho cả bảng: theo khách (không theo thợ), chỉ cây trễ hạn, sắp
-/// xếp. Ô tìm đã bỏ — chỗ đó là thanh KPI tháng (artifact
-/// Nc9dy1vNvmgpSBH4QvL4Gk, duyệt 15/12/2026).
+/// Lọc CHUNG cho cả bảng: tìm kiếm không dấu, theo khách (không theo thợ), chỉ
+/// cây trễ hạn, sắp xếp.
 class ApFilter {
   const ApFilter({
+    this.query = '',
     this.customer,
     this.lateOnly = false,
     this.sort = ApSort.late,
@@ -246,15 +247,18 @@ class ApFilter {
   /// Giá trị [customer] cho "Chưa có khách".
   static const noCustomer = '__none';
 
+  /// Từ khoá tìm kiếm (tên đàn, số serial, tên khách, mã đơn, tiêu đề việc).
+  final String query;
+
   /// null = mọi khách; [noCustomer] = cây chưa gắn khách; còn lại = tên khách.
   final String? customer;
   final bool lateOnly;
   final ApSort sort;
 
   /// Có điều kiện nào thu hẹp bảng (sắp xếp không tính).
-  bool get active => customer != null || lateOnly;
+  bool get active => query.trim().isNotEmpty || customer != null || lateOnly;
 
-  /// Số điều kiện của sheet Lọc (chấm số trên nút Lọc).
+  /// Số điều kiện của sheet Lọc (chấm đỏ trên nút Lọc).
   int get sheetCount => (customer != null ? 1 : 0) + (lateOnly ? 1 : 0);
 
   bool accepts(ApRow r, DateTime today) {
@@ -264,7 +268,20 @@ class ApFilter {
         : c != null && r.ap.customer != c) {
       return false;
     }
-    return !lateOnly || r.lateDays(today) > 0;
+    if (lateOnly && r.lateDays(today) <= 0) return false;
+    final tokens = apSearchTokens(query);
+    if (tokens.isEmpty) return true;
+    final p = r.piano;
+    final hay = foldDiacritics(
+      [
+        p.name,
+        p.serial,
+        r.ap.customer,
+        r.task.title,
+        r.ap.orderCode,
+      ].whereType<String>().where((s) => s.trim().isNotEmpty).join(' '),
+    );
+    return tokens.every(hay.contains);
   }
 
   List<ApRow> apply(Iterable<ApRow> rows, DateTime today) {
@@ -289,15 +306,64 @@ class ApFilter {
   }
 
   ApFilter copyWith({
+    String? query,
     String? customer,
     bool clearCustomer = false,
     bool? lateOnly,
     ApSort? sort,
   }) => ApFilter(
+    query: query ?? this.query,
     customer: clearCustomer ? null : customer ?? this.customer,
     lateOnly: lateOnly ?? this.lateOnly,
     sort: sort ?? this.sort,
   );
+}
+
+/// Tách từ khoá tìm kiếm (đã bỏ dấu, chữ thường) theo khoảng trắng.
+List<String> apSearchTokens(String query) {
+  final folded = foldDiacritics(query.trim());
+  if (folded.isEmpty) return const [];
+  return folded.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+}
+
+/// Tách chuỗi gốc tiếng Việt thành các đoạn khớp / không khớp để tô sáng.
+List<({String text, bool hit})> apHighlightSegments(String text, String query) {
+  final tokens = apSearchTokens(query);
+  if (text.isEmpty) return const [];
+  if (tokens.isEmpty) return [(text: text, hit: false)];
+
+  final folded = foldDiacritics(text);
+  // foldDiacritics ánh xạ 1-1 rune → ký tự ASCII thường (độ dài bằng nhau).
+  final chars = text.runes.map(String.fromCharCode).toList();
+  if (folded.length != chars.length) {
+    return [(text: text, hit: false)];
+  }
+  final hits = List<bool>.filled(chars.length, false);
+  for (final tok in tokens) {
+    var idx = 0;
+    while ((idx = folded.indexOf(tok, idx)) != -1) {
+      for (var j = idx; j < idx + tok.length && j < hits.length; j++) {
+        hits[j] = true;
+      }
+      idx += tok.length;
+    }
+  }
+
+  final out = <({String text, bool hit})>[];
+  final buf = StringBuffer();
+  var curHit = hits.first;
+  for (var i = 0; i < chars.length; i++) {
+    if (hits[i] != curHit) {
+      if (buf.isNotEmpty) {
+        out.add((text: buf.toString(), hit: curHit));
+        buf.clear();
+      }
+      curHit = hits[i];
+    }
+    buf.write(chars[i]);
+  }
+  if (buf.isNotEmpty) out.add((text: buf.toString(), hit: curHit));
+  return out;
 }
 
 /// Một trang của bảng: giai đoạn thật của kế hoạch + cây của nó.

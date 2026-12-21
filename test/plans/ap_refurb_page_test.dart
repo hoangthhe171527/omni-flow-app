@@ -240,10 +240,10 @@ void main() {
     );
   });
 
-  testWidgets('một hàng mảnh: nút icon lọc khách + vạch "x/y cây"; không '
+  testWidgets('hàng ô tìm + nút lọc khách; vạch "x/y cây"; không '
       'thẻ KPI, không bánh răng', (tester) async {
     await pump(tester);
-    expect(find.byKey(const Key('ap-search')), findsNothing);
+    expect(find.byKey(const Key('ap-search')), findsOneWidget);
     expect(find.byKey(const Key('ap-filter')), findsOneWidget);
     expect(find.bySemanticsLabel('Lọc theo khách'), findsOneWidget);
     expect(find.byKey(const Key('ap-filter-dot')), findsNothing);
@@ -252,6 +252,44 @@ void main() {
     expect(find.byKey(const Key('ap-progress')), findsOneWidget);
     expect(find.byKey(const Key('board-kpi-bar')), findsNothing);
     expect(find.byKey(const Key('ap-settings')), findsNothing);
+  });
+
+  testWidgets('tìm kiếm không dấu, tự chuyển giai đoạn khớp, Xoá lọc', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(find.byKey(const Key('ap-search')), 'emoji');
+    await tester.pumpAndSettle();
+
+    // Không có ở Đang làm → tự nhảy sang Đã hoàn thiện (chứa row d).
+    expect(find.byKey(const Key('ap-filter-hits')), findsOneWidget);
+    expect(find.text('Khớp 1/5 cây'), findsOneWidget);
+    expect(find.byKey(const Key('ap-row-d')), findsOneWidget);
+    expect(find.byKey(const Key('ap-page-stage:done')), findsOneWidget);
+    // Chấm đỏ nút lọc khách chỉ bật cho bộ lọc trong sheet.
+    expect(find.byKey(const Key('ap-filter-dot')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('ap-filter-clear')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ap-filter-hits')), findsNothing);
+    expect(find.byKey(const Key('ap-progress')), findsOneWidget);
+  });
+
+  testWidgets('tìm kiếm không khớp: nút Tìm thêm trong cây cũ tự tải older', (
+    tester,
+  ) async {
+    await pump(tester);
+    await tester.enterText(find.byKey(const Key('ap-search')), '1013576');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Khớp 0/5 cây'), findsOneWidget);
+    final btn = find.byKey(const Key('ap-search-older'));
+    expect(btn, findsOneWidget);
+    await tester.tap(btn);
+    await tester.pumpAndSettle();
+
+    expect(api.olderPages, [1]);
+    expect(find.byKey(const Key('ap-older-old1')), findsOneWidget);
   });
 
   testWidgets('KPI bật: bảng vẫn không có thẻ KPI (xem ở Cài đặt)', (
