@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omni_app/bootstrap.dart';
 import 'package:omni_app/core/module/module_registry.dart';
 import 'package:omni_app/core/module/nav_destination.dart';
+import 'package:omni_app/core/net/idempotency.dart';
 import 'package:omni_app/core/network/dio_provider.dart';
 import 'package:omni_app/demo/demo_backend.dart';
 import 'package:omni_app/demo/modules/finance_demo.dart';
@@ -195,5 +196,49 @@ void main() {
         (container.read(directoryGroupsProvider)[NavArea.finance] ?? const [])
             .map((e) => e.label);
     expect(labels, contains('Danh mục chi'));
+  });
+
+  test('auto-idempotency bật cho opening-debts', () {
+    expect(needsIdempotencyKey('/finance/opening-debts'), isTrue);
+    expect(needsIdempotencyKey('/finance/opening-debts/od_1/payments'), isTrue);
+  });
+
+  testWidgets('chuyển sang Công nợ đầu kỳ, tạo mới và ghi thu', (tester) async {
+    final h = harness();
+    await pumpPage(tester, h.app);
+
+    await tester.tap(find.text('Công nợ đầu kỳ'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('opening-debt-hero')), findsOneWidget);
+    expect(find.text('Piano Bảo Ngọc'), findsOneWidget);
+    expect(find.text('Tokyo Piano Japan'), findsNothing);
+
+    // Đổi sang Phải trả NCC.
+    await tester.tap(find.byKey(const ValueKey('opening-debt-kind-payable')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tokyo Piano Japan'), findsOneWidget);
+
+    // Thêm khoản công nợ đầu kỳ mới.
+    await tester.tap(find.byKey(const ValueKey('finance-catalog-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('opening-debt-party')),
+      'NCC Mới',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('opening-debt-amount')),
+      '20000000',
+    );
+    await tester.tap(find.byKey(const ValueKey('opening-debt-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('NCC Mới'), findsOneWidget);
+
+    // Ghi trả NCC cho khoản vừa tạo.
+    await tester.tap(find.text('NCC Mới'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('opening-debt-pay-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã xong'), findsOneWidget);
   });
 }

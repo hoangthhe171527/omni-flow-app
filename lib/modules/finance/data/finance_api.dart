@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_path.dart';
 import '../domain/finance_models.dart';
+import '../domain/opening_debt.dart';
 
 final financeApiProvider = Provider<FinanceApi>((ref) {
   return FinanceApi(ref.watch(apiClientProvider));
@@ -271,5 +272,68 @@ class FinanceApi {
   Future<FinancePeriods> fetchPeriods() async {
     final resp = await _api.get('/finance/periods');
     return FinancePeriods.fromJson(resp.object);
+  }
+
+  // ---------------- Công nợ đầu kỳ (Nhóm 3) ----------------
+
+  Future<List<OpeningDebt>> fetchOpeningDebts({
+    OpeningDebtKind? kind,
+    bool onlyOpen = false,
+  }) async {
+    final resp = await _api.get(
+      '/finance/opening-debts',
+      query: {
+        if (kind != null) 'kind': kind.wire,
+        if (onlyOpen) 'only_open': 1,
+      },
+    );
+    return [for (final j in resp.list) OpeningDebt.fromJson(j)];
+  }
+
+  Future<OpeningDebt> createOpeningDebt({
+    required OpeningDebtKind kind,
+    required String partyName,
+    required int amount,
+    required String asOfDate,
+    String? partyType,
+    String? partyId,
+    String? note,
+  }) async {
+    final resp = await _api.post(
+      '/finance/opening-debts',
+      body: {
+        'kind': kind.wire,
+        'party_name': partyName.trim(),
+        'amount': amount,
+        'as_of_date': asOfDate,
+        'party_type': ?partyType,
+        'party_id': ?partyId,
+        'note': ?note,
+      },
+    );
+    return OpeningDebt.fromJson(resp.object);
+  }
+
+  Future<void> deleteOpeningDebt(String id) async {
+    await _api.delete('/finance/opening-debts/${Uri.encodeComponent(id)}');
+  }
+
+  Future<OpeningDebt> recordOpeningDebtPayment({
+    required String debtId,
+    required int amount,
+    required String date,
+    required String accountId,
+    String? note,
+  }) async {
+    final resp = await _api.post(
+      '/finance/opening-debts/${Uri.encodeComponent(debtId)}/payments',
+      body: {
+        'amount': amount,
+        'date': date,
+        'account_id': accountId,
+        'note': ?note,
+      },
+    );
+    return OpeningDebt.fromJson(resp.object);
   }
 }

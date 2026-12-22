@@ -4,6 +4,7 @@
 // các mixin trong part file `finance_ledger_*.dart` (lõi đồng bộ + toast, bộ lọc,
 // khoản cố định, khoản chi, thanh toán, sửa nhanh); API công khai không đổi.
 export 'finance_ledger_state.dart';
+export '../domain/opening_debt.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -17,6 +18,7 @@ import '../../../core/utils/text_search.dart';
 import '../../../security/session/session_controller.dart';
 import '../data/finance_api.dart';
 import '../domain/finance_models.dart';
+import '../domain/opening_debt.dart';
 import 'finance_ledger_state.dart';
 
 part 'finance_ledger_core.dart';
@@ -47,6 +49,17 @@ final financeLedgerProvider =
     NotifierProvider<FinanceLedgerNotifier, FinanceLedgerState>(
       FinanceLedgerNotifier.new,
     );
+
+/// Tăng khi tạo / xoá / ghi thu-chi công nợ đầu kỳ để danh sách đọc lại.
+final openingDebtsRevisionProvider = StateProvider<int>((ref) => 0);
+
+/// Danh sách công nợ đầu kỳ (`GET /finance/opening-debts`).
+final openingDebtsProvider = FutureProvider.autoDispose
+    .family<List<OpeningDebt>, OpeningDebtKind?>((ref, kind) async {
+      ref.watch(activeTenantIdProvider);
+      ref.watch(openingDebtsRevisionProvider);
+      return ref.watch(financeApiProvider).fetchOpeningDebts(kind: kind);
+    });
 
 class FinanceLedgerNotifier extends Notifier<FinanceLedgerState>
     with
