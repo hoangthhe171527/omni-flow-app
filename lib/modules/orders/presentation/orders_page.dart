@@ -35,13 +35,17 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   OrderListFilter _tab = OrderListFilter.live;
   OrderPayStatus? _pay;
   OrderWhen? _when;
+  OrderCustomerTier? _tier;
+  bool _holdExpanded = true;
+  bool _holdShowAll = false;
 
   /// Chọn nhiều đơn còn mở để duyệt hoặc gộp.
   bool _selecting = false;
   final _picked = <String>{};
   bool _opening = false;
 
-  OrderListQuery get _query => (filter: _tab, q: '', pay: _pay, when: _when);
+  OrderListQuery get _query =>
+      (filter: _tab, q: '', pay: _pay, when: _when, tier: _tier);
 
   List<OrderRow> get _loaded =>
       ref.read(ordersListProvider(_query)).valueOrNull?.rows ?? const [];
@@ -53,6 +57,14 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
       context: context,
       title: 'Lọc đơn',
       groups: [
+        OmniFilterGroup(
+          id: 'tier',
+          title: 'Loại khách',
+          options: [
+            for (final t in OrderCustomerTier.values)
+              OmniFilterOption(t.name, t.label),
+          ],
+        ),
         OmniFilterGroup(
           id: 'pay',
           title: 'Thanh toán',
@@ -70,12 +82,14 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
         ),
       ],
       initial: {
+        if (_tier case final t?) 'tier': {t.name},
         if (_pay case final p?) 'pay': {p.name},
         if (_when case final w?) 'when': {w.name},
       },
     );
     if (r == null || !mounted) return;
     setState(() {
+      _tier = OrderCustomerTier.values.asNameMap()[r['tier']?.firstOrNull];
       _pay = OrderPayStatus.values.asNameMap()[r['pay']?.firstOrNull];
       _when = OrderWhen.values.asNameMap()[r['when']?.firstOrNull];
     });
@@ -215,9 +229,11 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   Widget build(BuildContext context) {
     final query = _query;
     final res = ref.watch(ordersListProvider(query));
-    final counts = ref
-        .watch(orderTabCountsProvider((pay: _pay, when: _when)))
-        .valueOrNull;
+    final countsQuery = (pay: _pay, when: _when, tier: _tier);
+    final counts = ref.watch(orderTabCountsProvider(countsQuery)).valueOrNull;
+    final summary = ref.watch(ordersSummaryProvider(countsQuery)).valueOrNull;
+    final overdueHolds =
+        ref.watch(ordersOverdueHoldProvider).valueOrNull ?? const <OrderRow>[];
     final perms = ref.watch(inventoryPermsProvider);
     final canApprove = ref.watch(canApproveOrdersProvider);
     final canWrite = ref.watch(accessProvider).can('orders.write');
@@ -229,11 +245,37 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     final today = ref.watch(inventoryTodayProvider);
     final listState = res.valueOrNull;
     final rows = listState?.rows;
-    final filtered = _pay != null || _when != null;
+    final filterCount =
+        (_pay == null ? 0 : 1) +
+        (_when == null ? 0 : 1) +
+        (_tier == null ? 0 : 1);
+    final filtered = filterCount > 0;
 
     // Mỗi phần tử là một SLIVER: nhóm đơn dựng lười (rà soát kiến trúc
     // 27/11/2026) — tới 100 đơn không còn dựng cùng lúc trong một Column.
     final List<Widget> list = [
+      if (!_selecting && overdueHolds.isNotEmpty)
+        SliverToBoxAdapter(
+          child: _OverdueHoldCard(
+            orders: overdueHolds,
+            today: today,
+            expanded: _holdExpanded,
+            showAll: _holdShowAll,
+            onToggleExpand: () =>
+                setState(() => _holdExpanded = !_holdExpanded),
+            onToggleShowAll: () => setState(() => _holdShowAll = !_holdShowAll),
+            onOpenOrder: (id) => GoRouter.maybeOf(
+              context,
+            )?.pushNamed(OrdersRoutes.detail, pathParameters: {'orderId': id}),
+          ),
+        ),
+      if (!_selecting && summary != null)
+        SliverToBoxAdapter(
+          child: _OrderSummaryStrip(
+            summary: summary,
+            onPickTab: (t) => setState(() => _tab = t),
+          ),
+        ),
       if (!_selecting)
         SliverToBoxAdapter(
           child: OmniPillFilter(
@@ -241,7 +283,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
             padding: EdgeInsets.zero,
             leading: OmniFilterLeadPill(
               key: const ValueKey('orders-filter-open'),
-              count: (_pay == null ? 0 : 1) + (_when == null ? 0 : 1),
+              count: filterCount,
               onTap: _filters,
             ),
             items: [
@@ -260,6 +302,12 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
           child: OmniActiveFilterRow(
             padding: EdgeInsets.zero,
             filters: [
+              if (_tier case final t?)
+                (
+                  label: 'Loại khách: ${t.label}',
+                  key: const ValueKey('orders-active-tier'),
+                  onRemove: () => setState(() => _tier = null),
+                ),
               if (_pay case final p?)
                 (
                   label: p.label,
@@ -296,6 +344,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
               actionLabel: filtered ? 'Bỏ lọc' : null,
               onAction: filtered
                   ? () => setState(() {
+                      _tier = null;
                       _pay = null;
                       _when = null;
                     })
@@ -684,6 +733,7 @@ class OrderListTile extends StatelessWidget {
             TextSpan(
               text: [
                 o.code,
+                if (o.customerTier != null) o.customerTier!.label,
                 o.product.trim(),
               ].where((s) => s.isNotEmpty).join(' · '),
             ),
@@ -721,6 +771,265 @@ class OrderListTile extends StatelessWidget {
       },
       onTap: onTap,
       onLongPress: onLongPress,
+    );
+  }
+}
+
+/// Khối cảnh báo gom các đơn giữ hàng quá hạn chưa cọc (artifact Nhóm 2).
+class _OverdueHoldCard extends StatelessWidget {
+  const _OverdueHoldCard({
+    required this.orders,
+    required this.today,
+    required this.expanded,
+    required this.showAll,
+    required this.onToggleExpand,
+    required this.onToggleShowAll,
+    required this.onOpenOrder,
+  });
+
+  final List<OrderRow> orders;
+  final DateTime today;
+  final bool expanded;
+  final bool showAll;
+  final VoidCallback onToggleExpand;
+  final VoidCallback onToggleShowAll;
+  final ValueChanged<String> onOpenOrder;
+
+  @override
+  Widget build(BuildContext context) {
+    final warn = OmniColors.warningTextOf(context);
+    final warnBg = OmniTone.warning.of(context).$2;
+    final day0 = DateTime(today.year, today.month, today.day);
+    final shown = showAll ? orders : orders.take(2).toList();
+    return Container(
+      key: const ValueKey('orders-overdue-hold'),
+      decoration: BoxDecoration(
+        color: warnBg,
+        borderRadius: BorderRadius.circular(OmniRadius.lg),
+        border: Border.all(color: warn.withValues(alpha: 0.35), width: 0.5),
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        OmniSpacing.md,
+        OmniSpacing.xs,
+        OmniSpacing.xs,
+        OmniSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                LucideIcons.triangleAlert,
+                size: OmniIconSize.sm,
+                color: warn,
+              ),
+              const SizedBox(width: OmniSpacing.xs),
+              Expanded(
+                child: Text(
+                  'Giữ hàng quá hạn · ${orders.length} đơn',
+                  style: OmniType.bodySm.copyWith(
+                    color: warn,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('orders-overdue-toggle'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(44, 44),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: OmniSpacing.sm,
+                  ),
+                ),
+                onPressed: onToggleExpand,
+                child: Text(expanded ? 'Thu gọn' : 'Mở xem'),
+              ),
+            ],
+          ),
+          if (expanded) ...[
+            for (final o in shown)
+              InkWell(
+                onTap: () => onOpenOrder(o.id),
+                borderRadius: BorderRadius.circular(OmniRadius.sm),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: OmniSpacing.xs,
+                    horizontal: OmniSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              o.customerName.isEmpty ? o.code : o.customerName,
+                              style: OmniType.bodySm.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              '${o.code} · ${OrderUi.vnd(o.total)}',
+                              style: OmniType.caption.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                                fontFeatures: OmniType.tabular,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: OmniSpacing.sm),
+                      if (o.createdAt != null)
+                        OmniStatusLabel(
+                          label:
+                              'Giữ ${day0.difference(DateTime(o.createdAt!.year, o.createdAt!.month, o.createdAt!.day)).inDays} ngày',
+                          tone: OmniTone.warning,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            if (orders.length > 2)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: OmniSpacing.xs,
+                    ),
+                  ),
+                  onPressed: onToggleShowAll,
+                  child: Text(
+                    showAll
+                        ? 'Thu gọn danh sách'
+                        : 'Xem thêm ${orders.length - 2} đơn',
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Dải tóm tắt 2×2 ở đầu màn Đơn hàng (`orders-summary-strip`, artifact Nhóm 2).
+class _OrderSummaryStrip extends StatelessWidget {
+  const _OrderSummaryStrip({required this.summary, required this.onPickTab});
+
+  final OrderSummaryData summary;
+  final ValueChanged<OrderListFilter> onPickTab;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final wait = summary.tabCounts[OrderListFilter.wait] ?? 0;
+    final live = summary.tabCounts[OrderListFilter.live] ?? 0;
+    final divider = BorderSide(color: scheme.outlineVariant, width: 0.5);
+
+    Widget cell({
+      required String label,
+      required String value,
+      String? sub,
+      Color? valueColor,
+      VoidCallback? onTap,
+      Border? border,
+    }) => Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: OmniSpacing.md,
+            vertical: OmniSpacing.sm,
+          ),
+          decoration: BoxDecoration(border: border),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: OmniType.caption.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: OmniType.bodyStrong.copyWith(
+                  color: valueColor ?? scheme.onSurface,
+                  fontFeatures: OmniType.tabular,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (sub != null)
+                Text(
+                  sub,
+                  style: OmniType.caption.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: OmniType.tabular,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      key: const ValueKey('orders-summary-strip'),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(OmniRadius.lg),
+        border: Border.all(color: scheme.outlineVariant, width: 0.5),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              cell(
+                label: 'Chờ duyệt',
+                value: '$wait',
+                valueColor: wait > 0 ? OmniColors.warningTextOf(context) : null,
+                onTap: () => onPickTab(OrderListFilter.wait),
+                border: Border(right: divider, bottom: divider),
+              ),
+              cell(
+                label: 'Chưa hoàn thành',
+                value: '$live',
+                sub: OrderUi.vnd(summary.grandTotal),
+                onTap: () => onPickTab(OrderListFilter.live),
+                border: Border(bottom: divider),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              cell(
+                label: 'Đã thu',
+                value: OrderUi.vnd(summary.totalPaid),
+                valueColor: OmniColors.successTextOf(context),
+                border: Border(right: divider),
+              ),
+              cell(
+                label: 'Còn phải thu',
+                value: OrderUi.vnd(summary.outstanding),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

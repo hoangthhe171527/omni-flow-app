@@ -76,6 +76,44 @@ class SalesSummaryPerson {
   }
 }
 
+/// Tổng đơn không gắn Sale (`company` của `GET /sales/summary`, Đợt 3).
+@immutable
+class SalesSummaryCompany {
+  const SalesSummaryCompany({
+    this.revenue = 0,
+    this.revenueNet = 0,
+    this.profit = 0,
+    this.profitNet = 0,
+    this.orders = 0,
+    this.oweAmount = 0,
+    this.pendingDeliveryRevenue = 0,
+    this.todo = (wait: 0, ship: 0, owe: 0, hold: 0),
+  });
+
+  factory SalesSummaryCompany.fromJson(Map<String, dynamic> j) =>
+      SalesSummaryCompany(
+        revenue: _money(j, 'revenue'),
+        revenueNet: _money(j, 'revenue_net'),
+        profit: _money(j, 'profit'),
+        profitNet: _money(j, 'profit_net'),
+        orders: j.intOr('orders'),
+        oweAmount: _money(j, 'owe_amount'),
+        pendingDeliveryRevenue: _money(j, 'pending_delivery_revenue'),
+        todo: _todo(j['todo']),
+      );
+
+  final int revenue;
+  final int revenueNet;
+  final int profit;
+  final int profitNet;
+  final int orders;
+  final int oweAmount;
+  final int pendingDeliveryRevenue;
+  final SalesSummaryTodo todo;
+
+  bool get hasData => orders > 0 || revenue > 0;
+}
+
 /// Tổng cả phạm vi đang xem.
 @immutable
 class SalesSummaryTeam {
@@ -164,6 +202,7 @@ class SalesSummary {
     this.countWhen,
     this.scopeUserIds,
     this.people = const [],
+    this.company,
     this.team = const SalesSummaryTeam(),
     this.series = const [],
     this.recentOrders = const [],
@@ -171,12 +210,16 @@ class SalesSummary {
 
   factory SalesSummary.fromJson(Map<String, dynamic> j) {
     final scope = j['scope_user_ids'];
+    final companyRaw = j['company'];
     return SalesSummary(
       month: j.str('month') ?? '',
       cash: j.str('basis') == 'cash',
       countWhen: SalesCountWhen.parse(j['count_when']),
       scopeUserIds: scope is List ? [for (final s in scope) '$s'] : null,
       people: j.mapList('people').map(SalesSummaryPerson.fromJson).toList(),
+      company: companyRaw is Map
+          ? SalesSummaryCompany.fromJson(companyRaw.cast<String, dynamic>())
+          : null,
       team: SalesSummaryTeam.fromJson(
         j['team'] is Map
             ? (j['team'] as Map).cast<String, dynamic>()
@@ -203,6 +246,9 @@ class SalesSummary {
   /// Người trong phạm vi xem; null = cả công ty.
   final List<String>? scopeUserIds;
   final List<SalesSummaryPerson> people;
+
+  /// Tổng đơn không gắn Sale (`__company__`); null = API cũ không gửi.
+  final SalesSummaryCompany? company;
   final SalesSummaryTeam team;
   final List<({String month, int revenue})> series;
   final List<SalesSummaryOrder> recentOrders;

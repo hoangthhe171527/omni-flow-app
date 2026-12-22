@@ -33,6 +33,7 @@ class _Api extends OrdersApi {
     String? payStatus,
     DateTime? closedFrom,
     DateTime? closedTo,
+    String? customerTier,
     int page = 1,
     int perPage = 50,
   }) async => Paged(
@@ -50,6 +51,7 @@ class _Api extends OrdersApi {
     String? payStatus,
     DateTime? closedFrom,
     DateTime? closedTo,
+    String? customerTier,
   }) async => {OrderListFilter.wait: rows.length};
 
   @override

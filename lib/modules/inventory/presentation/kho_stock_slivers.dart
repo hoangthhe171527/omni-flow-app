@@ -46,6 +46,15 @@ extension _KhoStockSlivers on _KhoStockPageState {
         ? const <KhoSupplier>[]
         : ref.watch(khoSuppliersProvider).valueOrNull ?? const <KhoSupplier>[];
     return [
+      if (_hasPriceFilter && widget.readOnlySales)
+        (
+          label: 'Giá: $_priceFilterLabel',
+          key: const ValueKey('kho-active-price'),
+          onRemove: () => _setState(() {
+            _priceMin = null;
+            _priceMax = null;
+          }),
+        ),
       if (_grouped)
         (
           label: 'Gom theo mã',
@@ -235,14 +244,114 @@ extension _KhoStockSlivers on _KhoStockPageState {
     );
   }
 
+  List<Widget> _salesItemsSlivers(KhoMeta meta) {
+    final res = ref.watch(khoItemsProvider);
+    final raw = res.valueOrNull;
+    if (raw == null) {
+      return [
+        SliverToBoxAdapter(
+          child: res.hasError
+              ? OmniErrorView(
+                  error: res.error!,
+                  onRetry: () => ref.invalidate(khoItemsProvider),
+                )
+              : const InvSkeleton(count: 5, height: 64),
+        ),
+      ];
+    }
+    final q = _q.q.trim().toLowerCase();
+    final items = [
+      for (final i in raw)
+        if ((i.qty > 0 || i.available > 0) &&
+            (_q.kindId == null || i.kindId == _q.kindId) &&
+            (_q.warehouseId == null ||
+                i.stock.any(
+                  (s) => s.warehouseId == _q.warehouseId && s.qty > 0,
+                )) &&
+            (q.isEmpty ||
+                '${i.brand} ${i.model} ${i.code}'.toLowerCase().contains(q)) &&
+            _matchesPrice(i.rt, i.ws))
+          i,
+    ];
+    if (items.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: OmniEmptyState.filtered(
+            key: const ValueKey('sales-items-empty'),
+            title: 'Không có hàng mới khớp bộ lọc.',
+            onAction: () => _setState(() {
+              _priceMin = null;
+              _priceMax = null;
+              _q = _q.clearFilters().copyWith(q: '');
+            }),
+          ),
+        ),
+      ];
+    }
+    return [
+      OmniSliverGroup(
+        key: const ValueKey('sales-items-group'),
+        title: 'Hàng mới · ${items.length}',
+        dividerIndent: 16,
+        itemCount: items.length,
+        itemBuilder: (context, idx) {
+          final i = items[idx];
+          final title = [
+            i.brand,
+            i.model,
+          ].where((s) => s.trim().isNotEmpty).join(' ');
+          return OmniMoneyRow(
+            key: ValueKey('sales-item-${i.id}'),
+            title: title.isEmpty ? i.code : title,
+            amount: _vnd(i.rt ?? i.ws),
+            subtitle: Text(
+              [
+                if (i.code.isNotEmpty) i.code,
+                'Còn bán ${i.available}',
+              ].join(' · '),
+            ),
+            status: const OmniStatusLabel(
+              label: 'Hàng mới',
+              tone: OmniTone.success,
+            ),
+            onTap: () => GoRouter.maybeOf(context)?.pushNamed(
+              InventoryRoutes.khoNewGoodsItem,
+              pathParameters: {'itemId': i.id},
+            ),
+          );
+        },
+      ),
+    ];
+  }
+
   List<Widget> _unitSlivers(KhoUnitsState state, KhoMeta meta, KhoPerms perms) {
     final cols = ref
         .watch(khoStockViewProvider)
         .visible(cost: perms.cost, multi: meta.multiWarehouse);
+    final items = widget.readOnlySales && _hasPriceFilter
+        ? [
+            for (final u in state.items)
+              if (_matchesPrice(u.rt, u.ws)) u,
+          ]
+        : state.items;
+    if (items.isEmpty && widget.readOnlySales && _hasPriceFilter) {
+      return [
+        SliverToBoxAdapter(
+          child: OmniEmptyState.filtered(
+            key: const ValueKey('sales-stock-price-empty'),
+            title: 'Không có ${Vocab.unit} trong khoảng giá này.',
+            onAction: () => _setState(() {
+              _priceMin = null;
+              _priceMax = null;
+            }),
+          ),
+        ),
+      ];
+    }
     // Gom theo loại, theo thứ tự loại của `/kho/meta`; loại lạ cuối cùng.
     final order = {for (final (i, k) in meta.kinds.indexed) k.id: i};
     final groups = <String, List<KhoUnit>>{};
-    for (final u in state.items) {
+    for (final u in items) {
       (groups[u.kindId] ??= []).add(u);
     }
     final keys = groups.keys.toList()
@@ -250,7 +359,7 @@ extension _KhoStockSlivers on _KhoStockPageState {
     // Sắp theo cột của server: giữ thứ tự server, không gom theo loại.
     final sorted = _q.sort != null;
     final List<(String?, List<KhoUnit>)> sections = sorted
-        ? [(null, state.items)]
+        ? [(null, items)]
         : [for (final k in keys) (k, groups[k]!)];
 
     return [
@@ -287,9 +396,45 @@ extension _KhoStockSlivers on _KhoStockPageState {
 
   Widget _row(KhoUnit u, KhoMeta meta, List<KhoStockCol> cols) {
     final on = _picked.contains(u.id);
+    final canSell = widget.readOnlySales && !_selecting
+        ? ref.watch(inventoryPermsProvider).sell
+        : false;
+    final Widget? leading = _selecting
+        ? OmniCheckMark(checked: on)
+        : widget.readOnlySales
+        ? u.sale == KhoSale.reserved
+              ? SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: Icon(
+                      LucideIcons.lock,
+                      size: OmniIconSize.sm,
+                      color: OmniColors.warningTextOf(context),
+                    ),
+                  ),
+                )
+              : canSell
+              ? IconButton(
+                  key: ValueKey('sales-stock-add-${u.id}'),
+                  tooltip: 'Thêm vào đơn',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  icon: Icon(
+                    LucideIcons.plus,
+                    size: OmniIconSize.md,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  onPressed: () => openCreateOrderWithUnits(context, ref, [u]),
+                )
+              : null
+        : null;
     return OmniMoneyRow(
       key: ValueKey('kho-unit-${u.id}'),
-      leading: _selecting ? OmniCheckMark(checked: on) : null,
+      leading: leading,
       title: u.name,
       amount: _vnd(u.rt),
       subtitle: _subtitle(u, meta, cols),
