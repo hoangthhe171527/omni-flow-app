@@ -3,22 +3,33 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/error/app_exception.dart';
+import '../../../core/utils/formatters.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../application/finance_providers.dart';
 import '../data/finance_api.dart';
 import '../domain/finance_models.dart';
+import 'widgets/opening_debt_sheets.dart';
 
-/// Danh mục chi trên app: nhóm chi (đang dùng, đã lưu trữ) và nguồn tiền.
+/// Danh mục tài chính trên app: nhóm chi, nguồn tiền và công nợ đầu kỳ
+/// (`GET/POST/DELETE /finance/opening-debts`, đồng bộ Web Đợt 4).
 ///
 /// Sửa tên, tính / không tính vào chi phí, lưu trữ, xoá khi trống — cùng
 /// endpoint với trang Danh mục của web (`PUT/DELETE /finance/expense-groups/{id}`,
 /// `/finance/money-accounts/{id}`). Gộp nhóm chỉ có trên web.
-class FinanceCatalogPage extends ConsumerWidget {
+class FinanceCatalogPage extends ConsumerStatefulWidget {
   const FinanceCatalogPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FinanceCatalogPage> createState() => _FinanceCatalogPageState();
+}
+
+class _FinanceCatalogPageState extends ConsumerState<FinanceCatalogPage> {
+  int _section = 0; // 0 = Danh mục, 1 = Công nợ đầu kỳ
+  OpeningDebtKind _debtKind = OpeningDebtKind.receivable;
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(financeLedgerProvider);
 
     final active = [
@@ -37,7 +48,48 @@ class FinanceCatalogPage extends ConsumerWidget {
     ];
     final empty = state.groups.isEmpty && state.accounts.isEmpty;
 
+    Widget modeSwitch() => Padding(
+      padding: const EdgeInsets.only(bottom: OmniGroupSection.gap),
+      child: OmniPillFilter(
+        key: const ValueKey('finance-catalog-mode'),
+        padding: EdgeInsets.zero,
+        items: const [
+          OmniPillFilterItem('Danh mục'),
+          OmniPillFilterItem('Công nợ đầu kỳ'),
+        ],
+        index: _section,
+        onChanged: (i) => setState(() => _section = i),
+      ),
+    );
+
     Widget buildBody(BuildContext context, double topInset) {
+      if (_section == 1) {
+        return RefreshIndicator.adaptive(
+          edgeOffset: topInset,
+          onRefresh: () async {
+            ref.read(openingDebtsRevisionProvider.notifier).state++;
+            await ref.read(openingDebtsProvider(_debtKind).future);
+          },
+          child: ListView(
+            key: const ValueKey('opening-debts-list'),
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              topInset,
+              16,
+              OmniFabLayer.listBottom(context),
+            ),
+            children: [
+              modeSwitch(),
+              _OpeningDebtsView(
+                kind: _debtKind,
+                accounts: state.accounts,
+                onKindChanged: (k) => setState(() => _debtKind = k),
+              ),
+            ],
+          ),
+        );
+      }
       if (state.isLoading && empty) {
         return Padding(
           padding: EdgeInsets.only(top: topInset),
@@ -56,11 +108,21 @@ class FinanceCatalogPage extends ConsumerWidget {
       if (empty) {
         return Padding(
           padding: EdgeInsets.only(top: topInset),
-          child: OmniEmptyState(
-            icon: LucideIcons.tag,
-            title: 'Chưa có danh mục',
-            actionLabel: 'Thêm',
-            onAction: () => _add(context, ref),
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: modeSwitch(),
+              ),
+              Expanded(
+                child: OmniEmptyState(
+                  icon: LucideIcons.tag,
+                  title: 'Chưa có danh mục',
+                  actionLabel: 'Thêm',
+                  onAction: () => _add(context, ref),
+                ),
+              ),
+            ],
           ),
         );
       }
@@ -78,6 +140,7 @@ class FinanceCatalogPage extends ConsumerWidget {
             OmniFabLayer.listBottom(context),
           ),
           children: [
+            modeSwitch(),
             OmniGroupSection(
               key: const ValueKey('finance-catalog-groups'),
               title: 'Nhóm chi',
@@ -165,6 +228,10 @@ class FinanceCatalogPage extends ConsumerWidget {
       : 'Không lưu được. Thử lại sau.';
 
   Future<void> _add(BuildContext context, WidgetRef ref) async {
+    if (_section == 1) {
+      await showAddOpeningDebtSheet(context, ref, initialKind: _debtKind);
+      return;
+    }
     final kind = await showOmniSheet<_CatalogKind>(
       context: context,
       builder: (sheet) => OmniSheetBody(
@@ -188,12 +255,22 @@ class FinanceCatalogPage extends ConsumerWidget {
                 title: 'Nguồn tiền',
                 onTap: () => Navigator.of(sheet).pop(_CatalogKind.account),
               ),
+              OmniGroupRow(
+                key: const ValueKey('finance-catalog-add-opening'),
+                icon: LucideIcons.landmark,
+                title: 'Công nợ đầu kỳ',
+                onTap: () => Navigator.of(sheet).pop(_CatalogKind.openingDebt),
+              ),
             ],
           ),
         ],
       ),
     );
     if (kind == null || !context.mounted) return;
+    if (kind == _CatalogKind.openingDebt) {
+      await showAddOpeningDebtSheet(context, ref, initialKind: _debtKind);
+      return;
+    }
 
     final name = await showOmniPrompt(
       context: context,
@@ -278,7 +355,143 @@ class FinanceCatalogPage extends ConsumerWidget {
   }
 }
 
-enum _CatalogKind { group, account }
+enum _CatalogKind { group, account, openingDebt }
+
+class _OpeningDebtsView extends ConsumerWidget {
+  const _OpeningDebtsView({
+    required this.kind,
+    required this.accounts,
+    required this.onKindChanged,
+  });
+
+  final OpeningDebtKind kind;
+  final List<MoneyAccount> accounts;
+  final ValueChanged<OpeningDebtKind> onKindChanged;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final res = ref.watch(openingDebtsProvider(kind));
+    final rows = res.valueOrNull;
+
+    final kindBar = Padding(
+      padding: const EdgeInsets.only(bottom: OmniGroupSection.gap),
+      child: Row(
+        children: [
+          for (final (i, k) in OpeningDebtKind.values.indexed) ...[
+            if (i > 0) const SizedBox(width: OmniSpacing.sm),
+            Expanded(
+              child: kind == k
+                  ? FilledButton(
+                      key: ValueKey('opening-debt-kind-${k.wire}'),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: () => onKindChanged(k),
+                      child: Text(k.label, maxLines: 1),
+                    )
+                  : OutlinedButton(
+                      key: ValueKey('opening-debt-kind-${k.wire}'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 44),
+                      ),
+                      onPressed: () => onKindChanged(k),
+                      child: Text(k.label, maxLines: 1),
+                    ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    if (rows == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          kindBar,
+          if (res.hasError)
+            OmniErrorView(
+              error: res.error!,
+              onRetry: () => ref.invalidate(openingDebtsProvider(kind)),
+            )
+          else
+            const OmniSkeletonList(count: 4, height: 64, inline: true),
+        ],
+      );
+    }
+
+    final totalOrig = rows.fold<int>(0, (s, r) => s + r.amount);
+    final totalPaid = rows.fold<int>(0, (s, r) => s + r.paidAmount);
+    final totalRem = rows.fold<int>(0, (s, r) => s + r.remaining);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        kindBar,
+        OmniTotalCard(
+          key: const ValueKey('opening-debt-hero'),
+          label: kind.heroLabel,
+          trailingLabel: '${rows.length} khoản',
+          amount: Formatters.money(totalRem),
+          stats: [
+            OmniTotalStat(
+              value: Formatters.money(totalOrig),
+              label: 'Số dư ban đầu',
+            ),
+            OmniTotalStat(
+              value: Formatters.money(totalPaid),
+              label: kind.paidLabel,
+            ),
+          ],
+        ),
+        const SizedBox(height: OmniGroupSection.gap),
+        if (rows.isEmpty)
+          OmniEmptyState(
+            compact: true,
+            icon: LucideIcons.landmark,
+            title: 'Chưa có công nợ đầu kỳ',
+            actionLabel: 'Thêm công nợ đầu kỳ',
+            onAction: () =>
+                showAddOpeningDebtSheet(context, ref, initialKind: kind),
+          )
+        else
+          OmniGroupSection(
+            key: const ValueKey('opening-debt-group'),
+            title: 'Chạm dòng để ghi thu / chi',
+            dividerIndent: 16,
+            children: [
+              for (final d in rows)
+                OmniMoneyRow(
+                  key: ValueKey('opening-debt-${d.id}'),
+                  title: d.partyName,
+                  amount: d.settled ? 'Đã xong' : Formatters.money(d.remaining),
+                  amountColor: d.settled
+                      ? OmniColors.successTextOf(context)
+                      : OmniColors.warningTextOf(context),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Chốt ${d.displayDate} · Ban đầu ${Formatters.money(d.amount)} · ${kind.paidLabel} ${Formatters.money(d.paidAmount)}',
+                      ),
+                      const SizedBox(height: 6),
+                      OmniProgressBar(value: d.progress),
+                    ],
+                  ),
+                  subtitleMaxLines: 3,
+                  onTap: () => showOpeningDebtActionSheet(
+                    context,
+                    ref,
+                    debt: d,
+                    accounts: accounts,
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
 
 class _Count extends StatelessWidget {
   const _Count(this.count);

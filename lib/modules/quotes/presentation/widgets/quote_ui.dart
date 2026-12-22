@@ -29,8 +29,9 @@ abstract final class QuoteUi {
   };
 }
 
-/// Một dòng báo giá: khách · tổng; dưới là số · món, mã đơn hoặc hạn còn lại,
-/// món không còn bán; nhãn trạng thái.
+/// Một dòng báo giá 3 tầng (đồng bộ Web Đợt 3): khách · tổng; tầng 2 mã · ngày
+/// lập · hàng hóa; cảnh báo đỏ món đã bán; tầng 3 hạn còn lại / đã lên đơn ·
+/// người lập; nhãn trạng thái.
 class QuoteListTile extends StatelessWidget {
   const QuoteListTile({
     super.key,
@@ -47,10 +48,22 @@ class QuoteListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final q = quote;
     final created = q.createdAt;
-    final second =
-        q.orderCode ??
-        q.left(today) ??
-        (created == null ? null : Formatters.dayMonth(created));
+    final leftText = q.left(today);
+    final line1 = [
+      q.no,
+      if (created != null) 'Lập ${Formatters.dayMonth(created)}',
+      q.summary,
+    ].where((s) => s.isNotEmpty).join(' · ');
+    final validityText = q.orderCode != null
+        ? 'Đã lên đơn ${q.orderCode}'
+        : q.validUntil != null && leftText != null
+        ? 'Hạn ${Formatters.dayMonth(q.validUntil!)} (${leftText.toLowerCase()})'
+        : leftText;
+    final owner = q.ownerName?.trim();
+    final line3 = [
+      ?validityText,
+      if (owner != null && owner.isNotEmpty) owner,
+    ].join(' · ');
     return OmniMoneyRow(
       key: ValueKey('quote-row-${q.id}'),
       title: q.customerName.isEmpty ? q.no : q.customerName,
@@ -59,16 +72,13 @@ class QuoteListTile extends StatelessWidget {
       subtitle: Text.rich(
         TextSpan(
           children: [
-            TextSpan(
-              text: [q.no, q.summary].where((s) => s.isNotEmpty).join(' · '),
-            ),
-            if (second != null) TextSpan(text: '\n$second'),
+            TextSpan(text: line1),
             if (!q.hasOrder && q.goneCount > 0)
               TextSpan(
-                text:
-                    '${second == null ? '\n' : ' · '}${q.goneCount} món đã bán',
+                text: '\n${q.goneCount} món đã bán',
                 style: TextStyle(color: OmniColors.dangerTextOf(context)),
               ),
+            if (line3.isNotEmpty) TextSpan(text: '\n$line3'),
           ],
         ),
       ),

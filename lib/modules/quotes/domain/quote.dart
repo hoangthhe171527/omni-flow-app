@@ -97,6 +97,7 @@ class Quote {
     this.orderCode,
     this.rejectedReason,
     this.goneCount = 0,
+    this.ownerName,
   });
 
   factory Quote.fromJson(Map<String, dynamic> j) => Quote(
@@ -119,6 +120,7 @@ class Quote {
     orderCode: j.str('order_code'),
     rejectedReason: j.str('rejected_reason'),
     goneCount: j.intOr('unavailable_count'),
+    ownerName: j.str('owner_name') ?? j.str('created_by_name'),
   );
 
   final String id;
@@ -150,6 +152,9 @@ class Quote {
 
   /// Số món không còn bán (máy chủ đếm).
   final int goneCount;
+
+  /// Tên người lập báo giá (nếu API gửi `owner_name` / `created_by_name`).
+  final String? ownerName;
 
   /// Báo giá cũ không có dòng hàng: chỉ có tổng.
   double get goods =>
