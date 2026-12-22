@@ -200,6 +200,32 @@ class EpRefurbActions {
       _ref.invalidate(epCandidatesProvider);
     }
   }
+
+  /// Tạo việc Tân trang đàn điện thủ công (không cần chọn sẵn cây trong Kho).
+  Future<String> createManual({
+    required String title,
+    String? serial,
+    String? color,
+    required EpRequest request,
+    String? customerId,
+    String? dueDate,
+    String? note,
+  }) async {
+    try {
+      return await _api.createManual(
+        title: title,
+        serial: serial,
+        color: color,
+        request: request,
+        customerId: customerId,
+        dueDate: dueDate,
+        note: note,
+      );
+    } finally {
+      _refreshLists();
+      _ref.invalidate(epCandidatesProvider);
+    }
+  }
 }
 
 final epRefurbActionsProvider = Provider<EpRefurbActions>(

@@ -179,12 +179,19 @@ void main() {
         ];
         for (final k in rows) {
           expect(_key(k), findsOneWidget, reason: k);
-          // Cột phải chứa toàn bộ dòng, không tràn ra khỏi thẻ nổi.
-          expect(tester.getRect(_key(k)).left, greaterThan(rect.left + 60));
-          expect(tester.getRect(_key(k)).right, lessThan(rect.right));
+          // Lưới Bento 2 cột nằm gọn trong thẻ Khoang Đáy, không tràn mép.
+          expect(tester.getRect(_key(k)).left, greaterThanOrEqualTo(rect.left));
+          expect(tester.getRect(_key(k)).right, lessThanOrEqualTo(rect.right));
         }
-        final ys = [for (final k in rows) tester.getCenter(_key(k)).dy];
-        expect(ys, orderedEquals([...ys]..sort()));
+        // Nhóm xuất hiện đúng thứ tự từ trên xuống (Nhập hàng → Tồn kho → Xuất hàng).
+        expect(
+          tester.getCenter(_key('app-drawer-group-inbound')).dy,
+          lessThan(tester.getCenter(_key('app-drawer-group-stock')).dy),
+        );
+        expect(
+          tester.getCenter(_key('app-drawer-group-stock')).dy,
+          lessThan(tester.getCenter(_key('app-drawer-item-inventory_delivered')).dy),
+        );
         expect(_key('app-drawer-group-inbound'), findsOneWidget);
         expect(_key('app-drawer-group-stock'), findsOneWidget);
         for (final t in ['NHẬP HÀNG', 'TỒN KHO', 'XUẤT HÀNG']) {
@@ -335,14 +342,16 @@ void main() {
       expect(_key('app-drawer'), findsNothing);
 
       await openDrawer(tester);
-      await tester.tapAt(const Offset(370, 400));
+      // Chạm lớp tối phía trên Khoang Đáy để đóng.
+      await tester.tapAt(const Offset(195, 100));
       await settle(tester);
       expect(_key('app-drawer'), findsNothing);
 
       await openDrawer(tester);
+      // Vuốt xuống để đóng Khoang Đáy.
       await tester.timedDrag(
         _key('app-drawer'),
-        const Offset(-200, 0),
+        const Offset(0, 220),
         const Duration(milliseconds: 200),
       );
       await settle(tester);
@@ -529,7 +538,7 @@ void main() {
           // Vuốt trái trên ngăn: đóng.
           await tester.timedDrag(
             _key('app-drawer'),
-            const Offset(-200, 0),
+            const Offset(0, 220),
             const Duration(milliseconds: 200),
           );
           await settle(tester);
@@ -619,7 +628,7 @@ void main() {
 
         await openDrawer(tester);
         expect(tester.takeException(), isNull);
-        // Nền ngăn đặc = nền trang của theme.
+        // Nền ngăn đặc = nền thẻ (card / surface) của theme.
         final panel = tester.widget<Material>(
           find
               .descendant(
@@ -629,7 +638,7 @@ void main() {
               .first,
         );
         final theme = Theme.of(tester.element(_key('app-drawer')));
-        expect(panel.color, theme.scaffoldBackgroundColor);
+        expect(panel.color, theme.colorScheme.surface);
         expect(
           theme.brightness,
           mode == ThemeMode.dark ? Brightness.dark : Brightness.light,

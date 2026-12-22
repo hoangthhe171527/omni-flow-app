@@ -8,6 +8,24 @@ import 'customer_tier.dart';
 
 export 'customer_tier.dart';
 
+/// Nhân viên sale đã bán đơn cho khách (`sold_by_users` ở chế độ dùng chung).
+typedef CustomerSoldBy = ({String id, String name, int orders});
+
+List<CustomerSoldBy> _parseSoldByUsers(Object? raw) {
+  if (raw is! List) return const [];
+  final out = <CustomerSoldBy>[];
+  for (final item in raw) {
+    if (item is! Map) continue;
+    final m = item.cast<String, dynamic>();
+    final id = m.strOr('id', '');
+    final name = m.strOr('name', '').trim();
+    if (name.isEmpty) continue;
+    final orders = (m['orders_count'] ?? m['orders'] ?? m['count']);
+    out.add((id: id, name: name, orders: orders is num ? orders.toInt() : 0));
+  }
+  return List.unmodifiable(out);
+}
+
 enum CustomerStatus {
   fresh,
   active,
@@ -65,6 +83,7 @@ class Customer {
     this.paymentTerms = '',
     this.referrerName = '',
     this.extra = const {},
+    this.soldByUsers = const [],
   });
 
   /// Empty draft for the create form — filled by [applyForm].
@@ -118,6 +137,7 @@ class Customer {
       paymentTerms: json.strOr('payment_terms', ''),
       referrerName: json.strOr('referrer_name', ''),
       extra: metadata.child('extra'),
+      soldByUsers: _parseSoldByUsers(json['sold_by_users']),
     );
     return loaded.copyWith(origin: loaded);
   }
@@ -181,6 +201,9 @@ class Customer {
   final String paymentTerms;
   final String referrerName;
   final Map<String, dynamic> extra;
+
+  /// Danh sách sale đã bán đơn cho khách (chế độ khách dùng chung).
+  final List<CustomerSoldBy> soldByUsers;
 
   bool get isDealer => priceTier == PriceTierOfCustomer.dealer;
   bool get overLimit => creditLimit > 0 && debt > creditLimit;
@@ -466,6 +489,7 @@ class Customer {
       paymentTerms: paymentTerms ?? this.paymentTerms,
       referrerName: referrerName ?? this.referrerName,
       extra: extra ?? this.extra,
+      soldByUsers: soldByUsers,
     );
   }
 }

@@ -250,12 +250,19 @@ class OrderDraftController extends Notifier<OrderDraftState> {
   /// Tạo đơn từ giỏ: gửi nốt thao tác đang chờ rồi tạo. Giỏ vừa đổi ở máy khác
   /// → không tạo, giỏ mới hiện trên màn; đã ra đơn ở máy khác →
   /// [OrderDraftState.placed]. Cả hai trả null.
-  Future<List<DraftPlacedOrder>?> place() async {
+  Future<List<DraftPlacedOrder>?> place({
+    String? owner,
+    Map<String, int?>? lineWarranties,
+  }) async {
     final movedBefore = _moved != null;
     final rev = (await flush()).rev;
     if (_placed != null || (_moved != null && !movedBefore)) return null;
     try {
-      final orders = await _api.place(rev);
+      final orders = await _api.place(
+        rev,
+        owner: owner,
+        lineWarranties: lineWarranties,
+      );
       ref.read(inventoryRevisionProvider.notifier).state++;
       dismiss();
       await load();

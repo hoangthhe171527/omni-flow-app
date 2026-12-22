@@ -219,6 +219,9 @@ class CustomerFilterMenuContent extends ConsumerWidget {
     final filter = ref.watch(customerFilterProvider);
     final controller = ref.read(customerFilterProvider.notifier);
     final tiers = ref.watch(salesPolicyProvider.select((p) => p.customerTiers));
+    final sharedPool = ref.watch(
+      salesPolicyProvider.select((p) => p.isSharedCustomerPool),
+    );
     final ownOnly =
         ref.watch(customerAccessProvider).readScope == AccessScope.own;
     final me = ref.watch(sessionProvider.select((s) => s.user?.id));
@@ -266,7 +269,7 @@ class CustomerFilterMenuContent extends ConsumerWidget {
                     onTap: () => controller.setTier(t.code),
                   ),
               ]),
-            if (!ownOnly)
+            if (!ownOnly && !sharedPool)
               group('Phụ trách', [
                 OmniFilterPill(
                   label: 'Mọi người',

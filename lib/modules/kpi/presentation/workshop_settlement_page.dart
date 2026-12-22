@@ -85,11 +85,9 @@ class _WorkshopSettlementPageState
     if (reason == null || reason.trim().isEmpty || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(kpiApiProvider).voidAdjustment(
-            detail.id,
-            adj.id,
-            reason: reason.trim(),
-          );
+      await ref
+          .read(kpiApiProvider)
+          .voidAdjustment(detail.id, adj.id, reason: reason.trim());
       if (mounted) {
         showOmniToast(context, 'Đã huỷ ghi nhận lỗi.');
         await _refresh(detail.id);
@@ -106,7 +104,10 @@ class _WorkshopSettlementPageState
     try {
       await ref.read(kpiApiProvider).close(detail.id, early: early);
       if (mounted) {
-        showOmniToast(context, 'Đã chốt thưởng ${KpiFormat.monthLabel(_period)}.');
+        showOmniToast(
+          context,
+          'Đã chốt thưởng ${KpiFormat.monthLabel(_period)}.',
+        );
         await _refresh(detail.id);
       }
     } on AppException catch (e) {
@@ -143,7 +144,9 @@ class _WorkshopSettlementPageState
     if (reason == null || reason.trim().isEmpty || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(kpiApiProvider).voidClose(detail.id, reason: reason.trim());
+      await ref
+          .read(kpiApiProvider)
+          .voidClose(detail.id, reason: reason.trim());
       if (mounted) {
         showOmniToast(context, 'Đã mở chốt ${KpiFormat.monthLabel(_period)}.');
         await _refresh(detail.id);
@@ -203,8 +206,10 @@ class _WorkshopSettlementPageState
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
-                      constraints:
-                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
                       icon: const Icon(LucideIcons.chevronLeft),
                       tooltip: 'Tháng trước',
                       onPressed: () => setState(() {
@@ -220,8 +225,10 @@ class _WorkshopSettlementPageState
                       ),
                     ),
                     IconButton(
-                      constraints:
-                          const BoxConstraints(minWidth: 44, minHeight: 44),
+                      constraints: const BoxConstraints(
+                        minWidth: 44,
+                        minHeight: 44,
+                      ),
                       icon: const Icon(LucideIcons.chevronRight),
                       tooltip: 'Tháng sau',
                       onPressed: () => setState(() {
@@ -268,15 +275,17 @@ class _WorkshopSettlementPageState
                     data: (detail) {
                       final rawCounting =
                           configAsync?.valueOrNull?.config['counting'];
-                      final projectIds = rawCounting is Map &&
+                      final projectIds =
+                          rawCounting is Map &&
                               rawCounting['project_ids'] is List
                           ? (rawCounting['project_ids'] as List)
-                              .map((e) => '$e')
-                              .where((s) => s.isNotEmpty)
-                              .toList()
+                                .map((e) => '$e')
+                                .where((s) => s.isNotEmpty)
+                                .toList()
                           : const <String>[];
-                      final projectId =
-                          projectIds.isEmpty ? '' : projectIds.first;
+                      final projectId = projectIds.isEmpty
+                          ? ''
+                          : projectIds.first;
 
                       final defects = [
                         for (final a in detail.adjustments)
@@ -295,9 +304,7 @@ class _WorkshopSettlementPageState
                       };
                       final canAdjust =
                           !detail.closed && (access.manage || canClose);
-                      final ruleMap = {
-                        for (final r in detail.rules) r.kind: r,
-                      };
+                      final ruleMap = {for (final r in detail.rules) r.kind: r};
                       final grossN = detail.reward.grossN;
                       final ptsDeducted = detail.reward.pointsDeducted > 0
                           ? detail.reward.pointsDeducted
@@ -325,8 +332,9 @@ class _WorkshopSettlementPageState
                                 value: ptsDeducted > 0
                                     ? '−${KpiFormat.number(ptsDeducted)} đ'
                                     : '0 đ',
-                                valueColor:
-                                    ptsDeducted > 0 ? scheme.error : null,
+                                valueColor: ptsDeducted > 0
+                                    ? scheme.error
+                                    : null,
                                 sub: '${defects.length} cây lỗi',
                               ),
                               _StatTile(
@@ -350,10 +358,10 @@ class _WorkshopSettlementPageState
                               onPressed: _busy || projectId.isEmpty
                                   ? null
                                   : () => _openAddDefect(
-                                        detail,
-                                        projectId,
-                                        loggedIds,
-                                      ),
+                                      detail,
+                                      projectId,
+                                      loggedIds,
+                                    ),
                               icon: const Icon(LucideIcons.plus, size: 18),
                               label: const Text('Ghi nhận cây lỗi / trả về'),
                             ),
@@ -407,21 +415,25 @@ class _WorkshopSettlementPageState
                                   Builder(
                                     builder: (context) {
                                       final rule = ruleMap[adj.kind];
-                                      final isPts = rule?.per == 'points' ||
+                                      final isPts =
+                                          rule?.per == 'points' ||
                                           (adj.points ?? 0) > 0;
                                       final value = isPts
                                           ? '−${KpiFormat.number(adj.points ?? rule?.amount.toDouble() ?? 0)} điểm'
                                           : '−${KpiFormat.money(adj.amount ?? rule?.amount ?? 0)}';
                                       final label =
                                           detail.ruleName(adj.kind) ??
-                                              KpiFormat.kindLabel(adj.kind);
+                                          KpiFormat.kindLabel(adj.kind);
                                       return OmniGroupRow(
-                                        title: adj.refLabel ??
+                                        title:
+                                            adj.refLabel ??
                                             adj.refId ??
                                             'Cây đàn',
                                         subtitle: [
                                           label,
-                                          if ((adj.note ?? '').trim().isNotEmpty)
+                                          if ((adj.note ?? '')
+                                              .trim()
+                                              .isNotEmpty)
                                             adj.note!.trim(),
                                         ].join(' · '),
                                         value: value,
@@ -459,8 +471,9 @@ class _WorkshopSettlementPageState
                             const SizedBox(height: OmniSpacing.lg),
                             if (detail.closed)
                               OutlinedButton.icon(
-                                onPressed:
-                                    _busy ? null : () => _reopenPlan(detail),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _reopenPlan(detail),
                                 icon: const Icon(LucideIcons.unlock, size: 18),
                                 label: Text(
                                   'Mở chốt ${KpiFormat.monthLabel(_period)}',
@@ -468,8 +481,9 @@ class _WorkshopSettlementPageState
                               )
                             else
                               FilledButton.icon(
-                                onPressed:
-                                    _busy ? null : () => _closePlan(detail),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _closePlan(detail),
                                 icon: const Icon(LucideIcons.lock, size: 18),
                                 label: Text(
                                   'Chốt thưởng ${KpiFormat.monthLabel(_period)}',
@@ -565,11 +579,15 @@ class _AddDefectSheetState extends ConsumerState<_AddDefectSheet> {
   final _searchCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
   final _valueCtrl = TextEditingController();
+  final _manualLabelCtrl = TextEditingController();
+  final _manualValueCtrl = TextEditingController(text: '10');
   Timer? _debounce;
   List<Map<String, dynamic>> _items = const [];
   bool _loading = true;
   bool _saving = false;
   Map<String, dynamic>? _selected;
+  late bool _manualTab = widget.detail.rules.isEmpty;
+  bool _manualIsPoints = true;
   late String _kind = widget.detail.rules.firstOrNull?.kind ?? '';
 
   KpiPenaltyRule? get _activeRule =>
@@ -582,7 +600,11 @@ class _AddDefectSheetState extends ConsumerState<_AddDefectSheet> {
     super.initState();
     final r = _activeRule;
     if (r != null) _valueCtrl.text = '${r.amount}';
-    _fetch('');
+    if (!_manualTab) {
+      _fetch('');
+    } else {
+      _loading = false;
+    }
   }
 
   @override
@@ -591,6 +613,8 @@ class _AddDefectSheetState extends ConsumerState<_AddDefectSheet> {
     _searchCtrl.dispose();
     _noteCtrl.dispose();
     _valueCtrl.dispose();
+    _manualLabelCtrl.dispose();
+    _manualValueCtrl.dispose();
     super.dispose();
   }
 
@@ -615,17 +639,50 @@ class _AddDefectSheetState extends ConsumerState<_AddDefectSheet> {
   }
 
   Future<void> _submit() async {
+    if (_manualTab) {
+      final label = _manualLabelCtrl.text.trim();
+      final numVal = num.tryParse(_manualValueCtrl.text.trim()) ?? 0;
+      if (label.isEmpty || numVal <= 0) return;
+      setState(() => _saving = true);
+      try {
+        await ref
+            .read(kpiApiProvider)
+            .addAdjustment(
+              widget.detail.id,
+              kind: _manualIsPoints ? 'manual_points_penalty' : 'penalty',
+              amount: _manualIsPoints ? null : numVal.round(),
+              points: _manualIsPoints ? numVal : null,
+              note: _noteCtrl.text.trim().isEmpty
+                  ? null
+                  : _noteCtrl.text.trim(),
+              refType: null,
+              refId: null,
+              refLabel: label.length > 200 ? label.substring(0, 200) : label,
+            );
+        if (mounted) Navigator.of(context).pop(true);
+      } on AppException catch (e) {
+        if (mounted) showOmniToast(context, e.message);
+      } finally {
+        if (mounted) setState(() => _saving = false);
+      }
+      return;
+    }
+
     final tree = _selected;
     final rule = _activeRule;
     if (tree == null || rule == null) return;
     final numVal = num.tryParse(_valueCtrl.text.trim()) ?? rule.amount;
     final title = '${tree['title'] ?? ''}';
-    final customer = tree['customer'] is String ? tree['customer'] as String : '';
+    final customer = tree['customer'] is String
+        ? tree['customer'] as String
+        : '';
     final refLabel = customer.isNotEmpty ? '$title · $customer' : title;
 
     setState(() => _saving = true);
     try {
-      await ref.read(kpiApiProvider).addAdjustment(
+      await ref
+          .read(kpiApiProvider)
+          .addAdjustment(
             widget.detail.id,
             kind: rule.kind,
             amount: _isPoints ? null : numVal.round(),
@@ -648,24 +705,89 @@ class _AddDefectSheetState extends ConsumerState<_AddDefectSheet> {
   @override
   Widget build(BuildContext context) {
     final rules = widget.detail.rules;
+    final manualVal = num.tryParse(_manualValueCtrl.text.trim()) ?? 0;
+    final manualReady =
+        _manualLabelCtrl.text.trim().isNotEmpty && manualVal > 0;
+    final treeReady = _selected != null && _activeRule != null;
+    final canSubmit = !_saving && (_manualTab ? manualReady : treeReady);
+    final submitText = _manualTab
+        ? (_manualIsPoints
+              ? 'Ghi nhận lỗi${manualVal > 0 ? ' · −$manualVal điểm' : ''}'
+              : 'Ghi nhận lỗi')
+        : (_isPoints ? 'Ghi nhận lỗi · Trừ điểm' : 'Ghi nhận lỗi');
+
     return OmniSheetBody(
       semanticsLabel: 'Ghi nhận cây lỗi / trả về',
-      header: OmniSheetHeader(
-        title: 'Ghi nhận cây lỗi',
-        trailing: OmniSheetTextAction(
-          label: _isPoints ? 'Trừ điểm' : 'Lưu',
-          strong: true,
-          onPressed: (_selected == null || _activeRule == null || _saving)
-              ? null
-              : _submit,
-        ),
+      header: const OmniSheetHeader(title: 'Ghi nhận cây lỗi'),
+      footer: FilledButton(
+        key: const ValueKey('defect-submit'),
+        onPressed: canSubmit ? _submit : null,
+        child: Text(submitText, maxLines: 1),
       ),
       children: [
-        if (rules.isEmpty)
+        OmniSegmented(
+          key: const ValueKey('defect-mode'),
+          labels: const ['Chọn cây đã duyệt', 'Ghi lỗi thủ công'],
+          index: _manualTab ? 1 : 0,
+          onChanged: (i) {
+            final nextManual = i == 1;
+            setState(() => _manualTab = nextManual);
+            if (!nextManual && _items.isEmpty && rules.isNotEmpty) {
+              _fetch(_searchCtrl.text);
+            }
+          },
+        ),
+        const SizedBox(height: OmniSpacing.md),
+        if (_manualTab) ...[
+          TextField(
+            key: const ValueKey('defect-manual-label'),
+            controller: _manualLabelCtrl,
+            maxLength: 200,
+            decoration: const InputDecoration(
+              labelText: 'Tên lỗi / Cây đàn *',
+              hintText: 'VD: Xước thùng vận chuyển · YAMAHA U1H',
+              counterText: '',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: OmniSpacing.sm + 2),
+          OmniSegmented(
+            key: const ValueKey('defect-manual-unit'),
+            labels: const ['Trừ điểm KPI', 'Trừ tiền trực tiếp'],
+            index: _manualIsPoints ? 0 : 1,
+            onChanged: (i) => setState(() {
+              _manualIsPoints = i == 0;
+              _manualValueCtrl.text = _manualIsPoints ? '10' : '200000';
+            }),
+          ),
+          const SizedBox(height: OmniSpacing.sm + 2),
+          TextField(
+            key: const ValueKey('defect-manual-value'),
+            controller: _manualValueCtrl,
+            keyboardType: TextInputType.numberWithOptions(
+              decimal: _manualIsPoints,
+            ),
+            decoration: InputDecoration(
+              labelText: _manualIsPoints
+                  ? 'Số điểm trừ *'
+                  : 'Số tiền trừ (đ) *',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: OmniSpacing.sm + 2),
+          TextField(
+            controller: _noteCtrl,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'Ghi chú chi tiết',
+              hintText: 'Mô tả tình trạng lỗi, lý do trả về…',
+            ),
+          ),
+        ] else if (rules.isEmpty)
           const Padding(
-            padding: EdgeInsets.all(16),
+            padding: EdgeInsets.all(OmniSpacing.lg),
             child: Text(
-              'Đội này chưa có danh mục loại lỗi trong cài đặt Trừ chất lượng.',
+              'Đội này chưa cấu hình danh mục loại lỗi trong cài đặt Trừ chất lượng. Bạn có thể chuyển sang tab Ghi lỗi thủ công.',
             ),
           )
         else ...[
@@ -689,37 +811,37 @@ class _AddDefectSheetState extends ConsumerState<_AddDefectSheet> {
             child: _loading
                 ? const Center(child: CircularProgressIndicator.adaptive())
                 : _items.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Text('Không tìm thấy cây đã xác nhận.'),
-                      )
-                    : ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: _items.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
-                        itemBuilder: (context, i) {
-                          final c = _items[i];
-                          final id = '${c['id'] ?? ''}';
-                          final already = widget.loggedTaskIds.contains(id);
-                          final picked = '${_selected?['id'] ?? ''}' == id;
-                          return ListTile(
-                            dense: true,
-                            enabled: !already,
-                            selected: picked,
-                            title: Text('${c['title'] ?? ''}'),
-                            subtitle: Text(
-                              '${(c['customer'] as String?)?.isNotEmpty == true ? c['customer'] : 'Chưa có khách'}'
-                              '${already ? ' · đã ghi lỗi kỳ này' : ''}',
-                            ),
-                            trailing: c['points'] != null
-                                ? Text('${c['points']} đ')
-                                : null,
-                            onTap: already
-                                ? null
-                                : () => setState(() => _selected = c),
-                          );
-                        },
-                      ),
+                ? const Padding(
+                    padding: EdgeInsets.all(12),
+                    child: Text('Không tìm thấy cây đã xác nhận.'),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: _items.length,
+                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    itemBuilder: (context, i) {
+                      final c = _items[i];
+                      final id = '${c['id'] ?? ''}';
+                      final already = widget.loggedTaskIds.contains(id);
+                      final picked = '${_selected?['id'] ?? ''}' == id;
+                      return ListTile(
+                        dense: true,
+                        enabled: !already,
+                        selected: picked,
+                        title: Text('${c['title'] ?? ''}'),
+                        subtitle: Text(
+                          '${(c['customer'] as String?)?.isNotEmpty == true ? c['customer'] : 'Chưa có khách'}'
+                          '${already ? ' · đã ghi lỗi kỳ này' : ''}',
+                        ),
+                        trailing: c['points'] != null
+                            ? Text('${c['points']} đ')
+                            : null,
+                        onTap: already
+                            ? null
+                            : () => setState(() => _selected = c),
+                      );
+                    },
+                  ),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(

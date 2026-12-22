@@ -61,5 +61,36 @@ void main() {
         const SalesPolicy(),
       );
     });
+
+    test(
+      'đọc 4 cấu hình bán hàng mới (khách dùng chung, BH theo dòng, VAT, mã KH)',
+      () {
+        const def = SalesPolicy();
+        expect(def.isSharedCustomerPool, isFalse);
+        expect(def.isPerOrderLineWarranty, isFalse);
+        expect(def.defaultVatMode, 'none');
+        expect(def.isCodeByType, isFalse);
+
+        final p = SalesPolicy.fromJson({
+          'customer_ownership_mode': 'shared',
+          'warranty_mode': 'per_order_line',
+          'default_vat_mode': 'incl',
+          'customer_code_mode': 'by_type',
+        });
+        expect(p.isSharedCustomerPool, isTrue);
+        expect(p.isPerOrderLineWarranty, isTrue);
+        expect(p.defaultVatMode, 'incl');
+        expect(p.isCodeByType, isTrue);
+        expect(p, isNot(def));
+
+        final bad = SalesPolicy.fromJson({
+          'customer_ownership_mode': 'weird',
+          'warranty_mode': 123,
+          'default_vat_mode': 'bad',
+          'customer_code_mode': null,
+        });
+        expect(bad, def);
+      },
+    );
   });
 }
