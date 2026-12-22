@@ -95,6 +95,29 @@ _MenuItem _item(
   divider: divider,
 );
 
+/// 6 phân đoạn khi mở từ Bán hàng (`readOnlySales: true`, đồng bộ Web Đợt 2).
+enum _SalesStockPill {
+  available('available', 'Còn bán'),
+  ready('ready', 'Sẵn sàng giao'),
+  reserved('reserved', 'Đã giữ cho đơn'),
+  retail('retail', 'Chỉ bán lẻ'),
+  items('items', 'Hàng mới'),
+  all('all', 'Trong kho');
+
+  const _SalesStockPill(this.wire, this.label);
+  final String wire;
+  final String label;
+}
+
+/// Mức lọc khoảng giá 1 chạm (WCAG 2.5.7 — không bắt buộc kéo thanh trượt).
+const _salesPricePresets = <({String label, int? min, int? max})>[
+  (label: 'Tất cả', min: null, max: null),
+  (label: 'Dưới 10.000.000 đ', min: null, max: 10000000),
+  (label: '10.000.000 – 30.000.000 đ', min: 10000000, max: 30000000),
+  (label: '30.000.000 – 60.000.000 đ', min: 30000000, max: 60000000),
+  (label: 'Trên 60.000.000 đ', min: 60000000, max: null),
+];
+
 class _KhoStockPageState extends ConsumerState<KhoStockPage> {
   late KhoStockQuery _q = KhoStockQuery(
     tab: widget.lotId != null || widget.allTabs
@@ -103,10 +126,84 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
     lotId: widget.lotId,
     q: widget.q?.trim() ?? '',
   );
+  _SalesStockPill _salesPill = _SalesStockPill.available;
+  int? _priceMin;
+  int? _priceMax;
   bool _grouped = false;
   bool _selecting = false;
   final _picked = <String>{};
   bool _busy = false;
+
+  bool get _hasPriceFilter => _priceMin != null || _priceMax != null;
+
+  String get _priceFilterLabel {
+    if (!_hasPriceFilter) return 'Giá: Tất cả';
+    for (final p in _salesPricePresets) {
+      if (p.min == _priceMin && p.max == _priceMax) return p.label;
+    }
+    if (_priceMin != null && _priceMax != null) {
+      return '${_vnd(_priceMin)} – ${_vnd(_priceMax)}';
+    }
+    if (_priceMin != null) return 'Từ ${_vnd(_priceMin)}';
+    return 'Đến ${_vnd(_priceMax)}';
+  }
+
+  void _selectSalesPill(_SalesStockPill pill) {
+    setState(() {
+      _salesPill = pill;
+      _picked.clear();
+      _q = switch (pill) {
+        _SalesStockPill.available => _q.copyWith(
+          tab: KhoStockTab.available,
+          work: null,
+          channel: null,
+        ),
+        _SalesStockPill.ready => _q.copyWith(
+          tab: KhoStockTab.available,
+          work: KhoWork.done,
+          channel: null,
+        ),
+        _SalesStockPill.reserved => _q.copyWith(
+          tab: KhoStockTab.reserved,
+          work: null,
+          channel: null,
+        ),
+        _SalesStockPill.retail => _q.copyWith(
+          tab: KhoStockTab.all,
+          work: null,
+          channel: KhoStockChannel.retail,
+        ),
+        _SalesStockPill.all => _q.copyWith(
+          tab: KhoStockTab.all,
+          work: null,
+          channel: null,
+        ),
+        _SalesStockPill.items => _q,
+      };
+    });
+  }
+
+  bool _matchesPrice(double? rt, double? ws) {
+    if (!_hasPriceFilter) return true;
+    final p = rt ?? ws;
+    if (p == null) return false;
+    if (_priceMin != null && p < _priceMin!) return false;
+    if (_priceMax != null && p > _priceMax!) return false;
+    return true;
+  }
+
+  Future<void> _openPriceFilterSheet() async {
+    final picked = await showOmniSheet<({int? min, int? max})>(
+      context: context,
+      radius: OmniFilterHeader.sheetRadius,
+      builder: (sheetCtx) => _PriceFilterSheet(min: _priceMin, max: _priceMax),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _priceMin = picked.min;
+      _priceMax = picked.max;
+    });
+  }
 
   /// Truy vấn của danh sách: gom theo mã cần cây cùng mã đứng liền nhau →
   /// mặc định sắp theo tên hàng (như web).
@@ -204,26 +301,72 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
       ],
       SliverToBoxAdapter(
-        child: OmniPillFilter(
-          key: const ValueKey('kho-stock-tabs'),
-          padding: EdgeInsets.zero,
-          semanticsLabel: 'Phân đoạn Tồn kho',
-          leading: OmniFilterLeadPill(
-            key: const ValueKey('kho-stock-filter'),
-            count: _q.filterCount,
-            onTap: _openFilters,
-          ),
-          items: [
-            for (final t in KhoStockTab.values)
-              OmniPillFilterItem(
-                t.label,
-                tally: s?.tabs[t.wire],
-                key: ValueKey('kho-tab-${t.wire}'),
+        child: widget.readOnlySales
+            ? OmniPillFilter(
+                key: const ValueKey('sales-stock-tabs'),
+                padding: EdgeInsets.zero,
+                semanticsLabel: 'Phân đoạn Tồn kho bán hàng',
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OmniFilterLeadPill(
+                      key: const ValueKey('kho-stock-filter'),
+                      count: _q.filterCount + (_hasPriceFilter ? 1 : 0),
+                      onTap: _openFilters,
+                    ),
+                    const SizedBox(width: OmniSpacing.xs),
+                    OmniFilterPill(
+                      key: const ValueKey('sales-stock-price-btn'),
+                      label: _hasPriceFilter ? 'Giá · 1' : 'Giá: Tất cả',
+                      selected: _hasPriceFilter,
+                      onTap: _openPriceFilterSheet,
+                    ),
+                  ],
+                ),
+                items: [
+                  for (final t in _SalesStockPill.values)
+                    OmniPillFilterItem(
+                      t.label,
+                      tally: switch (t) {
+                        _SalesStockPill.available => s?.tabs['available'],
+                        _SalesStockPill.reserved => s?.tabs['reserved'],
+                        _SalesStockPill.all => s?.tabs['all'],
+                        _SalesStockPill.retail => s?.tabs['retail'],
+                        _SalesStockPill.items =>
+                          ref
+                              .watch(khoItemsProvider)
+                              .valueOrNull
+                              ?.where((i) => i.qty > 0 || i.available > 0)
+                              .length,
+                        _SalesStockPill.ready => null,
+                      },
+                      key: ValueKey('sales-stock-tab-${t.wire}'),
+                    ),
+                ],
+                index: _salesPill.index,
+                onChanged: (i) => _selectSalesPill(_SalesStockPill.values[i]),
+              )
+            : OmniPillFilter(
+                key: const ValueKey('kho-stock-tabs'),
+                padding: EdgeInsets.zero,
+                semanticsLabel: 'Phân đoạn Tồn kho',
+                leading: OmniFilterLeadPill(
+                  key: const ValueKey('kho-stock-filter'),
+                  count: _q.filterCount,
+                  onTap: _openFilters,
+                ),
+                items: [
+                  for (final t in KhoStockTab.values)
+                    OmniPillFilterItem(
+                      t.label,
+                      tally: s?.tabs[t.wire],
+                      key: ValueKey('kho-tab-${t.wire}'),
+                    ),
+                ],
+                index: _q.tab.index,
+                onChanged: (i) =>
+                    _setQuery(_q.copyWith(tab: KhoStockTab.values[i])),
               ),
-          ],
-          index: _q.tab.index,
-          onChanged: (i) => _setQuery(_q.copyWith(tab: KhoStockTab.values[i])),
-        ),
       ),
       SliverToBoxAdapter(
         child: OmniActiveFilterRow(
@@ -232,11 +375,14 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
         ),
       ),
       const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
-      if (!_grouped) ...[
+      if (!_grouped && !widget.readOnlySales) ...[
         SliverToBoxAdapter(child: _hero(s, perms)),
         const SliverToBoxAdapter(child: SizedBox(height: OmniGroupSection.gap)),
       ],
-      ..._listSlivers(meta, perms, s),
+      if (widget.readOnlySales && _salesPill == _SalesStockPill.items)
+        ..._salesItemsSlivers(meta)
+      else
+        ..._listSlivers(meta, perms, s),
     ];
 
     final dock = _selecting
@@ -376,4 +522,74 @@ class _KhoStockPageState extends ConsumerState<KhoStockPage> {
 
   /// Cho extension ở file part gọi setState (thành viên @protected của State).
   void _setState(VoidCallback fn) => setState(fn);
+}
+
+class _PriceFilterSheet extends StatefulWidget {
+  const _PriceFilterSheet({required this.min, required this.max});
+
+  final int? min;
+  final int? max;
+
+  @override
+  State<_PriceFilterSheet> createState() => _PriceFilterSheetState();
+}
+
+class _PriceFilterSheetState extends State<_PriceFilterSheet> {
+  late int? _min = widget.min;
+  late int? _max = widget.max;
+
+  @override
+  Widget build(BuildContext context) {
+    final any = _min != null || _max != null;
+    return OmniSheetBody(
+      header: OmniFilterHeader(
+        title: 'Lọc khoảng giá',
+        resetKey: const ValueKey('sales-price-reset'),
+        padding: const EdgeInsets.fromLTRB(22, 4, 12, 4),
+        onReset: any
+            ? () => setState(() {
+                _min = null;
+                _max = null;
+              })
+            : null,
+      ),
+      footer: FilledButton(
+        key: const ValueKey('sales-price-apply'),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: () => Navigator.of(context).pop((min: _min, max: _max)),
+        child: const Text('Áp dụng bộ lọc'),
+      ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
+          child: Text(
+            'Chọn nhanh (1 chạm)',
+            style: OmniType.caption.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
+          child: Wrap(
+            spacing: OmniSpacing.sm,
+            runSpacing: OmniSpacing.xs,
+            children: [
+              for (final p in _salesPricePresets)
+                OmniFilterPill(
+                  key: ValueKey('sales-price-preset-${p.label}'),
+                  label: p.label,
+                  selected: p.min == _min && p.max == _max,
+                  onTap: () => setState(() {
+                    _min = p.min;
+                    _max = p.max;
+                  }),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

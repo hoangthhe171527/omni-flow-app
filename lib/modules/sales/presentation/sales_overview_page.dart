@@ -9,8 +9,11 @@ import '../../../design/components/components.dart';
 import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../../security/session/session_controller.dart';
+import '../../customers/routes.dart';
+import '../../inventory/inventory.dart';
 import '../../kpi/kpi.dart';
 import '../../orders/orders.dart';
+import '../../quotes/routes.dart';
 import '../application/sales_providers.dart';
 import '../domain/sales_summary.dart';
 import 'sales_month_bars.dart';
@@ -100,6 +103,7 @@ class SalesOverviewPage extends ConsumerWidget {
             ShellBarInset.coveredBottom(context) + OmniSpacing.xxl,
           ),
           children: [
+            const _QuickActions(),
             if (pickable)
               Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -305,6 +309,8 @@ class _TeamView extends StatelessWidget {
         ),
     ];
     final ranked = summary.ranked;
+    final company = summary.company;
+    final hasCompany = company != null && company.hasData;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -365,7 +371,7 @@ class _TeamView extends StatelessWidget {
           ],
         ),
         const SizedBox(height: OmniGroupSection.gap),
-        if (ranked.isEmpty)
+        if (ranked.isEmpty && !hasCompany)
           const OmniEmptyState(
             compact: true,
             icon: LucideIcons.chartColumn,
@@ -374,10 +380,13 @@ class _TeamView extends StatelessWidget {
         else
           OmniGroupSection(
             key: const ValueKey('sales-overview-people'),
-            title: 'Từng người · ${ranked.length}',
+            title: 'Từng người · ${ranked.length + (hasCompany ? 1 : 0)}',
             trailingTitle: const _Muted('theo lợi nhuận'),
             dividerIndent: 16,
-            children: [for (final p in ranked) _PersonRow(person: p, kpi: kpi)],
+            children: [
+              for (final p in ranked) _PersonRow(person: p, kpi: kpi),
+              if (hasCompany) _CompanyRow(company: company),
+            ],
           ),
         const SizedBox(height: OmniGroupSection.gap),
         SalesMonthBars(
@@ -386,6 +395,118 @@ class _TeamView extends StatelessWidget {
         ),
         _RecentGroup(orders: summary.recentOrders, team: true),
       ],
+    );
+  }
+}
+
+/// Dải thao tác nhanh ở đầu Tổng quan bán hàng (artifact Nhóm 2).
+class _QuickActions extends ConsumerWidget {
+  const _QuickActions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = GoRouter.maybeOf(context);
+    final canSell = ref.watch(inventoryPermsProvider).sell;
+    final session = ref.watch(sessionProvider);
+    final canQuotes =
+        router != null &&
+        session.featureEnabled('quotes') &&
+        session.policy.can('quotes.read');
+    final canCustomers =
+        router != null &&
+        session.featureEnabled('customers') &&
+        session.policy.can('customers.read');
+    final buttons = <Widget>[
+      if (canSell)
+        Expanded(
+          child: FilledButton.icon(
+            key: const ValueKey('sales-overview-quick-order'),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: OmniSpacing.sm),
+            ),
+            onPressed: () => openCreateOrder(context, ref),
+            icon: const Icon(LucideIcons.plus, size: 16),
+            label: const Text('Tạo đơn', maxLines: 1),
+          ),
+        ),
+      if (canQuotes)
+        Expanded(
+          child: OutlinedButton(
+            key: const ValueKey('sales-overview-quick-quotes'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: OmniSpacing.sm),
+            ),
+            onPressed: () => router.pushNamed(QuotesRoutes.list),
+            child: const Text('Báo giá', maxLines: 1),
+          ),
+        ),
+      if (canCustomers)
+        Expanded(
+          child: OutlinedButton(
+            key: const ValueKey('sales-overview-quick-customers'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: OmniSpacing.sm),
+            ),
+            onPressed: () => router.pushNamed(CustomerRoutes.list),
+            child: const Text('Khách hàng', maxLines: 1),
+          ),
+        ),
+    ];
+    if (buttons.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: OmniSpacing.sm),
+      child: Row(
+        key: const ValueKey('sales-overview-quick-actions'),
+        children: [
+          for (var i = 0; i < buttons.length; i++) ...[
+            if (i > 0) const SizedBox(width: OmniSpacing.sm),
+            buttons[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Dòng tổng hợp đơn không gắn Sale (`Đơn công ty`, đồng bộ Web Đợt 3).
+class _CompanyRow extends StatelessWidget {
+  const _CompanyRow({required this.company});
+
+  final SalesSummaryCompany company;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = company;
+    final danger = OmniColors.dangerTextOf(context);
+    final line2 = [
+      '${c.orders} đơn',
+      if (c.todo.ship > 0) '${c.todo.ship} chưa giao',
+      if (c.todo.owe > 0) '${c.todo.owe} chưa thu đủ',
+    ];
+    return OmniMoneyRow(
+      key: const ValueKey('sales-overview-company'),
+      title: 'Đơn công ty',
+      amount: Formatters.money(c.revenue),
+      status: const OmniStatusLabel(
+        label: 'Không gắn Sale',
+        tone: OmniTone.info,
+      ),
+      subtitle: Text.rich(
+        TextSpan(
+          children: [
+            const TextSpan(text: 'lợi nhuận '),
+            TextSpan(
+              text: _money(c.profit),
+              style: c.profit < 0 ? TextStyle(color: danger) : null,
+            ),
+            TextSpan(text: '\n${line2.join(' · ')}'),
+          ],
+        ),
+      ),
+      subtitleMaxLines: 2,
     );
   }
 }

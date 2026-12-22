@@ -330,6 +330,21 @@ class SalesTodaySection extends ConsumerWidget {
   }
 
   Widget _today(BuildContext context, SalesToday d) {
+    return _SalesTodayCard(data: d);
+  }
+}
+
+class _SalesTodayCard extends ConsumerWidget {
+  const _SalesTodayCard({required this.data});
+
+  final SalesToday data;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final d = data;
+    final leadsEnabled = ref.watch(
+      sessionProvider.select((s) => s.featureEnabled('leads')),
+    );
     final danger = OmniColors.dangerTextOf(context);
     final aged = d.aged;
     return OmniGroupSection(
@@ -366,13 +381,15 @@ class SalesTodaySection extends ConsumerWidget {
                     .join(' · '),
           value: '${d.reminders.count}',
         ),
-        OmniGroupRow(
-          title: 'Khách tiềm năng mới',
-          subtitle: d.leads.rows.isEmpty
-              ? null
-              : d.leads.rows.map((r) => r.title).join(', '),
-          value: '${d.leads.count}',
-        ),
+        if (leadsEnabled)
+          OmniGroupRow(
+            key: const ValueKey('sales-today-leads'),
+            title: 'Khách tiềm năng mới',
+            subtitle: d.leads.rows.isEmpty
+                ? null
+                : d.leads.rows.map((r) => r.title).join(', '),
+            value: '${d.leads.count}',
+          ),
         if (d.quotes.count > 0)
           OmniGroupRow(
             title: 'Báo giá chờ khách',
