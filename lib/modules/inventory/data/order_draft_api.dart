@@ -30,8 +30,20 @@ class OrderDraftApi {
 
   /// Tạo đơn từ giỏ: mỗi nhóm hàng một đơn. Khoá chống gửi lặp do
   /// [ApiClient.post] gắn.
-  Future<List<DraftPlacedOrder>> place(int rev) async {
-    final res = await _api.post('$_path/place', body: {'rev': rev});
+  Future<List<DraftPlacedOrder>> place(
+    int rev, {
+    String? owner,
+    Map<String, int?>? lineWarranties,
+  }) async {
+    final res = await _api.post(
+      '$_path/place',
+      body: {
+        'rev': rev,
+        if (owner != null && owner.isNotEmpty) 'owner': owner,
+        if (lineWarranties != null && lineWarranties.isNotEmpty)
+          'line_warranties': lineWarranties,
+      },
+    );
     final rows = res.raw.mapList('orders');
     return [
       for (final o in rows.isEmpty ? [res.object] : rows) draftPlacedOrder(o),

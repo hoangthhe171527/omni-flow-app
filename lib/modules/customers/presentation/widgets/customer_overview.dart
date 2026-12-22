@@ -25,6 +25,7 @@ class CustomerOverview extends StatelessWidget {
     this.onMergeCustomer,
     this.customFields = const [],
     this.onEdit,
+    this.sharedPool = false,
   });
 
   final Customer customer;
@@ -41,6 +42,10 @@ class CustomerOverview extends StatelessWidget {
 
   /// Mở form sửa đầy đủ — nhóm Bán hàng sửa ở đó; null = không có quyền.
   final VoidCallback? onEdit;
+
+  /// Chế độ khách dùng chung (`sales_policy.isSharedCustomerPool`): ẩn Phụ trách
+  /// & Chuyển phụ trách, hiện danh sách Sale đã bán.
+  final bool sharedPool;
 
   InlineEditRow _row(
     CustomerField field,
@@ -159,16 +164,41 @@ class CustomerOverview extends StatelessWidget {
           ),
           const SizedBox(height: OmniGroupSection.gap),
           OmniGroupSection(
-            title: 'Phân công',
+            title: sharedPool ? 'Khách dùng chung' : 'Phân công',
             dividerIndent: 54,
             children: [
-              _PickerRow(
-                icon: LucideIcons.user,
-                label: CustomerField.owner.label,
-                editable: canUpdate,
-                onTap: onPickOwner,
-                child: _OwnerValue(name: c.ownerName),
-              ),
+              if (sharedPool)
+                OmniGroupRow(
+                  key: const ValueKey('customer-sold-by'),
+                  icon: LucideIcons.users,
+                  title: 'Sale đã bán',
+                  chevron: false,
+                  trailing: c.soldByUsers.isEmpty
+                      ? Text(
+                          'Chưa có đơn',
+                          style: OmniType.bodySm.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        )
+                      : null,
+                  subtitle: c.soldByUsers.isEmpty
+                      ? null
+                      : c.soldByUsers
+                            .map(
+                              (u) => u.orders > 0
+                                  ? '${u.name} (${u.orders})'
+                                  : u.name,
+                            )
+                            .join(' · '),
+                )
+              else
+                _PickerRow(
+                  icon: LucideIcons.user,
+                  label: CustomerField.owner.label,
+                  editable: canUpdate,
+                  onTap: onPickOwner,
+                  child: _OwnerValue(name: c.ownerName),
+                ),
               _PickerRow(
                 icon: LucideIcons.tag,
                 label: CustomerField.tags.label,
@@ -176,7 +206,10 @@ class CustomerOverview extends StatelessWidget {
                 onTap: onPickTags,
                 child: _TagsValue(tags: c.tags),
               ),
-              if (canUpdate && onTransferOwner != null && c.ownerId != null)
+              if (!sharedPool &&
+                  canUpdate &&
+                  onTransferOwner != null &&
+                  c.ownerId != null)
                 OmniGroupRow(
                   key: const ValueKey('customer-transfer-owner'),
                   icon: LucideIcons.arrowRightLeft,

@@ -116,6 +116,34 @@ class EpRefurbApi {
     );
   }
 
+  /// `POST /tasks/ep` — tạo việc Tân trang đàn điện thủ công (không cần chọn
+  /// sẵn cây trong Kho, khớp Web `ep-create-dialog.tsx`).
+  Future<String> createManual({
+    required String title,
+    String? serial,
+    String? color,
+    required EpRequest request,
+    String? customerId,
+    String? dueDate,
+    String? note,
+  }) async {
+    final res = await _client.post(
+      '/tasks/ep',
+      body: {
+        'title': title.trim(),
+        'serial': (serial ?? '').trim().isEmpty ? null : serial!.trim(),
+        'color': (color ?? '').trim().isEmpty ? null : color!.trim(),
+        'request': request.name,
+        'customer_id': (customerId ?? '').trim().isEmpty
+            ? null
+            : customerId!.trim(),
+        'due_date': (dueDate ?? '').trim().isEmpty ? null : dueDate!.trim(),
+        'note': (note ?? '').trim().isEmpty ? null : note!.trim(),
+      },
+    );
+    return '${res.object['id'] ?? ''}';
+  }
+
   /// Hẹn giao = hạn của việc (`PUT /tasks/{id}` {due_date}); null = bỏ hạn.
   Future<void> setDue(String taskId, String? dueDate) =>
       _client.put('/tasks/${pathSegment(taskId)}', body: {'due_date': dueDate});

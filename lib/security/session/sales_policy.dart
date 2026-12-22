@@ -59,6 +59,10 @@ class SalesPolicy {
     this.vatRates = defaultVatRates,
     this.defaultVat = defaultVatRate,
     this.defaultMoneyAccountId,
+    this.customerOwnershipMode = defaultCustomerOwnershipMode,
+    this.warrantyMode = defaultWarrantyMode,
+    this.defaultVatMode = defaultVatModeValue,
+    this.customerCodeMode = defaultCustomerCodeMode,
   });
 
   /// `OrderHold::DEFAULT_HOLD_DAYS` của API.
@@ -78,6 +82,18 @@ class SalesPolicy {
 
   /// Mặc định thuế suất VAT (%).
   static const defaultVatRate = 8;
+
+  /// Mặc định chế độ quản lý khách hàng: `'assigned'` | `'shared'`.
+  static const defaultCustomerOwnershipMode = 'assigned';
+
+  /// Mặc định chế độ bảo hành: `'by_kind'` | `'per_order_line'`.
+  static const defaultWarrantyMode = 'by_kind';
+
+  /// Mặc định cách tính VAT trên giỏ tạo đơn: `'none'` | `'rate'` | `'incl'` | `'custom'`.
+  static const defaultVatModeValue = 'none';
+
+  /// Mặc định quy ước sinh mã khách hàng: `'auto'` | `'by_type'`.
+  static const defaultCustomerCodeMode = 'auto';
 
   /// Không chặn: lịch chọn tới một năm sau (như trước khi có cài đặt).
   static const _openEndedDays = 365;
@@ -121,12 +137,27 @@ class SalesPolicy {
   /// Tài khoản nhận tiền mặc định (`tkDef`), null nếu chưa đặt.
   final String? defaultMoneyAccountId;
 
+  /// Chế độ quản lý khách hàng: `'assigned'` | `'shared'`.
+  final String customerOwnershipMode;
+
+  /// Chế độ bảo hành: `'by_kind'` | `'per_order_line'`.
+  final String warrantyMode;
+
+  /// Cách tính VAT mặc định trên giỏ tạo đơn: `'none'` | `'rate'` | `'incl'` | `'custom'`.
+  final String defaultVatMode;
+
+  /// Quy ước sinh mã khách hàng: `'auto'` | `'by_type'`.
+  final String customerCodeMode;
+
   /// Công ty chọn "Không giới hạn": đơn chưa cọc không cần hạn giữ.
   bool get unlimited => unpaidHoldDays == null;
 
   bool get blocksBelowFloor => belowFloorAction == 'block';
   bool get blocksBelowCost => belowCostAction == 'block';
   bool get conditionalApproval => approvalMode == 'cond';
+  bool get isSharedCustomerPool => customerOwnershipMode == 'shared';
+  bool get isPerOrderLineWarranty => warrantyMode == 'per_order_line';
+  bool get isCodeByType => customerCodeMode == 'by_type';
 
   static int _parseInt(Object? raw, int fallback, int min, int max) {
     if (raw is num) {
@@ -191,58 +222,49 @@ class SalesPolicy {
       final String s when s.trim().isNotEmpty => s.trim(),
       _ => null,
     };
+    final customerOwnershipMode = _parseOneOf(
+      raw['customer_ownership_mode'],
+      const ['assigned', 'shared'],
+      defaultCustomerOwnershipMode,
+    );
+    final warrantyMode = _parseOneOf(raw['warranty_mode'], const [
+      'by_kind',
+      'per_order_line',
+    ], defaultWarrantyMode);
+    final defaultVatMode = _parseOneOf(raw['default_vat_mode'], const [
+      'none',
+      'rate',
+      'incl',
+      'custom',
+    ], defaultVatModeValue);
+    final customerCodeMode = _parseOneOf(raw['customer_code_mode'], const [
+      'auto',
+      'by_type',
+    ], defaultCustomerCodeMode);
 
+    final int? unpaidHoldDays;
+    final bool unpaidHoldCapped;
     if (!raw.containsKey('unpaid_hold_days')) {
-      return SalesPolicy(
-        customerTiers: tiers,
-        dormantDays: dormantDays,
-        approvalMode: approvalMode,
-        belowFloorAction: belowFloorAction,
-        belowCostAction: belowCostAction,
-        minDepositPct: minDepositPct,
-        minDepositVnd: minDepositVnd,
-        blockDuplicatePhone: blockDuplicatePhone,
-        vatRates: vatRates,
-        defaultVat: defaultVat,
-        defaultMoneyAccountId: defaultMoneyAccountId,
-      );
+      unpaidHoldDays = defaultHoldDays;
+      unpaidHoldCapped = false;
+    } else {
+      final days = raw['unpaid_hold_days'];
+      if (days == null) {
+        unpaidHoldDays = null;
+        unpaidHoldCapped = false;
+      } else if (days is! num || days < 1) {
+        unpaidHoldDays = defaultHoldDays;
+        unpaidHoldCapped = false;
+      } else {
+        unpaidHoldDays = days.toInt();
+        unpaidHoldCapped = raw['unpaid_hold_capped'] == true;
+      }
     }
-    final days = raw['unpaid_hold_days'];
-    if (days == null) {
-      return SalesPolicy(
-        unpaidHoldDays: null,
-        customerTiers: tiers,
-        dormantDays: dormantDays,
-        approvalMode: approvalMode,
-        belowFloorAction: belowFloorAction,
-        belowCostAction: belowCostAction,
-        minDepositPct: minDepositPct,
-        minDepositVnd: minDepositVnd,
-        blockDuplicatePhone: blockDuplicatePhone,
-        vatRates: vatRates,
-        defaultVat: defaultVat,
-        defaultMoneyAccountId: defaultMoneyAccountId,
-      );
-    }
-    if (days is! num || days < 1) {
-      return SalesPolicy(
-        customerTiers: tiers,
-        dormantDays: dormantDays,
-        approvalMode: approvalMode,
-        belowFloorAction: belowFloorAction,
-        belowCostAction: belowCostAction,
-        minDepositPct: minDepositPct,
-        minDepositVnd: minDepositVnd,
-        blockDuplicatePhone: blockDuplicatePhone,
-        vatRates: vatRates,
-        defaultVat: defaultVat,
-        defaultMoneyAccountId: defaultMoneyAccountId,
-      );
-    }
+
     return SalesPolicy(
       customerTiers: tiers,
-      unpaidHoldDays: days.toInt(),
-      unpaidHoldCapped: raw['unpaid_hold_capped'] == true,
+      unpaidHoldDays: unpaidHoldDays,
+      unpaidHoldCapped: unpaidHoldCapped,
       dormantDays: dormantDays,
       approvalMode: approvalMode,
       belowFloorAction: belowFloorAction,
@@ -253,6 +275,10 @@ class SalesPolicy {
       vatRates: vatRates,
       defaultVat: defaultVat,
       defaultMoneyAccountId: defaultMoneyAccountId,
+      customerOwnershipMode: customerOwnershipMode,
+      warrantyMode: warrantyMode,
+      defaultVatMode: defaultVatMode,
+      customerCodeMode: customerCodeMode,
     );
   }
 
@@ -305,7 +331,11 @@ class SalesPolicy {
       other.blockDuplicatePhone == blockDuplicatePhone &&
       listEquals(other.vatRates, vatRates) &&
       other.defaultVat == defaultVat &&
-      other.defaultMoneyAccountId == defaultMoneyAccountId;
+      other.defaultMoneyAccountId == defaultMoneyAccountId &&
+      other.customerOwnershipMode == customerOwnershipMode &&
+      other.warrantyMode == warrantyMode &&
+      other.defaultVatMode == defaultVatMode &&
+      other.customerCodeMode == customerCodeMode;
 
   @override
   int get hashCode => Object.hash(
@@ -322,6 +352,10 @@ class SalesPolicy {
     Object.hashAll(vatRates),
     defaultVat,
     defaultMoneyAccountId,
+    customerOwnershipMode,
+    warrantyMode,
+    defaultVatMode,
+    customerCodeMode,
   );
 }
 

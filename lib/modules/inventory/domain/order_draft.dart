@@ -183,6 +183,7 @@ class DraftLine {
     this.unitCost,
     this.intact = false,
     this.request,
+    this.warrantyMonths,
   });
 
   /// Dòng mới: [key] sinh tại máy.
@@ -220,6 +221,9 @@ class DraftLine {
     unitCost: j.dbl('unit_cost')?.round(),
     intact: j.flag('intact'),
     request: j.str('ep_request'),
+    warrantyMonths: j['warranty_months'] is num
+        ? (j['warranty_months'] as num).toInt()
+        : null,
   );
 
   final String key;
@@ -240,6 +244,9 @@ class DraftLine {
 
   /// Yêu cầu xưởng (`ep_request`).
   final String? request;
+
+  /// Bảo hành riêng cho dòng đơn (`warranty_mode = per_order_line`).
+  final int? warrantyMonths;
 
   int get count => qty ?? 1;
 
@@ -266,6 +273,7 @@ class DraftLine {
     int? Function()? unitCost,
     bool? intact,
     String? Function()? request,
+    int? Function()? warrantyMonths,
   }) => DraftLine(
     key: key,
     unitId: unitId ?? this.unitId,
@@ -279,6 +287,9 @@ class DraftLine {
     unitCost: unitCost == null ? this.unitCost : unitCost(),
     intact: intact ?? this.intact,
     request: request == null ? this.request : request(),
+    warrantyMonths: warrantyMonths == null
+        ? this.warrantyMonths
+        : warrantyMonths(),
   );
 
   Map<String, Object?> toJson() => {
@@ -294,6 +305,7 @@ class DraftLine {
     'unit_cost': ?unitCost,
     if (intact) 'intact': true,
     'ep_request': ?request,
+    'warranty_months': ?warrantyMonths,
   };
 
   static final _random = Random();
@@ -509,6 +521,7 @@ class DraftLineInfo {
     this.lot,
     this.category,
     this.refurbTpl,
+    this.defaultWarrantyMonths,
     this.suggestedPrice,
     this.price = 0,
     this.belowFloor = false,
@@ -527,6 +540,9 @@ class DraftLineInfo {
     lot: DraftLot.maybe(j['lot']),
     category: j.str('category'),
     refurbTpl: j.str('refurb_tpl'),
+    defaultWarrantyMonths: j['default_warranty_months'] is num
+        ? (j['default_warranty_months'] as num).toInt()
+        : null,
     suggestedPrice: j.dbl('suggested_price')?.round(),
     price: (j.dbl('price') ?? 0).round(),
     belowFloor: j.flag('below_floor'),
@@ -544,6 +560,7 @@ class DraftLineInfo {
   final DraftLot? lot;
   final String? category;
   final String? refurbTpl;
+  final int? defaultWarrantyMonths;
   final int? suggestedPrice;
   final int price;
   final bool belowFloor;

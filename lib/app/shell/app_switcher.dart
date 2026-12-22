@@ -39,11 +39,11 @@ class AppSwitchActions {
 /// Navigator đang có ngăn mở — chặn mở chồng (vuốt mép + chạm cùng lúc).
 NavigatorState? _drawerOn;
 
-/// Mở ngăn chức năng nổi **iOS Floating Orbit Sheet** (đã duyệt "Option A"):
-/// thẻ bo 28 nằm gọn trong vùng an toàn (không tràn tai thỏ / thanh Home),
-/// cột trái 64px chuyển nhanh giữa các ứng dụng bằng một chạm có vạch báo
-/// trượt lò xo, cột phải là nhóm chức năng gọn không gợi ý, không thanh cuộn.
-/// Đóng: vuốt sang trái, chạm lớp tối, ✕ hoặc nút Quay lại của hệ thống.
+/// Mở ngăn chức năng **Khoang Đáy Bento (Hướng A — đã duyệt)**:
+/// sheet nổi bo 28 trượt mượt từ đáy vào vùng ngón cái (không tràn tai thỏ /
+/// thanh Home), lưới chức năng 2 cột (0 scroll, tự tách chip nhóm khi ứng dụng
+/// có nhiều mục như Kho), thanh chọn 8 ứng dụng có tên ghim sát đáy.
+/// Đóng: vuốt xuống, chạm lớp tối, ✕ hoặc nút Quay lại của hệ thống.
 Future<void> showAppDrawer(
   BuildContext context, {
   required String currentApp,
@@ -85,7 +85,7 @@ Future<void> showAppDrawer(
           opacity: curved,
           child: SlideTransition(
             position: Tween(
-              begin: const Offset(-0.92, 0),
+              begin: const Offset(0, 0.92),
               end: Offset.zero,
             ).animate(curved),
             child: child,
@@ -147,10 +147,10 @@ Future<void> showAppPicker(
 Color _scrimOf(BuildContext context) => OmniColors.byBrightness(
   context,
   OmniColors.ink.withValues(alpha: .32),
-  Colors.black.withValues(alpha: .58),
+  Colors.black.withValues(alpha: .60),
 );
 
-/// Nội dung ngăn chức năng nổi **iOS Floating Orbit Sheet**.
+/// Nội dung ngăn chức năng nổi **Khoang Đáy Bento (Hướng A)**.
 class AppDrawerPanel extends ConsumerStatefulWidget {
   const AppDrawerPanel({
     super.key,
@@ -170,45 +170,28 @@ class AppDrawerPanel extends ConsumerStatefulWidget {
   /// Route của Bàn làm việc ghim đáy ngăn.
   static const shortcutRoutes = ['chat.list'];
 
-  /// Chiều rộng tối đa của thẻ nổi.
-  static const double maxWidth = 420;
-
-  /// Bề rộng cột icon ứng dụng bên trái.
-  static const double railWidth = 64;
-
-  /// Chiều cao mỗi khe ứng dụng trên cột trái (dùng tính vị trí vạch báo).
-  static const double railSlotHeight = 48;
+  /// Chiều rộng tối đa của khoang đáy (máy tính bảng căn giữa).
+  static const double maxWidth = 440;
 
   @override
   ConsumerState<AppDrawerPanel> createState() => _AppDrawerPanelState();
 }
 
-/// Một thẻ nhóm của ngăn.
+/// Một nhóm chức năng trong lưới Bento.
 typedef _Section = ({String? title, String? groupId, List<ShellItem> items});
 
 class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
-  /// Ứng dụng ngăn đang liệt kê — đổi ngay khi chạm icon ở cột trái.
+  /// Ứng dụng khoang đang hiển thị — đổi ngay khi chạm thanh dock đáy.
   late String _shown = widget.currentApp;
+
+  /// Nhóm đang chọn khi ứng dụng có nhiều nhóm (> 8 mục & ≥ 3 nhóm).
+  String? _selectedGroupId;
+
   bool _searchOpen = false;
   String _query = '';
 
-  final _currentRow = GlobalKey();
-
-  /// Đang vuốt sang trái để đóng (≤ 0).
-  double _drag = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final row = _currentRow.currentContext;
-      if (row == null || !mounted) return;
-      Scrollable.ensureVisible(
-        row,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      );
-    });
-  }
+  /// Đang vuốt xuống để đóng (≥ 0).
+  double _dragY = 0;
 
   void _close() => Navigator.of(context).maybePop();
 
@@ -222,9 +205,16 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
     if (_shown == key && !_searchOpen) return;
     setState(() {
       _shown = key;
+      _selectedGroupId = null;
       _searchOpen = false;
       _query = '';
     });
+  }
+
+  void _selectGroup(String id) {
+    HapticFeedback.selectionClick();
+    if (_selectedGroupId == id) return;
+    setState(() => _selectedGroupId = id);
   }
 
   void _toggleSearch() {
@@ -238,8 +228,8 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
   @override
   Widget build(BuildContext context) {
     final layout = ref.watch(appShellLayoutProvider);
-    final screen = MediaQuery.sizeOf(context).width;
-    final width = math.min(screen - 32, AppDrawerPanel.maxWidth);
+    final screen = MediaQuery.sizeOf(context);
+    final width = math.min(screen.width - 16, AppDrawerPanel.maxWidth);
     final app = layout == null
         ? null
         : layout.byKey(_shown) ?? layout.byKey(widget.currentApp);
@@ -247,27 +237,28 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
 
     final entries = layout.entries;
     final multi = entries.length > 1;
-    final activeIndex = math.max(
-      0,
-      entries.indexWhere((a) => a.key == app.key),
-    );
     final route = app.key == widget.currentApp ? widget.currentRoute : null;
     final sections = _sectionsOf(railEntriesOf(app));
     final count = sections.fold(0, (n, s) => n + s.items.length);
-    final compact = count > 5;
+    final useGroupTabs = !_searchOpen && sections.length >= 3 && count > 8;
+    final activeGroupId = useGroupTabs
+        ? _resolveGroupId(sections, route)
+        : null;
+    final visibleSections = useGroupTabs && activeGroupId != null
+        ? sections.where((s) => _sectionId(s) == activeGroupId).toList()
+        : sections;
+
     final query = _searchOpen ? _query.trim() : '';
-    final pinned = _pinned(layout, app);
+    final pinned = _pinnedItem(layout, app);
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final accentColor = OmniFeatureTones.solid(appHueOf(app.key)).$1;
     final tenantName = ref.watch(sessionProvider.select((s) => s.tenant?.name));
 
     final header = Padding(
-      padding: EdgeInsets.fromLTRB(
-        multi ? OmniSpacing.md : OmniSpacing.sm,
+      padding: const EdgeInsets.fromLTRB(
+        OmniSpacing.lg,
+        OmniSpacing.sm,
         OmniSpacing.md,
         OmniSpacing.sm,
-        OmniSpacing.xs,
       ),
       child: Row(
         children: [
@@ -283,33 +274,49 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
             )
           else
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              child: Row(
                 children: [
-                  Text(
-                    _searchOpen ? 'Tìm chức năng' : app.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: OmniType.title.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  Text(
-                    _searchOpen
-                        ? 'Trong ${entries.length} ứng dụng'
-                        : '$count chức năng',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: OmniType.micro.copyWith(
-                      color: scheme.onSurfaceVariant,
+                  AppSolidIcon(appKey: app.key, size: 36),
+                  const SizedBox(width: OmniSpacing.sm + 2),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _searchOpen ? 'Tìm chức năng' : app.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: OmniType.title.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          _searchOpen
+                              ? 'Khắp ${entries.length} ứng dụng'
+                              : '$count chức năng · 1 chạm',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: OmniType.micro.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
           const SizedBox(width: OmniSpacing.xs),
+          _CircleToolButton(
+            key: const ValueKey('app-drawer-search-toggle'),
+            icon: _searchOpen ? LucideIcons.x : LucideIcons.search,
+            selected: _searchOpen,
+            label: _searchOpen ? 'Đóng tìm kiếm' : 'Tìm chức năng',
+            onTap: _toggleSearch,
+          ),
+          const SizedBox(width: OmniSpacing.xs + 2),
           OmniSheetCloseButton(
             key: const ValueKey('app-drawer-close'),
             onPressed: _close,
@@ -320,157 +327,137 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
 
     final Widget bodyContent;
     if (_searchOpen) {
-      bodyContent = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              OmniSpacing.md,
-              OmniSpacing.xs,
-              OmniSpacing.md,
-              OmniSpacing.xs,
-            ),
-            child: OmniSearchField(
+      final hits = query.isEmpty
+          ? const <({ShellApp app, ShellItem item, String? group})>[]
+          : _crossAppHits(layout, multi, query);
+      bodyContent = Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OmniSpacing.lg,
+          0,
+          OmniSpacing.lg,
+          OmniSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OmniSearchField(
               key: const ValueKey('app-drawer-search-box'),
               fieldKey: const ValueKey('app-drawer-search'),
               hint: multi
-                  ? 'Tìm chức năng trong mọi ứng dụng…'
+                  ? 'Tìm nhanh trong mọi ứng dụng…'
                   : 'Tìm trong ${app.name}',
               debounce: Duration.zero,
               autofocus: true,
               onChanged: (v) => setState(() => _query = v),
             ),
-          ),
-          Expanded(
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: ListView(
-                key: const ValueKey('app-drawer-list'),
-                padding: const EdgeInsets.fromLTRB(
-                  OmniSpacing.md,
-                  OmniSpacing.xs,
-                  OmniSpacing.md,
-                  OmniSpacing.md,
-                ),
-                children: query.isEmpty
-                    ? [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: OmniSpacing.xl,
-                          ),
-                          child: Text(
-                            'Gõ tên màn hình cần mở…',
-                            textAlign: TextAlign.center,
-                            style: OmniType.bodySm.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ]
-                    : _crossAppResults(layout, multi, query),
-              ),
-            ),
-          ),
-        ],
-      );
-    } else {
-      bodyContent = ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: ListView(
-          key: const ValueKey('app-drawer-list'),
-          padding: EdgeInsets.fromLTRB(
-            OmniSpacing.md,
-            0,
-            OmniSpacing.md,
-            compact ? OmniSpacing.sm : OmniSpacing.md,
-          ),
-          children: [
-            for (final s in sections)
+            const SizedBox(height: OmniSpacing.md),
+            if (query.isEmpty)
               Padding(
-                key: s.groupId == null
-                    ? null
-                    : ValueKey('app-drawer-group-${s.groupId}'),
-                padding: EdgeInsets.only(
-                  top: s.title == null
-                      ? (compact ? OmniSpacing.xs : OmniSpacing.sm)
-                      : OmniSpacing.xs,
+                padding: const EdgeInsets.symmetric(vertical: OmniSpacing.lg),
+                child: Text(
+                  'Gõ tên chức năng cần mở…',
+                  textAlign: TextAlign.center,
+                  style: OmniType.bodySm.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-                child: OmniGroupSection(
-                  title: s.title,
-                  dividerIndent: compact
-                      ? _DrawerRow.compactDividerIndent
-                      : _DrawerRow.dividerIndent,
-                  children: [
-                    for (final item in s.items)
-                      _row(app, item, route, compact: compact),
-                  ],
+              )
+            else if (hits.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: OmniSpacing.lg),
+                child: Text(
+                  'Không thấy chức năng',
+                  key: const ValueKey('app-drawer-no-result'),
+                  textAlign: TextAlign.center,
+                  style: OmniType.body.copyWith(color: scheme.onSurfaceVariant),
                 ),
+              )
+            else
+              _BentoTwoColGrid(
+                tiles: [
+                  for (final hit in hits.take(8))
+                    _tile(
+                      hit.app,
+                      hit.item,
+                      hit.app.key == widget.currentApp
+                          ? widget.currentRoute
+                          : null,
+                      group: hit.group,
+                    ),
+                ],
               ),
           ],
         ),
       );
-    }
-
-    final rightPane = Expanded(
-      child: Stack(
+    } else {
+      bodyContent = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ExcludeSemantics(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: const Alignment(0.95, -0.9),
-                      radius: 0.9,
-                      colors: [
-                        accentColor.withValues(alpha: isDark ? 0.14 : 0.08),
-                        accentColor.withValues(alpha: 0),
+          if (useGroupTabs)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OmniSpacing.lg,
+                0,
+                OmniSpacing.lg,
+                OmniSpacing.sm + 2,
+              ),
+              child: _GroupPillBar(
+                sections: sections,
+                activeId: activeGroupId!,
+                onSelect: _selectGroup,
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              OmniSpacing.lg,
+              0,
+              OmniSpacing.lg,
+              OmniSpacing.md,
+            ),
+            child: AnimatedSwitcher(
+              duration: OmniMotion.of(context).fast,
+              switchInCurve: OmniCurves.sheet,
+              child: Column(
+                key: ValueKey('bento-${app.key}-${activeGroupId ?? 'all'}'),
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < visibleSections.length; i++) ...[
+                    if (i > 0) const SizedBox(height: OmniSpacing.sm + 2),
+                    _BentoSection(
+                      key: visibleSections[i].groupId == null
+                          ? null
+                          : ValueKey(
+                              'app-drawer-group-${visibleSections[i].groupId}',
+                            ),
+                      title: useGroupTabs ? null : visibleSections[i].title,
+                      tiles: [
+                        for (final item in visibleSections[i].items)
+                          _tile(app, item, route),
                       ],
                     ),
-                  ),
-                ),
+                  ],
+                  if (pinned != null) ...[
+                    const SizedBox(height: OmniSpacing.sm + 2),
+                    _tile(pinned.$1, pinned.$2, widget.currentRoute),
+                  ],
+                ],
               ),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              header,
-              Expanded(child: bodyContent),
-              if (pinned != null)
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(color: scheme.outlineVariant, width: .5),
-                    ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      OmniSpacing.md,
-                      OmniSpacing.sm,
-                      OmniSpacing.md,
-                      OmniSpacing.xs,
-                    ),
-                    child: OmniGroupSection(children: [pinned]),
-                  ),
-                ),
-              if (multi)
-                _AllAppsFooter(onTap: () => _then(widget.actions.openAllApps)),
-            ],
-          ),
         ],
-      ),
-    );
+      );
+    }
 
     final card = Material(
-      color: Theme.of(context).scaffoldBackgroundColor,
+      color: scheme.surface,
       elevation: 18,
-      shadowColor: Colors.black.withValues(alpha: 0.35),
+      shadowColor: Colors.black.withValues(alpha: 0.36),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(OmniRadius.xxl - 4),
+        borderRadius: BorderRadius.circular(OmniRadius.xxl - 2),
         side: BorderSide(
           color: scheme.outlineVariant.withValues(alpha: 0.7),
           width: 0.5,
@@ -478,30 +465,53 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
       ),
       child: SizedBox(
         width: width,
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Tay nắm kéo xuống chuẩn iOS Bottom Sheet.
+            Center(
+              child: Container(
+                width: 36,
+                height: 4.5,
+                margin: const EdgeInsets.only(top: OmniSpacing.sm, bottom: 2),
+                decoration: BoxDecoration(
+                  color: scheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(OmniRadius.pill),
+                ),
+              ),
+            ),
+            header,
+            Flexible(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: SingleChildScrollView(
+                  key: const ValueKey('app-drawer-list'),
+                  physics: const ClampingScrollPhysics(),
+                  child: bodyContent,
+                ),
+              ),
+            ),
             if (multi)
-              _OrbitRail(
+              _BentoAppDock(
                 entries: entries,
-                activeIndex: activeIndex,
-                accentColor: accentColor,
+                activeKey: _searchOpen ? null : app.key,
                 tenantName: tenantName ?? 'Viomni',
-                searchOpen: _searchOpen,
                 hasAlert: (a) => _hasDot(a.all),
                 onPickApp: _selectApp,
-                onToggleSearch: _toggleSearch,
+                onOpenAllApps: () => _then(widget.actions.openAllApps),
               ),
-            rightPane,
           ],
         ),
       ),
     );
 
     return Align(
-      alignment: Alignment.centerLeft,
+      alignment: Alignment.bottomCenter,
       child: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(8, 8, 24, 10),
+        minimum: const EdgeInsets.fromLTRB(8, 12, 8, 10),
         child: Semantics(
           scopesRoute: true,
           namesRoute: true,
@@ -509,24 +519,41 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
           label: 'Ngăn ứng dụng ${app.name}',
           child: GestureDetector(
             key: const ValueKey('app-drawer'),
-            onHorizontalDragUpdate: (d) =>
-                setState(() => _drag = math.min(0, _drag + d.delta.dx)),
-            onHorizontalDragEnd: (d) {
-              final fling = (d.primaryVelocity ?? 0) < -350;
-              if (fling || _drag < -width * .3) {
+            onVerticalDragUpdate: (d) =>
+                setState(() => _dragY = math.max(0, _dragY + d.delta.dy)),
+            onVerticalDragEnd: (d) {
+              final fling = (d.primaryVelocity ?? 0) > 350;
+              if (fling || _dragY > 110) {
                 _close();
               } else {
-                setState(() => _drag = 0);
+                setState(() => _dragY = 0);
               }
             },
-            child: Transform.translate(offset: Offset(_drag, 0), child: card),
+            child: Transform.translate(offset: Offset(0, _dragY), child: card),
           ),
         ),
       ),
     );
   }
 
-  /// Gom ô của [railEntriesOf] thành thẻ.
+  String _sectionId(_Section s) => s.groupId ?? s.title ?? '_default';
+
+  String _resolveGroupId(List<_Section> sections, String? currentRoute) {
+    if (_selectedGroupId != null &&
+        sections.any((s) => _sectionId(s) == _selectedGroupId)) {
+      return _selectedGroupId!;
+    }
+    if (currentRoute != null) {
+      for (final s in sections) {
+        if (s.items.any((i) => !i.isWeb && i.entry.routeName == currentRoute)) {
+          return _sectionId(s);
+        }
+      }
+    }
+    return _sectionId(sections.first);
+  }
+
+  /// Gom ô của [railEntriesOf] thành các nhóm gọn.
   List<_Section> _sectionsOf(List<RailEntry> entries) {
     final out = <_Section>[];
     for (final e in entries) {
@@ -547,16 +574,13 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
     return out;
   }
 
-  List<Widget> _crossAppResults(
+  List<({ShellApp app, ShellItem item, String? group})> _crossAppHits(
     AppShellLayout layout,
     bool multi,
     String query,
   ) {
-    final rows = <Widget>[];
+    final out = <({ShellApp app, ShellItem item, String? group})>[];
     for (final targetApp in layout.entries) {
-      final appRoute = targetApp.key == widget.currentApp
-          ? widget.currentRoute
-          : null;
       for (final s in _sectionsOf(railEntriesOf(targetApp))) {
         for (final item in s.items) {
           final groupSubtitle = multi
@@ -569,67 +593,25 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
             subtitle: multi ? targetApp.name : null,
             query: query,
           )) {
-            rows.add(
-              _row(
-                targetApp,
-                item,
-                appRoute,
-                group: groupSubtitle,
-                compact: true,
-              ),
-            );
+            out.add((app: targetApp, item: item, group: groupSubtitle));
           }
         }
       }
     }
-    if (rows.isEmpty) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: OmniSpacing.section),
-          child: Text(
-            'Không thấy chức năng',
-            key: const ValueKey('app-drawer-no-result'),
-            textAlign: TextAlign.center,
-            style: OmniType.body.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ];
-    }
-    return [
-      OmniGroupSection(
-        dividerIndent: _DrawerRow.compactDividerIndent,
-        children: rows,
-      ),
-    ];
+    return out;
   }
 
-  Widget _row(
-    ShellApp app,
-    ShellItem item,
-    String? route, {
-    String? group,
-    bool compact = false,
-  }) {
+  Widget _tile(ShellApp app, ShellItem item, String? route, {String? group}) {
     final current = !item.isWeb && item.entry.routeName == route;
-    final subtitle = (!compact && group == null)
-        ? _subtitleOf(item.key, item.entry.subtitle)
-        : null;
-    return KeyedSubtree(
-      key: current ? _currentRow : null,
-      child: _DrawerRow(
-        key: ValueKey('app-drawer-item-${item.key}'),
-        title: item.entry.label,
-        subtitle: subtitle,
-        icon: item.entry.icon,
-        group: group,
-        selected: current,
-        compact: compact,
-        web: item.isWeb,
-        dot: _hasDot([item]),
-        onTap: () => _open(app, item, route),
-      ),
+    return _BentoTile(
+      key: ValueKey('app-drawer-item-${item.key}'),
+      title: item.entry.label,
+      icon: item.entry.icon,
+      group: group,
+      selected: current,
+      web: item.isWeb,
+      dot: _hasDot([item]),
+      onTap: () => _open(app, item, route),
     );
   }
 
@@ -650,255 +632,257 @@ class _AppDrawerPanelState extends ConsumerState<AppDrawerPanel> {
   }
 
   /// Dòng ghim đáy ngăn (Nhắn tin); null khi không bật hoặc đang ở Bàn làm việc.
-  Widget? _pinned(AppShellLayout layout, ShellApp shown) {
+  (ShellApp, ShellItem)? _pinnedItem(AppShellLayout layout, ShellApp shown) {
     if (!widget.shortcuts || shown.key == homeAppKey) return null;
     final home = layout.byKey(homeAppKey);
     if (home == null) return null;
     for (final route in AppDrawerPanel.shortcutRoutes) {
       for (final item in home.all) {
-        if (item.entry.routeName != route) continue;
-        return _DrawerRow(
-          key: ValueKey('app-drawer-item-${item.key}'),
-          title: item.entry.label,
-          icon: item.entry.icon,
-          selected: widget.currentRoute == route,
-          compact: true,
-          dot: _hasDot([item]),
-          onTap: () => _open(home, item, widget.currentRoute),
-        );
+        if (item.entry.routeName == route) return (home, item);
       }
     }
     return null;
   }
 }
 
-/// Cột trái 64px của iOS Floating Orbit Sheet: chữ viết tắt công ty + tất cả
-/// ứng dụng với vạch chỉ thị trượt lò xo + nút tìm tròn ở đáy.
-class _OrbitRail extends StatelessWidget {
-  const _OrbitRail({
-    required this.entries,
-    required this.activeIndex,
-    required this.accentColor,
-    required this.tenantName,
-    required this.searchOpen,
-    required this.hasAlert,
-    required this.onPickApp,
-    required this.onToggleSearch,
+/// Nút icon tròn gọn ở đầu khoang (Tìm kiếm).
+class _CircleToolButton extends StatelessWidget {
+  const _CircleToolButton({
+    super.key,
+    required this.icon,
+    required this.selected,
+    required this.label,
+    required this.onTap,
   });
 
-  final List<ShellApp> entries;
-  final int activeIndex;
-  final Color accentColor;
-  final String tenantName;
-  final bool searchOpen;
-  final bool Function(ShellApp app) hasAlert;
-  final ValueChanged<String> onPickApp;
-  final VoidCallback onToggleSearch;
+  final IconData icon;
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final motion = OmniMotion.of(context);
-    return Container(
-      width: AppDrawerPanel.railWidth,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border(
-          right: BorderSide(color: scheme.outlineVariant, width: 0.5),
-        ),
-      ),
-      child: Column(
-        children: [
-          const SizedBox(height: OmniSpacing.md),
-          Container(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: selected
+            ? OmniColors.primaryFillOf(context)
+            : scheme.surfaceContainerHighest,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
             width: 36,
             height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(OmniRadius.md),
-            ),
-            child: Text(
-              companyInitials(tenantName),
-              style: OmniType.micro.copyWith(
-                fontWeight: FontWeight.w700,
-                color: scheme.onSurfaceVariant,
-              ),
+            child: Icon(
+              icon,
+              size: OmniIconSize.md,
+              color: selected ? Colors.white : scheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: OmniSpacing.sm),
-          SizedBox(
-            width: 24,
-            child: Divider(
-              height: 1,
-              thickness: 0.5,
-              color: scheme.outlineVariant,
-            ),
-          ),
-          const SizedBox(height: OmniSpacing.xs),
-          Expanded(
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: OmniSpacing.xs),
-                child: SizedBox(
-                  height: entries.length * AppDrawerPanel.railSlotHeight,
-                  child: Stack(
-                    children: [
-                      if (!searchOpen)
-                        AnimatedPositioned(
-                          duration: motion.slow,
-                          curve: OmniCurves.sheet,
-                          left: 0,
-                          top: activeIndex * AppDrawerPanel.railSlotHeight + 10,
-                          width: 3.5,
-                          height: 28,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: accentColor,
-                              borderRadius: const BorderRadius.horizontal(
-                                right: Radius.circular(OmniSpacing.xs),
-                              ),
-                            ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Thanh chip lọc nhóm 1 hàng duy nhất cho ứng dụng nhiều nhóm (vd Kho).
+class _GroupPillBar extends StatelessWidget {
+  const _GroupPillBar({
+    required this.sections,
+    required this.activeId,
+    required this.onSelect,
+  });
+
+  final List<_Section> sections;
+  final String activeId;
+  final ValueChanged<String> onSelect;
+
+  String _shortGroupLabel(_Section s) {
+    final raw = (s.title ?? 'Khác').trim();
+    if (raw.startsWith('Dịch vụ')) return 'Dịch vụ';
+    if (raw.startsWith('Báo cáo')) return 'Báo cáo';
+    return raw;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < sections.length; i++) ...[
+            if (i > 0) const SizedBox(width: OmniSpacing.xs + 2),
+            Builder(
+              builder: (context) {
+                final s = sections[i];
+                final id = s.groupId ?? s.title ?? '_default';
+                final active = id == activeId;
+                return Semantics(
+                  button: true,
+                  selected: active,
+                  label: s.title ?? 'Nhóm',
+                  excludeSemantics: true,
+                  child: Material(
+                    key: ValueKey('app-drawer-group-pill-$id'),
+                    color: active
+                        ? scheme.onSurface
+                        : scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(OmniRadius.pill),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(OmniRadius.pill),
+                      onTap: () => onSelect(id),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: OmniSpacing.md,
+                          vertical: OmniSpacing.xs + 2,
+                        ),
+                        child: Text(
+                          _shortGroupLabel(s),
+                          maxLines: 1,
+                          style: OmniType.micro.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: active
+                                ? scheme.surface
+                                : scheme.onSurfaceVariant,
                           ),
                         ),
-                      Column(
-                        children: [
-                          for (var i = 0; i < entries.length; i++)
-                            _RailAppIcon(
-                              app: entries[i],
-                              selected: !searchOpen && i == activeIndex,
-                              alert: hasAlert(entries[i]),
-                              onTap: () => onPickApp(entries[i].key),
-                            ),
-                        ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(
-              top: OmniSpacing.xs,
-              bottom: OmniSpacing.md,
-            ),
-            child: Semantics(
-              button: true,
-              selected: searchOpen,
-              label: searchOpen ? 'Đóng tìm kiếm' : 'Tìm chức năng',
-              excludeSemantics: true,
-              child: Material(
-                key: const ValueKey('app-drawer-search-toggle'),
-                color: searchOpen
-                    ? scheme.primary
-                    : scheme.surfaceContainerHighest,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: onToggleSearch,
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Icon(
-                      searchOpen ? LucideIcons.x : LucideIcons.search,
-                      size: OmniIconSize.md,
-                      color: searchOpen
-                          ? scheme.onPrimary
-                          : scheme.onSurfaceVariant,
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
-          ),
+          ],
         ],
       ),
     );
   }
 }
 
-class _RailAppIcon extends StatelessWidget {
-  const _RailAppIcon({
-    required this.app,
-    required this.selected,
-    required this.alert,
-    required this.onTap,
-  });
+/// Một nhóm trong lưới Bento: tiêu đề HOA mảnh + lưới 2 cột.
+class _BentoSection extends StatelessWidget {
+  const _BentoSection({super.key, this.title, required this.tiles});
 
-  final ShellApp app;
-  final bool selected;
-  final bool alert;
-  final VoidCallback onTap;
+  final String? title;
+  final List<Widget> tiles;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: AppDrawerPanel.railSlotHeight,
-      child: Center(
-        child: Semantics(
-          button: true,
-          selected: selected,
-          label: app.name,
-          excludeSemantics: true,
-          child: GestureDetector(
-            key: ValueKey('app-switch-tile-${app.key}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: AnimatedContainer(
-              duration: OmniMotion.of(context).fast,
-              width: 48,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected
-                    ? scheme.surfaceContainerHighest
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(OmniRadius.md + 3),
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AppSolidIcon(appKey: app.key, size: 38),
-                  if (alert)
-                    const Positioned(
-                      top: -2,
-                      right: -2,
-                      child: OmniUnreadDot(size: 9, excludeSemantics: true),
-                    ),
-                ],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.only(
+              left: OmniSpacing.xxs,
+              bottom: OmniSpacing.xs + 2,
+            ),
+            child: Text(
+              title!.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: OmniType.micro.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ),
-        ),
-      ),
+        _BentoTwoColGrid(tiles: tiles),
+      ],
     );
   }
 }
 
-/// Nút chân trang cố định "Tất cả ứng dụng ›" của cột phải.
-class _AllAppsFooter extends StatelessWidget {
-  const _AllAppsFooter({required this.onTap});
+/// Lưới 2 cột không cuộn; mục lẻ cuối cùng tự giãn 2 cột để không trống góc.
+class _BentoTwoColGrid extends StatelessWidget {
+  const _BentoTwoColGrid({required this.tiles});
 
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < tiles.length; i += 2) {
+      if (i > 0) rows.add(const SizedBox(height: OmniSpacing.sm));
+      final hasRight = i + 1 < tiles.length;
+      rows.add(
+        hasRight
+            ? Row(
+                children: [
+                  Expanded(child: tiles[i]),
+                  const SizedBox(width: OmniSpacing.sm),
+                  Expanded(child: tiles[i + 1]),
+                ],
+              )
+            : tiles[i],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+}
+
+/// Ô chức năng trong lưới Bento 2 cột (cao tối thiểu 46, vùng chạm đạt HIG).
+class _BentoTile extends StatelessWidget {
+  const _BentoTile({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.onTap,
+    this.group,
+    this.selected = false,
+    this.web = false,
+    this.dot = false,
+  });
+
+  final String title;
+  final IconData icon;
+  final String? group;
+  final bool selected;
+  final bool web;
+  final bool dot;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: scheme.outlineVariant, width: 0.5),
-        ),
-      ),
+    final bg = selected
+        ? scheme.primary.withValues(alpha: 0.14)
+        : scheme.surfaceContainerLow;
+    final borderColor = selected
+        ? scheme.primary
+        : scheme.outlineVariant.withValues(alpha: 0.7);
+    final iconBg = selected
+        ? OmniColors.primaryFillOf(context)
+        : scheme.surfaceContainerHighest;
+    final iconFg = selected ? Colors.white : scheme.onSurface;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: [title, ?group, if (web) 'mở trên web'].join(', '),
+      excludeSemantics: true,
       child: Material(
-        color: Colors.transparent,
+        color: bg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(OmniRadius.lg),
+          side: BorderSide(color: borderColor, width: selected ? 1 : 0.5),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          key: const ValueKey('app-drawer-all-apps'),
           onTap: () {
             HapticFeedback.selectionClick();
             onTap();
@@ -907,36 +891,268 @@ class _AllAppsFooter extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 46),
             child: Padding(
               padding: const EdgeInsets.symmetric(
-                horizontal: OmniSpacing.md,
+                horizontal: OmniSpacing.sm + 2,
                 vertical: OmniSpacing.sm,
               ),
               child: Row(
                 children: [
-                  Icon(
-                    LucideIcons.layoutGrid,
-                    size: OmniIconSize.md,
-                    color: scheme.onSurfaceVariant,
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: BorderRadius.circular(OmniRadius.sm + 2),
+                    ),
+                    child: Icon(icon, size: OmniIconSize.sm, color: iconFg),
                   ),
-                  const SizedBox(width: OmniSpacing.sm + 2),
+                  const SizedBox(width: OmniSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: OmniType.bodySm.copyWith(
+                            fontWeight: FontWeight.w600,
+                            height: 1.2,
+                            color: selected ? scheme.primary : scheme.onSurface,
+                          ),
+                        ),
+                        if (group != null)
+                          Text(
+                            group!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: OmniType.micro.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (dot) ...[
+                    const SizedBox(width: OmniSpacing.xs),
+                    const OmniUnreadDot(
+                      size: 7,
+                      ring: false,
+                      excludeSemantics: true,
+                    ),
+                  ],
+                  if (web) ...[
+                    const SizedBox(width: OmniSpacing.xs),
+                    Icon(
+                      LucideIcons.externalLink,
+                      size: OmniIconSize.xs,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Khay chọn ứng dụng ghim sát đáy (vùng ngón cái): đủ tên 8 ứng dụng xếp 4×2.
+class _BentoAppDock extends StatelessWidget {
+  const _BentoAppDock({
+    required this.entries,
+    required this.activeKey,
+    required this.tenantName,
+    required this.hasAlert,
+    required this.onPickApp,
+    required this.onOpenAllApps,
+  });
+
+  final List<ShellApp> entries;
+  final String? activeKey;
+  final String tenantName;
+  final bool Function(ShellApp app) hasAlert;
+  final ValueChanged<String> onPickApp;
+  final VoidCallback onOpenAllApps;
+
+  static String _shortLabel(ShellApp app) {
+    if (app.key == homeAppKey) return 'Bàn việc';
+    return app.name;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final scaffoldBg = Theme.of(context).scaffoldBackgroundColor;
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    final cols = scale > 1.35 ? 3 : 4;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scaffoldBg,
+        border: Border(
+          top: BorderSide(color: scheme.outlineVariant, width: 0.5),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          OmniSpacing.md,
+          OmniSpacing.sm + 2,
+          OmniSpacing.md,
+          OmniSpacing.md,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                OmniSpacing.xs,
+                0,
+                OmniSpacing.xs,
+                OmniSpacing.sm,
+              ),
+              child: Row(
+                children: [
                   Expanded(
                     child: Text(
-                      'Tất cả ứng dụng',
+                      tenantName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: OmniType.bodySm.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: OmniType.micro.copyWith(
+                        fontWeight: FontWeight.w700,
                         color: scheme.onSurface,
                       ),
                     ),
                   ),
-                  Icon(
-                    LucideIcons.chevronRight,
-                    size: OmniIconSize.sm,
-                    color: scheme.onSurfaceVariant,
+                  InkWell(
+                    key: const ValueKey('app-drawer-all-apps'),
+                    borderRadius: BorderRadius.circular(OmniRadius.sm),
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onOpenAllApps();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: OmniSpacing.xs,
+                        vertical: OmniSpacing.xxs,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Tất cả ứng dụng',
+                            style: OmniType.micro.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            LucideIcons.chevronRight,
+                            size: OmniIconSize.xs,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
+            LayoutBuilder(
+              builder: (context, box) {
+                final itemW = (box.maxWidth / cols).floorToDouble();
+                return Wrap(
+                  runSpacing: OmniSpacing.xs + 2,
+                  children: [
+                    for (final a in entries)
+                      SizedBox(
+                        width: itemW,
+                        child: _DockAppTile(
+                          app: a,
+                          label: _shortLabel(a),
+                          selected: a.key == activeKey,
+                          alert: hasAlert(a),
+                          onTap: () => onPickApp(a.key),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DockAppTile extends StatelessWidget {
+  const _DockAppTile({
+    required this.app,
+    required this.label,
+    required this.selected,
+    required this.alert,
+    required this.onTap,
+  });
+
+  final ShellApp app;
+  final String label;
+  final bool selected;
+  final bool alert;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: app.name,
+      excludeSemantics: true,
+      child: GestureDetector(
+        key: ValueKey('app-switch-tile-${app.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: OmniMotion.of(context).fast,
+          padding: const EdgeInsets.symmetric(
+            horizontal: OmniSpacing.xxs,
+            vertical: OmniSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: selected ? scheme.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(OmniRadius.lg),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AppSolidIcon(appKey: app.key, size: 34, selected: selected),
+                  if (alert)
+                    const Positioned(
+                      top: -1,
+                      right: -1,
+                      child: OmniUnreadDot(size: 9, excludeSemantics: true),
+                    ),
+                ],
+              ),
+              const SizedBox(height: OmniSpacing.xs),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: OmniType.micro.copyWith(
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -988,167 +1204,6 @@ class _SingleAppHeader extends StatelessWidget {
                       ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Mô tả ngắn gọn cho ứng dụng ít mục (≤ 5 chức năng) để cột phải đầy đặn.
-String? _subtitleOf(String key, String? declared) {
-  if (declared != null && declared.isNotEmpty) return declared;
-  return switch (key) {
-    'dashboard' => 'Chỉ số và tình hình hôm nay',
-    'sales_actions' => 'Việc cần xử lý theo ưu tiên',
-    'reminders' => 'Lịch hẹn gọi và chăm sóc',
-    'notifications' => 'Cập nhật mới trong hệ thống',
-    'chat' => 'Trao đổi nội bộ theo nhóm',
-    'nk_lots' => 'Theo dõi lô nhập theo chặng',
-    'nk_costs' => 'Khoản chi và cược đang giữ',
-    'nk_partners' => 'Nhà cung cấp và đại lý hải quan',
-    'nk_reports' => 'Phân tích NCC và tỉ giá',
-    'ap_refurb' => 'Bảng việc tân trang đàn cơ',
-    'ep_refurb' => 'Danh sách kiểm tra tân trang đàn điện',
-    'loose_tasks' => 'Sự vụ xưởng và việc phát sinh',
-    'archived_tasks' => 'Công việc đã hoàn tất',
-    'settings' => 'Công ty, vai trò và phân quyền',
-    'claude' => 'Trạng thái và hàng chờ duyệt',
-    'audit_log' => 'Lịch sử thao tác hệ thống',
-    'staff' => 'Danh sách và quyền nhân viên',
-    'feedback' => 'Gửi phản hồi và báo lỗi',
-    _ => null,
-  };
-}
-
-/// Dòng trang của ngăn (gọn khi `compact` cho ứng dụng nhiều mục; rộng rãi có
-/// mô tả phụ khi ít mục).
-class _DrawerRow extends StatelessWidget {
-  const _DrawerRow({
-    super.key,
-    required this.title,
-    required this.icon,
-    required this.onTap,
-    this.subtitle,
-    this.group,
-    this.selected = false,
-    this.compact = false,
-    this.web = false,
-    this.dot = false,
-  });
-
-  static const double dividerIndent = 46;
-  static const double compactDividerIndent = 42;
-
-  final String title;
-  final String? subtitle;
-  final IconData icon;
-  final String? group;
-  final bool selected;
-  final bool compact;
-  final bool web;
-  final bool dot;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final sub = subtitle;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: [title, ?group, if (web) 'mở trên web'].join(', '),
-      excludeSemantics: true,
-      child: Material(
-        color: selected ? scheme.surfaceContainerHighest : Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: compact ? 38 : 48),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: compact ? 12 : 14,
-                vertical: compact ? 5 : 8,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: compact ? OmniIconSize.md : OmniIconSize.lg,
-                    color: selected
-                        ? scheme.onSurface
-                        : scheme.onSurfaceVariant,
-                  ),
-                  SizedBox(
-                    width: compact ? OmniSpacing.sm + 2 : OmniSpacing.md,
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: compact ? 1 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          style:
-                              (compact
-                                      ? OmniType.bodySm
-                                      : OmniType.switcherItem)
-                                  .copyWith(
-                                    fontWeight: selected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: scheme.onSurface,
-                                  ),
-                        ),
-                        if (sub != null)
-                          Text(
-                            sub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: OmniType.micro.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (group != null) ...[
-                    const SizedBox(width: OmniSpacing.sm),
-                    Flexible(
-                      flex: 0,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 110),
-                        child: Text(
-                          group!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: OmniType.micro.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (dot) ...[
-                    const SizedBox(width: OmniSpacing.sm),
-                    const OmniUnreadDot(ring: false, excludeSemantics: true),
-                  ],
-                  if (web) ...[
-                    const SizedBox(width: OmniSpacing.sm),
-                    Icon(
-                      LucideIcons.externalLink,
-                      size: OmniIconSize.sm,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ],
                 ],
               ),
             ),

@@ -8,6 +8,7 @@ import '../../../design/tokens/tokens.dart';
 import '../../../core/module/customer_opportunities_section.dart';
 import '../../../core/module/customer_units_section.dart';
 import '../../../security/permissions/access_scope.dart';
+import '../../../security/session/sales_policy.dart';
 import '../../../security/session/session_controller.dart';
 import '../../inventory/routes.dart';
 import '../../tasks/domain/task_permissions.dart';
@@ -378,6 +379,9 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                         onEndEdit: _endEdit,
                         onSave: save,
                         onEdit: edit,
+                        sharedPool: ref
+                            .watch(salesPolicyProvider)
+                            .isSharedCustomerPool,
                         customFields:
                             ref
                                 .watch(customerCustomFieldsProvider)
@@ -388,11 +392,14 @@ class _CustomerDetailPageState extends ConsumerState<CustomerDetailPage> {
                           activity: activityOn,
                           opps: oppsOn,
                         ),
-                        onTransferOwner: () => _transferOwner(
-                          data,
-                          activity: activityOn,
-                          opps: oppsOn,
-                        ),
+                        onTransferOwner:
+                            ref.watch(salesPolicyProvider).isSharedCustomerPool
+                            ? null
+                            : () => _transferOwner(
+                                data,
+                                activity: activityOn,
+                                opps: oppsOn,
+                              ),
                         onMergeCustomer: policy.can('crm.customers.delete')
                             ? () async {
                                 final messenger = ScaffoldMessenger.maybeOf(

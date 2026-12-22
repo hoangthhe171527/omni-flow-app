@@ -24,16 +24,31 @@ class EpRefurbCreatePage extends ConsumerStatefulWidget {
   ConsumerState<EpRefurbCreatePage> createState() => _EpRefurbCreatePageState();
 }
 
+enum _EpCreateSource { manual, order, stock }
+
 class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
-  bool _fromStock = false;
+  _EpCreateSource _source = _EpCreateSource.manual;
   String _q = '';
   EpRequest _def = EpRequest.fallback;
   DateTime? _due;
   final _sel = <String, EpRequest>{};
+  final _manualTitle = TextEditingController();
+  final _manualSerial = TextEditingController();
+  final _manualColor = TextEditingController();
+  final _manualNote = TextEditingController();
   bool _busy = false;
 
   /// Đổi khi quét: dựng lại ô tìm với chữ vừa quét (gõ tay thì giữ ô).
   int _scanGen = 0;
+
+  @override
+  void dispose() {
+    _manualTitle.dispose();
+    _manualSerial.dispose();
+    _manualColor.dispose();
+    _manualNote.dispose();
+    super.dispose();
+  }
 
   void _toggle(EpCandidate u) => setState(() {
     if (_sel.remove(u.id) == null) _sel[u.id] = u.request ?? _def;
@@ -55,7 +70,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
     setState(() {
       _q = s;
       _scanGen++;
-      _fromStock = true;
+      _source = _EpCreateSource.stock;
       if (hit.length == 1 && !hit.first.locked) {
         _sel[hit.first.id] = hit.first.request ?? _def;
       }
@@ -83,7 +98,45 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
     if (picked != null && mounted) setState(() => _due = picked);
   }
 
+  Future<void> _submitManual() async {
+    final title = _manualTitle.text.trim();
+    if (_busy || title.isEmpty) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final d = _due;
+    try {
+      await ref
+          .read(epRefurbActionsProvider)
+          .createManual(
+            title: title,
+            serial: _manualSerial.text,
+            color: _manualColor.text,
+            request: _def,
+            note: _manualNote.text,
+            dueDate: d == null
+                ? null
+                : '${d.year.toString().padLeft(4, '0')}-'
+                      '${d.month.toString().padLeft(2, '0')}-'
+                      '${d.day.toString().padLeft(2, '0')}',
+          );
+      showOmniToast(
+        null,
+        'Đã tạo việc Tân trang đàn điện.',
+        messenger: messenger,
+      );
+      if (mounted) context.pop();
+    } on Object catch (e) {
+      showOmniToast(null, epFailText(e), messenger: messenger);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit() async {
+    if (_source == _EpCreateSource.manual) {
+      await _submitManual();
+      return;
+    }
     if (_busy || _sel.isEmpty) return;
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -132,7 +185,10 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
         ),
       );
     }
-    final cands = ref.watch(epCandidatesProvider(_q));
+    final isManual = _source == _EpCreateSource.manual;
+    final cands = isManual
+        ? const AsyncData(<EpCandidate>[])
+        : ref.watch(epCandidatesProvider(_q));
     // Cây đang có việc chưa xong trên bảng: khoá như web (`busyUnitIds`), kèm
     // tình trạng việc đang mở ("Đang Chờ duyệt").
     final openByUnit = {
@@ -143,6 +199,8 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
     };
     final all = cands.valueOrNull ?? const <EpCandidate>[];
     final n = _sel.length;
+    final canSubmit =
+        !_busy && (isManual ? _manualTitle.text.trim().isNotEmpty : n > 0);
 
     final body = ListView(
       padding: EdgeInsets.fromLTRB(
@@ -154,26 +212,87 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
       children: [
         OmniSegmented(
           key: const ValueKey('ep-create-source'),
-          labels: const ['Từ đơn hàng', 'Từ tồn kho'],
-          index: _fromStock ? 1 : 0,
-          onChanged: (i) => setState(() => _fromStock = i == 1),
+          labels: const ['Nhập thủ công', 'Từ đơn', 'Từ kho'],
+          index: _source.index,
+          onChanged: (i) => setState(() => _source = _EpCreateSource.values[i]),
         ),
-        const SizedBox(height: OmniSpacing.md),
-        OmniSearchField(
-          key: ValueKey('ep-create-search-$_scanGen'),
-          hint: 'Tìm hãng, model, serial',
-          initialValue: _q,
-          onChanged: (v) => setState(() => _q = v.trim()),
-          trailing: IconButton(
-            key: const ValueKey('ep-create-scan'),
-            tooltip: 'Quét serial',
-            onPressed: () => _scan(all),
-            icon: const Icon(LucideIcons.scanLine),
+        if (isManual) ...[
+          const SizedBox(height: OmniSpacing.md),
+          OmniGroupSection(
+            dividerIndent: OmniSpacing.md,
+            children: [
+              OmniGroupField(
+                label: 'Tên việc / Hãng & Model *',
+                child: TextField(
+                  key: const ValueKey('ep-manual-title'),
+                  controller: _manualTitle,
+                  maxLength: 200,
+                  decoration: omniBareDecoration(
+                    const InputDecoration(
+                      hintText: 'VD: YAMAHA CLP-645 (làm phím + vệ sinh)',
+                      counterText: '',
+                    ),
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ),
+              OmniGroupField(
+                label: 'Serial (tuỳ chọn)',
+                child: TextField(
+                  key: const ValueKey('ep-manual-serial'),
+                  controller: _manualSerial,
+                  decoration: omniBareDecoration(
+                    const InputDecoration(hintText: 'Bỏ trống nếu là việc lẻ'),
+                  ),
+                ),
+              ),
+              OmniGroupField(
+                label: 'Màu sắc (tuỳ chọn)',
+                child: TextField(
+                  key: const ValueKey('ep-manual-color'),
+                  controller: _manualColor,
+                  decoration: omniBareDecoration(
+                    const InputDecoration(hintText: 'VD: Đen bóng, Nâu gỗ'),
+                  ),
+                ),
+              ),
+              OmniGroupField(
+                label: 'Ghi chú cho thợ (tuỳ chọn)',
+                child: TextField(
+                  key: const ValueKey('ep-manual-note'),
+                  controller: _manualNote,
+                  maxLines: 2,
+                  decoration: omniBareDecoration(
+                    const InputDecoration(
+                      hintText: 'Mô tả tình trạng hoặc lưu ý',
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-        const Padding(
-          padding: EdgeInsets.only(top: OmniSpacing.lg),
-          child: OmniGroupHeader(title: 'Yêu cầu mặc định khi tích chọn'),
+        ] else ...[
+          const SizedBox(height: OmniSpacing.md),
+          OmniSearchField(
+            key: ValueKey('ep-create-search-$_scanGen'),
+            hint: 'Tìm hãng, model, serial',
+            initialValue: _q,
+            onChanged: (v) => setState(() => _q = v.trim()),
+            trailing: IconButton(
+              key: const ValueKey('ep-create-scan'),
+              tooltip: 'Quét serial',
+              onPressed: () => _scan(all),
+              icon: const Icon(LucideIcons.scanLine),
+            ),
+          ),
+        ],
+        Padding(
+          padding: const EdgeInsets.only(top: OmniSpacing.lg),
+          child: OmniGroupHeader(
+            title: isManual
+                ? 'Yêu cầu xưởng'
+                : 'Yêu cầu mặc định khi tích chọn',
+          ),
         ),
         OmniChoiceTiles(
           key: const ValueKey('ep-create-default'),
@@ -185,20 +304,21 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
           selected: EpRequest.values.indexOf(_def),
           onSelected: (i) => setState(() => _def = EpRequest.values[i]),
         ),
-        ...switch (cands) {
-          AsyncError(:final error) => [
-            const SizedBox(height: OmniSpacing.lg),
-            OmniErrorView(
-              error: error,
-              onRetry: () => ref.invalidate(epCandidatesProvider(_q)),
-            ),
-          ],
-          AsyncData() => _list(all, openByUnit),
-          _ => [
-            const SizedBox(height: OmniSpacing.lg),
-            const OmniSkeletonList(inline: true, count: 4, height: 56),
-          ],
-        },
+        if (!isManual)
+          ...switch (cands) {
+            AsyncError(:final error) => [
+              const SizedBox(height: OmniSpacing.lg),
+              OmniErrorView(
+                error: error,
+                onRetry: () => ref.invalidate(epCandidatesProvider(_q)),
+              ),
+            ],
+            AsyncData() => _list(all, openByUnit),
+            _ => [
+              const SizedBox(height: OmniSpacing.lg),
+              const OmniSkeletonList(inline: true, count: 4, height: 56),
+            ],
+          },
         const SizedBox(height: OmniSpacing.md),
         OmniGroupSection(
           children: [
@@ -225,9 +345,13 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
           key: const ValueKey('ep-create-dock'),
           action: FilledButton(
             key: const ValueKey('ep-create-submit'),
-            onPressed: _busy || n == 0 ? null : _submit,
+            onPressed: canSubmit ? _submit : null,
             child: Text(
-              n == 0 ? 'Tạo việc' : 'Tạo việc cho $n ${Vocab.unit}',
+              isManual
+                  ? 'Tạo việc thủ công'
+                  : n == 0
+                  ? 'Tạo việc'
+                  : 'Tạo việc cho $n ${Vocab.unit}',
               maxLines: 1,
             ),
           ),
@@ -291,7 +415,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
         ? ''
         : '${ymd.substring(8, 10)}/${ymd.substring(5, 7)}';
 
-    if (!_fromStock) {
+    if (_source == _EpCreateSource.order) {
       final orders = epGroupByOrder(all);
       if (orders.isEmpty) {
         return [

@@ -428,6 +428,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ep-create')));
       await tester.pumpAndSettle();
       expect(find.byType(EpRefurbCreatePage), findsOneWidget);
+      await tester.tap(find.text('Từ đơn'));
+      await tester.pumpAndSettle();
       expect(find.text('đã có việc'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('ep-order-all-o1')));
       await tester.pumpAndSettle();
@@ -441,6 +443,29 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ep-create-submit')));
       await tester.pumpAndSettle();
       expect(api.created, {'u2': EpRequest.k2, 'u3': EpRequest.kall});
+      expect(find.byType(EpRefurbCreatePage), findsNothing);
+    });
+
+    testWidgets('nhập thủ công: tạo việc không cần chọn cây trong kho', (
+      tester,
+    ) async {
+      await pump(tester);
+      await tester.tap(find.byKey(const ValueKey('ep-create')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tạo việc thủ công'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('ep-manual-title')),
+        'YAMAHA CLP-645 vệ sinh',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('ep-manual-serial')),
+        '998877',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('ep-create-submit')));
+      await tester.pumpAndSettle();
+      expect(api.manualCreated?.title, 'YAMAHA CLP-645 vệ sinh');
+      expect(api.manualCreated?.serial, '998877');
       expect(find.byType(EpRefurbCreatePage), findsNothing);
     });
 
@@ -471,6 +496,8 @@ class _FakeApi implements EpRefurbApi {
   final reopened = <(String, String)>[];
   final defects = <(String, String)>[];
   Map<String, EpRequest>? created;
+  ({String title, String? serial, String? color, EpRequest request})?
+  manualCreated;
 
   bool flag = false;
   Object? fail;
@@ -575,6 +602,25 @@ class _FakeApi implements EpRefurbApi {
   ) async {
     created = units;
     return EpCreateResult(created: units.length, taskIds: const ['n1', 'n2']);
+  }
+
+  @override
+  Future<String> createManual({
+    required String title,
+    String? serial,
+    String? color,
+    required EpRequest request,
+    String? customerId,
+    String? dueDate,
+    String? note,
+  }) async {
+    manualCreated = (
+      title: title,
+      serial: serial,
+      color: color,
+      request: request,
+    );
+    return 'm1';
   }
 
   @override
