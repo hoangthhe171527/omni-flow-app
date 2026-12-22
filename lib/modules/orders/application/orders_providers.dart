@@ -32,16 +32,17 @@ final orderRevisionProvider = StateProvider<int>((ref) => 0);
 void bumpOrders(WidgetRef ref) =>
     ref.read(orderRevisionProvider.notifier).state++;
 
-/// Một danh sách đơn: tab + ô tìm + tấm lọc (trạng thái thu, ngày chốt).
+/// Một danh sách đơn: tab + ô tìm + tấm lọc (trạng thái thu, ngày chốt, loại khách).
 typedef OrderListQuery = ({
   OrderListFilter filter,
   String q,
   OrderPayStatus? pay,
   OrderWhen? when,
+  OrderCustomerTier? tier,
 });
 
-/// Danh sách đơn theo tab (`group`), trạng thái thu và ngày: server lọc, tải thêm
-/// khi cuộn tới cuối.
+/// Danh sách đơn theo tab (`group`), trạng thái thu, ngày và loại khách: server
+/// lọc, tải thêm khi cuộn tới cuối.
 class OrdersListController
     extends PagedListController<OrderRow, OrderListQuery> {
   @override
@@ -62,6 +63,7 @@ class OrdersListController
           payStatus: arg.pay?.name,
           closedFrom: range?.$1,
           closedTo: range?.$2,
+          customerTier: arg.tier?.wire,
           page: page,
           perPage: PagedListController.pageSize,
         );
@@ -76,7 +78,11 @@ final ordersListProvider = AsyncNotifierProvider.autoDispose
       OrdersListController.new,
     );
 
-typedef OrderCountsQuery = ({OrderPayStatus? pay, OrderWhen? when});
+typedef OrderCountsQuery = ({
+  OrderPayStatus? pay,
+  OrderWhen? when,
+  OrderCustomerTier? tier,
+});
 
 /// Số đơn mỗi tab theo tấm lọc đang áp.
 final orderTabCountsProvider = FutureProvider.autoDispose
@@ -90,8 +96,52 @@ final orderTabCountsProvider = FutureProvider.autoDispose
             payStatus: q.pay?.name,
             closedFrom: range?.$1,
             closedTo: range?.$2,
+            customerTier: q.tier?.wire,
           );
     });
+
+/// Dữ liệu tổng hợp 2×2 (`GET /orders/summary`); trả null an toàn nếu API/mock cũ lỗi.
+final ordersSummaryProvider = FutureProvider.autoDispose
+    .family<OrderSummaryData?, OrderCountsQuery>((ref, q) async {
+      ref.watch(orderRevisionProvider);
+      ref.watch(inventoryRevisionProvider);
+      final range = q.when?.range(ref.watch(inventoryTodayProvider));
+      try {
+        return await ref
+            .watch(ordersApiProvider)
+            .summary(
+              payStatus: q.pay?.name,
+              closedFrom: range?.$1,
+              closedTo: range?.$2,
+              customerTier: q.tier?.wire,
+            );
+      } on Object {
+        return null;
+      }
+    });
+
+/// Danh sách đơn giữ hàng quá hạn chưa cọc (`sales_policy.unpaidHoldDays`).
+final ordersOverdueHoldProvider = FutureProvider.autoDispose<List<OrderRow>>((
+  ref,
+) async {
+  ref.watch(orderRevisionProvider);
+  ref.watch(inventoryRevisionProvider);
+  final holdDays = ref.watch(
+    sessionProvider.select((s) => s.salesPolicy.unpaidHoldDays),
+  );
+  if (holdDays == null) return const [];
+  final today = ref.watch(inventoryTodayProvider);
+  final cutoff = DateTime(
+    today.year,
+    today.month,
+    today.day,
+  ).subtract(Duration(days: holdDays));
+  try {
+    return await ref.watch(ordersApiProvider).overdueHoldOrders(cutoff);
+  } on Object {
+    return const [];
+  }
+});
 
 // --------------------------------------------------------------------- duyệt
 

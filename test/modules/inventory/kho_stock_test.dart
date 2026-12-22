@@ -831,6 +831,48 @@ void main() {
       );
     });
   });
+
+  group('Bán hàng › Tồn kho (readOnlySales: true — Nhóm 2)', () {
+    testWidgets('hiện 6 tab bán hàng, ẩn giá vốn và lọc khoảng giá 1 chạm', (
+      t,
+    ) async {
+      await _pump(t, home: const KhoStockPage(readOnlySales: true));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('sales-stock-tabs')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('sales-stock-tab-available')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('sales-stock-tab-ready')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('sales-stock-tab-reserved')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('sales-stock-tab-retail')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('sales-stock-tab-items')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('sales-stock-tab-all')), findsOneWidget);
+      // Không hiện khối tổng Kho có giá vốn.
+      expect(find.byKey(const ValueKey('kho-stock-hero')), findsNothing);
+      // Mở sheet lọc khoảng giá 1 chạm (WCAG 2.5.7).
+      await t.tap(find.byKey(const ValueKey('sales-stock-price-btn')));
+      await t.pumpAndSettle();
+      await t.tap(
+        find.byKey(const ValueKey('sales-price-preset-Dưới 10.000.000 đ')),
+      );
+      await t.tap(find.byKey(const ValueKey('sales-price-apply')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('kho-active-price')), findsOneWidget);
+    });
+  });
 }
 
 const _perms = {

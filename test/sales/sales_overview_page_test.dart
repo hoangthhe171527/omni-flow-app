@@ -40,7 +40,7 @@ Map<String, dynamic> _p(
 };
 
 class _Api implements SalesApi {
-  _Api({this.scope});
+  _Api({this.scope, this.company});
 
   @override
   Future<SalesCalendarResult> calendar({String? kind, String? cursor}) =>
@@ -57,6 +57,7 @@ class _Api implements SalesApi {
   Future<void> completeReminder(String id) => throw UnimplementedError();
 
   final List<String>? scope;
+  final Map<String, dynamic>? company;
   final calls = <String>[];
   Object? fail;
 
@@ -69,6 +70,7 @@ class _Api implements SalesApi {
       'basis': 'credit',
       'count_when': 'deliver',
       'scope_user_ids': scope,
+      'company': company,
       'people': [
         _p(
           'u1',
@@ -205,6 +207,8 @@ void main() {
     List<String>? scope,
     Object? fail,
     bool dark = false,
+    Map<String, bool> features = const {},
+    Map<String, dynamic>? company,
   }) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
@@ -213,7 +217,7 @@ void main() {
       SystemChannels.platform,
       (call) async => null,
     );
-    final api = _Api(scope: scope)..fail = fail;
+    final api = _Api(scope: scope, company: company)..fail = fail;
     await t.pumpWidget(
       ProviderScope(
         overrides: [
@@ -228,6 +232,7 @@ void main() {
                 fullName: 'Trang',
                 email: 't@t.vn',
               ),
+              features: features,
               policy: AccessPolicy({
                 'crm.sales_overview.read',
                 'analytics.sales_action.read',
@@ -336,5 +341,32 @@ void main() {
     await pump(t, scope: ['u1'], dark: true);
     expect(find.text('108.500.000đ'), findsWidgets);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('ẩn Khách tiềm năng mới khi tắt cờ leads; tách Đơn công ty', (
+    t,
+  ) async {
+    await pump(
+      t,
+      features: const {'leads': false},
+      company: const {
+        'revenue': 32000000,
+        'revenue_net': 32000000,
+        'profit': 11400000,
+        'profit_net': 11400000,
+        'orders': 2,
+        'owe_amount': 0,
+        'todo': {'wait': 0, 'ship': 1, 'owe': 0, 'hold': 0},
+      },
+    );
+    expect(find.text('Khách tiềm năng mới'), findsNothing);
+    await t.scrollUntilVisible(
+      find.byKey(const ValueKey('sales-overview-company')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Đơn công ty'), findsOneWidget);
+    expect(find.text('32.000.000đ'), findsOneWidget);
+    expect(find.text('Không gắn Sale'), findsOneWidget);
   });
 }

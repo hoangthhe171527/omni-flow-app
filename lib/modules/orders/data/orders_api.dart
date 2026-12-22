@@ -38,6 +38,23 @@ class OrdersApi {
 
   static String _e(String id) => Uri.encodeComponent(id);
 
+  /// Khoá lọc chung của danh sách và số đếm tab.
+  static Map<String, Object?> _filters({
+    String? search,
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
+    String? customerTier,
+  }) => {
+    'search': search,
+    'pay_status': payStatus,
+    'closed_from': closedFrom == null
+        ? null
+        : InventoryFormat.isoDay(closedFrom),
+    'closed_to': closedTo == null ? null : InventoryFormat.isoDay(closedTo),
+    'customer_tier': customerTier,
+  };
+
   /// Chi tiết đơn theo cây (TNP_DON_HANG_THEO_CAY §4.1): `GET /orders/{id}`
   /// (mã, khách, giá trị, đã thu) + `GET /orders/{id}/units` (cây theo nhóm).
   Future<OrderUnits> orderUnits(String orderId) async {
@@ -203,21 +220,6 @@ class OrdersApi {
   Future<Preorders> preorders() async =>
       Preorders.fromJson((await _api.get('/sales/preorders')).object);
 
-  /// Khoá lọc chung của danh sách và số đếm tab.
-  static Map<String, Object?> _filters({
-    String? search,
-    String? payStatus,
-    DateTime? closedFrom,
-    DateTime? closedTo,
-  }) => {
-    'search': search,
-    'pay_status': payStatus,
-    'closed_from': closedFrom == null
-        ? null
-        : InventoryFormat.isoDay(closedFrom),
-    'closed_to': closedTo == null ? null : InventoryFormat.isoDay(closedTo),
-  };
-
   /// Một TRANG đơn (`GET /orders`, mới nhất trước; server cắt `per_page`
   /// ở 100). [group] = tab (`OrderListFilter.name`), server lọc — kể cả "Còn
   /// nợ" (trước 17/12/2026 app tự lọc trên từng trang).
@@ -230,6 +232,7 @@ class OrdersApi {
     String? payStatus,
     DateTime? closedFrom,
     DateTime? closedTo,
+    String? customerTier,
     int page = 1,
     int perPage = 50,
   }) async {
@@ -241,6 +244,7 @@ class OrdersApi {
           payStatus: payStatus,
           closedFrom: closedFrom,
           closedTo: closedTo,
+          customerTier: customerTier,
         ),
         'group': group,
         'page': page,
@@ -269,6 +273,23 @@ class OrdersApi {
     String? payStatus,
     DateTime? closedFrom,
     DateTime? closedTo,
+    String? customerTier,
+  }) async {
+    final data = await summary(
+      payStatus: payStatus,
+      closedFrom: closedFrom,
+      closedTo: closedTo,
+      customerTier: customerTier,
+    );
+    return data.tabCounts;
+  }
+
+  /// Tổng hợp danh sách đơn (`GET /orders/summary`): số tab + tiền cho dải 2×2.
+  Future<OrderSummaryData> summary({
+    String? payStatus,
+    DateTime? closedFrom,
+    DateTime? closedTo,
+    String? customerTier,
   }) async {
     final res = await _api.get(
       '/orders/summary',
@@ -276,10 +297,41 @@ class OrdersApi {
         payStatus: payStatus,
         closedFrom: closedFrom,
         closedTo: closedTo,
+        customerTier: customerTier,
       ),
     );
-    final groups = res.object.child('by_group');
-    return {for (final f in OrderListFilter.values) f: groups.intOr(f.name)};
+    final obj = res.object;
+    final groups = obj.child('by_group');
+    final value = obj.dbl('total_value') ?? 0;
+    final vat = obj.dbl('total_vat') ?? 0;
+    final paid = obj.dbl('total_paid') ?? 0;
+    final outstanding = obj.dbl('outstanding') ?? (value + vat - paid);
+    return OrderSummaryData(
+      tabCounts: {
+        for (final f in OrderListFilter.values) f: groups.intOr(f.name),
+      },
+      total: obj.intOr('total'),
+      totalValue: value,
+      totalVat: vat,
+      totalPaid: paid,
+      outstanding: outstanding < 0 ? 0 : outstanding,
+    );
+  }
+
+  /// Đơn giữ hàng quá hạn chưa cọc (`status=processing&pay_status=unpaid&closed_to=...`).
+  Future<List<OrderRow>> overdueHoldOrders(DateTime cutoff) async {
+    final res = await _api.get(
+      '/orders',
+      query: {
+        'status': 'processing',
+        'pay_status': 'unpaid',
+        'closed_to': InventoryFormat.isoDay(cutoff),
+        'per_page': 20,
+        'sort': 'closed',
+        'sort_dir': 'asc',
+      },
+    );
+    return res.list.map(OrderRow.fromJson).toList();
   }
 
   /// Cảnh báo tính lại ngay lúc duyệt (`GET /orders/{id}/approval`).

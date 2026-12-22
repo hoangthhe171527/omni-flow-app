@@ -5,6 +5,45 @@ import 'order_merge.dart';
 
 export 'order_approval.dart';
 
+/// Loại khách để lọc danh sách đơn (`customer_tier`, đồng bộ Web Đợt 2).
+enum OrderCustomerTier {
+  retail('retail', 'Khách lẻ'),
+  dealer('dealer', 'Đại lý'),
+  ctv('ctv', 'Giáo viên / CTV');
+
+  const OrderCustomerTier(this.wire, this.label);
+  final String wire;
+  final String label;
+
+  static OrderCustomerTier? tryParse(Object? raw) => switch (raw) {
+    'retail' => retail,
+    'dealer' => dealer,
+    'ctv' => ctv,
+    _ => null,
+  };
+}
+
+/// Dữ liệu tổng hợp từ `GET /orders/summary` (dải tóm tắt 2×2 + đếm tab).
+class OrderSummaryData {
+  const OrderSummaryData({
+    required this.tabCounts,
+    this.total = 0,
+    this.totalValue = 0,
+    this.totalVat = 0,
+    this.totalPaid = 0,
+    this.outstanding = 0,
+  });
+
+  final OrderTabCounts tabCounts;
+  final int total;
+  final double totalValue;
+  final double totalVat;
+  final double totalPaid;
+  final double outstanding;
+
+  double get grandTotal => totalValue + totalVat;
+}
+
 /// Trạng thái thu tiền của đơn (`pay_status`).
 enum OrderPayStatus {
   unpaid('Chưa thu'),
@@ -153,6 +192,7 @@ class OrderRow {
     this.batches = 0,
     this.batchesDelivered = 0,
     this.mergedSnapshot,
+    this.customerTier,
   });
 
   factory OrderRow.fromJson(Map<String, dynamic> j) => OrderRow(
@@ -179,6 +219,9 @@ class OrderRow {
         .where((b) => b.day('delivered_on') != null)
         .length,
     mergedSnapshot: MergedSnapshot.parse(j['merged_snapshot']),
+    customerTier: OrderCustomerTier.tryParse(
+      j['customer_price_tier'] ?? j['customer_tier'],
+    ),
   );
 
   final String id;
@@ -221,6 +264,9 @@ class OrderRow {
 
   /// Hàng và tiền của đơn lúc gộp (đơn Đã gộp).
   final MergedSnapshot? mergedSnapshot;
+
+  /// Loại khách (`retail` | `dealer` | `ctv`), null nếu API không gửi.
+  final OrderCustomerTier? customerTier;
 
   bool get waiting => status == OrderStatus.newOrder;
 

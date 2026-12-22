@@ -41,6 +41,7 @@ class _OrdersApi extends OrdersApi {
     String? payStatus,
     DateTime? closedFrom,
     DateTime? closedTo,
+    String? customerTier,
     int page = 1,
     int perPage = 50,
   }) async {
@@ -50,6 +51,7 @@ class _OrdersApi extends OrdersApi {
       'pay_status': payStatus,
       'closed_from': closedFrom?.toIso8601String().substring(0, 10),
       'closed_to': closedTo?.toIso8601String().substring(0, 10),
+      if (customerTier != null) 'customer_tier': customerTier,
       'page': '$page',
     });
     final start = (page - 1) * perPage;
@@ -71,6 +73,7 @@ class _OrdersApi extends OrdersApi {
     String? payStatus,
     DateTime? closedFrom,
     DateTime? closedTo,
+    String? customerTier,
   }) async => {
     ...const {
       OrderListFilter.live: 8,
@@ -612,7 +615,13 @@ void main() {
     test('Tất cả: trang 50 đơn, tải thêm tới hết', () async {
       final api = _OrdersApi(many);
       final c = containerFor(api);
-      const q = (filter: OrderListFilter.live, q: '', pay: null, when: null);
+      const q = (
+        filter: OrderListFilter.live,
+        q: '',
+        pay: null,
+        when: null,
+        tier: null,
+      );
       final sub = c.listen(ordersListProvider(q), (_, _) {});
       addTearDown(sub.close);
 
@@ -635,7 +644,13 @@ void main() {
     test('tải thêm hỏng: giữ đơn cũ, đánh dấu để không tự gọi lại', () async {
       final api = _FlakyOrdersApi(many);
       final c = containerFor(api);
-      const q = (filter: OrderListFilter.live, q: '', pay: null, when: null);
+      const q = (
+        filter: OrderListFilter.live,
+        q: '',
+        pay: null,
+        when: null,
+        tier: null,
+      );
       final sub = c.listen(ordersListProvider(q), (_, _) {});
       addTearDown(sub.close);
 
@@ -660,6 +675,7 @@ class _FlakyOrdersApi extends _OrdersApi {
     String? payStatus,
     DateTime? closedFrom,
     DateTime? closedTo,
+    String? customerTier,
     int page = 1,
     int perPage = 50,
   }) {
@@ -667,6 +683,7 @@ class _FlakyOrdersApi extends _OrdersApi {
     return super.listOrders(
       search: search,
       group: group,
+      customerTier: customerTier,
       page: page,
       perPage: perPage,
     );
