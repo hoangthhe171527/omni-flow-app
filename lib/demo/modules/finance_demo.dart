@@ -14,6 +14,7 @@ class FinanceDemoStore {
     _initCatalog();
     if (seedInitialData) {
       _seedSampleExpenses();
+      _seedOpeningDebts();
     }
   }
 
@@ -24,6 +25,7 @@ class FinanceDemoStore {
   final List<Map<String, dynamic>> recurringTemplates =
       <Map<String, dynamic>>[];
   final List<Map<String, dynamic>> expenses = <Map<String, dynamic>>[];
+  final List<Map<String, dynamic>> openingDebts = <Map<String, dynamic>>[];
 
   int _seq = 1;
 
@@ -35,6 +37,35 @@ class FinanceDemoStore {
   }
 
   String get _nowIsoUtc => (clock ?? DateTime.now()).toUtc().toIso8601String();
+
+  void _seedOpeningDebts() {
+    openingDebts.addAll([
+      {
+        'id': 'od_1',
+        'kind': 'receivable',
+        'party_type': 'customer',
+        'party_name': 'Piano Bảo Ngọc',
+        'amount': 80000000,
+        'paid_amount': 25000000,
+        'remaining': 55000000,
+        'as_of_date': '2026-12-01',
+        'note': 'Tồn công nợ năm 2026',
+        'payments': <Map<String, dynamic>>[],
+      },
+      {
+        'id': 'od_2',
+        'kind': 'payable',
+        'party_type': 'supplier',
+        'party_name': 'Tokyo Piano Japan',
+        'amount': 150000000,
+        'paid_amount': 50000000,
+        'remaining': 100000000,
+        'as_of_date': '2026-12-01',
+        'note': 'Công nợ lô EP 54 cũ',
+        'payments': <Map<String, dynamic>>[],
+      },
+    ]);
+  }
 
   void _initCatalog() {
     groups.addAll([
@@ -851,6 +882,67 @@ FinanceDemoStore registerFinanceDemo(
       'size': isPdf ? 245760 : 419840,
       'uploaded_at': store._nowIsoUtc,
     });
+  });
+
+  r.get('/finance/opening-debts', (req) {
+    final kind = req.query['kind'];
+    final rows = [
+      for (final d in store.openingDebts)
+        if (kind == null || kind.isEmpty || d['kind'] == kind) d,
+    ];
+    return ok(rows);
+  });
+
+  r.post('/finance/opening-debts', (req) {
+    final b = req.json;
+    final amount = (b['amount'] as num?)?.round() ?? 0;
+    if (amount <= 0) return unprocessable('Số tiền phải lớn hơn 0.');
+    final row = <String, dynamic>{
+      'id': store._nextId('od'),
+      'kind': '${b['kind'] ?? 'receivable'}',
+      'party_type': b['party_type'],
+      'party_id': b['party_id'],
+      'party_name': '${b['party_name'] ?? ''}'.trim(),
+      'amount': amount,
+      'paid_amount': 0,
+      'remaining': amount,
+      'as_of_date': '${b['as_of_date'] ?? store._todayIso}',
+      'note': b['note'],
+      'payments': <Map<String, dynamic>>[],
+    };
+    store.openingDebts.insert(0, row);
+    return created(row);
+  });
+
+  r.delete('/finance/opening-debts/{id}', (req) {
+    final before = store.openingDebts.length;
+    store.openingDebts.removeWhere((d) => d['id'] == req.params['id']);
+    return store.openingDebts.length < before ? noContent : notFound();
+  });
+
+  r.post('/finance/opening-debts/{id}/payments', (req) {
+    final idx = store.openingDebts.indexWhere(
+      (d) => d['id'] == req.params['id'],
+    );
+    if (idx < 0) return notFound();
+    final cur = store.openingDebts[idx];
+    final amount = (req.json['amount'] as num?)?.round() ?? 0;
+    final paid = ((cur['paid_amount'] as int?) ?? 0) + amount;
+    final total = (cur['amount'] as int?) ?? 0;
+    if (amount <= 0 || paid > total) {
+      return unprocessable('Số tiền thanh toán không hợp lệ.');
+    }
+    final list = (cur['payments'] as List).cast<Map<String, dynamic>>();
+    list.add({
+      'id': store._nextId('odp'),
+      'date': '${req.json['date'] ?? store._todayIso}',
+      'amount': amount,
+      'account_id': req.json['account_id'],
+      'note': req.json['note'],
+    });
+    cur['paid_amount'] = paid;
+    cur['remaining'] = total - paid;
+    return created(cur);
   });
 
   return store;

@@ -225,31 +225,47 @@ void main() {
 
   testWidgets('danh sách: số đếm, tổng đang chờ, món đã bán', (t) async {
     await pump(t, const QuotesPage(), [
-      _quote(),
+      _quote(extra: {'owner_name': 'Trung Nguyên'}),
       _quote(
         id: 'q2',
         lines: [
           _unit('u2', 'YAMAHA U1A', 27500000, state: 'sold'),
           _unit('u3', 'YAMAHA U3H', 32500000),
         ],
-        extra: {'unavailable_count': 1},
+        extra: {'unavailable_count': 1, 'owner_name': 'Minh Anh'},
       ),
       _quote(
         id: 'q3',
         status: 'accepted',
-        extra: {'order_id': 'o1', 'order_code': 'DH-0148'},
+        extra: {
+          'order_id': 'o1',
+          'order_code': 'DH-0148',
+          'owner_name': 'Trung Nguyên',
+        },
       ),
     ]);
     expect(find.bySemanticsLabel('Tất cả, 3'), findsOneWidget);
     expect(find.bySemanticsLabel('Đã gửi, 2'), findsOneWidget);
     // 35.500.000 + 60.000.000 (báo giá đã đồng ý không còn chờ).
     expect(find.text('95.500.000 ₫'), findsOneWidget);
-    expect(find.text('BG-q1 · YAMAHA U3H\nCòn 3 ngày'), findsOneWidget);
     expect(
-      find.text('BG-q2 · YAMAHA U1A và 1\u00a0món\nCòn 3 ngày · 1 món đã bán'),
+      find.text(
+        'BG-q1 · Lập 13/12 · YAMAHA U3H\nHạn 20/12 (còn 3 ngày) · Trung Nguyên',
+      ),
       findsOneWidget,
     );
-    expect(find.text('BG-q3 · YAMAHA U3H\nDH-0148'), findsOneWidget);
+    expect(
+      find.text(
+        'BG-q2 · Lập 13/12 · YAMAHA U1A và 1\u00a0món\n1 món đã bán\nHạn 20/12 (còn 3 ngày) · Minh Anh',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'BG-q3 · Lập 13/12 · YAMAHA U3H\nĐã lên đơn DH-0148 · Trung Nguyên',
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('quotes-create')), findsOneWidget);
   });
 
