@@ -55,10 +55,7 @@ class _PickStockSheetState extends ConsumerState<_PickStockSheet> {
       final page = await ref.read(khoUnitsReaderProvider).available(q: _q);
       if (!mounted || seq != _seq) return;
       setState(
-        () => _units = [
-          for (final u in page)
-            SellItem.unit(u, kindName: meta.kindName(u.kindId)),
-        ],
+        () => _units = [for (final u in page) SellItem.unit(u, meta: meta)],
       );
     } catch (e) {
       if (mounted && seq == _seq) {
@@ -128,6 +125,7 @@ class _PickStockSheetState extends ConsumerState<_PickStockSheet> {
 
   Widget _goodsList() {
     final res = ref.watch(khoItemsProvider);
+    final meta = ref.watch(khoMetaProvider).valueOrNull;
     final items = res.valueOrNull;
     if (items == null) {
       return res.hasError
@@ -141,7 +139,7 @@ class _PickStockSheetState extends ConsumerState<_PickStockSheet> {
       for (final i in items)
         if (i.available > 0 &&
             omniMatchesAny([i.brand, i.model, i.code, i.color], _q))
-          SellItem.goods(i),
+          SellItem.goods(i, meta: meta),
     ]);
   }
 
@@ -171,6 +169,7 @@ class _PickStockSheetState extends ConsumerState<_PickStockSheet> {
       subtitle: Text(
         [
           ?i.serial,
+          if (i.specs.isNotEmpty) i.specs,
           if (i.hasQty) 'Còn ${i.roomFor(buyer)}',
           if (inCart)
             'Đã có trong đơn'

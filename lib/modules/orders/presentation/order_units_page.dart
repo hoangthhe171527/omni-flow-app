@@ -271,8 +271,10 @@ class OrderUnitsPage extends ConsumerWidget {
       if (done) bumpOrders(ref);
     }
 
+    final specsOf = {for (final l in d.lines) ?l.unitId: ?l.specText};
     Widget unitRow(OrderUnit u, {bool inBatch = false}) => _UnitRow(
       unit: u,
+      specs: specsOf[u.id],
       inBatch: inBatch,
       onTap: router != null && u.taskId != null
           ? () => router.pushNamed(

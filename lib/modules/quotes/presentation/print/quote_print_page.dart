@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../../../core/domain/item_specs.dart';
 import '../../../../core/print/company_brand.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../design/components/components.dart';
@@ -192,7 +193,7 @@ pw.Widget _table(List<QuoteLine> lines) {
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
                   pw.Text(
-                    l.name,
+                    itemPrintName(l.name, l.specs),
                     style: cell.copyWith(fontWeight: pw.FontWeight.bold),
                   ),
                   if (l.serial case final s?)

@@ -428,6 +428,7 @@ const appItemSpecs = <String, AppItemSpec>{
     label: 'Chốt thưởng tháng',
     icon: LucideIcons.award,
     selectedIcon: LucideIcons.award,
+    capabilities: ['kpi.core'],
   ),
   // Việc lẻ · Phiếu dịch vụ · Giao hàng và lắp đặt (VIEC-4). Hai mục Dịch vụ
   // cần capability của API như bản khai báo (`kho.services`,
@@ -812,6 +813,13 @@ const workflowItemFlows = <String, String>{
   'loose_tasks': IndustryFlow.loose,
 };
 
+/// Cờ tính năng cấp mục cho những màn chưa khai báo `ModuleNavEntry` (khớp web `app-nav.ts`).
+const _itemFeatures = <String, String>{
+  'ap_refurb': 'tasks',
+  'ep_refurb': 'tasks',
+  'work_settlement': 'kpi',
+};
+
 /// Dựng khung từ bản khai báo + mục điều hướng — hàm thuần để kiểm.
 ///
 /// - [declared]: mọi mục module khai báo (không lọc); [visible]: mục phiên
@@ -830,6 +838,7 @@ AppShellLayout buildAppShellLayout({
   required Map<String, ModuleRoute> routes,
   required bool Function(ModuleRoute route) allowed,
   required bool Function(String capability) supports,
+  bool Function(String feature)? featureEnabled,
 }) {
   final declaredByRoute = {for (final e in declared) e.routeName: e};
   final visibleRoutes = {for (final e in visible) e.routeName};
@@ -839,10 +848,15 @@ AppShellLayout buildAppShellLayout({
   };
 
   ShellItem? baseItemFor(String key) {
+    if (manifest.hiddenItems.contains(key)) return null;
     final spec = appItemSpecs[key];
     if (spec == null) return null;
     final flow = workflowItemFlows[key];
     if (flow != null && !manifest.vocabulary.catalogs.hasFlow(flow)) {
+      return null;
+    }
+    final feature = _itemFeatures[key];
+    if (feature != null && featureEnabled != null && !featureEnabled(feature)) {
       return null;
     }
     if (!spec.capabilities.every(supports)) return null;
@@ -1058,6 +1072,7 @@ final appShellLayoutProvider = Provider<AppShellLayout?>((ref) {
     routes: {for (final r in ref.watch(moduleRoutesProvider)) r.name: r},
     allowed: (route) => route.access.isSatisfiedBy(session.policy),
     supports: session.apiSupports,
+    featureEnabled: session.featureEnabled,
   );
 });
 

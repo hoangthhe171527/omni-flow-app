@@ -407,6 +407,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
 
     final sub = [
       if (row.serial != null) row.serial!,
+      if (row.specs.isNotEmpty) row.specs,
       row.customerName ?? 'Hàng chưa bán',
       if (row.order?.code case final c?)
         c

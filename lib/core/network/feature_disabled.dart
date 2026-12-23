@@ -58,11 +58,17 @@ class FeatureFlagRefresher {
   }
 }
 
+/// Bộ đếm làm mới phân quyền / bản khai báo ứng dụng (`GET /apps`). Tăng mỗi khi
+/// [featureFlagRefresherProvider] đọc lại `/auth/context` (khi đổi quyền/đội trên Web,
+/// app quay lại nền trước, hoặc nhận 403) để [appManifestProvider] tải lại `enabled` và `hidden_items`.
+final authzRevisionProvider = StateProvider<int>((ref) => 0);
+
 final featureFlagRefresherProvider = Provider<FeatureFlagRefresher>((ref) {
   return FeatureFlagRefresher(() async {
     // Chỉ khi đã vào một workspace: đang chọn workspace hay đã hết phiên thì
     // `/auth/context` không có nghĩa, và nạp nó sẽ đè trạng thái phiên.
     if (!ref.read(sessionProvider).isAuthenticated) return;
     await ref.read(sessionControllerProvider.notifier).refreshContext();
+    ref.read(authzRevisionProvider.notifier).state++;
   });
 });

@@ -20,6 +20,7 @@ extension _LotItemsBody on _NkLotItemsPageState {
       for (final k in [...kinds.unit, ...kinds.qty]) k.id: k.label,
     };
     final cost = perms.cost;
+    final meta = ref.watch(nkKhoMetaProvider).valueOrNull ?? const KhoMeta();
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     final dock = readonly
         ? null
@@ -140,6 +141,12 @@ extension _LotItemsBody on _NkLotItemsPageState {
                   dupOf: dups.contains(n) ? nkDuplicateOf(items, n) : null,
                   dup: dups.contains(n),
                   cost: cost,
+                  specs: meta.attrLine(
+                    items[n].kindId,
+                    KhoAttrOn.unit,
+                    KhoAttrPlace.table,
+                    items[n].attr,
+                  ),
                   currency: _d.fxCurrency,
                   onTap: readonly || _busy
                       ? null

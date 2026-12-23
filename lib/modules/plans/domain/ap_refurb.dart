@@ -212,6 +212,9 @@ class ApRow {
     return (name: task.title, serial: null);
   }
 
+  /// Thuộc tính của cây: "Đen · 121 cm".
+  String? get specs => task.unit?.specText;
+
   /// Số ngày trễ hạn so với [today] (yyyy-mm-dd, giờ Việt Nam); cây đã xác
   /// nhận không tính trễ.
   int lateDays(DateTime today) {

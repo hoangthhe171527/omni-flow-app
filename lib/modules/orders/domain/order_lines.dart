@@ -1,3 +1,4 @@
+import '../../../core/domain/item_specs.dart';
 import '../../../core/utils/json.dart';
 
 /// Loại dòng đơn (`lines[].kind` của `GET /orders/{id}`, treo D #46).
@@ -55,6 +56,7 @@ class OrderLine {
     this.returnedQty = 0,
     this.warrantyMonths = 0,
     this.warrantyUntil,
+    this.specs = const [],
   });
 
   factory OrderLine.fromJson(Map<String, dynamic> j) => OrderLine(
@@ -75,6 +77,7 @@ class OrderLine {
     returnedQty: j.dbl('returned_quantity') ?? 0,
     warrantyMonths: j.intOr('warranty_months'),
     warrantyUntil: j.day('warranty_until'),
+    specs: ItemSpec.parseList(j['specs']),
   );
 
   final String id;
@@ -102,6 +105,18 @@ class OrderLine {
   /// sau khi giao.
   final int warrantyMonths;
   final DateTime? warrantyUntil;
+
+  /// Thuộc tính của món theo khai báo của loại hàng; API cũ → rỗng.
+  final List<ItemSpec> specs;
+
+  /// "Đen · 121 cm" cho dòng phụ; null = không có gì để hiện.
+  String? get specText => switch (itemOrderSpec(specs)) {
+    '' => null,
+    final s => s,
+  };
+
+  /// Tên trên chứng từ: kèm thuộc tính bật "Phiếu in".
+  String get printName => itemPrintName(name, specs);
 
   /// Số còn lại sau khi khách trả.
   double get left => quantity > returnedQty ? quantity - returnedQty : 0;

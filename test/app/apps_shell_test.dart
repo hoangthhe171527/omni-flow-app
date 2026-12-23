@@ -166,6 +166,26 @@ void main() {
       ]);
     });
 
+    test('hidden_items ẩn mục được liệt kê mà không đẩy về Bàn làm việc', () async {
+      final c = containerFor(
+        session(),
+        manifest: AppManifest.fromJson({
+          ..._manifestJson,
+          'hidden_items': ['inventory_stock', 'kho_stock'],
+        }),
+      );
+      addTearDown(c.dispose);
+      await c.read(appManifestProvider.future);
+      final layout = c.read(appShellLayoutProvider)!;
+      final stock = layout.byKey('stock')!;
+      expect(stock.all.map((i) => i.key), isNot(contains('inventory_stock')));
+      expect(stock.all.map((i) => i.key), isNot(contains('kho_stock')));
+      expect(
+        layout.home.all.map((i) => i.key),
+        isNot(contains('inventory_stock')),
+      );
+    });
+
     test('mục nhóm settings (cài đặt của ứng dụng) chỉ có trên web', () async {
       final c = containerFor(
         session(),

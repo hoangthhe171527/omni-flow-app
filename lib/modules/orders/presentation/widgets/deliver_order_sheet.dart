@@ -238,7 +238,10 @@ class _DeliverOrderSheetState extends ConsumerState<DeliverOrderSheet> {
               for (final l in lines)
                 OmniGroupRow(
                   title: l.name.isEmpty ? '—' : l.name,
-                  subtitle: l.serial,
+                  subtitle: switch ([?l.serial, ?l.specText].join(' · ')) {
+                    '' => null,
+                    final s => s,
+                  },
                   value: l.left == 1 ? null : '× ${OrderUi.qty(l.left)}',
                 ),
             ],

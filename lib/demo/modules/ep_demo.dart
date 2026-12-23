@@ -281,6 +281,7 @@ class _EpDemo {
     'customer_id': customerId,
     'place': place,
     'category': 'Đàn điện',
+    'specs': demoSpecs('Gỗ hồng'),
   };
 
   Map<String, dynamic> _cand(
@@ -297,6 +298,7 @@ class _EpDemo {
     'model': model,
     'serial': serial,
     'category': 'Đàn điện',
+    'specs': demoSpecs('Gỗ hồng'),
     'lot_code': lot,
     'sale': order == null ? 'available' : 'sold',
     'customer_name': order?.$3,

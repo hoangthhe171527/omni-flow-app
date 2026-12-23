@@ -263,11 +263,15 @@ class _PendingMerges extends StatelessWidget {
 class _UnitRow extends StatelessWidget {
   const _UnitRow({
     required this.unit,
+    this.specs,
     this.onTap,
     this.onRemove,
     this.inBatch = false,
   });
   final OrderUnit unit;
+
+  /// "Đen · 121 cm" theo khai báo của loại hàng.
+  final String? specs;
 
   /// Nằm trong nhóm đợt giao: trạng thái cây ghi ở dòng phụ (đơn giao một lần
   /// thì trạng thái là tên nhóm), ngày giao đã có ở đầu đợt.
@@ -318,6 +322,7 @@ class _UnitRow extends StatelessWidget {
         : null;
     final sub = [
       ?u.serial,
+      ?specs,
       if (inBatch && u.bucket != OrderUnitBucket.delivered) u.bucket.label,
       if (line2 != null && line2.isNotEmpty) line2,
     ];
@@ -328,7 +333,7 @@ class _UnitRow extends StatelessWidget {
       title: u.label.isEmpty ? '—' : u.label,
       amount: u.price == null ? null : OrderUi.vnd(u.price),
       subtitle: sub.isEmpty ? null : Text(sub.join(' · ')),
-      subtitleMaxLines: inBatch ? 2 : 1,
+      subtitleMaxLines: inBatch || specs != null ? 2 : 1,
       status: status,
       // Cây có vấn đề: dấu ! đỏ đầu dòng, lời báo ở dòng phụ.
       leading: u.bucket == OrderUnitBucket.issue
@@ -413,6 +418,7 @@ class _GoodsRow extends StatelessWidget {
     final l = line;
     final sub = [
       ?l.serial,
+      ?l.specText,
       if (l.quantity != 1 && l.unitPrice != null)
         '${OrderUi.qty(l.quantity)} × ${OrderUi.vnd(l.unitPrice)}'
       else if (l.quantity != 1)

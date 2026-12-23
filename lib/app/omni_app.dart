@@ -9,6 +9,7 @@ import '../core/config/app_config.dart';
 import '../core/domain/industry_vocabulary.dart';
 import '../core/nav/account_extras_slot.dart';
 import '../core/lifecycle/background_policy.dart';
+import '../core/network/feature_disabled.dart';
 import '../core/realtime/realtime_client.dart';
 import '../core/search/recent_search_store.dart';
 import '../core/storage/preferences_store.dart';
@@ -44,6 +45,24 @@ import 'shell/launch_splash.dart';
 import 'update/app_update_gate.dart';
 
 Widget _accountExtras(BuildContext context) => const AppSettingsSections();
+
+/// Nghe sự kiện `entity.changed` (`authz` / `membership` / `org_unit`) từ Reverb:
+/// khi admin đổi phân quyền, vai trò hoặc đội trên Web, app tự tải lại `/auth/context`
+/// và `/apps` để cập nhật màn hình ngay mà không cần tắt app mở lại.
+final _authzRealtimeSyncProvider = Provider<void>((ref) {
+  final tenantId = ref.watch(
+    sessionProvider.select((s) => s.isAuthenticated ? s.tenant?.id : null),
+  );
+  if (tenantId == null || tenantId.isEmpty) return;
+  final unsubscribe = ref
+      .watch(realtimeClientProvider)
+      .subscribePrivate('tenant.$tenantId.entities', (event) {
+        if (event.event != 'entity.changed') return;
+        if (!const {'authz', 'org_unit'}.contains(event.data['type'])) return;
+        unawaited(ref.read(featureFlagRefresherProvider).request());
+      });
+  ref.onDispose(unsubscribe);
+});
 
 /// Kho "Tìm gần đây" của người đang đăng nhập ở công ty đang chọn: khoá gắn
 /// `<công ty>.<người>` nên đổi công ty / người là danh sách khác.
@@ -148,6 +167,9 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
     // Nối lại là no-op khi socket còn sống; cũng là cách đưa socket đã tạm ngắt
     // về trạng thái cũ.
     unawaited(ref.read(realtimeClientProvider).connect());
+    // Đồng bộ phân quyền + bản khai báo ứng dụng (có cooldown 30s) để thay đổi
+    // quyền/đội từ Web luôn phản ánh ngay khi mở lại app.
+    unawaited(ref.read(featureFlagRefresherProvider).request());
     // Quay lại sau vài giây (kéo thanh thông báo, hộp thoại quyền...) thì không
     // có gì để làm mới.
     if (!afterLongBackground) return;
@@ -167,6 +189,7 @@ class _OmniAppState extends ConsumerState<OmniApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(_authzRealtimeSyncProvider);
     ref.listen<PushIntent?>(pushIntentProvider, (_, intent) {
       _openPushIntent(intent);
     });

@@ -4,6 +4,7 @@ library;
 
 import 'package:flutter/foundation.dart' show immutable;
 
+import '../../../core/domain/item_specs.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/search/omni_fold.dart';
 
@@ -181,6 +182,7 @@ class EpRow {
     this.order,
     this.photoCount = 0,
     this.done = false,
+    this.specs = '',
   });
 
   factory EpRow.fromJson(Map<String, dynamic> j) {
@@ -238,6 +240,12 @@ class EpRow {
             ),
       photoCount: _int(j['photo_count']),
       done: j['status'] == 'done',
+      // API cũ chưa trả `specs`, việc thủ công không có cây: dùng màu.
+      specs: unit?['specs'] is List
+          ? itemOrderSpec(ItemSpec.parseList(unit!['specs']))
+          : (unit == null ? null : _str(unit['color'])) ??
+                _str(ep['manual_color']) ??
+                '',
     );
   }
 
@@ -288,6 +296,9 @@ class EpRow {
   final EpOrderRef? order;
   final int photoCount;
   final bool done;
+
+  /// Thuộc tính của cây: "Đen · 121 cm"; rỗng = không có.
+  final String specs;
 
   /// "ROLAND HP704" — hãng + model, thiếu cây thì tên việc.
   String get name =>
@@ -671,6 +682,7 @@ class EpCandidate {
     this.request,
     this.openTaskId,
     this.doneTaskId,
+    this.specs = const [],
   });
 
   factory EpCandidate.fromJson(Map<String, dynamic> j) {
@@ -692,6 +704,7 @@ class EpCandidate {
           .firstOrNull,
       openTaskId: _str(j['open_task_id']),
       doneTaskId: _str(j['done_task_id']),
+      specs: ItemSpec.parseList(j['specs']),
     );
   }
 
@@ -712,6 +725,7 @@ class EpCandidate {
   final EpRequest? request;
   final String? openTaskId;
   final String? doneTaskId;
+  final List<ItemSpec> specs;
 
   String get name => '$maker $model'.trim();
 

@@ -11,6 +11,7 @@ import '../../../core/sheet/sheet_file.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../inventory/inventory.dart';
+import '../../inventory/inventory_domain.dart';
 import '../application/nk_actions.dart';
 import '../application/nk_providers.dart';
 import '../domain/nk_format.dart';
