@@ -428,6 +428,11 @@ void main() {
         LooseSummary.fromJson({'open': 8, 'cost_month': 4350000}).costMonth,
         4350000,
       );
+      // Thợ: API trả null → ô chi phí không vẽ, không phải 0đ.
+      expect(
+        LooseSummary.fromJson({'open': 8, 'cost_month': null}).costMonth,
+        isNull,
+      );
     });
   });
 }

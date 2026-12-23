@@ -59,6 +59,9 @@ void main() {
       ProviderContainer(
         overrides: [
           modulesProvider.overrideWithValue(const [_FakeModule()]),
+          // Bài này kiểm khung CHIA ỨNG DỤNG; bản khai báo giả ít mục nên tắt
+          // menu gọn (kiểm riêng ở `compact_menu_test.dart`).
+          compactMenuMaxProvider.overrideWithValue(0),
           sharedPreferencesProvider.overrideWithValue(prefs),
           sessionProvider.overrideWithValue(s),
           appManifestProvider.overrideWith(
@@ -190,7 +193,9 @@ void main() {
         );
         expect(
           tester.getCenter(_key('app-drawer-group-stock')).dy,
-          lessThan(tester.getCenter(_key('app-drawer-item-inventory_delivered')).dy),
+          lessThan(
+            tester.getCenter(_key('app-drawer-item-inventory_delivered')).dy,
+          ),
         );
         expect(_key('app-drawer-group-inbound'), findsOneWidget);
         expect(_key('app-drawer-group-stock'), findsOneWidget);

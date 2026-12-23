@@ -10,6 +10,7 @@ import '../../core/nav/tab_order.dart';
 import '../../design/components/components.dart';
 import '../../design/platform/omni_motion_scope.dart';
 import '../../design/tokens/tokens.dart';
+import '../apps/app_shell_layout.dart';
 
 /// Mở màn "Sửa menu": người dùng tự chọn tối đa [maxTabs] tính năng cho thanh
 /// dưới. Mở từ nút viền ở "Tất cả" hoặc nhấn giữ thanh dưới — thanh dưới không
@@ -45,18 +46,28 @@ class TabBarEditor extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final allowed = ref.watch(pinnableNavEntriesProvider);
-    final tabs = ref.watch(tabEntriesProvider);
+    final tabs = ref.watch(shellTabEntriesProvider);
+    // Menu gọn: mục và tên nhóm lấy từ khung, như màn "Tất cả".
+    final layout = ref.watch(appShellLayoutProvider);
+    final compact = layout != null && layout.compact;
+    final shown = compact ? layout.allItems.toSet() : const <ShellItem>{};
+    final available = compact
+        ? [
+            for (final app in layout.entries)
+              for (final i in app.all)
+                if (!i.isWeb && shown.contains(i)) (app.name, i.entry),
+          ]
+        : [
+            for (final e in ref.watch(pinnableNavEntriesProvider))
+              (_groupOf(e.area), e),
+          ];
     final customised = ref.watch(tabPinsProvider).valueOrNull != null;
     final routes = [for (final t in tabs) t.routeName];
     final full = routes.length >= maxTabs;
-    final rest = [
-      for (final e in allowed)
-        if (!routes.contains(e.routeName)) e,
-    ];
     final groups = <String, List<ModuleNavEntry>>{};
-    for (final e in rest) {
-      groups.putIfAbsent(_groupOf(e.area), () => []).add(e);
+    for (final (group, e) in available) {
+      if (routes.contains(e.routeName)) continue;
+      groups.putIfAbsent(group, () => []).add(e);
     }
 
     void save(List<String> next) {
@@ -256,8 +267,7 @@ class _BarPreview extends StatelessWidget {
           duration: OmniMotion.of(context).base,
           child: Container(
             key: ValueKey(label),
-            margin: const EdgeInsets.symmetric(horizontal: 2),
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -307,7 +317,12 @@ class _BarPreview extends StatelessWidget {
             children: [
               for (var i = 0; i < maxTabs; i++)
                 if (i < tabs.length)
-                  slot(icon: tabs[i].icon, label: tabs[i].label, active: i == 0)
+                  slot(
+                    icon: tabs[i].icon,
+                    // Nhãn ngắn như thanh thật.
+                    label: tabLabelOf(tabs[i]),
+                    active: i == 0,
+                  )
                 else
                   slot(),
               slot(icon: LucideIcons.layoutGrid, label: 'Tất cả', fixed: true),

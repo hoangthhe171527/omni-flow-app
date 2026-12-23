@@ -66,6 +66,9 @@ const DemoResponse noContent = DemoResponse(204);
 DemoResponse notFound([String message = 'Không tìm thấy.']) =>
     DemoResponse(404, {'success': false, 'message': message});
 
+DemoResponse forbidden(String message) =>
+    DemoResponse(403, {'success': false, 'message': message});
+
 DemoResponse unprocessable(String message) =>
     DemoResponse(422, {'success': false, 'message': message});
 
