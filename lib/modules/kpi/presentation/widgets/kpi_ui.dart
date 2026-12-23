@@ -256,8 +256,9 @@ class _BarPainter extends CustomPainter {
       old.ticks.length != ticks.length;
 }
 
-/// Thanh mốc thưởng của đội: vạch + số ở từng mốc (artifact `.k-tier`).
-/// Thang = mốc cuối × 1,2 để mốc cuối không dính mép.
+/// Thanh mốc thưởng của đội: vạch + vùng thưởng + nhãn neo chống đè nhau.
+/// Khi có nhiều mốc nằm sát (vd 250..350), tự động giữ lại `0`, mốc đầu,
+/// mốc cuối và các mốc có khoảng cách ngang >= 52px để không bao giờ chồng chữ.
 class KpiTierBar extends StatelessWidget {
   const KpiTierBar({super.key, required this.value, required this.tiers});
 
@@ -267,59 +268,226 @@ class KpiTierBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final scale = (tiers.isEmpty ? value : tiers.last) * 1.2;
-    double at(double v) => scale <= 0 ? 0 : (v / scale).clamp(0.0, 1.0);
-    final label = OmniType.micro.copyWith(
+    final sorted = [...tiers]..sort();
+    final maxTier = sorted.isEmpty ? value : sorted.last;
+    final scale = (value > maxTier ? value : maxTier) <= 0
+        ? 1.0
+        : (value > maxTier ? value : maxTier);
+    double at(double v) => (v / scale).clamp(0.0, 1.0);
+    final labelStyle = OmniType.micro.copyWith(
       color: scheme.onSurfaceVariant,
+      fontWeight: FontWeight.w600,
       fontFeatures: OmniType.tabular,
     );
+    final okColor = OmniColors.successTextOf(context);
+    final firstAt = sorted.isEmpty ? null : at(sorted.first);
+
     return Semantics(
       label:
-          'Mốc ${tiers.map(KpiFormat.number).join(', ')}; '
+          'Mốc ${sorted.map(KpiFormat.number).join(', ')}; '
           'đang ${KpiFormat.number(value)}',
       excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 14,
-            child: CustomPaint(
-              painter: _BarPainter(
-                fill: at(value),
-                ticks: [for (final t in tiers) at(t)],
-                height: 6,
-                track: OmniColors.trackOf(context),
-                ink: scheme.onSurface,
-                tick: scheme.onSurfaceVariant,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final width = box.maxWidth;
+          // Chọn nhãn không chồng: luôn ưu tiên mốc đầu và mốc cuối,
+          // mốc giữa chỉ hiện nếu cách nhãn gần nhất >= 54px.
+          const minGap = 54.0;
+          final labeled = <({double x, String text, Color color, int align})>[];
+          if (sorted.isNotEmpty) {
+            final lastX = width * at(sorted.last);
+            final firstX = width * at(sorted.first);
+            // 0 bên trái nếu không đụng mốc đầu
+            if (firstX >= minGap * 0.85) {
+              labeled.add((
+                x: 0,
+                text: '0',
+                color: scheme.onSurfaceVariant,
+                align: -1,
+              ));
+            }
+            // Mốc đầu tiên (nổi xanh lá) nếu không đụng mốc cuối
+            if (lastX - firstX >= minGap) {
+              labeled.add((
+                x: firstX,
+                text: 'Mốc ${KpiFormat.number(sorted.first)}',
+                color: okColor,
+                align: 0,
+              ));
+            }
+            // Các mốc ở giữa chỉ hiện nếu đủ chỗ cả hai phía
+            double prevX = labeled.isEmpty ? -minGap : labeled.last.x;
+            for (var i = 1; i < sorted.length - 1; i++) {
+              final x = width * at(sorted[i]);
+              if (x - prevX >= minGap && lastX - x >= minGap) {
+                labeled.add((
+                  x: x,
+                  text: KpiFormat.number(sorted[i]),
+                  color: scheme.onSurfaceVariant,
+                  align: 0,
+                ));
+                prevX = x;
+              }
+            }
+            // Mốc cuối bên phải
+            labeled.add((
+              x: width,
+              text: KpiFormat.number(sorted.last),
+              color: scheme.onSurface,
+              align: 1,
+            ));
+          }
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 16,
+                child: CustomPaint(
+                  painter: _TierTrackPainter(
+                    fill: at(value),
+                    zoneStart: firstAt,
+                    ticks: [for (final t in sorted) at(t)],
+                    track: OmniColors.trackOf(context),
+                    zone: okColor.withValues(alpha: 0.22),
+                    fillColor: OmniColors.primaryFillOf(context),
+                    primaryTick: okColor,
+                    minorTick: scheme.surface.withValues(alpha: 0.7),
+                  ),
+                ),
               ),
-            ),
-          ),
-          LayoutBuilder(
-            builder: (context, box) => SizedBox(
-              height: OmniSpacing.xl,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  for (final t in tiers)
-                    Positioned(
-                      left: box.maxWidth * at(t) - OmniSpacing.xxl,
-                      width: OmniSpacing.xxl * 2,
-                      top: OmniSpacing.xxs,
-                      child: Text(
-                        KpiFormat.number(t),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        style: label,
-                      ),
-                    ),
-                ],
+              const SizedBox(height: OmniSpacing.xs),
+              SizedBox(
+                height: 18,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (final lbl in labeled)
+                      if (lbl.align == -1)
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          child: Text(
+                            lbl.text,
+                            maxLines: 1,
+                            style: labelStyle.copyWith(color: lbl.color),
+                          ),
+                        )
+                      else if (lbl.align == 1)
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          child: Text(
+                            lbl.text,
+                            maxLines: 1,
+                            style: labelStyle.copyWith(color: lbl.color),
+                          ),
+                        )
+                      else
+                        Positioned(
+                          left: (lbl.x - 36).clamp(
+                            0.0,
+                            (width - 72).clamp(0.0, width),
+                          ),
+                          width: 72,
+                          top: 0,
+                          child: Text(
+                            lbl.text,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            style: labelStyle.copyWith(color: lbl.color),
+                          ),
+                        ),
+                  ],
+                ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
+}
+
+class _TierTrackPainter extends CustomPainter {
+  _TierTrackPainter({
+    required this.fill,
+    required this.zoneStart,
+    required this.ticks,
+    required this.track,
+    required this.zone,
+    required this.fillColor,
+    required this.primaryTick,
+    required this.minorTick,
+  });
+
+  final double fill;
+  final double? zoneStart;
+  final List<double> ticks;
+  final Color track;
+  final Color zone;
+  final Color fillColor;
+  final Color primaryTick;
+  final Color minorTick;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const h = 10.0;
+    final top = (size.height - h) / 2;
+    const r = Radius.circular(h / 2);
+    final bar = Rect.fromLTWH(0, top, size.width, h);
+    canvas.drawRRect(RRect.fromRectAndRadius(bar, r), Paint()..color = track);
+
+    if (zoneStart != null && zoneStart! < 1) {
+      final startX = size.width * zoneStart!;
+      final zoneRect = Rect.fromLTWH(startX, top, size.width - startX, h);
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(zoneRect, topRight: r, bottomRight: r),
+        Paint()..color = zone,
+      );
+    }
+
+    if (fill > 0) {
+      final w = (size.width * fill).clamp(8.0, size.width);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(0, top, w, h), r),
+        Paint()..color = fillColor,
+      );
+    }
+
+    final minorPaint = Paint()
+      ..color = minorTick
+      ..strokeWidth = 1.5;
+    for (var i = 1; i < ticks.length - 1; i++) {
+      final x = size.width * ticks[i];
+      canvas.drawLine(
+        Offset(x, top + 1.5),
+        Offset(x, top + h - 1.5),
+        minorPaint,
+      );
+    }
+
+    if (ticks.isNotEmpty) {
+      final primaryPaint = Paint()
+        ..color = primaryTick
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round;
+      final fx = size.width * ticks.first;
+      canvas.drawLine(
+        Offset(fx, top - 2.5),
+        Offset(fx, top + h + 2.5),
+        primaryPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TierTrackPainter old) =>
+      old.fill != fill ||
+      old.zoneStart != zoneStart ||
+      old.ticks.length != ticks.length ||
+      old.track != track ||
+      old.fillColor != fillColor;
 }
 
 /// `92%` — vượt chỉ tiêu thì tam giác + `109%` xanh lá (màu không bao giờ đứng một
