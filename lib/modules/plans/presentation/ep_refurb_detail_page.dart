@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
+import '../../../design/platform/omni_motion_scope.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../tasks/tasks.dart';
 import '../application/ep_refurb_providers.dart';
@@ -516,32 +517,35 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         ),
         header('Tình trạng'),
         if (row.done)
-          OmniGroupSection(
-            children: [
-              OmniGroupRow(
-                title: 'Sẵn sàng',
-                subtitle: [
-                  if (row.confirmedByName != null)
-                    '${row.confirmedByName} duyệt${_dm(row.confirmedAt)}',
-                  if (row.reopenCount > 0) 'Đã mở lại ${row.reopenCount} lần',
-                ].join(' · '),
-                trailing: const OmniStatusLabel(
-                  label: 'Đã duyệt',
-                  tone: OmniTone.success,
-                  icon: LucideIcons.check,
-                ),
-                chevron: false,
-              ),
-            ],
+          _EpPipelineCard(
+            key: const ValueKey('ep-mark'),
+            mark: EpMark.ready,
+            done: true,
+            statusNote: [
+              if (row.confirmedByName != null)
+                '${row.confirmedByName} duyệt${_dm(row.confirmedAt)}',
+              if (row.reopenCount > 0) 'Đã mở lại ${row.reopenCount} lần',
+            ].join(' · '),
+            onSelect: null,
           )
         else ...[
-          OmniChoiceTiles(
+          _EpPipelineCard(
             key: const ValueKey('ep-mark'),
-            tiles: epMarkTiles(),
-            selected: EpMark.values.indexOf(row.mark),
-            onSelected: _busy || !canWrite
-                ? null
-                : (k) => _mark(row, EpMark.values[k]),
+            mark: row.mark,
+            done: false,
+            statusNote:
+                flagText == null &&
+                    (row.mark == EpMark.ready || row.markByName != null)
+                ? (row.mark == EpMark.ready
+                      ? 'Thợ đã xong, chờ admin kiểm tra và duyệt.'
+                      : 'Đánh dấu bởi ${row.markByName}')
+                : null,
+            noteKey:
+                flagText == null &&
+                    (row.mark == EpMark.ready || row.markByName != null)
+                ? const ValueKey('ep-mark-line')
+                : null,
+            onSelect: _busy || !canWrite ? null : (m) => _mark(row, m),
           ),
           if (flagText != null) ...[
             const SizedBox(height: OmniSpacing.sm),
@@ -553,24 +557,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
               icon: LucideIcons.info,
               message: flagText,
             ),
-          ] else if (row.mark == EpMark.ready || row.markByName != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                OmniSpacing.xs,
-                OmniSpacing.sm,
-                0,
-                0,
-              ),
-              child: Text(
-                row.mark == EpMark.ready
-                    ? 'Thợ đã xong, chờ admin kiểm tra và duyệt.'
-                    : 'Đánh dấu bởi ${row.markByName}',
-                key: const ValueKey('ep-mark-line'),
-                style: OmniType.caption.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
+          ],
         ],
         header(
           'Ảnh hoàn thành',
@@ -630,17 +617,11 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         ),
         if (history != null && history.isNotEmpty) ...[
           header('Lịch sử'),
-          OmniGroupSection(
+          _EpHistoryTimeline(
             key: const ValueKey('ep-history'),
-            dividerIndent: 14,
-            children: [
+            items: [
               for (final h in history.take(6))
-                OmniGroupRow(
-                  title: h.text,
-                  value: h.at == null ? null : _dmLocal(h.at!),
-                  chevron: false,
-                  maxTitleLines: 3,
-                ),
+                (text: h.text, date: h.at == null ? null : _dmLocal(h.at!)),
             ],
           ),
         ],
@@ -728,3 +709,495 @@ String _dm(String? iso) {
 
 String _dmLocal(DateTime l) =>
     '${l.day.toString().padLeft(2, '0')}/${l.month.toString().padLeft(2, '0')}';
+
+/// Pipeline 3 bước liên kết (`Chờ làm` → `Chờ duyệt` → `Sẵn sàng`) kèm nhánh
+/// ngoại lệ tách riêng (`Báo lỗi` · `Không thấy`).
+class _EpPipelineCard extends StatelessWidget {
+  const _EpPipelineCard({
+    super.key,
+    required this.mark,
+    required this.done,
+    this.statusNote,
+    this.noteKey,
+    this.onSelect,
+  });
+
+  final EpMark mark;
+  final bool done;
+  final String? statusNote;
+  final Key? noteKey;
+  final ValueChanged<EpMark>? onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final flagged = !done && (mark == EpMark.error || mark == EpMark.missing);
+    final step = done
+        ? 2
+        : mark == EpMark.ready
+        ? 1
+        : 0;
+    final primaryFill = OmniColors.primaryFillOf(context);
+    final (warnFg, warnBg) = OmniTone.warning.of(context);
+    final (okFg, okBg) = OmniTone.success.of(context);
+    final (errFg, errBg) = OmniTone.danger.of(context);
+
+    final progressRatio = done ? 1.0 : (step == 1 ? 0.5 : 0.0);
+    final stepLabel = done
+        ? 'Hoàn tất 3 / 3'
+        : flagged
+        ? 'Đang ở nhánh ngoại lệ'
+        : 'Bước ${step + 1} / 3';
+
+    Widget nodeCircle({
+      required bool completed,
+      required bool active,
+      required bool isSuccess,
+      required String number,
+    }) {
+      final Color bg;
+      final Color fg;
+      final Color border;
+      if (isSuccess && (completed || active)) {
+        bg = okBg;
+        fg = okFg;
+        border = okFg;
+      } else if (completed) {
+        bg = primaryFill;
+        fg = Colors.white;
+        border = primaryFill;
+      } else if (active && !flagged) {
+        bg = warnBg;
+        fg = warnFg;
+        border = warnFg;
+      } else {
+        bg = scheme.surfaceContainerHighest;
+        fg = scheme.onSurfaceVariant;
+        border = scheme.surface;
+      }
+
+      return AnimatedContainer(
+        duration: OmniMotion.of(context).fast,
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: bg,
+          shape: BoxShape.circle,
+          border: Border.all(color: border, width: active ? 2 : 1.5),
+          boxShadow: active && !flagged
+              ? [
+                  BoxShadow(
+                    color: (isSuccess ? okFg : warnFg).withValues(alpha: 0.24),
+                    blurRadius: 0,
+                    spreadRadius: 4,
+                  ),
+                ]
+              : null,
+        ),
+        child: Center(
+          child: completed || (isSuccess && active)
+              ? Icon(LucideIcons.check, size: 16, color: fg)
+              : Text(
+                  number,
+                  style: OmniType.caption.copyWith(
+                    color: fg,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: OmniType.tabular,
+                  ),
+                ),
+        ),
+      );
+    }
+
+    Widget stage({
+      required Key? key,
+      required String label,
+      required String sub,
+      required bool completed,
+      required bool active,
+      required bool isSuccess,
+      required String number,
+      required VoidCallback? onTap,
+    }) => Expanded(
+      child: Semantics(
+        button: onTap != null,
+        selected: active && !flagged,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(OmniRadius.lg),
+          onTap: onTap == null
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  onTap();
+                },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: OmniSpacing.xxs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                nodeCircle(
+                  completed: completed,
+                  active: active,
+                  isSuccess: isSuccess,
+                  number: number,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OmniType.caption.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: active && !flagged
+                        ? (isSuccess ? okFg : warnFg)
+                        : scheme.onSurface,
+                  ),
+                ),
+                Text(
+                  sub,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OmniType.micro.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Widget branchBtn({
+      required Key key,
+      required String label,
+      required IconData icon,
+      required bool selected,
+      required Color activeBg,
+      required Color activeFg,
+      required VoidCallback? onTap,
+    }) => Expanded(
+      child: Semantics(
+        button: onTap != null,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: Material(
+          key: key,
+          color: selected ? activeBg : scheme.surfaceContainerHighest,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(OmniRadius.md),
+            side: BorderSide(
+              color: selected
+                  ? activeFg.withValues(alpha: 0.6)
+                  : scheme.outlineVariant.withValues(alpha: 0.6),
+              width: selected ? 1.2 : 0.6,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(OmniRadius.md),
+            onTap: onTap == null
+                ? null
+                : () {
+                    HapticFeedback.selectionClick();
+                    onTap();
+                  },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      icon,
+                      size: 15,
+                      color: selected ? activeFg : scheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: OmniType.caption.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: selected ? activeFg : scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(OmniSpacing.md + 2),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(OmniRadius.xl),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: dark ? 0.5 : 0.8),
+          width: 0.6,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  'TIẾN TRÌNH XỬ LÝ',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OmniType.micro.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(width: OmniSpacing.sm),
+              Flexible(
+                child: Text(
+                  stepLabel,
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: OmniType.micro.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: done
+                        ? okFg
+                        : flagged
+                        ? errFg
+                        : scheme.primary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: OmniSpacing.md),
+          Stack(
+            alignment: Alignment.topCenter,
+            children: [
+              Positioned(
+                top: 17.5,
+                left: 52,
+                right: 52,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(OmniRadius.pill),
+                  child: SizedBox(
+                    height: 3,
+                    child: Stack(
+                      children: [
+                        Container(color: OmniColors.trackOf(context)),
+                        FractionallySizedBox(
+                          widthFactor: progressRatio,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [primaryFill, done ? okFg : warnFg],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  stage(
+                    key: const ValueKey('ep-mark-todo'),
+                    label: EpMark.todo.label,
+                    sub: step > 0 ? 'Đã nhận việc' : 'Đang chờ làm',
+                    completed: done || step > 0,
+                    active: !done && step == 0,
+                    isSuccess: false,
+                    number: '1',
+                    onTap: done || onSelect == null
+                        ? null
+                        : () => onSelect!(EpMark.todo),
+                  ),
+                  stage(
+                    key: const ValueKey('ep-mark-ready'),
+                    label: EpMark.ready.label,
+                    sub: done ? 'Đã kiểm tra' : 'Chờ kiểm tra',
+                    completed: done,
+                    active: !done && step == 1,
+                    isSuccess: false,
+                    number: '2',
+                    onTap: done || onSelect == null
+                        ? null
+                        : () => onSelect!(EpMark.ready),
+                  ),
+                  stage(
+                    key: null,
+                    label: 'Sẵn sàng',
+                    sub: done ? 'Đã duyệt' : 'Hoàn tất',
+                    completed: done,
+                    active: done,
+                    isSuccess: true,
+                    number: '3',
+                    onTap: null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (statusNote != null && statusNote!.isNotEmpty) ...[
+            const SizedBox(height: OmniSpacing.sm + 2),
+            Container(
+              key: noteKey,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: done ? okBg : warnBg,
+                borderRadius: BorderRadius.circular(OmniRadius.md),
+              ),
+              child: Text(
+                statusNote!,
+                style: OmniType.caption.copyWith(
+                  color: done ? okFg : warnFg,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+          if (!done) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: OmniSpacing.md),
+              child: Divider(
+                height: 1,
+                thickness: 0.6,
+                color: scheme.outlineVariant.withValues(alpha: 0.7),
+              ),
+            ),
+            const SizedBox(height: OmniSpacing.sm + 2),
+            Row(
+              children: [
+                Text(
+                  'Ngoại lệ:',
+                  style: OmniType.micro.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: OmniSpacing.sm),
+                branchBtn(
+                  key: const ValueKey('ep-mark-error'),
+                  label: EpMark.error.choice,
+                  icon: LucideIcons.triangleAlert,
+                  selected: mark == EpMark.error,
+                  activeBg: errBg,
+                  activeFg: errFg,
+                  onTap: onSelect == null
+                      ? null
+                      : () => onSelect!(EpMark.error),
+                ),
+                const SizedBox(width: OmniSpacing.sm),
+                branchBtn(
+                  key: const ValueKey('ep-mark-missing'),
+                  label: EpMark.missing.choice,
+                  icon: LucideIcons.searchX,
+                  selected: mark == EpMark.missing,
+                  activeBg: scheme.onSurface,
+                  activeFg: scheme.surface,
+                  onTap: onSelect == null
+                      ? null
+                      : () => onSelect!(EpMark.missing),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Dòng thời gian lịch sử gọn với chấm màu theo từng sự kiện.
+class _EpHistoryTimeline extends StatelessWidget {
+  const _EpHistoryTimeline({super.key, required this.items});
+
+  final List<({String text, String? date})> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final (warnFg, _) = OmniTone.warning.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: OmniSpacing.md + 2,
+        vertical: OmniSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(OmniRadius.xl),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.6),
+          width: 0.5,
+        ),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Padding(
+              padding: EdgeInsets.only(
+                top: i == 0 ? 0 : OmniSpacing.sm,
+                bottom: i == items.length - 1 ? 0 : OmniSpacing.sm,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsets.only(top: 5),
+                    decoration: BoxDecoration(
+                      color: i == 0 ? warnFg : scheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: OmniSpacing.sm + 2),
+                  Expanded(
+                    child: Text(
+                      items[i].text,
+                      maxLines: 3,
+                      style: OmniType.caption.copyWith(
+                        color: scheme.onSurface,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                  if (items[i].date != null) ...[
+                    const SizedBox(width: OmniSpacing.sm),
+                    Text(
+                      items[i].date!,
+                      style: OmniType.micro.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontFeatures: OmniType.tabular,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

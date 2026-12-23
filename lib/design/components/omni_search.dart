@@ -214,6 +214,20 @@ class _OmniSearchFieldState extends State<OmniSearchField> {
         : null;
     final hasText = _controller.text.isNotEmpty;
 
+    final textStyle = (widget.dense ? OmniType.bodySm : OmniType.search)
+        .copyWith(
+          color: ink,
+          height: 1.2,
+          leadingDistribution: TextLeadingDistribution.even,
+        );
+    final hintStyle = (widget.dense ? OmniType.bodySm : OmniType.searchHint)
+        .copyWith(
+          color: muted,
+          height: 1.2,
+          leadingDistribution: TextLeadingDistribution.even,
+        );
+    final iconSize = widget.dense ? OmniIconSize.sm : OmniIconSize.md;
+
     final input = TextField(
       key: widget.fieldKey,
       controller: _controller,
@@ -232,22 +246,28 @@ class _OmniSearchFieldState extends State<OmniSearchField> {
             },
       textInputAction: TextInputAction.search,
       cursorColor: onCover ? Colors.white : null,
-      style: OmniType.search.copyWith(color: ink),
+      style: textStyle,
+      strutStyle: StrutStyle.fromTextStyle(
+        textStyle,
+        forceStrutHeight: true,
+        leadingDistribution: TextLeadingDistribution.even,
+      ),
       textAlignVertical: TextAlignVertical.center,
       // Viên thuốc tự vẽ nền: ô nhập không viền / nền nào, kể cả viền focus
       // của theme (không quầng — câu chốt 2).
       decoration: InputDecoration(
         isCollapsed: true,
         isDense: true,
-        // Theme có contentPadding riêng: đặt 0 để khe kính lúp → chữ đúng 8.
-        contentPadding: EdgeInsets.zero,
+        // Bù baseline hơi thấp của Be Vietnam Pro để chữ nằm đúng tâm dọc
+        // ngang với icon kính lúp và icon lọc.
+        contentPadding: const EdgeInsets.only(bottom: 2),
         filled: false,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
         focusedBorder: InputBorder.none,
         disabledBorder: InputBorder.none,
         hintText: widget.hint,
-        hintStyle: OmniType.searchHint.copyWith(color: muted),
+        hintStyle: hintStyle,
         hintMaxLines: 1,
       ),
     );
@@ -310,11 +330,14 @@ class _OmniSearchFieldState extends State<OmniSearchField> {
           ),
           Positioned.fill(
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const SizedBox(width: 12),
-                Icon(LucideIcons.search, color: muted, size: OmniIconSize.md),
+                Icon(LucideIcons.search, color: muted, size: iconSize),
                 const SizedBox(width: 8),
-                Expanded(child: input),
+                Expanded(
+                  child: Align(alignment: Alignment.centerLeft, child: input),
+                ),
                 if (end.isEmpty) const SizedBox(width: 12) else ...end,
               ],
             ),
