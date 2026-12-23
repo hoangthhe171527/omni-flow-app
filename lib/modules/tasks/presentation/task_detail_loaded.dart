@@ -173,6 +173,7 @@ class _Loaded extends ConsumerWidget {
               : null,
           onTime: p.edit ? () => _editTime(context, actions, task) : null,
           unitLabel: unitLabel,
+          unitSpecs: unit?.specText,
           onUnit: unitLabel == null
               ? null
               : () => _openUnit(

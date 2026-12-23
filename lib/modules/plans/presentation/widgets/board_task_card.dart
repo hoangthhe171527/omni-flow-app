@@ -313,6 +313,14 @@ class _BoardTaskCardState extends ConsumerState<BoardTaskCard>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (unit.specText case final s?)
+                  Text(
+                    s,
+                    key: const ValueKey('card-unit-specs'),
+                    style: OmniType.micro.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 Text(
                   unit.customerLine,
                   key: const ValueKey('card-unit-line'),

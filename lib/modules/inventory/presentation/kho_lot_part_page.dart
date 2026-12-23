@@ -12,6 +12,7 @@ class KhoLotPartPage extends ConsumerWidget {
     final res = ref.watch(khoLotProvider(lotId));
     final lot = res.valueOrNull;
     final perms = ref.watch(khoPermsProvider);
+    final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
     final List<Widget> body = switch (res) {
       AsyncValue(:final error?) when lot == null => [
         OmniErrorView(
@@ -22,10 +23,10 @@ class KhoLotPartPage extends ConsumerWidget {
       _ when lot == null => [const InvSkeleton(count: 5, height: 56)],
       _ => switch (part) {
         KhoLotPart.info => _info(lot),
-        KhoLotPart.units => _units(context, lot, lot.items),
-        KhoLotPart.news => _news(lot),
+        KhoLotPart.units => _units(context, meta, lot, lot.items),
+        KhoLotPart.news => _news(meta, lot),
         KhoLotPart.costs => _costs(lot, perms),
-        KhoLotPart.presale => _units(context, lot, lot.presaleItems),
+        KhoLotPart.presale => _units(context, meta, lot, lot.presaleItems),
       },
     };
     return Scaffold(
@@ -100,7 +101,12 @@ class KhoLotPartPage extends ConsumerWidget {
     ),
   ];
 
-  List<Widget> _units(BuildContext context, KhoLot l, List<KhoLotItem> items) {
+  List<Widget> _units(
+    BuildContext context,
+    KhoMeta meta,
+    KhoLot l,
+    List<KhoLotItem> items,
+  ) {
     if (items.isEmpty) {
       return [
         OmniEmptyState(
@@ -123,6 +129,14 @@ class KhoLotPartPage extends ConsumerWidget {
               subtitle: Text(
                 [
                   if (i.serial.isEmpty) 'Chưa có serial' else i.serial,
+                  if (meta.attrLine(
+                        i.kindId,
+                        KhoAttrOn.unit,
+                        KhoAttrPlace.table,
+                        i.attr,
+                      )
+                      case final s when s.isNotEmpty)
+                    s,
                   if (i.hasPre) 'đặt trước',
                   if (i.extra) 'thừa',
                 ].join(' · '),
@@ -148,7 +162,7 @@ class KhoLotPartPage extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _news(KhoLot l) => [
+  List<Widget> _news(KhoMeta meta, KhoLot l) => [
     OmniGroupSection(
       dividerIndent: 16,
       children: [
@@ -160,7 +174,14 @@ class KhoLotPartPage extends ConsumerWidget {
             subtitle: Text(
               [
                 if (n.brand.isNotEmpty) n.brand,
-                if (n.color.isNotEmpty) n.color,
+                if (meta.attrLine(
+                      n.kindId,
+                      KhoAttrOn.item,
+                      KhoAttrPlace.table,
+                      n.attr,
+                    )
+                    case final s when s.isNotEmpty)
+                  s,
                 'đã nhận ${n.receivedQty}',
                 if (n.yen != null) '${KhoUi.fx(n.yen, l.fxCurrency)}/chiếc',
               ].join(' · '),

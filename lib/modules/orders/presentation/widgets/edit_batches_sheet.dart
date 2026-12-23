@@ -202,6 +202,7 @@ class _EditBatchesSheetState extends ConsumerState<EditBatchesSheet> {
     final l = x.line;
     final sub = [
       ?l.serial,
+      ?l.specText,
       if (x.qty != 1) 'SL ${OrderUi.qty(x.qty)}',
       switch (l.kind) {
         OrderLineKind.lot || OrderLineKind.lotItem => 'Chờ lô về',

@@ -206,15 +206,11 @@ class KhoUnitPage extends ConsumerWidget {
     final u = d.unit;
     final perms = ref.watch(khoPermsProvider);
     final showCost = !readOnlySales && perms.cost && u.cost != null;
-    // Thuộc tính cây của loại (Đợt 3c); piano: "Đen · 121 · 3 pedal".
-    final looks = khoAttrSpec(
+    // Mỗi thuộc tính công ty cho hiện ở Chi tiết là một dòng, nhãn theo khai
+    // báo của loại hàng — loại mới không phải sửa màn này.
+    final attrs = khoAttrsAt(
       meta.attrsOf(u.kindId, KhoAttrOn.unit),
-      u.attr,
-      format: (d, t) => d.key == 'pedal' && d.unit == null
-          ? '$t pedal'
-          : d.unit == null
-          ? t
-          : '$t ${d.unit}',
+      KhoAttrPlace.detail,
     );
     final received = InventoryFormat.dmy(u.receivedAt);
     final router = GoRouter.maybeOf(context);
@@ -306,12 +302,15 @@ class KhoUnitPage extends ConsumerWidget {
             value: u.serial.isEmpty ? 'Chưa có serial' : u.serial,
             chevron: false,
           ),
-          if (looks.isNotEmpty)
-            OmniGroupRow(
-              title: 'Màu · cao · pedal',
-              value: looks,
-              chevron: false,
-            ),
+          for (final d in attrs)
+            if (khoAttrValueText(d, u.attr(d.key)) case final v
+                when v.isNotEmpty)
+              OmniGroupRow(
+                key: ValueKey('kho-unit-attr-${d.key}'),
+                title: d.label,
+                value: v,
+                chevron: false,
+              ),
           if (u.lotText != null)
             OmniGroupRow(
               key: const ValueKey('kho-unit-lot'),

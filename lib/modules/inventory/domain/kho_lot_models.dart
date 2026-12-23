@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/utils/fx_money.dart';
 import '../../../core/utils/json.dart';
+import 'kho_attrs.dart';
 import 'kho_files.dart';
 
 /// Lô hàng của Kho mới trên app (rà soát Kho/NK/Bán hàng 01/12/2026, câu 25 —
@@ -81,6 +82,7 @@ class KhoLotItem {
     this.actualModel,
     this.actualSerial,
     this.note,
+    this.attrs = const {},
   });
 
   factory KhoLotItem.fromJson(Map<String, dynamic> j) {
@@ -111,6 +113,7 @@ class KhoLotItem {
       actualModel: actual?.str('model'),
       actualSerial: actual?['serial']?.toString(),
       note: j.str('note'),
+      attrs: khoAttrValues(j['attrs']),
     );
   }
 
@@ -161,6 +164,16 @@ class KhoLotItem {
   /// Ghi chú của cây (cây thừa ngoài list).
   final String? note;
 
+  /// Thuộc tính của loại hàng; màu, cỡ, pedal cũng nằm ở trường riêng.
+  final Map<String, Object> attrs;
+
+  Object? attr(String key) => switch (key) {
+    'color' => color,
+    'size' => size,
+    'pedal' => pedal,
+    _ => khoAttrOf(key, attrs),
+  };
+
   /// Nhận khác list (đổi model / serial lúc nhập kho).
   bool get differs => actualModel != null || actualSerial != null;
 
@@ -181,6 +194,7 @@ class KhoLotNews {
     this.kindId = '',
     this.ws,
     this.rt,
+    this.attrs = const {},
   });
 
   factory KhoLotNews.fromJson(Map<String, dynamic> j) => KhoLotNews(
@@ -194,6 +208,7 @@ class KhoLotNews {
     kindId: j.strOr('kind_id', ''),
     ws: j.dbl('ws'),
     rt: j.dbl('rt'),
+    attrs: khoAttrValues(j['attrs']),
   );
 
   final String nid;
@@ -208,6 +223,10 @@ class KhoLotNews {
   final String kindId;
   final double? ws;
   final double? rt;
+
+  final Map<String, Object> attrs;
+
+  Object? attr(String key) => key == 'color' ? color : khoAttrOf(key, attrs);
 
   String get name => model.isNotEmpty ? model : brand;
 }

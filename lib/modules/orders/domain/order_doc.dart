@@ -77,7 +77,7 @@ class OrderDoc {
           rows: [
             for (final l in lines)
               [
-                l.name,
+                l.printName,
                 l.serial ?? '',
                 qty(l.left),
                 if (priced) ...[
@@ -124,7 +124,7 @@ class OrderDoc {
             for (final l in d.linesOf(b?.no))
               if (l.kind != OrderLineKind.free)
                 [
-                  l.name,
+                  l.printName,
                   l.serial ?? '',
                   switch (requests[l.unitId]) {
                     final r? => orderEpRequestLabel(r),
@@ -156,7 +156,7 @@ class OrderDoc {
           rows: [
             for (final l in warrantyLines(d))
               [
-                l.name,
+                l.printName,
                 l.serial ?? '',
                 '${l.warrantyMonths} tháng',
                 l.deliveredOn == null

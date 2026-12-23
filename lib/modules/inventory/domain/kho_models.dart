@@ -285,6 +285,19 @@ class KhoMeta {
   List<KhoAttrDef> attrsOf(String? kindId, String entity) =>
       khoAttrsFor(kind(kindId)?.attrs, entity);
 
+  /// Dòng phụ của một món ở [place]: "Đen · 121 cm". Bỏ [skip] (vd màu đã
+  /// nằm trong tên mã hàng).
+  String attrLine(
+    String? kindId,
+    String entity,
+    KhoAttrPlace place,
+    Object? Function(String key) valueOf, {
+    Set<String> skip = const {},
+  }) => khoAttrSpec([
+    for (final d in khoAttrsAt(attrsOf(kindId, entity), place))
+      if (!skip.contains(d.key)) d,
+  ], valueOf);
+
   String? warehouseName(String? id) =>
       warehouses.where((w) => w.id == id).firstOrNull?.name;
 }

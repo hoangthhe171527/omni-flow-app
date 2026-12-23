@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/item_specs.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/json.dart';
 
@@ -41,6 +42,9 @@ class QuoteLine {
   /// Tên món; báo giá cũ chỉ có `description`.
   String get name => raw.str('name') ?? raw.str('description') ?? '—';
   String? get serial => raw.str('serial');
+
+  /// Bản chụp thuộc tính của món; máy chủ tự ghi, app gửi lại cũng bỏ qua.
+  List<ItemSpec> get specs => ItemSpec.parseList(raw['specs']);
   int get qty => raw.intOr('qty', 1) < 1 ? 1 : raw.intOr('qty', 1);
   int get unitPrice => (raw.dbl('unit_price') ?? 0).round();
   int get amount => qty * unitPrice;

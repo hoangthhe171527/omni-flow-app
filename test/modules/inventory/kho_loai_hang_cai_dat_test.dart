@@ -202,13 +202,21 @@ void main() {
       await t.pumpAndSettle();
       await t.enterText(find.byKey(const ValueKey('kho-attr-unit')), 'mm');
       await _tapKey(t, 'kho-attr-sort');
+      // Hiện ở: mặc định Chi tiết + Danh sách; bỏ Danh sách, thêm Phiếu in.
+      await _tapKey(t, 'kho-attr-show-table');
+      await _tapKey(t, 'kho-attr-show-print');
       await _tapKey(t, 'kho-attr-done');
       await t.tap(find.byKey(const ValueKey('kho-kind-back')));
       await t.pumpAndSettle();
       await _save(t);
       expect((s.writes.single.body! as Map)['attrs'], [
         _ownAttrs[0],
-        {..._ownAttrs[1], 'unit': 'mm', 'sortable': false},
+        {
+          ..._ownAttrs[1],
+          'unit': 'mm',
+          'sortable': false,
+          'show': ['detail', 'print'],
+        },
       ]);
     });
 

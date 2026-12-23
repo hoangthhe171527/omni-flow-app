@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:omni_app/core/domain/item_specs.dart';
 import 'package:omni_app/design/print/print_paper.dart';
 import 'package:omni_app/modules/orders/domain/order_batches.dart';
 import 'package:omni_app/modules/orders/domain/order_doc.dart';
@@ -101,6 +102,39 @@ void main() {
     batchNo: batch,
   );
   List<String> heads(OrderDoc d) => [for (final c in d.columns) c.label];
+
+  test('thuộc tính bật Phiếu in lên tên hàng ở cả ba chứng từ', () {
+    final order = OrderUnits(
+      code: 'DH-1',
+      customerName: 'Anh Nam',
+      units: const [],
+      lines: [
+        OrderLine(
+          id: 'l',
+          name: 'Sofa S1',
+          kind: OrderLineKind.unit,
+          warrantyMonths: 12,
+          specs: ItemSpec.parseList(const [
+            {
+              'key': 'mau',
+              'label': 'Màu sắc',
+              'value': 'Nâu',
+              'show': ['print'],
+            },
+            {
+              'key': 'rong',
+              'label': 'Rộng',
+              'value': 210,
+              'show': ['order'],
+            },
+          ]),
+        ),
+      ],
+    );
+    for (final t in OrderDocType.values) {
+      expect(doc(t, order: order).rows.single.first, 'Sofa S1, màu sắc Nâu');
+    }
+  });
 
   group('Hoá đơn bán hàng', () {
     test('số lượng trừ hàng khách trả, VAT và còn phải thu gồm VAT', () {

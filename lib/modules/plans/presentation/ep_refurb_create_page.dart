@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/item_specs.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../design/components/components.dart';
 import '../../../design/tokens/tokens.dart';
@@ -370,6 +371,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
       final on = _sel.containsKey(u.id);
       final open = openByUnit[u.id];
       final name = [u.name, ?u.serial].join(' · ');
+      final specs = itemOrderSpec(u.specs);
       return Opacity(
         opacity: lock ? .55 : 1,
         child: OmniGroupRow(
@@ -378,7 +380,7 @@ class _EpRefurbCreatePageState extends ConsumerState<EpRefurbCreatePage> {
           title: name,
           subtitle: lock && open != null
               ? 'Đang ${open.done ? 'Sẵn sàng' : open.mark.label}'
-              : subtitle,
+              : [if (specs.isNotEmpty) specs, subtitle].join(' · '),
           chevron: false,
           trailing: lock
               ? Text(

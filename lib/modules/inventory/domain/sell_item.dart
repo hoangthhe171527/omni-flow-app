@@ -52,10 +52,11 @@ class SellItem {
     this.category,
     this.refurbTpl,
     this.note,
+    this.specs = '',
     required DraftLine Function(int qty) line,
   }) : _line = line;
 
-  factory SellItem.unit(KhoUnit u, {String? kindName}) => SellItem(
+  factory SellItem.unit(KhoUnit u, {KhoMeta? meta}) => SellItem(
     id: u.id,
     kind: DraftKind.unit,
     name: u.name.isEmpty ? u.serial : u.name,
@@ -64,13 +65,16 @@ class SellItem {
     rt: u.rt?.round(),
     retailOnly: u.retailOnly,
     taken: !u.sellable,
-    category: kindName,
+    category: meta?.kindName(u.kindId),
     refurbTpl: u.refurbTpl,
     note: u.work == KhoWork.none ? null : u.work.label,
+    specs:
+        meta?.attrLine(u.kindId, KhoAttrOn.unit, KhoAttrPlace.order, u.attr) ??
+        '',
     line: (_) => DraftLine.unit(u.id),
   );
 
-  factory SellItem.goods(KhoItem i) => SellItem(
+  factory SellItem.goods(KhoItem i, {KhoMeta? meta}) => SellItem(
     id: i.id,
     kind: DraftKind.item,
     name: [i.brand, i.model, i.color].where((s) => s.isNotEmpty).join(' '),
@@ -79,6 +83,16 @@ class SellItem {
     available: i.available,
     retailQty: i.retailQty,
     taken: i.available <= 0,
+    // Màu đã nằm trong tên.
+    specs:
+        meta?.attrLine(
+          i.kindId,
+          KhoAttrOn.item,
+          KhoAttrPlace.order,
+          i.attr,
+          skip: const {'color'},
+        ) ??
+        '',
     line: (qty) => DraftLine.item(i.id, qty: qty),
   );
 
@@ -106,6 +120,9 @@ class SellItem {
 
   /// Tình trạng tân trang của cây.
   final String? note;
+
+  /// Thuộc tính hiện ở Dòng đơn: "Đen · 121 cm".
+  final String specs;
   final DraftLine Function(int qty) _line;
 
   bool get hasQty => available != null;

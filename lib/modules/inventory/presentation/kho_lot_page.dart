@@ -17,6 +17,7 @@ import '../application/inventory_providers.dart';
 import '../application/kho_providers.dart';
 import '../domain/inventory_format.dart';
 import '../domain/kho_lot_models.dart';
+import '../domain/kho_models.dart';
 import '../routes.dart';
 import 'widgets/inventory_ui.dart';
 import 'widgets/kho_files_ui.dart';

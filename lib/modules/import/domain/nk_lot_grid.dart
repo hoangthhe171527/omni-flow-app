@@ -38,6 +38,7 @@ class NkItemRow {
     this.rt,
     this.retailOnly = false,
     this.hasPre = false,
+    this.attrs = const {},
   });
 
   factory NkItemRow.of(KhoLotItem i) => NkItemRow(
@@ -55,6 +56,7 @@ class NkItemRow {
     rt: i.rt?.round(),
     retailOnly: i.retailOnly,
     hasPre: i.hasPre,
+    attrs: i.attrs,
   );
 
   final String? iid;
@@ -74,6 +76,17 @@ class NkItemRow {
   /// Cây khách đã đặt trước (API giữ `pre` khi không gửi; xoá cây này API
   /// chặn `lot_pre_locked`).
   final bool hasPre;
+
+  /// Thuộc tính mới của loại hàng — chỉ để hiện: không gửi `attrs` thì API
+  /// giữ giá trị đang lưu.
+  final Map<String, Object> attrs;
+
+  Object? attr(String key) => switch (key) {
+    'color' => color,
+    'size' => size,
+    'pedal' => pedal,
+    _ => khoAttrOf(key, attrs),
+  };
 
   String get name => [?brand, model].where((s) => s.isNotEmpty).join(' ');
 
@@ -114,6 +127,7 @@ class NkItemRow {
     rt: rt == null ? this.rt : rt(),
     retailOnly: retailOnly ?? this.retailOnly,
     hasPre: hasPre ?? this.hasPre,
+    attrs: attrs,
   );
 
   /// Dòng gửi `items[]` (`SaveLotRequest`). Không gửi `pre`, `presale`: API
@@ -709,6 +723,7 @@ NkMerge nkMergeImported(
       rt: u.rt ?? p.rt,
       retailOnly: u.retailOnly,
       hasPre: p.hasPre,
+      attrs: p.attrs,
     );
     updated++;
   }

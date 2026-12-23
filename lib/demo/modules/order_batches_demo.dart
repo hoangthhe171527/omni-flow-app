@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../demo_backend.dart';
+import '../demo_seed.dart';
 
 /// Đơn `DH-1210-022` chia ba đợt giao (Bản Chính đợt 3) cho bản demo: chi tiết
 /// đơn, chia lại đợt, giao / bỏ giao một đợt, ghi thu, đếm lượt in chứng từ.
@@ -47,6 +48,7 @@ class _BatchOrder {
       'quantity': 1,
       'serial': '3156821',
       'unit_id': 'bu-1',
+      'specs': demoSpecs('Đen bóng', 121),
       'unit_price': 64500000,
       'batch_no': 1,
       'delivered_on': '2026-12-10',
@@ -60,6 +62,7 @@ class _BatchOrder {
       'quantity': 1,
       'serial': '2871140',
       'unit_id': 'bu-2',
+      'specs': demoSpecs('Đen bóng', 131),
       'unit_price': 58000000,
       'batch_no': 2,
       'warranty_months': 12,

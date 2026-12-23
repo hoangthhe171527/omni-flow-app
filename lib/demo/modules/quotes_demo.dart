@@ -102,6 +102,7 @@ class _QuoteStore {
     'item_ref': {'kind': 'unit', 'id': id},
     'name': 'YAMAHA $model',
     'serial': serial,
+    'specs': demoSpecs('Đen bóng', 121),
     'qty': 1,
     'unit_price': price,
     'availability': {'state': gone ? 'sold' : 'ok'},

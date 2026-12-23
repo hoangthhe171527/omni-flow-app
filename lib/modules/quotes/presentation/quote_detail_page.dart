@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../core/domain/item_specs.dart';
 import '../../../core/domain/industry_vocabulary.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/nav/shell_bar_inset.dart';
@@ -230,8 +231,10 @@ class _QuoteDetailPageState extends ConsumerState<QuoteDetailPage> {
 
   Widget? _lineNote(QuoteLine l, TextStyle danger, {required bool showStock}) {
     final gone = showStock ? l.goneText : null;
+    final specs = itemOrderSpec(l.specs);
     final first = [
       ?l.serial,
+      if (specs.isNotEmpty) specs,
       if (l.qty > 1) '${l.qty} × ${QuoteUi.vnd(l.unitPrice)}',
     ].join(' · ');
     if (first.isEmpty && gone == null) return null;
