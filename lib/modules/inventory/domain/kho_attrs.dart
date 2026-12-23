@@ -38,6 +38,40 @@ abstract final class KhoAttrOn {
   static const item = 'item';
 }
 
+/// Nơi hiện một thuộc tính (`show[]`, chuẩn hiển thị hàng hóa): công ty tích
+/// ở loại hàng, mọi màn đọc cùng bản khai này.
+enum KhoAttrPlace {
+  /// Hộp chi tiết cây / mã hàng.
+  detail('Chi tiết'),
+
+  /// Bảng của web = dòng phụ danh sách của app.
+  table('Danh sách'),
+
+  /// Dòng đơn, báo giá, thẻ việc xưởng.
+  order('Dòng đơn'),
+
+  /// Chứng từ in.
+  print('Phiếu in');
+
+  const KhoAttrPlace(this.label);
+
+  final String label;
+
+  /// `show` của API; không phải mảng (API cũ) → null = dùng mặc định. Mảng
+  /// rỗng giữ nguyên: thuộc tính không hiện ở đâu.
+  static Set<KhoAttrPlace>? parse(Object? raw) => raw is! List
+      ? null
+      : {
+          for (final p in values)
+            if (raw.contains(p.name)) p,
+        };
+
+  /// Mặc định khi chưa khai (như API): chi tiết + danh sách, màu thêm dòng
+  /// đơn.
+  static Set<KhoAttrPlace> fallback(String key) =>
+      key == 'color' ? const {detail, table, order} : const {detail, table};
+}
+
 /// Khoá thuộc tính hợp lệ (`^[a-z][a-z0-9_]{0,31}$`).
 final _keyRe = RegExp(r'^[a-z][a-z0-9_]{0,31}$');
 
@@ -54,6 +88,7 @@ final class KhoAttrDef {
     this.sortable = false,
     this.identity = false,
     this.on = const {},
+    this.show,
     this.defaultValue,
   });
 
@@ -91,6 +126,7 @@ final class KhoAttrDef {
           for (final e in on)
             if (e is String) e,
       },
+      show: KhoAttrPlace.parse(raw['show']),
       defaultValue: switch (dflt) {
         final String s when s.trim().isNotEmpty => s.trim(),
         final num n when n.isFinite => n,
@@ -128,6 +164,12 @@ final class KhoAttrDef {
   /// [KhoAttrOn.unit] · [KhoAttrOn.catalog] · [KhoAttrOn.item].
   final Set<String> on;
 
+  /// Nơi hiện công ty đã chọn; null = chưa khai (dùng [places]).
+  final Set<KhoAttrPlace>? show;
+
+  /// Nơi hiện thật sự của thuộc tính.
+  Set<KhoAttrPlace> get places => show ?? KhoAttrPlace.fallback(key);
+
   /// Giá trị khi tạo mà không gửi (piano: pedal "3").
   final Object? defaultValue;
 
@@ -161,6 +203,7 @@ final class KhoAttrDef {
     bool? sortable,
     bool? identity,
     Set<String>? on,
+    Set<KhoAttrPlace>? show,
   }) => KhoAttrDef(
     key: key,
     label: label ?? this.label,
@@ -171,6 +214,7 @@ final class KhoAttrDef {
     sortable: sortable ?? this.sortable,
     identity: identity ?? this.identity,
     on: on ?? this.on,
+    show: show ?? this.show,
     defaultValue: defaultValue,
   );
 
@@ -191,6 +235,11 @@ final class KhoAttrDef {
       for (final e in const [KhoAttrOn.unit, KhoAttrOn.catalog, KhoAttrOn.item])
         if (on.contains(e)) e,
     ],
+    if (show case final s?)
+      'show': [
+        for (final p in KhoAttrPlace.values)
+          if (s.contains(p)) p.name,
+      ],
     'default': ?defaultValue,
   };
 }
@@ -421,14 +470,35 @@ Map<String, String> khoAttrRootErrors(
     k: ?errors['attrs.$k'],
 };
 
-/// Dòng thông số "Đen · 121 · 3 pedal": giá trị các thuộc tính theo thứ tự,
-/// bỏ ô trống; [format] đổi cách viết một giá trị (mặc định kèm đơn vị).
+/// Thuộc tính hiện ở [place].
+List<KhoAttrDef> khoAttrsAt(Iterable<KhoAttrDef> defs, KhoAttrPlace place) => [
+  for (final d in defs)
+    if (d.places.contains(place)) d,
+];
+
+/// Một giá trị kèm đơn vị: "121 cm"; trống → "".
+String khoAttrValueText(KhoAttrDef d, Object? value) {
+  final t = khoAttrText(value);
+  return t.isEmpty || d.unit == null ? t : '$t ${d.unit}';
+}
+
+/// Giá trị gọn cho dòng phụ, không có nhãn đi kèm: số trần của Size / Pedal
+/// thêm "cm" / "pedal", còn lại kèm đơn vị đã khai (web `attrShort`).
+String khoAttrShort(KhoAttrDef d, Object? value) {
+  final t = khoAttrText(value);
+  if (d.unit == null && RegExp(r'^\d+$').hasMatch(t)) {
+    if (d.key == 'size') return '$t cm';
+    if (d.key == 'pedal') return '$t pedal';
+  }
+  return khoAttrValueText(d, value);
+}
+
+/// Dòng thông số "Đen · 121 cm · 3 pedal": giá trị các thuộc tính theo thứ
+/// tự, bỏ ô trống.
 String khoAttrSpec(
   List<KhoAttrDef> defs,
-  Object? Function(String key) valueOf, {
-  String Function(KhoAttrDef d, String text)? format,
-}) => [
+  Object? Function(String key) valueOf,
+) => [
   for (final d in defs)
-    if (khoAttrText(valueOf(d.key)) case final t when t.isNotEmpty)
-      format?.call(d, t) ?? (d.unit == null ? t : '$t ${d.unit}'),
+    if (khoAttrShort(d, valueOf(d.key)) case final t when t.isNotEmpty) t,
 ].join(' · ');

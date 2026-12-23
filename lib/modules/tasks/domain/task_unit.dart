@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/item_specs.dart';
 import '../../../core/utils/json.dart';
 
 /// Kho nối Xưởng (spec `TNP_KHO_VA_HANG_SAP_VE.md` §13): việc gắn với một cây
@@ -60,6 +61,7 @@ class TaskUnit {
     this.customerId,
     this.customerName,
     this.receivedAt,
+    this.specs = const [],
   });
 
   /// null khi vắng khoá hoặc cây đã xoá khỏi Kho (`unit: null`).
@@ -84,6 +86,7 @@ class TaskUnit {
       customerId: j.str('customer_id'),
       customerName: j.str('customer_name'),
       receivedAt: j.str('received_at'),
+      specs: ItemSpec.parseList(j['specs']),
     );
   }
 
@@ -107,6 +110,15 @@ class TaskUnit {
   final String? customerId;
   final String? customerName;
   final String? receivedAt;
+
+  /// Thuộc tính của cây theo khai báo của loại hàng; API cũ → rỗng.
+  final List<ItemSpec> specs;
+
+  /// "Đen · 121 cm"; null = không có gì để hiện.
+  String? get specText => switch (itemOrderSpec(specs)) {
+    '' => null,
+    final s => s,
+  };
 
   /// "YAMAHA U1E" — serial vẽ riêng, chữ mờ.
   String get name => '$maker $model'.trim();

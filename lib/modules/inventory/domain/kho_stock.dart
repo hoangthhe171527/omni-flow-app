@@ -525,7 +525,7 @@ enum KhoStockCol {
   days('Ngày tồn', on: true),
   warehouse('Kho', on: true, needsMulti: true),
   cost('Giá vốn', needsCost: true),
-  spec('Màu · size · pedal'),
+  spec('Thuộc tính'),
   yen('Giá Yên · Invoice', needsCost: true);
 
   const KhoStockCol(

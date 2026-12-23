@@ -465,7 +465,7 @@ extension _KhoStockSlivers on _KhoStockPageState {
 
   /// Dòng phụ theo "Cột hiển thị": serial · lô / nguồn (cây khách trả ghi
   /// "khách trả dd/mm") · N ngày (quá ngưỡng của loại tô cảnh báo) · kho ·
-  /// giá vốn · màu · size · pedal · giá Yên + Invoice; cây Dành bán lẻ ghi
+  /// giá vốn · thuộc tính hiện ở Danh sách · giá Yên + Invoice; cây Dành bán lẻ ghi
   /// "bán lẻ".
   Widget _subtitle(KhoUnit u, KhoMeta meta, List<KhoStockCol> cols) {
     final spans = <InlineSpan>[];
@@ -502,8 +502,9 @@ extension _KhoStockSlivers on _KhoStockPageState {
             add('vốn ${_vnd(u.cost)}${u.costFinal ? '' : ' tạm'}');
           }
         case KhoStockCol.spec:
-          // Thuộc tính cây của loại (Đợt 3c); piano: màu · size · pedal.
-          add(khoAttrSpec(meta.attrsOf(u.kindId, KhoAttrOn.unit), u.attr));
+          add(
+            meta.attrLine(u.kindId, KhoAttrOn.unit, KhoAttrPlace.table, u.attr),
+          );
         case KhoStockCol.yen:
           add(
             [

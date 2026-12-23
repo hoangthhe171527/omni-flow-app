@@ -9,6 +9,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../core/domain/item_specs.dart';
 import '../../../core/utils/json.dart';
 
 /// Chế độ VAT của đơn đang soạn (Wave 1–5 dynamic `vat_mode`: `none`, `0|5|8|10|12|15|20`,
@@ -529,6 +530,7 @@ class DraftLineInfo {
     this.cost,
     this.wholesale,
     this.retail,
+    this.specs = const [],
   });
 
   factory DraftLineInfo.fromJson(Map<String, dynamic> j) => DraftLineInfo(
@@ -550,6 +552,7 @@ class DraftLineInfo {
     cost: j.dbl('cost')?.round(),
     wholesale: j.dbl('wholesale_price')?.round(),
     retail: j.dbl('retail_price')?.round(),
+    specs: ItemSpec.parseList(j['specs']),
   );
 
   final DraftLineState state;
@@ -570,6 +573,9 @@ class DraftLineInfo {
   /// Giá niêm yết của món, trước chiết khấu đại lý.
   final int? wholesale;
   final int? retail;
+
+  /// Thuộc tính của món (máy chủ trả).
+  final List<ItemSpec> specs;
 
   bool get ok => state == DraftLineState.ok;
 }

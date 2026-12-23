@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../../core/domain/item_specs.dart';
 import '../../../../design/components/components.dart';
 import '../../../../design/tokens/tokens.dart';
 import '../../../../security/session/sales_policy.dart';
@@ -156,8 +157,10 @@ class DraftLineRow extends StatelessWidget {
     final l = row.line;
     final i = row.info;
     final bad = DraftUi.state(i);
+    final specs = itemOrderSpec(i.specs);
     final facts = [
       ?i.serial,
+      if (specs.isNotEmpty) specs,
       if (l.count > 1) '${l.count} × ${KhoUi.vnd(row.price)}',
       if (i.kind == DraftKind.free && l.count == 1) 'Dòng khác',
       if (l.request case final r?) DraftUi.request(r),

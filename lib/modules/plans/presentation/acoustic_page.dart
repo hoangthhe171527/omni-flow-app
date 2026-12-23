@@ -765,6 +765,18 @@ class ApRowTile extends StatelessWidget {
                         color: scheme.onSurface,
                       ),
                     ),
+                    if (row.specs case final s?) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        s,
+                        key: Key('ap-specs-${row.id}'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: OmniType.caption.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text.rich(
                       TextSpan(
@@ -788,7 +800,7 @@ class ApRowTile extends StatelessWidget {
                             ),
                         ],
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: OmniType.caption.copyWith(
                         color: scheme.onSurfaceVariant,

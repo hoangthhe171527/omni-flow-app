@@ -439,6 +439,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                 ? 'Hàng chưa bán'
                 : shortCustomerName(r.customerName);
             final restParts = [
+              if (r.specs.isNotEmpty) r.specs,
               if (due != null)
                 due.label == null || r.done
                     ? due.date
@@ -448,7 +449,11 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
               // Lý do thợ báo Lỗi / Không thấy (ghi chú) hiện lại trên dòng.
               if (r.flagged && r.note.trim().isNotEmpty) r.note.trim(),
             ];
-            final sub = [r.request.short, customerText, ...restParts].join(' · ');
+            final sub = [
+              r.request.short,
+              customerText,
+              ...restParts,
+            ].join(' · ');
             final subtitleWidget = Text.rich(
               TextSpan(
                 style: OmniType.caption.copyWith(

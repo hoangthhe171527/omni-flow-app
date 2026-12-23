@@ -197,6 +197,71 @@ void main() {
     });
   });
 
+  group('nơi hiện (`show`)', () {
+    KhoAttrDef def(String key, [Object? show]) => KhoAttrDef.tryParse({
+      'key': key,
+      'label': key,
+      'on': const ['unit'],
+      'show': ?show,
+    })!;
+
+    test(
+      'chưa khai: chi tiết + danh sách, màu thêm dòng đơn; không tự ghi',
+      () {
+        expect(def('rong').places, {KhoAttrPlace.detail, KhoAttrPlace.table});
+        expect(def('color').places, {
+          KhoAttrPlace.detail,
+          KhoAttrPlace.table,
+          KhoAttrPlace.order,
+        });
+        expect(def('rong').toJson().containsKey('show'), isFalse);
+      },
+    );
+
+    test('đã khai: ghi lại đúng lựa chọn, kể cả không hiện ở đâu', () {
+      final d = def('rong', ['print', 'order', 'la']);
+      expect(d.places, {KhoAttrPlace.order, KhoAttrPlace.print});
+      expect(d.copyWith(label: 'X').toJson()['show'], ['order', 'print']);
+      final none = def('color', const <String>[]);
+      expect(none.places, isEmpty);
+      expect(none.toJson()['show'], isEmpty);
+    });
+
+    test('attrLine chỉ lấy thuộc tính của nơi đang hiện', () {
+      final meta = KhoMeta(
+        kinds: [
+          KhoKind.fromJson(const {
+            'id': 'k',
+            'name': 'Loa',
+            'attrs': [
+              {
+                'key': 'color',
+                'label': 'Màu',
+                'on': ['unit'],
+                'show': ['table'],
+              },
+              {
+                'key': 'cong_suat',
+                'label': 'Công suất',
+                'type': 'number',
+                'unit': 'W',
+                'on': ['unit'],
+                'show': ['order'],
+              },
+            ],
+          }),
+        ],
+      );
+      Object? of(String k) => const {'color': 'Đen', 'cong_suat': 120}[k];
+      String at(KhoAttrPlace p, [Set<String> skip = const {}]) =>
+          meta.attrLine('k', KhoAttrOn.unit, p, of, skip: skip);
+      expect(at(KhoAttrPlace.table), 'Đen');
+      expect(at(KhoAttrPlace.table, {'color'}), '');
+      expect(at(KhoAttrPlace.order), '120 W');
+      expect(at(KhoAttrPlace.print), '');
+    });
+  });
+
   group('giá trị thuộc tính', () {
     test('cây chỉ đọc attrs (cả thuộc tính cũ); giá trị lạ bỏ', () {
       final u = KhoUnit.fromJson(const {
@@ -230,7 +295,7 @@ void main() {
       });
       expect(
         khoAttrSpec(legacyKind.attrsOn(KhoAttrOn.unit), piano.attr),
-        'Đen · 121 · 3',
+        'Đen · 121 cm · 3 pedal',
       );
       final rootOnly = KhoUnit.fromJson(const {
         'id': 'u1',

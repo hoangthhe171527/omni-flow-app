@@ -242,6 +242,20 @@ class KhoNewGoodsItemPage extends ConsumerWidget {
                   '${i.incomingLots.join(', ')}'
             : null,
         children: [
+          // Màu đã ở dòng dưới tên.
+          for (final d in khoAttrsAt(
+            meta.attrsOf(i.kindId, KhoAttrOn.item),
+            KhoAttrPlace.detail,
+          ))
+            if (d.key != 'color')
+              if (khoAttrValueText(d, i.attr(d.key)) case final v
+                  when v.isNotEmpty)
+                OmniGroupRow(
+                  key: ValueKey('kho-item-attr-${d.key}'),
+                  title: d.label,
+                  value: v,
+                  chevron: false,
+                ),
           OmniGroupRow(
             title: 'Giá lẻ · sỉ',
             value: '${KhoUi.vnd(i.rt)} · ${KhoUi.vnd(i.ws)}',

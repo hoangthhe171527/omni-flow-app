@@ -332,6 +332,14 @@ class _ItemRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final i = item;
+    final meta = ref.watch(khoMetaProvider).valueOrNull ?? const KhoMeta();
+    final specs = meta.attrLine(
+      i.kindId,
+      KhoAttrOn.item,
+      KhoAttrPlace.table,
+      i.attr,
+      skip: const {'color'},
+    );
     final retail = ref.watch(khoDot3aProvider) && i.retailQty > 0;
     final firstHold = i.held > 0 ? i.heldOrders.firstOrNull : null;
     final holdCode = firstHold == null
@@ -342,6 +350,7 @@ class _ItemRow extends ConsumerWidget {
         : '';
     final sub = [
       if (i.code.isNotEmpty) i.code,
+      if (specs.isNotEmpty) specs,
       'tồn ${InventoryFormat.number(i.qty)}',
       if (i.held > 0)
         holdCode == null

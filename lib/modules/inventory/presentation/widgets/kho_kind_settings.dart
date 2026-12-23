@@ -305,6 +305,9 @@ class _KhoKindAttrPaneState extends State<KhoKindAttrPane> {
   late Set<String> _on = {
     ...(_d?.on ?? const {KhoAttrOn.unit, KhoAttrOn.catalog, KhoAttrOn.item}),
   };
+
+  /// null = chưa chọn: giữ mặc định của API, không tự ghi thêm `show`.
+  late Set<KhoAttrPlace>? _show = _d?.show;
   late bool _filter = _d?.filterable ?? true;
   late bool _sort = _d?.sortable ?? false;
   late bool _identity = _d?.identity ?? false;
@@ -348,6 +351,7 @@ class _KhoKindAttrPaneState extends State<KhoKindAttrPane> {
         sortable: _sort,
         identity: _identity && _on.contains(KhoAttrOn.item),
         on: _on,
+        show: _show,
         // Đổi kiểu thì bỏ giá trị mặc định (API 422 khi `default` sai kiểu).
         defaultValue: same ? _d?.defaultValue : null,
       ),
@@ -471,6 +475,7 @@ class _KhoKindAttrPaneState extends State<KhoKindAttrPane> {
       KhoAttrOn.catalog: 'Mã hàng',
       KhoAttrOn.item: 'Hàng mới',
     };
+    final places = _show ?? KhoAttrPlace.fallback(_d?.key ?? '');
     final identityOn = !widget.identityLocked && _on.contains(KhoAttrOn.item);
     return OmniSheetBody(
       fill: true,
@@ -541,6 +546,32 @@ class _KhoKindAttrPaneState extends State<KhoKindAttrPane> {
                       _on = _on.contains(key)
                           ? ({..._on}..remove(key))
                           : {..._on, key};
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const OmniGroupHeader(title: 'Hiện ở'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final p in KhoAttrPlace.values)
+                  OmniPill(
+                    key: ValueKey('kho-attr-show-${p.name}'),
+                    label: p.label,
+                    selected: places.contains(p),
+                    leading: places.contains(p)
+                        ? const Icon(LucideIcons.check, size: 14)
+                        : null,
+                    onTap: () => setState(() {
+                      _show = places.contains(p)
+                          ? ({...places}..remove(p))
+                          : {...places, p};
                     }),
                   ),
               ],

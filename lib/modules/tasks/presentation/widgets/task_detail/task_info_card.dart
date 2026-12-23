@@ -32,6 +32,7 @@ class TaskInfoCard extends StatelessWidget {
     this.sectionName,
     this.onSection,
     this.unitLabel,
+    this.unitSpecs,
     this.onUnit,
     this.pointsLabel,
     this.onPoints,
@@ -61,6 +62,9 @@ class TaskInfoCard extends StatelessWidget {
 
   /// Dòng "Cây trong Kho" (null = không vẽ): "Mở cây" / "Gắn cây".
   final String? unitLabel;
+
+  /// Dưới chữ của dòng cây: "Đen · 121 cm".
+  final String? unitSpecs;
   final VoidCallback? onUnit;
 
   /// Dòng "Điểm KPI" (null = không vẽ): "3 điểm".
@@ -153,7 +157,7 @@ class TaskInfoCard extends StatelessWidget {
           label: '${Vocab.unitCap} trong Kho',
           icon: LucideIcons.piano,
           onTap: onUnit,
-          child: TaskInfoText(unit, link: onUnit != null),
+          child: _unitValue(context, unit),
         ),
       if (priority case final p?)
         TaskInfoRow(
@@ -172,6 +176,32 @@ class TaskInfoCard extends StatelessWidget {
           child: const TaskInfoText('', link: true),
         ),
     ];
+  }
+
+  Widget _unitValue(BuildContext context, String unit) {
+    final value = TaskInfoText(unit, link: onUnit != null);
+    final specs = unitSpecs;
+    if (specs == null) return value;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        value,
+        Padding(
+          padding: const EdgeInsets.only(right: 4),
+          child: Text(
+            specs,
+            key: const Key('task-info-unit-specs'),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: OmniType.caption.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -209,7 +239,7 @@ class TaskInfoCard extends StatelessWidget {
                 label: '${Vocab.unitCap} trong Kho',
                 icon: LucideIcons.piano,
                 onTap: onUnit,
-                child: TaskInfoText(unit, link: onUnit != null),
+                child: _unitValue(context, unit),
               ),
             ?_pointsRow(context),
             if (onMore != null)

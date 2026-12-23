@@ -146,3 +146,22 @@ String demoNewId() {
   final s = _seq.toRadixString(16).padLeft(12, '0');
   return '01${t.substring(t.length - 6)}-0000-7000-8000-$s';
 }
+
+/// `specs[]` như API trả kèm dòng đơn, báo giá, cây của việc: thuộc tính của
+/// loại hàng bật Dòng đơn / Phiếu in.
+List<Map<String, Object?>> demoSpecs(String color, [int? height]) => [
+  {
+    'key': 'color',
+    'label': 'Màu sắc',
+    'value': color,
+    'show': ['order', 'print'],
+  },
+  if (height != null)
+    {
+      'key': 'size',
+      'label': 'Cao',
+      'value': height,
+      'unit': 'cm',
+      'show': ['order'],
+    },
+];

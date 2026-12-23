@@ -30,7 +30,6 @@ void openCreateOrderWithUnits(
   final meta = ref.read(khoMetaProvider).valueOrNull;
   final buyer = ref.read(draftBuyerProvider);
   openCreateOrder(context, ref, [
-    for (final u in units)
-      SellItem.unit(u, kindName: meta?.kindName(u.kindId)).pick(buyer),
+    for (final u in units) SellItem.unit(u, meta: meta).pick(buyer),
   ]);
 }

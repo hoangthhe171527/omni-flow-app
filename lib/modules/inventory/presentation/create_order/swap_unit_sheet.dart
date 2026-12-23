@@ -72,7 +72,7 @@ class _SwapUnitSheetState extends ConsumerState<_SwapUnitSheet> {
       setState(() {
         _rows = [
           for (final u in units)
-            if (SellItem.unit(u, kindName: meta.kindName(u.kindId)) case final i
+            if (SellItem.unit(u, meta: meta) case final i
                 when i.sellableTo(widget.buyer) &&
                     !widget.taken.contains(i.pick(widget.buyer).line.source))
               i,
@@ -112,7 +112,13 @@ class _SwapUnitSheetState extends ConsumerState<_SwapUnitSheet> {
                   key: ValueKey('swap-unit-${i.id}'),
                   title: i.name,
                   amount: KhoUi.vnd(i.priceFor(widget.buyer)),
-                  subtitle: Text([?i.serial, ?i.note].join(' · ')),
+                  subtitle: Text(
+                    [
+                      ?i.serial,
+                      if (i.specs.isNotEmpty) i.specs,
+                      ?i.note,
+                    ].join(' · '),
+                  ),
                   onTap: () => Navigator.of(context).pop(i.pick(widget.buyer)),
                 ),
             ],

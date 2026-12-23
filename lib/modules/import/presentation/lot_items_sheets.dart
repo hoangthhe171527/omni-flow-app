@@ -8,6 +8,7 @@ class _ItemRowTile extends StatelessWidget {
     required this.row,
     required this.dup,
     required this.cost,
+    required this.specs,
     this.dupOf,
     this.onTap,
     this.currency = 'JPY',
@@ -18,6 +19,9 @@ class _ItemRowTile extends StatelessWidget {
   final int? dupOf;
   final bool cost;
   final VoidCallback? onTap;
+
+  /// Thuộc tính hiện ở Danh sách của loại hàng: "Đen · 121 cm".
+  final String specs;
 
   /// Ngoại tệ của lô (đa ngành Đợt 4; JPY như cũ).
   final String currency;
@@ -32,7 +36,7 @@ class _ItemRowTile extends StatelessWidget {
           ].join(' · ')
         : [
             row.serial ?? 'Chưa có serial',
-            ?row.color,
+            if (specs.isNotEmpty) specs,
             if (row.rt != null) 'lẻ ${NkFormat.vnd(row.rt!)}',
           ].join(' · ');
     return OmniMoneyRow(
