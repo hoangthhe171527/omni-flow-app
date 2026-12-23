@@ -266,8 +266,11 @@ class PlansModule extends OmniModule {
       path: '/work/settings',
       name: PlanRoutes.workSettings,
       access: const AccessRequirement.any([
-        'organization.org_units.read',
-        'tenant.tenants.update',
+        'kpi.read',
+        'kpi.read.all',
+        'kpi.manage',
+        'kpi.close',
+        'system_options.read',
       ]),
       builder: (_, _) => const WorkSettingsPage(),
     ),

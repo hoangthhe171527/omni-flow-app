@@ -243,7 +243,7 @@ final dioProvider = Provider<Dio>((ref) {
             // business 401 so session state can expire it.
           }
         }
-        // Module vừa bị tắt ở workspace (MS-I33): đọc lại cờ để menu ẩn nó.
+        // Module vừa bị tắt ở workspace (MS-I33): đọc lại cờ + `/apps` để menu ẩn nó.
         // Không chặn lỗi — màn vẫn hiện câu của API qua trạng thái lỗi sẵn có.
         if (isFeatureDisabledResponse(error.response)) {
           unawaited(ref.read(featureFlagRefresherProvider).request());

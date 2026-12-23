@@ -53,14 +53,19 @@ class SalesModule extends OmniModule {
       path: SalesRoutes.calendarPath,
       name: SalesRoutes.calendar,
       rootNavigator: true,
-      access: const AccessRequirement.any(SalesPermissions.overviewRead),
+      access: const AccessRequirement.any(['crm.reminders.read']),
       builder: (_, _) => const SalesCalendarScreen(),
     ),
     ModuleRoute(
       path: SalesRoutes.activitiesPath,
       name: SalesRoutes.activities,
       rootNavigator: true,
-      access: const AccessRequirement.any(SalesPermissions.overviewRead),
+      access: const AccessRequirement.any([
+        'crm.interaction_logs.read',
+        'crm.interaction_logs.read.own',
+        'crm.interaction_logs.read.team',
+        'crm.interaction_logs.read.all',
+      ]),
       builder: (_, _) => const SalesActivityScreen(),
     ),
   ];

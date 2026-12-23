@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/domain/industry_vocabulary.dart';
 import '../../core/network/api_client.dart';
+import '../../core/network/feature_disabled.dart';
 import '../../security/session/session.dart';
 import '../../security/session/session_controller.dart';
 
@@ -78,6 +79,7 @@ class AppManifest {
     this.homeEnabled = true,
     this.home = const [],
     this.apps = const [],
+    this.hiddenItems = const {},
     this.vocabulary = IndustryVocabulary.piano,
     this.tenantId,
   });
@@ -112,6 +114,13 @@ class AppManifest {
             in (json['home'] is List ? json['home'] as List : const []))
           if (k is String) k,
       ],
+      hiddenItems: {
+        for (final k
+            in (json['hidden_items'] is List
+                ? json['hidden_items'] as List
+                : const []))
+          if (k is String && k.trim().isNotEmpty) k,
+      },
       apps: [
         for (final (i, a) in maps(json['apps']).indexed)
           if (a['key'] is String)
@@ -163,6 +172,8 @@ class AppManifest {
   final bool shell;
   final List<String> home;
   final List<ManifestApp> apps;
+  /// Mục người này không được thấy (gói ngành bỏ + bảng xưởng của đội khác).
+  final Set<String> hiddenItems;
 }
 
 /// Phiên có thể dùng khung ứng dụng không — biết ngay từ `/auth/context`, không
@@ -176,11 +187,11 @@ bool sessionWantsAppShell(Session s) =>
 /// Bản khai báo của công ty đang chọn. `null` = không dùng khung ứng dụng
 /// (cờ tắt, API cũ, hoặc tải lỗi — lỗi thì app chạy như cũ chứ không chặn).
 final appManifestProvider = FutureProvider<AppManifest?>((ref) async {
-  // Chỉ tải lại khi đổi công ty / cờ / bản API — không phải mỗi lần phiên
-  // đổi một trường bất kỳ.
+  // Tải lại khi đổi công ty / cờ / bản API hoặc khi quyền/đội vừa được làm mới.
   final (wants, tenantId) = ref.watch(
     sessionProvider.select((s) => (sessionWantsAppShell(s), s.tenant?.id)),
   );
+  ref.watch(authzRevisionProvider);
   if (!wants) return null;
   try {
     final response = await ref.watch(apiClientProvider).get('/apps');
