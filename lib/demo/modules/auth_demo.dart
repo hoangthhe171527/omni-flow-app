@@ -138,7 +138,33 @@ const _hrManager = <String>[
 /// để chụp được cả hai thẻ Tổng quan từ cùng một bản dựng.
 bool get _demoWorker => Uri.base.queryParameters['vai'] == 'tho';
 
-List<String> get _demoPermissions => _demoWorker
+/// Web demo: `?shell=1&doi=dien|co|hai|chua` = thợ của đội đó (menu gọn duyệt
+/// 23/12/2026); quyền chép vai `worker` của API. Khác `?vai=tho`: vai đó giữ
+/// đủ quyền bán hàng, kho.
+String? get _demoTeam => Uri.base.queryParameters['doi'];
+
+/// Mục `hidden_items` theo đội, như API: bảng đội khác, Việc lẻ của thợ.
+Set<String> get demoHiddenItems => switch (_demoTeam) {
+  'dien' => const {'ap_refurb', 'loose_tasks'},
+  'co' => const {'ep_refurb', 'loose_tasks'},
+  'hai' => const {'loose_tasks'},
+  'chua' => const {'ap_refurb', 'ep_refurb', 'loose_tasks'},
+  _ => const {},
+};
+
+const _workerPermissions = <String>[
+  'hr.payslips.self',
+  'hr.attendance.self',
+  'kpi.self',
+  'tasks.read',
+  'tasks.write',
+  'chat.use',
+  'notifications.devices.manage',
+];
+
+List<String> get _demoPermissions => _demoTeam != null
+    ? _workerPermissions
+    : _demoWorker
     ? [
         for (final p in _permissions)
           if (!_hrManager.contains(p)) p,
@@ -336,6 +362,7 @@ void registerAuthDemo(DemoRoutes r) {
     '/apps',
     (_) => ok({
       'shell': true,
+      'hidden_items': demoHiddenItems.toList(),
       'home': [
         'dashboard',
         'sales_actions',

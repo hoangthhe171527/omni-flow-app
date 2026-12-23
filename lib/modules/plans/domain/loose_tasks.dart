@@ -131,20 +131,23 @@ class LooseSummary {
     this.open = 0,
     this.overdue = 0,
     this.doneMonth = 0,
-    this.costMonth = 0,
+    this.costMonth,
   });
 
   factory LooseSummary.fromJson(Map<String, dynamic> j) => LooseSummary(
     open: j.intOr('open'),
     overdue: j.intOr('overdue'),
     doneMonth: j.intOr('done_month'),
-    costMonth: j.intOr('cost_month'),
+    costMonth: j['cost_month'] == null ? null : j.intOr('cost_month'),
   );
 
   final int open;
   final int overdue;
   final int doneMonth;
-  final int costMonth;
+
+  /// Tổng chi phí tháng; null = người xem không được thấy (chỉ quản lý, quản
+  /// đốc, kế toán) → không vẽ ô này.
+  final int? costMonth;
 }
 
 /// Thân `POST /tasks` của "Tạo việc" Việc lẻ (web `LooseTaskDialog.submit`):

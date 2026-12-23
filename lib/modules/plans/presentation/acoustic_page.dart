@@ -10,13 +10,16 @@ import '../../../design/theme/omni_theme.dart';
 import '../../../design/tokens/tokens.dart';
 import '../../tasks/tasks.dart';
 import '../application/ap_refurb_providers.dart';
+import '../application/ep_refurb_providers.dart';
 import '../application/plans_providers.dart';
 import '../domain/ap_refurb.dart';
 import '../domain/plan.dart';
 import '../domain/progress_board.dart';
+import '../routes.dart';
 import 'widgets/ap_board_sheets.dart';
 import 'widgets/ap_sheets.dart';
 import 'widgets/no_workflow_page.dart';
+import 'widgets/other_team_page.dart';
 import 'widgets/project_cover.dart';
 
 /// Mục menu "Đàn cơ" — bảng theo tiến độ (yêu cầu anh Lê Nguyên 14/12/2026,
@@ -48,6 +51,15 @@ class AcousticBoardPage extends ConsumerWidget {
       return ApBoardPage(planId: planId, title: title);
     }
     if (isNoWorkflowError(id.error)) return noWorkflow;
+    if (isOtherTeamError(id.error)) {
+      final own = ref.watch(epListProvider(false));
+      return OtherTeamPage(
+        title: title,
+        ownRoute: PlanRoutes.electric,
+        ownName: Vocab.checklistName,
+        hasOwn: own.isLoading ? null : own.hasValue,
+      );
+    }
     return Scaffold(
       appBar: OmniAppBar(title: title, showAccount: true),
       body: OmniAsyncView(

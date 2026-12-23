@@ -9,8 +9,12 @@ import '../../core/storage/preferences_store.dart';
 import '../../core/storage/storage_keys.dart';
 import '../../core/module/module_route.dart';
 import '../../core/module/nav_destination.dart';
+import '../../core/nav/shell_tab_routes.dart' show appTabCloneName;
+import '../../core/nav/tab_order.dart';
 import '../../security/session/session_controller.dart';
 import 'app_manifest.dart';
+
+export '../../core/nav/shell_tab_routes.dart' show appTabCloneName;
 
 /// Khung ứng dụng của app điện thoại (omni-flow `omni-flow-docs/web/KE_HOACH_TACH_UNG_DUNG.md`
 /// §4, quyết định 2026-11-11): chia các mục người dùng thấy được vào ứng dụng
@@ -563,10 +567,10 @@ const tabLabels = <String, String>{
   'channels.list': 'Kênh',
   'feedback.list': 'Góp ý',
   'tasks.list': 'Việc',
-  'plans.acoustic': 'Tân trang đàn cơ',
+  'plans.acoustic': 'Đàn cơ',
   'plans.archived': 'Lưu trữ',
-  'plans.electric': 'Tân trang đàn điện',
-  'kpi.workshopSettlement': 'Chốt thưởng',
+  'plans.electric': 'Đàn điện',
+  'kpi.workshopSettlement': 'Thưởng',
   'plans.loose': 'Việc lẻ',
   'plans.services': 'Dịch vụ',
   'plans.deliveries': 'Giao lắp',
@@ -634,6 +638,13 @@ const homeAppKey = 'home';
 
 /// Số mục trên thanh dưới của một ứng dụng; còn lại vào "Thêm".
 const appTabCount = 4;
+
+/// Người thấy tối đa ngần này mục thì dùng menu gọn (4 tab + "Tất cả"), không
+/// chia ứng dụng (duyệt 23/12/2026). Đếm mục thật của người đó, không theo vai.
+const compactMenuMaxItems = 12;
+
+/// Ngưỡng menu gọn; provider để bài kiểm của khung chia ứng dụng tắt được.
+final compactMenuMaxProvider = Provider<int>((_) => compactMenuMaxItems);
 
 class ShellItem {
   const ShellItem({
@@ -754,15 +765,85 @@ class ShellApp {
 }
 
 class AppShellLayout {
-  const AppShellLayout({required this.home, required this.apps});
+  const AppShellLayout({
+    required this.home,
+    required this.apps,
+    this.compactMax = 0,
+  });
 
   final ShellApp home;
+
+  /// Ngưỡng menu gọn ([compactMenuMaxItems]); 0 = luôn chia ứng dụng.
+  final int compactMax;
 
   /// Ứng dụng bật và mở được, theo `order`.
   final List<ShellApp> apps;
 
   /// Các ô của màn Chọn ứng dụng, Bàn làm việc đứng đầu.
   List<ShellApp> get entries => home.opens ? [home, ...apps] : apps;
+
+  /// Mọi mục người này thấy, mỗi màn một lần (một màn có thể nằm ở hai ứng
+  /// dụng), theo thứ tự ứng dụng.
+  List<ShellItem> get allItems {
+    final seen = <String>{};
+    return [
+      for (final app in entries)
+        for (final i in app.all)
+          if (seen.add(i.isWeb ? i.key : i.entry.routeName)) i,
+    ];
+  }
+
+  /// Menu gọn: ít mục thì 4 tab + "Tất cả", không chia ứng dụng.
+  bool get compact {
+    final items = allItems;
+    return items.length <= compactMax && items.any((i) => !i.isWeb);
+  }
+
+  /// Bốn tab mặc định của menu gọn. Hai chỗ đầu là việc chính: Hộp thư · Khách
+  /// (Bán hàng), bảng của đội (Xưởng), hai mục đầu của ứng dụng khác; không có
+  /// thì Tổng quan. Rồi Việc, Nhắn tin, Chấm công; thiếu chỗ thì thợ hai đội
+  /// bỏ Nhắn tin, vai khác bỏ Chấm công. Còn trống thì lấy tiếp theo menu.
+  List<ModuleNavEntry> get compactTabs {
+    final byKey = {
+      for (final i in allItems)
+        if (!i.isWeb) i.key: i,
+    };
+    List<String> have(List<String> keys) => [
+      for (final k in keys)
+        if (byKey.containsKey(k)) k,
+    ];
+    var lead = <String>[];
+    var workshop = false;
+    for (final app in apps) {
+      if (app.key == 'hr' || app.key == 'system') continue;
+      workshop = app.key == 'work';
+      lead = switch (app.key) {
+        'work' => have(const ['ap_refurb', 'ep_refurb']),
+        'sales' => have(const ['inbox', 'customers']),
+        _ => const [],
+      };
+      if (lead.isEmpty) {
+        lead = [
+          for (final i in app.items)
+            if (!i.isWeb && !i.shellOnly) i.key,
+        ].take(2).toList();
+      }
+      if (lead.isNotEmpty) break;
+    }
+    if (lead.isEmpty) lead = have(const ['dashboard']);
+
+    const daily = ['sales_actions', 'chat', 'hr_clock'];
+    final kept = have(
+      workshop ? const ['sales_actions', 'hr_clock', 'chat'] : daily,
+    ).take(appTabCount - lead.length).toSet();
+    final keys = <String>{
+      ...lead,
+      for (final k in daily)
+        if (kept.contains(k)) k,
+      ...byKey.keys,
+    };
+    return [for (final k in keys.take(appTabCount)) byKey[k]!.entry];
+  }
 
   ShellApp? byKey(String? key) {
     for (final app in entries) {
@@ -820,6 +901,28 @@ const _itemFeatures = <String, String>{
   'work_settlement': 'kpi',
 };
 
+const _looseTasks = 'loose_tasks';
+const _boardItems = {'ap_refurb', 'ep_refurb'};
+
+/// Mục của Xưởng, thêm Việc lẻ khi gói ngành không khai: API vẫn để người quản
+/// lý, quản đốc, kế toán thấy (không có trong `hidden_items`), chỗ của nó là
+/// nhóm Tân trang sau Đàn cơ, Đàn điện (duyệt 23/12/2026), không phải Bàn làm
+/// việc.
+List<ManifestItem> _workItems(AppManifest manifest, ManifestApp app) {
+  final declared = {
+    ...manifest.home,
+    for (final a in manifest.apps)
+      for (final i in a.items) i.key,
+  };
+  if (app.key != 'work' || declared.contains(_looseTasks)) return app.items;
+  final at = app.items.lastIndexWhere((i) => _boardItems.contains(i.key)) + 1;
+  return [
+    ...app.items.take(at),
+    const ManifestItem(_looseTasks),
+    ...app.items.skip(at),
+  ];
+}
+
 /// Dựng khung từ bản khai báo + mục điều hướng — hàm thuần để kiểm.
 ///
 /// - [declared]: mọi mục module khai báo (không lọc); [visible]: mục phiên
@@ -839,6 +942,7 @@ AppShellLayout buildAppShellLayout({
   required bool Function(ModuleRoute route) allowed,
   required bool Function(String capability) supports,
   bool Function(String feature)? featureEnabled,
+  int compactMax = 0,
 }) {
   final declaredByRoute = {for (final e in declared) e.routeName: e};
   final visibleRoutes = {for (final e in visible) e.routeName};
@@ -942,13 +1046,21 @@ AppShellLayout buildAppShellLayout({
   // Một ứng dụng: mục menu (chủ + mục thường) và nhóm thẻ. Mục thẻ rời menu
   // khi mục chủ (theo route) có trong cùng ứng dụng.
   ShellApp shellApp(ManifestApp app) {
-    final items = pick([
-      for (final i in app.items)
+    final appItems = _workItems(manifest, app);
+    var items = pick([
+      for (final i in appItems)
         if (!i.isReport &&
             (!i.isSettings || settingsInAppMenu.contains(i.key)) &&
             !superseded(i.key))
           i.key,
     ]);
+    // Chưa vào đội nào: không bảng, không Việc lẻ thì "Việc đã lưu trữ" đứng
+    // một mình cũng không có gì để xem → cả nhóm Xưởng không hiện.
+    if (app.key == 'work' &&
+        manifest.hiddenItems.containsAll(_boardItems) &&
+        items.every((i) => i.key == 'archived_tasks')) {
+      items = const [];
+    }
     final reports = pick([
       for (final i in app.items)
         if (i.isReport && !superseded(i.key)) i.key,
@@ -1013,7 +1125,9 @@ AppShellLayout buildAppShellLayout({
     for (final k in [
       ...manifest.home,
       for (final a in manifest.apps)
-        for (final i in a.items) i.key,
+        for (final i in _workItems(manifest, a)) i.key,
+      // Mục người này không được thấy: cũng không trôi về Bàn làm việc.
+      ...manifest.hiddenItems,
     ])
       ?appItemSpecs[k]?.routeName,
   };
@@ -1037,7 +1151,7 @@ AppShellLayout buildAppShellLayout({
         : const [],
   );
 
-  return AppShellLayout(home: home, apps: apps);
+  return AppShellLayout(home: home, apps: apps, compactMax: compactMax);
 }
 
 /// [entry] với nhãn [label] (nhãn mục của Gói ngành), các trường khác giữ.
@@ -1073,7 +1187,25 @@ final appShellLayoutProvider = Provider<AppShellLayout?>((ref) {
     allowed: (route) => route.access.isSatisfiedBy(session.policy),
     supports: session.apiSupports,
     featureEnabled: session.featureEnabled,
+    compactMax: ref.watch(compactMenuMaxProvider),
   );
+});
+
+/// Tab của thanh dưới: menu gọn lấy từ khung (lựa chọn "Sửa menu" trước, mặc
+/// định theo vai sau), không có khung thì như cũ.
+final shellTabEntriesProvider = Provider<List<ModuleNavEntry>>((ref) {
+  final layout = ref.watch(appShellLayoutProvider);
+  if (layout == null || !layout.compact) return ref.watch(tabEntriesProvider);
+  final saved = ref.watch(tabPinsProvider).valueOrNull;
+  final byRoute = {
+    for (final i in layout.allItems)
+      if (!i.isWeb) i.entry.routeName: i.entry,
+  };
+  final picked = {
+    for (final r in saved ?? const <String>[])
+      ?byRoute[renamedTabRoutes[r] ?? r],
+  };
+  return picked.isEmpty ? layout.compactTabs : picked.take(maxTabs).toList();
 });
 
 /// Ứng dụng người dùng vừa chọn trong phiên này; đổi công ty là về trống.
@@ -1121,8 +1253,6 @@ final lastAppStoreProvider = Provider<LastAppStore>((ref) {
 /// Tiền tố đường dẫn của bản sao route làm gốc thanh dưới (xem
 /// [appTabCloneRoutesProvider]).
 const appTabPathPrefix = '/a';
-
-String appTabCloneName(String routeName) => 'apps.tab.$routeName';
 
 /// Màn của bản khai báo chưa là branch (màn con của Kho mở toàn màn): router
 /// dựng thêm một branch cho mỗi màn, gốc là BẢN SAO route với tên/đường dẫn

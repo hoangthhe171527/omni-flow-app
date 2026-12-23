@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/config/app_config.dart';
 import '../../core/module/module_registry.dart';
 import '../../core/module/nav_destination.dart';
+import '../../core/nav/shell_tab_routes.dart';
 import '../../core/theme/theme_mode_controller.dart';
 import '../../core/utils/text_search.dart';
 import '../../design/components/components.dart';
@@ -60,7 +61,8 @@ class AppSettingsSections extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (ref.watch(appShellLayoutProvider) == null) {
+    final layout = ref.watch(appShellLayoutProvider);
+    if (layout == null || layout.compact) {
       return const SizedBox.shrink();
     }
     final chevronColor = OmniTaskTones.of(context).chevron;
@@ -252,6 +254,41 @@ List<DirectorySection> buildDirectorySections(
   ];
 }
 
+/// Lưới "Tất cả" của menu gọn (duyệt 23/12/2026): nhóm là các ứng dụng trong
+/// bản khai báo, cùng mục với ngăn chức năng của người nhiều việc.
+List<DirectorySection> buildCompactSections(
+  AppShellLayout layout, {
+  required void Function(ShellItem item) open,
+  required String query,
+}) {
+  final shown = {for (final i in layout.allItems) i};
+  return [
+    for (final app in layout.entries)
+      if ([
+            for (final i in app.all)
+              if (shown.contains(i) &&
+                  matchesQuery(
+                    label: i.entry.label,
+                    subtitle: i.entry.subtitle,
+                    query: query,
+                  ))
+                DirectoryTile(
+                  id: i.isWeb ? i.key : i.entry.routeName,
+                  label: i.entry.label,
+                  subtitle: i.entry.subtitle,
+                  icon: tabIconOf(i.entry),
+                  hue: hueOfArea(i.entry.area),
+                  onTap: () => open(i),
+                  badge: i.entry.badge,
+                  badgeTone: i.entry.badgeTone,
+                  badgeDisplay: i.entry.badgeDisplay,
+                ),
+          ]
+          case final tiles when tiles.isNotEmpty)
+        (label: app.name, tiles: tiles),
+  ];
+}
+
 /// Mục của Bàn làm việc, theo thứ tự: Tổng quan (`DashboardRoutes.home`), Việc
 /// của tôi (`TaskRoutes.list`), Thông báo (`NotificationRoutes.centre`) — chép
 /// chuỗi để shell không import route của module.
@@ -288,17 +325,38 @@ class _DirectoryPageState extends ConsumerState<DirectoryPage> {
 
   Future<void> _openLink(Uri url) => _openExternal(context, url);
 
+  void _openItem(AppShellLayout layout, ShellItem item) {
+    if (item.webUrl case final url?) {
+      _openLink(Uri.parse(url));
+      return;
+    }
+    final name = item.entry.routeName;
+    // Màn có thẻ phải nằm trong khung thì mới có thanh thẻ: đổi nhánh thay vì
+    // đẩy màn lên trên.
+    if (layout.entries.any((a) => a.tabGroupOf(name) != null)) {
+      ShellTabRoutes.open(context, name);
+      return;
+    }
+    context.pushNamed(name);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final groups = ref.watch(directoryGroupsProvider);
-    final sections = buildDirectorySections(
-      groups,
-      open: (name) => context.pushNamed(name),
-      query: _query,
-      inventory: ref.watch(
-        apiSupportsProvider(InventoryPermissions.capability),
-      ),
-    );
+    final layout = ref.watch(appShellLayoutProvider);
+    final sections = layout != null && layout.compact
+        ? buildCompactSections(
+            layout,
+            open: (item) => _openItem(layout, item),
+            query: _query,
+          )
+        : buildDirectorySections(
+            ref.watch(directoryGroupsProvider),
+            open: (name) => context.pushNamed(name),
+            query: _query,
+            inventory: ref.watch(
+              apiSupportsProvider(InventoryPermissions.capability),
+            ),
+          );
     bool shows(String label) =>
         matchesQuery(label: label, subtitle: null, query: _query);
     final chevronColor = OmniTaskTones.of(context).chevron;

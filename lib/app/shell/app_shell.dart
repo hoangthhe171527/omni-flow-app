@@ -17,7 +17,6 @@ import '../router/swipe_back.dart';
 import '../../core/nav/search_mode.dart';
 import '../../core/nav/shell_bar_inset.dart';
 import '../../core/nav/shell_tab_routes.dart';
-import '../../core/nav/tab_order.dart';
 import '../../core/module/nav_destination.dart';
 import '../../design/components/components.dart';
 import '../../design/platform/omni_motion_scope.dart';
@@ -51,7 +50,11 @@ class AppShell extends ConsumerWidget {
     final currentBranch = navigationShell.currentIndex;
 
     // Khung ứng dụng (cờ `app_shell`): thanh dưới là mục của ứng dụng đang mở.
-    final layout = ref.watch(appShellLayoutProvider);
+    // Ít mục (≤ [compactMenuMaxItems]) thì menu gọn: 4 tab + "Tất cả" như khi
+    // không có khung, chỉ khác là mục lấy từ bản khai báo (duyệt 23/12/2026).
+    final fullLayout = ref.watch(appShellLayoutProvider);
+    final compact = fullLayout != null && fullLayout.compact;
+    final layout = compact ? null : fullLayout;
     final clones = ref.watch(appTabCloneRoutesProvider);
     int branchOf(String routeName) {
       final i = branchEntries.indexWhere((e) => e.routeName == routeName);
@@ -115,21 +118,26 @@ class AppShell extends ConsumerWidget {
         );
       };
     } else {
-      tabs = ref.watch(tabEntriesProvider).take(maxTabs).toList();
-      more = _MoreSlot.directory;
+      tabs = ref.watch(shellTabEntriesProvider).take(maxTabs).toList();
+      more = _MoreSlot.directory.withBadges([
+        if (compact)
+          for (final item in fullLayout.allItems)
+            if (item.entry.badge case final badge?
+                when item.entry.badgeTone == NavBadgeTone.alert &&
+                    !tabs.contains(item.entry))
+              badge,
+      ]);
       // Branch index the shell is currently showing, expressed in tab terms.
       final selected = currentBranch == moreBranchIndex
           ? tabs.length
-          : tabs.indexWhere(
-              (tab) => branchEntries.indexOf(tab) == currentBranch,
-            );
+          : tabs.indexWhere((tab) => branchOf(tab.routeName) == currentBranch);
       selectedIndex = selected < 0 ? tabs.length : selected;
       select = (index) {
         HapticFeedback.selectionClick();
         goBranch(
           index >= tabs.length
               ? moreBranchIndex
-              : branchEntries.indexOf(tabs[index]),
+              : branchOf(tabs[index].routeName),
         );
       };
     }
@@ -201,28 +209,16 @@ class AppShell extends ConsumerWidget {
     // Đầu thanh trên của màn gốc: nút ứng dụng (ô màu + tên + ⌄) mở ngăn chức
     // năng. Chỉ một ô thì vẫn mở ngăn (danh sách chức năng), không có lưới.
     final Widget body = !appMode
-        ? navigationShell
-        : ShellTabRoutes(
-            // Màn của module hỏi qua đây để không lặp lối vào trên header.
-            routes: {
-              for (final item in [
-                ...app.all,
-                ...app.tabGroups.expand((g) => g),
-              ])
-                item.entry.routeName,
-            },
-            pageTabs: {
-              for (final group in app.tabGroups)
-                for (final item in group)
-                  item.entry.routeName: [
-                    for (final t in group)
-                      ShellPageTab(
-                        t.entry.routeName,
-                        appItemSpecs[t.key]?.tabLabel ?? t.entry.label,
-                      ),
-                  ],
-            },
-            openTab: (routeName) => goBranch(branchOf(routeName)),
+        ? (compact
+              ? _shellRoutes(
+                  apps: fullLayout.entries,
+                  onOpen: (routeName) => goBranch(branchOf(routeName)),
+                  child: navigationShell,
+                )
+              : navigationShell)
+        : _shellRoutes(
+            apps: [app],
+            onOpen: (routeName) => goBranch(branchOf(routeName)),
             child: OmniTopBarLeading(
               builder: (context, title) => AppTitleLeading(
                 appKey: app.key,
@@ -339,6 +335,38 @@ class AppShell extends ConsumerWidget {
       },
     );
   }
+}
+
+/// Lối vào mà khung đang mở sẵn ([apps]: ứng dụng đang mở, hoặc cả menu gọn):
+/// màn của module hỏi qua đây để không lặp lối vào trên header, và để vẽ thẻ.
+Widget _shellRoutes({
+  required List<ShellApp> apps,
+  required void Function(String routeName) onOpen,
+  required Widget child,
+}) {
+  final groups = [for (final app in apps) ...app.tabGroups];
+  return ShellTabRoutes(
+    routes: {
+      for (final item in [
+        for (final app in apps) ...app.all,
+        ...groups.expand((g) => g),
+      ])
+        item.entry.routeName,
+    },
+    pageTabs: {
+      for (final group in groups)
+        for (final item in group)
+          item.entry.routeName: [
+            for (final t in group)
+              ShellPageTab(
+                t.entry.routeName,
+                appItemSpecs[t.key]?.tabLabel ?? t.entry.label,
+              ),
+          ],
+    },
+    openTab: onOpen,
+    child: child,
+  );
 }
 
 /// Màn đang xem là gốc của một tab (không có màn đẩy vào phía trên): lá của

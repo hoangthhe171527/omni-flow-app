@@ -1,5 +1,9 @@
 import 'package:flutter/widgets.dart';
 
+/// Tên bản sao route làm gốc thanh dưới (router dựng cho màn chưa là branch):
+/// mở theo tên này thì màn nằm trong khung, có thanh tab / ngăn menu.
+String appTabCloneName(String routeName) => 'apps.tab.$routeName';
+
 /// Tên route mà khung ứng dụng đang mở sẵn ở thanh dưới hoặc sheet "Thêm".
 ///
 /// Module không được import `app/`, nên màn của module hỏi qua đây để KHÔNG

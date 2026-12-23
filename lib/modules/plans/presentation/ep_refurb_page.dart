@@ -9,10 +9,12 @@ import '../../../design/tokens/tokens.dart';
 import '../../kpi/kpi.dart';
 import '../../tasks/tasks.dart';
 import '../application/ep_refurb_providers.dart';
+import '../application/plans_providers.dart';
 import '../domain/ep_refurb.dart';
 import '../routes.dart';
 import 'widgets/ep_sheets.dart';
 import 'widgets/no_workflow_page.dart';
+import 'widgets/other_team_page.dart';
 
 /// Màn "Đàn điện" (artifact viec-dien · viec-dien-chon · viec-loc-cot, duyệt
 /// 07/12/2026; đồng bộ web `/work/electric`): thanh KPI tháng của bảng ·
@@ -130,6 +132,15 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
       return NoWorkflowPage(
         title: epScreenTitle,
         stateKey: const ValueKey('ep-no-workflow'),
+      );
+    }
+    if (!open.hasValue && isOtherTeamError(open.error)) {
+      final own = ref.watch(acousticPlanIdProvider);
+      return OtherTeamPage(
+        title: epScreenTitle,
+        ownRoute: PlanRoutes.acoustic,
+        ownName: Vocab.boardName,
+        hasOwn: own.isLoading ? null : own.hasValue,
       );
     }
     final list = _done ? ref.watch(epListProvider(true)) : open;

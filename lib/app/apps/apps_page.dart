@@ -86,6 +86,13 @@ class _AppsPageState extends ConsumerState<AppsPage>
     return GoRouter.of(context).namedLocation(name);
   }
 
+  String _compactPath() => GoRouter.of(context).namedLocation(
+    appTabRouteName(
+      ref.read(shellTabEntriesProvider).first.routeName,
+      ref.read(appTabCloneRoutesProvider),
+    ),
+  );
+
   String _entryPath(ShellApp app) => _pathOf(app, app.first!);
 
   /// Ứng dụng dùng lần trước nếu vẫn còn trong lưới và mở được.
@@ -112,19 +119,27 @@ class _AppsPageState extends ConsumerState<AppsPage>
     final manifest = ref.watch(appManifestProvider);
     final layout = ref.watch(appShellLayoutProvider);
     final entries = layout?.entries ?? const <ShellApp>[];
-    final ready = manifest.hasValue || manifest.hasError;
+    // Đang tải lại mà còn giữ null của lúc chưa đăng nhập thì chưa phải kết quả.
+    final ready =
+        manifest.valueOrNull != null ||
+        (!manifest.isLoading && (manifest.hasValue || manifest.hasError));
 
     final resumeApp = widget.resume && ready
         ? _lastApp(entries, ref.read(lastAppStoreProvider).read())
         : null;
-    if (ready && entries.isEmpty) {
+    // Menu gọn: không có lưới ứng dụng, vào thẳng tab đầu.
+    final compact = layout != null && layout.compact;
+    if (ready && compact) {
+      _leave(_compactPath);
+    } else if (ready && entries.isEmpty) {
       _leave(() => legacyLandingPath(ref.read));
     } else if (ready && entries.length == 1) {
       _leave(() => _entryPath(entries.single));
     } else if (resumeApp != null) {
       _leave(() => _entryPath(resumeApp));
     }
-    final showGrid = ready && entries.length > 1 && resumeApp == null;
+    final showGrid =
+        ready && !compact && entries.length > 1 && resumeApp == null;
 
     // Bàn làm việc là ô ĐẦU của lưới (bản duyệt giống web). Hệ thống tách xuống
     // thanh riêng bên dưới lưới vận hành (khớp Web AppsPage.tsx).

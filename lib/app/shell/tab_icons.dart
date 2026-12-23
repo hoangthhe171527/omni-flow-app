@@ -103,6 +103,7 @@ const tabIcons = <String, IconData>{
   'hr.approvals': OmniFillIcons.stamp,
   // KPI dùng chung (omni-flow-docs/api/kpi-chung K6)
   'kpi.my': OmniFillIcons.target,
+  'kpi.workshopSettlement': OmniFillIcons.trophy,
 };
 
 /// Bản nét của [tabIcons], cùng khoá.
@@ -191,6 +192,7 @@ const tabIconsLine = <String, IconData>{
   'hr.approvals': OmniLineIcons.stamp,
   // KPI dùng chung (omni-flow-docs/api/kpi-chung K6)
   'kpi.my': OmniLineIcons.target,
+  'kpi.workshopSettlement': OmniLineIcons.trophy,
 };
 
 /// Ô cuối "Tất cả" và "Thêm" của thanh dưới.
