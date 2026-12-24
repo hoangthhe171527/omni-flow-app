@@ -16,6 +16,12 @@ final epListProvider = FutureProvider.autoDispose.family<EpList, bool>((
   return ref.watch(epRefurbApiProvider).list(done: done);
 });
 
+/// Danh sách cây đã lưu trữ (`GET /tasks/ep?scope=archived`).
+final epArchivedListProvider = FutureProvider.autoDispose<EpList>((ref) {
+  ref.watch(planRealtimeSignalProvider);
+  return ref.watch(epRefurbApiProvider).listArchived();
+});
+
 /// Cây đàn điện trong kho cho "Tạo việc", theo chữ tìm.
 final epCandidatesProvider = FutureProvider.autoDispose
     .family<List<EpCandidate>, String>(
@@ -81,6 +87,7 @@ class EpRefurbActions {
   void _refreshLists() => _ref
     ..invalidate(epListProvider(false))
     ..invalidate(epListProvider(true))
+    ..invalidate(epArchivedListProvider)
     ..invalidate(epHistoryProvider);
 
   /// Ghi chú tự lưu khi thợ đang gõ: không làm mới bảng.
@@ -166,6 +173,12 @@ class EpRefurbActions {
     } finally {
       _refreshLists();
     }
+  }
+
+  /// Lưu trữ / Bỏ lưu trữ một cây (cùng endpoint với Đàn cơ / Web).
+  Future<void> setArchived(String taskId, bool archived) async {
+    await _api.setArchived(taskId, archived);
+    _refreshLists();
   }
 
   /// Bỏ khỏi danh sách (xoá việc); [restore] để hoàn tác.

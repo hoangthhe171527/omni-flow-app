@@ -190,6 +190,11 @@ class EpPickDefect extends EpMenuPick {
   const EpPickDefect();
 }
 
+class EpPickArchive extends EpMenuPick {
+  const EpPickArchive(this.archived);
+  final bool archived;
+}
+
 /// Sheet ⋯ (artifact viec-dien-menu, B8): cây chưa duyệt — Đưa lên đầu, Ưu
 /// tiên cả đơn, Chép serial · Đổi tình trạng thay thợ (Chờ làm · Lỗi · Không
 /// thấy, A17) · Bỏ khỏi danh sách (đỏ); cây đã duyệt — Mở lại để sửa (đã giao
@@ -201,7 +206,11 @@ Future<EpMenuPick?> showEpMenuSheet(
   required bool canWrite,
   String? groupLabel,
 }) {
-  final status = row.done ? 'Sẵn sàng' : row.mark.label;
+  final status = row.archived
+      ? 'Đã lưu trữ'
+      : row.done
+      ? 'Sẵn sàng'
+      : row.mark.label;
   return showOmniSheet<EpMenuPick>(
     context: context,
     builder: (sheet) {
@@ -215,7 +224,7 @@ Future<EpMenuPick?> showEpMenuSheet(
         children: [
           OmniGroupSection(
             children: [
-              if (manager && !row.done) ...[
+              if (manager && !row.done && !row.archived) ...[
                 OmniGroupRow(
                   key: const ValueKey('ep-menu-top'),
                   icon: LucideIcons.arrowUpToLine,
@@ -240,7 +249,7 @@ Future<EpMenuPick?> showEpMenuSheet(
                   chevron: false,
                   onTap: () => pick(const EpPickCopySerial()),
                 ),
-              if (canWrite)
+              if (canWrite && !row.archived)
                 OmniGroupRow(
                   key: const ValueKey('ep-menu-gallery'),
                   icon: LucideIcons.images,
@@ -250,7 +259,20 @@ Future<EpMenuPick?> showEpMenuSheet(
                 ),
             ],
           ),
-          if (manager && !row.done) ...[
+          if (manager && row.archived)
+            OmniGroupSection(
+              children: [
+                OmniGroupRow(
+                  key: const ValueKey('ep-menu-unarchive'),
+                  icon: LucideIcons.archiveRestore,
+                  title: 'Bỏ lưu trữ',
+                  value: 'có Hoàn tác',
+                  chevron: false,
+                  onTap: () => pick(const EpPickArchive(false)),
+                ),
+              ],
+            ),
+          if (manager && !row.done && !row.archived) ...[
             const OmniGroupHeader(title: 'Đổi tình trạng thay thợ'),
             OmniChoiceTiles(
               columns: 3,
@@ -276,6 +298,14 @@ Future<EpMenuPick?> showEpMenuSheet(
             OmniGroupSection(
               children: [
                 OmniGroupRow(
+                  key: const ValueKey('ep-menu-archive'),
+                  icon: LucideIcons.archive,
+                  title: 'Lưu trữ',
+                  value: 'có Hoàn tác',
+                  chevron: false,
+                  onTap: () => pick(const EpPickArchive(true)),
+                ),
+                OmniGroupRow(
                   key: const ValueKey('ep-menu-remove'),
                   icon: LucideIcons.trash2,
                   title: 'Bỏ khỏi danh sách',
@@ -286,7 +316,7 @@ Future<EpMenuPick?> showEpMenuSheet(
               ],
             ),
           ],
-          if (manager && row.done) ...[
+          if (manager && row.done && !row.archived) ...[
             OmniGroupHeader(title: 'Khi ${Vocab.unit} đã duyệt'),
             OmniGroupSection(
               children: [

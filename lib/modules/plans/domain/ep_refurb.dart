@@ -72,7 +72,7 @@ enum EpMark { todo, ready, error, missing }
 /// này. `check` = chờ duyệt + Lỗi / Không thấy chưa xác nhận (DD-03); `done`
 /// là danh sách khác (đã duyệt trong tháng). Lỗi và Không thấy tách hai tab
 /// (bản cũ gộp thành "Có vấn đề").
-enum EpFilter { all, check, todo, ready, error, missing, done }
+enum EpFilter { all, check, todo, ready, error, missing, done, archived }
 
 extension EpFilterLabel on EpFilter {
   /// Bốn viên tình trạng lấy nhãn tình trạng của gói ([EpMarkLabel.label]).
@@ -84,6 +84,7 @@ extension EpFilterLabel on EpFilter {
     EpFilter.error => EpMark.error.label,
     EpFilter.missing => EpMark.missing.label,
     EpFilter.done => 'Đã xong tháng này',
+    EpFilter.archived => 'Lưu trữ',
   };
 }
 
@@ -182,6 +183,7 @@ class EpRow {
     this.order,
     this.photoCount = 0,
     this.done = false,
+    this.archived = false,
     this.specs = '',
   });
 
@@ -240,6 +242,7 @@ class EpRow {
             ),
       photoCount: _int(j['photo_count']),
       done: j['status'] == 'done',
+      archived: j['archived'] == true,
       // API cũ chưa trả `specs`, việc thủ công không có cây: dùng màu.
       specs: unit?['specs'] is List
           ? itemOrderSpec(ItemSpec.parseList(unit!['specs']))
@@ -296,6 +299,7 @@ class EpRow {
   final EpOrderRef? order;
   final int photoCount;
   final bool done;
+  final bool archived;
 
   /// Thuộc tính của cây: "Đen · 121 cm"; rỗng = không có.
   final String specs;
@@ -317,6 +321,7 @@ class EpCounts {
     this.unchecked,
     this.doneMonth = 0,
     this.doneToday = 0,
+    this.archived,
   });
 
   factory EpCounts.fromJson(Map<String, dynamic> j) => EpCounts(
@@ -330,6 +335,7 @@ class EpCounts {
     unchecked: j['unchecked'] is num ? (j['unchecked'] as num).toInt() : null,
     doneMonth: _int(j['done_month']),
     doneToday: _int(j['done_today']),
+    archived: j['archived'] is num ? (j['archived'] as num).toInt() : null,
   );
 
   final int all;
@@ -353,6 +359,7 @@ class EpCounts {
   final int? unchecked;
   final int doneMonth;
   final int doneToday;
+  final int? archived;
 
   /// API đã có Đợt 3b (xác nhận cờ, mở lại không cần lý do). API không có
   /// khoá năng lực riêng cho đợt này: dựa vào `meta.counts.check`.
@@ -369,6 +376,7 @@ class EpCounts {
     EpFilter.missing =>
       missing ?? open.where((r) => !r.done && r.mark == EpMark.missing).length,
     EpFilter.done => doneMonth,
+    EpFilter.archived => archived,
   };
 }
 
@@ -532,7 +540,7 @@ List<EpRow> filterEpRows(List<EpRow> rows, EpFilter filter, String query) {
       EpFilter.error => r.mark == EpMark.error,
       EpFilter.missing => r.mark == EpMark.missing,
       EpFilter.check => r.awaitingCheck,
-      EpFilter.all || EpFilter.done => true,
+      EpFilter.all || EpFilter.done || EpFilter.archived => true,
     };
     if (!okFilter) return false;
     if (q.isEmpty) return true;

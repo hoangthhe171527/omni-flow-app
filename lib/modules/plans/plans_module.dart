@@ -106,6 +106,7 @@ class PlansModule extends OmniModule {
           builder: (_, state) => EpRefurbDetailPage(
             taskId: state.pathParameters['id']!,
             done: state.uri.queryParameters['done'] == '1',
+            archived: state.uri.queryParameters['archived'] == '1',
           ),
         ),
       ],
