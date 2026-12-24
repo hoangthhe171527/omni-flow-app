@@ -218,12 +218,13 @@ void main() {
       tester,
     ) async {
       await pump(tester);
-      await tester.tap(find.byKey(const ValueKey('ep-select')));
+      // Bỏ icon chọn nhiều: nhấn giữ dòng đầu để vào chế độ chọn nhiều.
+      expect(find.byKey(const ValueKey('ep-select')), findsNothing);
+      await tester.longPress(find.text('ROLAND HP704'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('ROLAND HP704'));
       await tester.tap(find.text('YAMAHA P-145'));
       await tester.pumpAndSettle();
-      expect(find.text('2 cây'), findsOneWidget);
+      expect(find.textContaining('Đã chọn 2 /'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('ep-sel-request')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('ep-req-kall')));

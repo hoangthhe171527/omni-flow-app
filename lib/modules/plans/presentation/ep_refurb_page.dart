@@ -9,10 +9,12 @@ import '../../../design/tokens/tokens.dart';
 import '../../kpi/kpi.dart';
 import '../../tasks/tasks.dart';
 import '../application/ep_refurb_providers.dart';
+import '../application/plans_providers.dart';
 import '../domain/ep_refurb.dart';
 import '../routes.dart';
 import 'widgets/ep_sheets.dart';
 import 'widgets/no_workflow_page.dart';
+import 'widgets/other_team_page.dart';
 
 /// Màn "Đàn điện" (artifact viec-dien · viec-dien-chon · viec-loc-cot, duyệt
 /// 07/12/2026; đồng bộ web `/work/electric`): thanh KPI tháng của bảng ·
@@ -159,6 +161,15 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
       return NoWorkflowPage(
         title: epScreenTitle,
         stateKey: const ValueKey('ep-no-workflow'),
+      );
+    }
+    if (!open.hasValue && isOtherTeamError(open.error)) {
+      final own = ref.watch(acousticPlanIdProvider);
+      return OtherTeamPage(
+        title: epScreenTitle,
+        ownRoute: PlanRoutes.acoustic,
+        ownName: Vocab.boardName,
+        hasOwn: own.isLoading ? null : own.hasValue,
       );
     }
     final list = _archived
@@ -332,6 +343,43 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
               ),
             ),
           ),
+          if (!_selecting && manager && !_done && visible.isNotEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  OmniSpacing.xl,
+                  OmniSpacing.sm + 2,
+                  OmniSpacing.xl,
+                  0,
+                ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '${visible.length} ${Vocab.unit} chờ',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: OmniType.micro.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: OmniSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Nhấn giữ chọn nhiều',
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: OmniType.micro.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ...switch (list) {
             AsyncData(:final value) => _rows(
               context,
@@ -374,6 +422,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
         appBar: _selecting
             ? _SelectBar(
                 count: _sel.length,
+                total: visible.length,
                 allSelected:
                     visible.isNotEmpty && _sel.length == visible.length,
                 onCancel: _endSelect,
@@ -389,17 +438,6 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
               )
             : OmniAppBar(
                 title: epScreenTitle,
-                actions: [
-                  if (manager && !_done && !_archived)
-                    IconButton(
-                      key: const ValueKey('ep-select'),
-                      tooltip: 'Chọn nhiều',
-                      onPressed: visible.isEmpty
-                          ? null
-                          : () => setState(() => _selecting = true),
-                      icon: const Icon(LucideIcons.listChecks),
-                    ),
-                ],
                 bottom: OmniSearchBottom(
                   fieldKey: const ValueKey('ep-search'),
                   hint: 'Tìm hãng, model, serial, khách…',
@@ -628,12 +666,14 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
 class _SelectBar extends StatelessWidget implements PreferredSizeWidget {
   const _SelectBar({
     required this.count,
+    required this.total,
     required this.allSelected,
     required this.onCancel,
     required this.onAll,
   });
 
   final int count;
+  final int total;
   final bool allSelected;
   final VoidCallback onCancel;
   final VoidCallback onAll;
@@ -654,9 +694,9 @@ class _SelectBar extends StatelessWidget implements PreferredSizeWidget {
           onPressed: onCancel,
         ),
         middle: Text(
-          '$count ${Vocab.unit}',
+          total > 0 ? 'Đã chọn $count / $total' : '$count ${Vocab.unit}',
           key: const ValueKey('ep-sel-count'),
-          style: OmniType.navTitle,
+          style: OmniType.navTitle.copyWith(fontFeatures: OmniType.tabular),
           maxLines: 1,
         ),
         right: OmniSheetTextAction(

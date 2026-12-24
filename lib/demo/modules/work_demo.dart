@@ -4,6 +4,7 @@ import '../../modules/plans/domain/plan.dart';
 import '../../modules/plans/domain/progress_board.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
+import 'auth_demo.dart' show demoHiddenItems;
 import 'ep_demo.dart';
 import 'kho_demo.dart' show demoKhoUnitSummary;
 import 'work_documents_demo.dart' show workDocumentsDemo;
@@ -2019,7 +2020,9 @@ class _WorkDemo {
 
     r.get(
       '/tasks/ap/project',
-      (req) => ok(_presentProject(_project(_pAcoustic)!)),
+      (req) => demoHiddenItems.contains('ap_refurb')
+          ? forbidden('Bạn không thuộc đội của bảng này.')
+          : ok(_presentProject(_project(_pAcoustic)!)),
     );
     // Đàn cơ theo tiến độ (API #322 `ApRefurbController`): chặng tính từ
     // việc con, xác nhận = việc xong.

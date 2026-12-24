@@ -59,6 +59,9 @@ void main() {
       ProviderContainer(
         overrides: [
           modulesProvider.overrideWithValue(const [_FakeModule()]),
+          // Bài này kiểm khung CHIA ỨNG DỤNG; bản khai báo giả ít mục nên tắt
+          // menu gọn (kiểm riêng ở `compact_menu_test.dart`).
+          compactMenuMaxProvider.overrideWithValue(0),
           sharedPreferencesProvider.overrideWithValue(prefs),
           sessionProvider.overrideWithValue(s),
           appManifestProvider.overrideWith(
@@ -165,6 +168,7 @@ void main() {
         await openDrawer(tester);
         // Thẻ nổi Floating Orbit nằm gọn trong vùng an toàn (không tràn mép).
         final rect = tester.getRect(_key('app-drawer'));
+        // Ngăn nổi trượt trái bo 4 góc: cách mép trái/trên/dưới gọn gàng.
         expect(rect.left, greaterThan(0));
         expect(rect.right, lessThan(390));
         expect(rect.top, greaterThan(0));
@@ -190,7 +194,9 @@ void main() {
         );
         expect(
           tester.getCenter(_key('app-drawer-group-stock')).dy,
-          lessThan(tester.getCenter(_key('app-drawer-item-inventory_delivered')).dy),
+          lessThan(
+            tester.getCenter(_key('app-drawer-item-inventory_delivered')).dy,
+          ),
         );
         expect(_key('app-drawer-group-inbound'), findsOneWidget);
         expect(_key('app-drawer-group-stock'), findsOneWidget);
@@ -201,8 +207,8 @@ void main() {
         expect(selected(tester, 'app-drawer-item-inventory_lots'), isTrue);
         expect(selected(tester, 'app-drawer-item-kho_suppliers'), isFalse);
         expect(find.text('Gần đây'), findsNothing);
-        expect(_key('app-drawer-search'), findsNothing);
-        expect(_key('app-drawer-search-toggle'), findsOneWidget);
+        // Ô tìm kiếm hiển thị sẵn ngay đầu cột phải.
+        expect(_key('app-drawer-search'), findsOneWidget);
         // Khoá `kho_stock` cùng màn với `inventory_stock`: không lặp.
         expect(_key('app-drawer-item-kho_stock'), findsNothing);
         expect(_key('app-drawer-item-kho_aged'), findsNothing);
@@ -282,9 +288,7 @@ void main() {
       addTearDown(c.dispose);
       await boot(tester, c);
       await openDrawer(tester);
-      expect(_key('app-drawer-search'), findsNothing);
-      await tester.tap(_key('app-drawer-search-toggle'));
-      await settle(tester);
+      // Ô tìm kiếm hiển thị sẵn trong ngăn trượt trái.
       expect(_key('app-drawer-search'), findsOneWidget);
 
       // Gõ không dấu vẫn ra "Nhập kho", "Nhập–xuất–tồn"; trang khác ẩn.
@@ -337,21 +341,23 @@ void main() {
       await boot(tester, c);
 
       await openDrawer(tester);
-      await tester.tap(_key('app-drawer-close'));
+      // Bỏ dấu ✕: chạm vùng tối bên phải để đóng.
+      expect(_key('app-drawer-close'), findsNothing);
+      await tester.tapAt(const Offset(375, 420));
       await settle(tester);
       expect(_key('app-drawer'), findsNothing);
 
       await openDrawer(tester);
-      // Chạm lớp tối phía trên Khoang Đáy để đóng.
-      await tester.tapAt(const Offset(195, 100));
+      // Chạm lớp tối bên phải ngăn trượt để đóng.
+      await tester.tapAt(const Offset(375, 420));
       await settle(tester);
       expect(_key('app-drawer'), findsNothing);
 
       await openDrawer(tester);
-      // Vuốt xuống để đóng Khoang Đáy.
+      // Vuốt trái để đóng ngăn trượt.
       await tester.timedDrag(
         _key('app-drawer'),
-        const Offset(0, 220),
+        const Offset(-220, 0),
         const Duration(milliseconds: 200),
       );
       await settle(tester);
@@ -378,7 +384,7 @@ void main() {
       expect(_key('app-drawer-all-apps'), findsNothing);
       expect(_key('app-drawer-home'), findsOneWidget);
       expect(_key('app-drawer-group-stock'), findsOneWidget);
-      await tester.tap(_key('app-drawer-close'));
+      await tester.tapAt(const Offset(375, 420));
       await settle(tester);
 
       // Nhấn giữ ô cuối: không có gì để chọn → không mở sheet.
@@ -538,7 +544,7 @@ void main() {
           // Vuốt trái trên ngăn: đóng.
           await tester.timedDrag(
             _key('app-drawer'),
-            const Offset(0, 220),
+            const Offset(-220, 0),
             const Duration(milliseconds: 200),
           );
           await settle(tester);
@@ -648,7 +654,7 @@ void main() {
         await settle(tester);
         expect(_key('app-drawer-item-dashboard'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await tester.tap(_key('app-drawer-close'));
+        await tester.tapAt(const Offset(375, 420));
         await settle(tester);
 
         await tester.longPress(_tab('Thêm'));

@@ -1,6 +1,7 @@
 import '../../core/utils/formatters.dart';
 import '../demo_backend.dart';
 import '../demo_seed.dart';
+import 'auth_demo.dart' show demoHiddenItems;
 import 'kho_demo.dart'
     show demoKhoEpReopened, demoKhoEpStarted, demoKhoUnitSummary;
 
@@ -456,6 +457,9 @@ class _EpDemo {
 
   void register(DemoRoutes r) {
     r.get('/tasks/ep', (req) {
+      if (demoHiddenItems.contains('ep_refurb')) {
+        return forbidden('Bạn không thuộc đội của bảng này.');
+      }
       final done = req.q('scope') == 'done';
       final rows = _rows.where((t) => _isDone(t) == done).toList()
         ..sort((a, b) => (a['order'] as num).compareTo(b['order'] as num));

@@ -193,11 +193,12 @@ class _LooseTasksPageState extends ConsumerState<LooseTasksPage> {
                     label: 'Xong tháng này',
                     value: s == null ? '—' : '${s.doneMonth} việc',
                   ),
-                  OmniGridStat(
-                    key: const ValueKey('loose-tile-cost'),
-                    label: 'Chi phí tháng này',
-                    value: s == null ? '—' : Formatters.vnd(s.costMonth),
-                  ),
+                  if (s?.costMonth case final cost?)
+                    OmniGridStat(
+                      key: const ValueKey('loose-tile-cost'),
+                      label: 'Chi phí tháng này',
+                      value: Formatters.vnd(cost),
+                    ),
                 ],
               ),
             ),
