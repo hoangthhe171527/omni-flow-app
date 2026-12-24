@@ -37,12 +37,17 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
   bool _busy = false;
 
   bool get _done => _filter == EpFilter.done;
+  bool get _archived => _filter == EpFilter.archived;
 
   /// Dòng đang hiện: thanh lọc + ô tìm, rồi lọc / sắp xếp theo cột (chỉ bảng
   /// chưa xong, như web).
   List<EpRow> _visible(EpList data) {
-    final base = filterEpRows(data.rows, _done ? EpFilter.all : _filter, _q);
-    return _done ? base : _cols.apply(base);
+    final base = filterEpRows(
+      data.rows,
+      _done || _archived ? EpFilter.all : _filter,
+      _q,
+    );
+    return _done || _archived ? base : _cols.apply(base);
   }
 
   void _toggle(String id) => setState(() {
@@ -98,16 +103,40 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
     if (picked == null || !mounted) return;
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final act = ref.read(epRefurbActionsProvider);
     try {
-      await ref.read(epRefurbActionsProvider).setRequests([
-        for (final r in rows) r.id,
-      ], picked);
+      await act.setRequests([for (final r in rows) r.id], picked);
       showOmniToast(
         null,
         'Đã đổi yêu cầu ${rows.length} ${Vocab.unit}.',
         messenger: messenger,
       );
       if (mounted) _endSelect();
+    } on Object catch (e) {
+      showOmniToast(null, epFailText(e), messenger: messenger);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _unarchive(EpRow row) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final act = ref.read(epRefurbActionsProvider);
+    try {
+      await act.setArchived(row.id, false);
+      showOmniToast(
+        null,
+        'Đã bỏ lưu trữ ${row.name}.',
+        messenger: messenger,
+        actionLabel: 'Hoàn tác',
+        onAction: () {
+          act.setArchived(row.id, true).catchError((Object e) {
+            showOmniToast(null, epFailText(e), messenger: messenger);
+          });
+        },
+      );
     } on Object catch (e) {
       showOmniToast(null, epFailText(e), messenger: messenger);
     } finally {
@@ -132,7 +161,11 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
         stateKey: const ValueKey('ep-no-workflow'),
       );
     }
-    final list = _done ? ref.watch(epListProvider(true)) : open;
+    final list = _archived
+        ? ref.watch(epArchivedListProvider)
+        : _done
+        ? ref.watch(epListProvider(true))
+        : open;
     final openRows = open.valueOrNull?.rows ?? const <EpRow>[];
     final counts = open.valueOrNull?.counts;
     final projectId = open.valueOrNull?.projectId ?? '';
@@ -184,7 +217,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
           ],
         ),
       );
-    } else if (manager && !_done) {
+    } else if (manager && !_done && !_archived) {
       final noPhoto = readyRows.length - readyOk;
       dock = OmniBottomDock(
         key: const ValueKey('ep-dock'),
@@ -238,6 +271,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
         ref
           ..invalidate(epListProvider(false))
           ..invalidate(epListProvider(true))
+          ..invalidate(epArchivedListProvider)
           ..invalidate(boardKpiProvider);
       },
       child: CustomScrollView(
@@ -312,7 +346,9 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                 hasScrollBody: false,
                 child: OmniErrorView(
                   error: error,
-                  onRetry: () => ref.invalidate(epListProvider(_done)),
+                  onRetry: () => _archived
+                      ? ref.invalidate(epArchivedListProvider)
+                      : ref.invalidate(epListProvider(_done)),
                 ),
               ),
             ],
@@ -354,7 +390,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
             : OmniAppBar(
                 title: epScreenTitle,
                 actions: [
-                  if (manager && !_done)
+                  if (manager && !_done && !_archived)
                     IconButton(
                       key: const ValueKey('ep-select'),
                       tooltip: 'Chọn nhiều',
@@ -370,7 +406,9 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                   debounce: const Duration(milliseconds: 200),
                   onChanged: (v) => setState(() => _q = v),
                   filterKey: const ValueKey('ep-col-filter'),
-                  onFilter: _done ? null : () => _openCols(openRows),
+                  onFilter: _done || _archived
+                      ? null
+                      : () => _openCols(openRows),
                   activeFilters: EpCol.values.where(_cols.touches).length,
                 ),
               ),
@@ -395,13 +433,15 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
           hasScrollBody: false,
           child: data.rows.isEmpty
               ? OmniEmptyState(
-                  icon: LucideIcons.piano,
-                  title: _done
+                  icon: _archived ? LucideIcons.archive : LucideIcons.piano,
+                  title: _archived
+                      ? 'Chưa có ${Vocab.unit} nào đang lưu trữ'
+                      : _done
                       ? 'Tháng này chưa có ${Vocab.unit} nào được duyệt.'
                       : epPianoChecklist
                       ? 'Chưa có ${Vocab.unit} đàn điện nào cần làm'
                       : 'Chưa có ${Vocab.unit} nào cần làm',
-                  message: _done
+                  message: _done || _archived
                       ? null
                       : 'Tạo việc từ đơn hàng hoặc chọn ${Vocab.unit} trong tồn kho.',
                 )
@@ -420,6 +460,21 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
     final (_, warnBg) = OmniTone.warning.of(context);
     final scheme = Theme.of(context).colorScheme;
     return [
+      if (_archived)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            OmniSpacing.lg,
+            OmniSpacing.xs,
+            OmniSpacing.lg,
+            0,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: Text(
+              'Tạm ẩn khỏi danh sách cần làm · không tính vào KPI tháng.',
+              style: OmniType.caption.copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+        ),
       SliverPadding(
         padding: EdgeInsets.fromLTRB(
           OmniSpacing.lg,
@@ -434,7 +489,10 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
             final r = rows[i];
             final due = dueInfo(r.dueDate, today);
             final needPhoto =
-                !r.done && r.mark == EpMark.ready && r.photoCount == 0;
+                !r.done &&
+                !_archived &&
+                r.mark == EpMark.ready &&
+                r.photoCount == 0;
             final customerText = r.customerName == null
                 ? 'Hàng chưa bán'
                 : shortCustomerName(r.customerName);
@@ -478,43 +536,70 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
             final selected = _sel.contains(r.id);
             final row = OmniGroupRow(
               key: ValueKey('ep-${r.id}'),
-              icon: _selecting ? null : LucideIcons.keyboard,
+              icon: _selecting
+                  ? null
+                  : _archived
+                  ? LucideIcons.archive
+                  : LucideIcons.keyboard,
               leading: _selecting ? OmniCheckMark(checked: selected) : null,
               title: r.name,
               subtitleWidget: subtitleWidget,
               error: _selecting && needPhoto ? '0 ảnh · cần ảnh' : null,
               chevron: false,
               selected: _selecting && selected,
-              semanticsLabel:
-                  '${r.name}, ${r.done ? 'Sẵn sàng' : r.mark.label}, $sub',
-              trailing: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  EpStatusOf(row: r),
-                  if (!r.done && r.mark == EpMark.ready) ...[
-                    const SizedBox(height: OmniSpacing.xs),
-                    Text(
-                      '${r.photoCount} ảnh',
-                      style: OmniType.caption.copyWith(
-                        color: needPhoto
-                            ? OmniColors.dangerTextOf(context)
-                            : scheme.onSurfaceVariant,
-                        fontWeight: needPhoto ? FontWeight.w600 : null,
-                      ),
+              semanticsLabel: _archived
+                  ? '${r.name}, Đã lưu trữ, $sub'
+                  : '${r.name}, ${r.done ? 'Sẵn sàng' : r.mark.label}, $sub',
+              trailing: _archived
+                  ? (manager
+                        ? OutlinedButton.icon(
+                            key: ValueKey('ep-unarchive-${r.id}'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 34),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: _busy ? null : () => _unarchive(r),
+                            icon: const Icon(
+                              LucideIcons.archiveRestore,
+                              size: 14,
+                            ),
+                            label: const Text('Bỏ lưu trữ', maxLines: 1),
+                          )
+                        : const OmniStatusLabel(label: 'Đã lưu trữ'))
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        EpStatusOf(row: r),
+                        if (!r.done && r.mark == EpMark.ready) ...[
+                          const SizedBox(height: OmniSpacing.xs),
+                          Text(
+                            '${r.photoCount} ảnh',
+                            style: OmniType.caption.copyWith(
+                              color: needPhoto
+                                  ? OmniColors.dangerTextOf(context)
+                                  : scheme.onSurfaceVariant,
+                              fontWeight: needPhoto ? FontWeight.w600 : null,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ],
-              ),
               onTap: _selecting
                   ? () => _toggle(r.id)
                   : () => epPushSub(
                       context,
                       r.id,
-                      query: {if (_done) 'done': '1'},
+                      query: {
+                        if (_done) 'done': '1',
+                        if (_archived) 'archived': '1',
+                      },
                     ),
             );
-            final tile = manager && !_done && !_selecting
+            final tile = manager && !_done && !_archived && !_selecting
                 ? GestureDetector(
                     onLongPress: () => setState(() {
                       _selecting = true;
@@ -523,7 +608,7 @@ class _EpRefurbPageState extends ConsumerState<EpRefurbPage> {
                     child: row,
                   )
                 : row;
-            return isUrgent(r, today)
+            return !_archived && isUrgent(r, today)
                 ? DecoratedBox(
                     decoration: BoxDecoration(
                       color: warnBg.withValues(alpha: .55),

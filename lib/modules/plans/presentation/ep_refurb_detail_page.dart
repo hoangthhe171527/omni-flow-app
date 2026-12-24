@@ -27,12 +27,16 @@ class EpRefurbDetailPage extends ConsumerStatefulWidget {
     super.key,
     required this.taskId,
     this.done = false,
+    this.archived = false,
   });
 
   final String taskId;
 
   /// Mở từ danh sách "Đã xong tháng này" — đọc danh sách tháng.
   final bool done;
+
+  /// Mở từ tab "Lưu trữ" — đọc danh sách `scope=archived`.
+  final bool archived;
 
   @override
   ConsumerState<EpRefurbDetailPage> createState() => _EpRefurbDetailPageState();
@@ -266,6 +270,45 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     }
   }
 
+  Future<void> _setArchived(EpRow row, bool archive) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final act = _act;
+    final ok = await _run(() => act.setArchived(row.id, archive));
+    if (!ok) return;
+    showOmniToast(
+      null,
+      archive ? 'Đã lưu trữ ${row.name}.' : 'Đã bỏ lưu trữ ${row.name}.',
+      messenger: messenger,
+      persist: archive,
+      actionLabel: 'Hoàn tác',
+      onAction: () => unawaited(
+        act.setArchived(row.id, !archive).catchError((Object e) {
+          showOmniToast(null, epFailText(e), messenger: messenger);
+        }),
+      ),
+    );
+    if (mounted) context.pop();
+  }
+
+  Future<void> _remove(EpRow row) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final ok = await _run(() => _act.remove(row.id));
+    if (!ok) return;
+    showOmniToast(
+      null,
+      'Đã bỏ ${row.name} khỏi danh sách ${Vocab.refurb}.',
+      messenger: messenger,
+      persist: true,
+      actionLabel: 'Hoàn tác',
+      onAction: () => unawaited(
+        _act.restore(row.id).catchError((Object e) {
+          showOmniToast(null, epFailText(e), messenger: messenger);
+        }),
+      ),
+    );
+    if (mounted) context.pop();
+  }
+
   void _go(List<EpRow> rows, int i) {
     if (i < 0 || i >= rows.length) return;
     _flushNote();
@@ -318,23 +361,10 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         await _photo(row, camera: false);
       case EpPickMark(:final mark):
         await _mark(row, mark);
+      case EpPickArchive(:final archived):
+        await _setArchived(row, archived);
       case EpPickRemove():
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        final ok = await _run(() => _act.remove(row.id));
-        if (!ok) return;
-        showOmniToast(
-          null,
-          'Đã bỏ ${row.name} khỏi danh sách ${Vocab.refurb}.',
-          messenger: messenger,
-          persist: true,
-          actionLabel: 'Hoàn tác',
-          onAction: () => unawaited(
-            _act.restore(row.id).catchError((Object e) {
-              showOmniToast(null, epFailText(e), messenger: messenger);
-            }),
-          ),
-        );
-        if (mounted) context.pop();
+        await _remove(row);
       case EpPickReopen():
         await _reopen(row);
       case EpPickDefect():
@@ -344,7 +374,9 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final list = ref.watch(epListProvider(widget.done));
+    final list = widget.archived
+        ? ref.watch(epArchivedListProvider)
+        : ref.watch(epListProvider(widget.done));
     final access = ref.watch(taskAccessProvider);
 
     return switch (list) {
@@ -359,7 +391,9 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
         appBar: OmniAppBar(title: epScreenTitle, showAccount: false),
         body: OmniErrorView(
           error: error,
-          onRetry: () => ref.invalidate(epListProvider(widget.done)),
+          onRetry: () => widget.archived
+              ? ref.invalidate(epArchivedListProvider)
+              : ref.invalidate(epListProvider(widget.done)),
         ),
       ),
       _ => Scaffold(
@@ -393,14 +427,16 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     }
     final row = rows[i];
     _bindNote(row);
+    final isArchived = widget.archived || row.archived;
     final scheme = Theme.of(context).colorScheme;
     final today = vnToday();
     final due = dueInfo(row.dueDate, today);
     // Đợt 3b (DD-03): cây Lỗi / Không thấy cần admin xác nhận thì Kho và Đơn
     // mới hiện lỗi; nút cùng chỗ nút Duyệt.
-    final checkFlag = dot3b && !row.done && row.flagged && !row.flagChecked;
+    final checkFlag =
+        dot3b && !isArchived && !row.done && row.flagged && !row.flagChecked;
     final next = i < rows.length - 1 ? rows[i + 1] : null;
-    final open = widget.done
+    final open = widget.done || widget.archived
         ? (ref.watch(epListProvider(false)).valueOrNull?.rows ?? rows)
         : rows;
     final history = ref.watch(epHistoryProvider(row.id)).valueOrNull;
@@ -472,6 +508,16 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             ),
           ],
         ),
+        if (isArchived) ...[
+          const OmniBanner(
+            key: ValueKey('ep-archived-banner'),
+            tone: OmniBannerTone.warning,
+            icon: LucideIcons.archive,
+            message:
+                'Đang lưu trữ · Cây tạm ẩn khỏi danh sách cần làm. Bỏ lưu trữ để tiếp tục sửa hoặc đánh dấu.',
+          ),
+          const SizedBox(height: OmniSpacing.md),
+        ],
         Text(row.name, style: OmniType.title, maxLines: 3),
         const SizedBox(height: OmniSpacing.xs),
         Text(
@@ -488,8 +534,8 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
               icon: LucideIcons.package,
               title: 'Yêu cầu',
               value: row.request.label,
-              chevron: manager && !row.done,
-              onTap: manager && !row.done && !_busy
+              chevron: manager && !row.done && !isArchived,
+              onTap: manager && !row.done && !isArchived && !_busy
                   ? () => _request(row)
                   : null,
             ),
@@ -502,8 +548,10 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
                   : due.label == null || row.done
                   ? due.date
                   : '${due.date} · ${due.label}',
-              chevron: manager && !row.done,
-              onTap: manager && !row.done && !_busy ? () => _due(row) : null,
+              chevron: manager && !row.done && !isArchived,
+              onTap: manager && !row.done && !isArchived && !_busy
+                  ? () => _due(row)
+                  : null,
             ),
             if (row.order case final o? when o.total >= 2)
               OmniGroupRow(
@@ -539,7 +587,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             key: const ValueKey('ep-mark'),
             tiles: epMarkTiles(),
             selected: EpMark.values.indexOf(row.mark),
-            onSelected: _busy || !canWrite
+            onSelected: _busy || !canWrite || isArchived
                 ? null
                 : (k) => _mark(row, EpMark.values[k]),
           ),
@@ -591,7 +639,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
               icon: LucideIcons.camera,
               title: row.photoCount == 0 ? 'Chụp ảnh' : 'Chụp thêm ảnh',
               accent: true,
-              onTap: _busy || !canWrite
+              onTap: _busy || !canWrite || isArchived
                   ? null
                   : () => _photo(row, camera: true),
             ),
@@ -605,7 +653,7 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
               child: TextField(
                 key: const ValueKey('ep-note'),
                 controller: _note,
-                readOnly: !canWrite,
+                readOnly: !canWrite || isArchived,
                 minLines: 2,
                 maxLines: 6,
                 maxLength: 1000,
@@ -628,6 +676,40 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
             ),
           ],
         ),
+        if (manager && !isArchived) ...[
+          const SizedBox(height: OmniSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('ep-detail-archive'),
+                  onPressed: _busy ? null : () => _setArchived(row, true),
+                  icon: const Icon(LucideIcons.archive, size: 17),
+                  label: const Text('Lưu trữ', maxLines: 1),
+                ),
+              ),
+              if (!row.done) ...[
+                const SizedBox(width: OmniSpacing.sm),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('ep-detail-remove'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: OmniColors.dangerTextOf(context),
+                      side: BorderSide(
+                        color: OmniColors.dangerTextOf(
+                          context,
+                        ).withValues(alpha: .4),
+                      ),
+                    ),
+                    onPressed: _busy ? null : () => _remove(row),
+                    icon: const Icon(LucideIcons.trash2, size: 17),
+                    label: const Text('Bỏ khỏi DS', maxLines: 1),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
         if (history != null && history.isNotEmpty) ...[
           header('Lịch sử'),
           OmniGroupSection(
@@ -650,6 +732,13 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
     // Khay đáy: "Cây sau" + nút chính theo tình trạng và quyền.
     final Widget? main = !manager
         ? null
+        : isArchived
+        ? FilledButton.icon(
+            key: const ValueKey('ep-detail-unarchive'),
+            onPressed: _busy ? null : () => _setArchived(row, false),
+            icon: const Icon(LucideIcons.archiveRestore, size: 18),
+            label: const Text('Bỏ lưu trữ', maxLines: 1),
+          )
         : row.done
         ? (row.delivered
               ? null
@@ -674,7 +763,11 @@ class _EpRefurbDetailPageState extends ConsumerState<EpRefurbDetailPage> {
           )
         : null;
     final needPhoto =
-        manager && !row.done && row.mark == EpMark.ready && row.photoCount == 0;
+        manager &&
+        !isArchived &&
+        !row.done &&
+        row.mark == EpMark.ready &&
+        row.photoCount == 0;
     final dock = main == null && next == null
         ? null
         : OmniBottomDock(

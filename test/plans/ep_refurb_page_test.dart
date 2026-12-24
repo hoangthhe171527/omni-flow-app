@@ -79,11 +79,12 @@ void main() {
     String start = '/work/electric',
     List<EpRow>? open,
     List<EpRow> done = const [],
+    List<EpRow> archived = const [],
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    api = _FakeApi(open ?? seed(), done);
+    api = _FakeApi(open ?? seed(), done, archived);
     final router = GoRouter(
       initialLocation: start,
       routes: [
@@ -100,6 +101,7 @@ void main() {
               builder: (_, s) => EpRefurbDetailPage(
                 taskId: s.pathParameters['id']!,
                 done: s.uri.queryParameters['done'] == '1',
+                archived: s.uri.queryParameters['archived'] == '1',
               ),
             ),
           ],
@@ -477,6 +479,68 @@ void main() {
       );
     });
   });
+
+  group('Lưu trữ đàn điện', () {
+    const archRow = EpRow(
+      id: 'a1',
+      title: 'arch',
+      maker: 'YAMAHA',
+      model: 'CLP-430',
+      archived: true,
+      note: 'Chờ bo nguồn',
+    );
+
+    testWidgets('tab Lưu trữ hiện cây đã lưu trữ và bấm Bỏ lưu trữ nhanh', (
+      tester,
+    ) async {
+      await pump(tester, archived: const [archRow]);
+      final tab = find.byKey(const ValueKey('ep-f-archived'));
+      await tester.dragUntilVisible(
+        tab,
+        find.byKey(const ValueKey('ep-filters')),
+        const Offset(-120, 0),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(find.text('YAMAHA CLP-430'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ep-unarchive-a1')));
+      await tester.pumpAndSettle();
+      expect(api.archivedCalls, [('a1', false)]);
+    });
+
+    testWidgets('chi tiết có nút Lưu trữ lộ sẵn và gọi API lưu trữ', (
+      tester,
+    ) async {
+      await pump(tester, start: '/work/electric/t5');
+      final btn = find.byKey(const ValueKey('ep-detail-archive'));
+      await tester.scrollUntilVisible(
+        btn,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(btn);
+      await tester.pumpAndSettle();
+      await tester.tap(btn);
+      await tester.pumpAndSettle();
+      expect(api.archivedCalls, [('t5', true)]);
+    });
+
+    testWidgets('chi tiết cây đã lưu trữ hiện banner và nút Bỏ lưu trữ', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        archived: const [archRow],
+        start: '/work/electric/a1?archived=1',
+      );
+      expect(find.byKey(const ValueKey('ep-archived-banner')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('ep-detail-unarchive')));
+      await tester.pumpAndSettle();
+      expect(api.archivedCalls, [('a1', false)]);
+    });
+  });
 }
 
 class _Silent extends PlanRealtimeSignal {
@@ -485,16 +549,18 @@ class _Silent extends PlanRealtimeSignal {
 }
 
 class _FakeApi implements EpRefurbApi {
-  _FakeApi(this.open, this.done);
+  _FakeApi(this.open, this.done, [this.archived = const []]);
 
   List<EpRow> open;
   final List<EpRow> done;
+  final List<EpRow> archived;
 
   final confirmed = <List<String>>[];
   final updates = <(String, EpMark?, String?)>[];
   final requests = <String, EpRequest>{};
   final reopened = <(String, String)>[];
   final defects = <(String, String)>[];
+  final archivedCalls = <(String, bool)>[];
   Map<String, EpRequest>? created;
   ({String title, String? serial, String? color, EpRequest request})?
   manualCreated;
@@ -520,8 +586,20 @@ class _FakeApi implements EpRefurbApi {
         check: open.where((r) => r.awaitingCheck).length,
         unchecked: 2,
         doneMonth: this.done.length,
+        archived: archived.length,
       ),
     );
+  }
+
+  @override
+  Future<EpList> listArchived() async => EpList(
+    rows: archived,
+    counts: EpCounts(all: open.length, archived: archived.length),
+  );
+
+  @override
+  Future<void> setArchived(String taskId, bool archived) async {
+    archivedCalls.add((taskId, archived));
   }
 
   @override

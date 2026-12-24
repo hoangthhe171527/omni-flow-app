@@ -16,11 +16,14 @@ class EpRefurbApi {
 
   /// `GET /tasks/ep?scope=open|done` — dòng việc + số đếm cho thanh lọc; mã
   /// kế hoạch hệ thống (`meta.project_id`) cho thanh KPI bảng.
-  Future<EpList> list({bool done = false}) async {
-    final res = await _client.get(
-      '/tasks/ep',
-      query: {'scope': done ? 'done' : 'open'},
-    );
+  Future<EpList> list({bool done = false}) =>
+      _listScope(done ? 'done' : 'open');
+
+  /// `GET /tasks/ep?scope=archived` — cây đã lưu trữ (tạm ẩn khỏi danh sách cần làm).
+  Future<EpList> listArchived() => _listScope('archived');
+
+  Future<EpList> _listScope(String scope) async {
+    final res = await _client.get('/tasks/ep', query: {'scope': scope});
     final meta = res.raw['meta'];
     final counts = meta is Map ? meta['counts'] : null;
     return EpList(
@@ -151,6 +154,12 @@ class EpRefurbApi {
   /// Thứ tự ưu tiên (`PUT /tasks/{id}` {order}).
   Future<void> move(String taskId, double position) =>
       _client.put('/tasks/${pathSegment(taskId)}', body: {'order': position});
+
+  /// Lưu trữ / Bỏ lưu trữ việc (`PUT /tasks/{id}` {archived}).
+  Future<void> setArchived(String taskId, bool archived) => _client.put(
+    '/tasks/${pathSegment(taskId)}',
+    body: {'archived': archived},
+  );
 
   /// Bỏ khỏi danh sách = xoá việc (vào thùng rác).
   Future<void> remove(String taskId) =>
