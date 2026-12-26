@@ -90,9 +90,11 @@ class CreateTaskPage extends ConsumerStatefulWidget {
 
 class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
   final _title = TextEditingController();
+  final _newSubtask = TextEditingController();
   late String? _sectionId = widget.sectionId;
   List<String> _assigneeIds = const [];
   ChecklistTemplate? _template;
+  List<({String title, String? assigneeId})> _draftSubtasks = [];
   TaskRecurrence? _recurrence;
   DateTime? _dueDate;
   bool _saving = false;
@@ -112,6 +114,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
   @override
   void dispose() {
     _title.dispose();
+    _newSubtask.dispose();
     super.dispose();
   }
 
@@ -122,6 +125,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
       _title.text.trim() != (widget.initialTitle ?? '').trim() ||
       (!widget.personal && _assigneeIds.isNotEmpty) ||
       _template != null ||
+      _draftSubtasks.isNotEmpty ||
       _recurrence != null ||
       _dueDate != null ||
       _sectionId != widget.sectionId;
@@ -274,7 +278,10 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
                   trailing: _template == null
                       ? null
                       : IconButton(
-                          onPressed: () => setState(() => _template = null),
+                          onPressed: () => setState(() {
+                            _template = null;
+                            _draftSubtasks = [];
+                          }),
                           icon: const Icon(LucideIcons.x),
                           iconSize: OmniIconSize.md,
                           tooltip: 'Bỏ mẫu việc con',
@@ -293,6 +300,79 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
                 ),
             ],
           ),
+          if (!widget.personal) ...[
+            const SizedBox(height: OmniGroupSection.gap),
+            OmniGroupSection(
+              dividerIndent: 14,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+                  child: Text(
+                    'Việc con (${_draftSubtasks.length})',
+                    style: OmniType.caption.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                for (var i = 0; i < _draftSubtasks.length; i++)
+                  OmniGroupRow(
+                    title: '${i + 1}. ${_draftSubtasks[i].title}',
+                    subtitle: _draftSubtasks[i].assigneeId != null
+                        ? names[_draftSubtasks[i].assigneeId]?.name
+                        : null,
+                    chevron: false,
+                    trailing: IconButton(
+                      onPressed: () => setState(() {
+                        _draftSubtasks = [
+                          for (var j = 0; j < _draftSubtasks.length; j++)
+                            if (j != i) _draftSubtasks[j],
+                        ];
+                      }),
+                      icon: const Icon(LucideIcons.x),
+                      iconSize: OmniIconSize.md,
+                      tooltip: 'Xoá việc con',
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 8, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _newSubtask,
+                          textCapitalization: TextCapitalization.sentences,
+                          textInputAction: TextInputAction.done,
+                          style: OmniType.body.copyWith(color: scheme.onSurface),
+                          decoration: InputDecoration(
+                            hintText: 'Thêm việc con rồi nhấn xong…',
+                            hintStyle: OmniType.body.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              vertical: 8,
+                            ),
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                          onSubmitted: (_) => _addDraftSubtask(),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: _addDraftSubtask,
+                        icon: const Icon(LucideIcons.plus),
+                        iconSize: OmniIconSize.md,
+                        tooltip: 'Thêm việc con',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (_error != null) ...[
             const SizedBox(height: OmniGroupSection.gap),
             Text(
@@ -372,8 +452,25 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
       allowNone: true,
     );
     if (res != null && mounted) {
-      setState(() => _template = res.template);
+      setState(() {
+        _template = res.template;
+        _draftSubtasks = res.template == null
+            ? []
+            : [
+                for (final item in res.template!.items)
+                  (title: item.title, assigneeId: item.assigneeId),
+              ];
+      });
     }
+  }
+
+  void _addDraftSubtask() {
+    final text = _newSubtask.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _draftSubtasks = [..._draftSubtasks, (title: text, assigneeId: null)];
+      _newSubtask.clear();
+    });
   }
 
   Future<void> _pickDueDate() async {
@@ -432,7 +529,17 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
             assigneeIds: _assigneeIds,
             dueDate: due,
             recurrence: recurrence,
-            checklistTemplateId: _template?.id,
+            checklist: _draftSubtasks.isEmpty
+                ? null
+                : [
+                    for (final s in _draftSubtasks)
+                      {
+                        'title': s.title,
+                        'done': false,
+                        if (s.assigneeId != null && s.assigneeId!.isNotEmpty)
+                          'assignee_id': s.assigneeId,
+                      },
+                  ],
           );
 
       if (!mounted) return;
