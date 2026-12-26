@@ -11,8 +11,10 @@ import '../../../security/session/session_controller.dart';
 import '../../team/team.dart';
 import '../application/tasks_providers.dart';
 import '../data/tasks_api.dart';
+import '../domain/checklist_template.dart';
 import '../domain/task.dart';
 import 'widgets/assign_task_sheet.dart';
+import 'widgets/task_detail/checklist_template_sheet.dart';
 import 'widgets/task_detail/repeat_sheet.dart';
 
 /// Bối cảnh đi kèm khi mở màn tạo việc từ một cái bảng.
@@ -90,6 +92,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
   final _title = TextEditingController();
   late String? _sectionId = widget.sectionId;
   List<String> _assigneeIds = const [];
+  ChecklistTemplate? _template;
   TaskRecurrence? _recurrence;
   DateTime? _dueDate;
   bool _saving = false;
@@ -118,6 +121,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
   bool get _dirty =>
       _title.text.trim() != (widget.initialTitle ?? '').trim() ||
       (!widget.personal && _assigneeIds.isNotEmpty) ||
+      _template != null ||
       _recurrence != null ||
       _dueDate != null ||
       _sectionId != widget.sectionId;
@@ -259,6 +263,23 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
                         tooltip: 'Xoá Hạn',
                       ),
               ),
+              if (!widget.personal)
+                OmniGroupRow(
+                  key: const Key('create-task-template'),
+                  title: 'Mẫu việc con',
+                  value: _template == null
+                      ? 'Không dùng mẫu'
+                      : '${_template!.name} (${_template!.items.length})',
+                  onTap: _pickTemplate,
+                  trailing: _template == null
+                      ? null
+                      : IconButton(
+                          onPressed: () => setState(() => _template = null),
+                          icon: const Icon(LucideIcons.x),
+                          iconSize: OmniIconSize.md,
+                          tooltip: 'Bỏ mẫu việc con',
+                        ),
+                ),
               if (widget.personal)
                 OmniGroupRow(
                   key: const Key('create-task-repeat'),
@@ -343,6 +364,18 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
     if (chosen != null) setState(() => _assigneeIds = chosen);
   }
 
+  Future<void> _pickTemplate() async {
+    final res = await showChecklistTemplateSheet(
+      context,
+      projectId: widget.planId,
+      selectedId: _template?.id,
+      allowNone: true,
+    );
+    if (res != null && mounted) {
+      setState(() => _template = res.template);
+    }
+  }
+
   Future<void> _pickDueDate() async {
     final now = DateTime.now();
     final chosen = await pickOmniDate(
@@ -399,6 +432,7 @@ class _CreateTaskPageState extends ConsumerState<CreateTaskPage> {
             assigneeIds: _assigneeIds,
             dueDate: due,
             recurrence: recurrence,
+            checklistTemplateId: _template?.id,
           );
 
       if (!mounted) return;

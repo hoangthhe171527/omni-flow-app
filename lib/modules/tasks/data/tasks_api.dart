@@ -7,6 +7,7 @@ import '../../../core/network/api_path.dart';
 import '../../../core/network/api_envelope.dart';
 import '../../../core/net/idempotency.dart';
 import '../../../core/utils/json.dart';
+import '../domain/checklist_template.dart';
 import '../domain/task.dart';
 import '../domain/task_label.dart';
 import '../domain/task_project.dart';

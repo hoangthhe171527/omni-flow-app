@@ -406,6 +406,20 @@ class TaskController
   Future<Task?> addSubtask(String title) =>
       _apply((api) => api.addSubtask(arg, title));
 
+  /// Áp dụng mẫu việc con vào công việc đang mở (nối vào cuối hoặc thay thế).
+  Future<Task?> applyChecklistTemplate({
+    required String templateId,
+    String mode = 'append',
+    bool force = false,
+  }) => _apply(
+    (api) => api.applyChecklistTemplate(
+      arg,
+      templateId: templateId,
+      mode: mode,
+      force: force,
+    ),
+  );
+
   Future<void> renameSubtask(String subtaskId, String title) =>
       _apply((api) => api.renameSubtask(arg, subtaskId, title));
 

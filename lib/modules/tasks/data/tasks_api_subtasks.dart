@@ -191,4 +191,42 @@ mixin _TaskSubtaskCalls on _TasksApiBase {
 
     return Task.fromJson(response.object);
   }
+
+  /// Danh sách Mẫu việc con (`GET /tasks/checklist-templates`).
+  /// Khi truyền [projectId], server xếp mẫu riêng của bảng lên trước rồi mới đến mẫu dùng chung.
+  Future<List<ChecklistTemplate>> checklistTemplates({
+    String? projectId,
+    int perPage = 100,
+  }) async {
+    final response = await _client.get(
+      '$_base/checklist-templates',
+      query: {
+        if (projectId != null && projectId.isNotEmpty) 'project_id': projectId,
+        'per_page': perPage,
+      },
+    );
+
+    return response.list.map(ChecklistTemplate.fromJson).toList();
+  }
+
+  /// Áp dụng một mẫu việc con vào công việc đang mở (`POST /tasks/{id}/checklist/apply-template`).
+  /// [mode]: `'append'` (mặc định, nối vào cuối) hoặc `'replace'` (thay thế).
+  Future<Task> applyChecklistTemplate(
+    String taskId, {
+    required String templateId,
+    String mode = 'append',
+    bool force = false,
+  }) async {
+    final response = await _client.post(
+      '$_base/${pathSegment(taskId)}/checklist/apply-template',
+      body: <String, dynamic>{
+        'template_id': templateId,
+        'mode': mode,
+        if (force) 'force': true,
+      },
+      headers: idempotencyHeaders(newIdempotencyKey()),
+    );
+
+    return Task.fromJson(response.object);
+  }
 }
