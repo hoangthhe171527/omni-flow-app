@@ -159,12 +159,11 @@ const appItemSpecs = <String, AppItemSpec>{
   'orders': AppItemSpec('inventory.orders'),
   // Báo giá (Bản Chính đợt 2, web `/crm/quotes`).
   'quotes': AppItemSpec('quotes.list'),
-  // Đơn đặt trước (rà soát Kho/NK/Bán hàng Đợt 5, câu 36 + 40): đơn còn hàng
-  // chưa về, gom theo lô — Bán hàng › Thêm.
+  // Đơn đặt hàng (tách mục menu riêng từ Đơn đặt trước, ADR-01): đơn còn hàng
+  // chưa về theo lô.
   'sales_preorders': AppItemSpec(
     'orders.preorders',
-    label: 'Đơn đặt trước',
-    tabOf: 'orders',
+    label: 'Đơn đặt hàng',
     icon: LucideIcons.calendarClock,
     selectedIcon: LucideIcons.calendarClock,
   ),
@@ -554,7 +553,7 @@ const tabLabels = <String, String>{
   'kho.warehouses': 'Các kho',
   'kho.nxt': 'Nhập xuất',
   'kho.flow': 'Luồng',
-  'orders.preorders': 'Đặt trước',
+  'orders.preorders': 'Đặt hàng',
   'sales.process': 'Quy trình',
   'sales.overview': 'Tổng quan',
   'import.track': 'Theo dõi',
