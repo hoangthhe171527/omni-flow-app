@@ -54,6 +54,7 @@ mixin _TaskEditCalls on _TasksApiBase {
     List<String> assigneeIds = const [],
     DateTime? dueDate,
     TaskRecurrence? recurrence,
+    String? checklistTemplateId,
   }) async {
     final response = await _client.post(
       _base,
@@ -67,6 +68,8 @@ mixin _TaskEditCalls on _TasksApiBase {
         // là mời nó lệch một ngày ở hai đầu tháng.
         if (dueDate != null) 'due_date': ymd(dueDate),
         if (recurrence != null) 'recurrence': recurrence.toJson(),
+        if (checklistTemplateId != null && checklistTemplateId.isNotEmpty)
+          'checklist_template_id': checklistTemplateId,
       },
     );
 

@@ -15,6 +15,7 @@ import '../../../domain/task.dart';
 import '../edit_sheets.dart';
 import '../subtask_assignee_sheet.dart';
 import '../subtask_row.dart';
+import 'checklist_template_sheet.dart';
 import 'detail_card.dart';
 import 'menu_sheet.dart';
 import 'subtask_create_sheet.dart';
@@ -70,6 +71,12 @@ class SubtasksCard extends ConsumerWidget {
           title: 'Việc con',
           count: '$done/${subtasks.length}',
           actions: [
+            if (canEdit)
+              DetailHeaderButton(
+                tooltip: 'Chọn mẫu việc con',
+                icon: LucideIcons.fileStack,
+                onPressed: () => _pickTemplate(context),
+              ),
             if (canEdit)
               DetailHeaderButton(
                 tooltip: 'Thêm việc con',
@@ -315,6 +322,39 @@ class SubtasksCard extends ConsumerWidget {
   /// Sheet "Việc con mới". Tạo (`POST checklist {title}`), rồi giao người nếu
   /// đã chọn. Giao hỏng thì việc con vẫn còn: báo "Đã tạo nhưng chưa giao
   /// được." chứ không xoá nó đi.
+  Future<void> _pickTemplate(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final hasExisting = task.subtasks.isNotEmpty;
+    final hasCompleted = task.subtasks.any((s) => s.done);
+
+    final selection = await showChecklistTemplateSheet(
+      context,
+      projectId: task.projectId,
+      hasExisting: hasExisting,
+      hasCompleted: hasCompleted,
+      allowNone: false,
+    );
+    final tpl = selection?.template;
+    if (selection == null || tpl == null) return;
+
+    try {
+      await controller.applyChecklistTemplate(
+        templateId: tpl.id,
+        mode: selection.mode,
+        force: selection.force,
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã áp dụng mẫu "${tpl.name}" (${tpl.items.length} việc con).',
+          ),
+        ),
+      );
+    } on AppException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
   Future<void> _create(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context);
